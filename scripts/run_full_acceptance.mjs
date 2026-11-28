@@ -263,14 +263,14 @@ async function chooseWorkflows(switches = [], live) {
   for (const name of switches) await session.check("switch", new RegExp(`^${name}`));
   await record("workflows"); await next();
   for (let guard = 0; guard < 6; guard += 1) {
-    await session.waitUntil(async () => /^(Live testing|3D model workflow|MCP and credentials|Choose Git setup)$/.test(await heading()), 60_000, "screen after workflows");
+    await session.waitUntil(async () => /^(Live testing|3D models? workflow|MCP and credentials|Choose Git setup)$/.test(await heading()), 60_000, "screen after workflows");
     const title = await heading();
     if (title === "Choose Git setup") return;
     if (title === "Live testing") {
       await session.check("radio", live ?? /^None /);
       if (live && /Clausewitz/.test(String(live))) await session.check("checkbox", /^I confirm a compatible Linux game/);
       await record("live-testing"); await next();
-    } else if (title === "3D model workflow") { await record("mesh"); await session.click("button", "Configure later"); }
+    } else if (/^3D models? workflow$/.test(title)) { await record("mesh"); await session.click("button", "Configure later"); }
     else { await record("integrations"); await next(); }
   }
 }
