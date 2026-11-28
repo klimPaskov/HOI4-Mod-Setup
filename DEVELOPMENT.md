@@ -178,6 +178,29 @@ It also installs one more mod with Git initialised and hoi4-imagegen selected, t
 Profiles, registrations and projects are temporary. Other optional servers
 need their own prerequisites and separate checks.
 
+To build one fresh mod and keep it (for example as the template that a
+benchmark copies for every prompt), run the ignored test
+`live_keep_new_mod_for_benchmarks` with `HOI4_MOD_SETUP_SOURCE_REPOSITORY` set as
+above and `HOI4_MOD_SETUP_KEEP_MOD_DIR` set to the absolute path of a folder that
+does not exist yet:
+
+```bash
+node scripts/run_rust_tests.mjs live_keep_new_mod_for_benchmarks -- --ignored --nocapture
+```
+
+It installs the way Create new mod does with the wizard's default components
+(instructions, AGENTS.md, skills, subagents, HOI4 Agent Tools and the wiki
+snapshot), Claude Code as the only client, and Git initialised with Setup's
+first commit. No portraits, live testing, image generation, 3D or super events.
+The application data is temporary. The mod's `.mcp.json` names the Agent Tools
+launcher inside the isolated profile's npm folder, so that profile is kept too, in
+`<folder name>_profile` beside the mod (it must not exist yet), and the mod keeps
+working after the test. The test checks that only Setup's lock folder is left
+uncommitted.
+The folder's name is the project ID (lowercase letters, digits and underscores, no hyphens), and its parent must exist (the test creates it). Setup requires the
+launcher descriptor beside the project, so `<folder name>.mod` is written
+in that parent, next to the kept folder and not inside it.
+
 On Windows, activate the MSVC environment before the all-feature Rust gates
 when using PowerShell:
 

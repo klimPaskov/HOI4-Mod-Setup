@@ -44,17 +44,33 @@ mod offline_lifecycle {
     }
 
     struct IsolatedProfile {
-        _root: tempfile::TempDir,
+        _root: Option<tempfile::TempDir>,
         previous: Vec<(&'static str, Option<std::ffi::OsString>)>,
     }
 
     impl IsolatedProfile {
         fn new() -> Self {
+            Self::new_in(None)
+        }
+
+        // With a folder, the profile lives there and stays after the test, so the paths that
+        // Setup wrote into the mod (such as the Agent Tools launcher) keep working.
+        fn new_in(kept: Option<&Path>) -> Self {
             assert!(
                 crate::local_source::configured_repository().is_some(),
                 "Set HOI4_MOD_SETUP_SOURCE_REPOSITORY to an explicit committed package checkout."
             );
-            let root = tempdir().unwrap();
+            let (root, root_path) = match kept {
+                Some(dir) => {
+                    std::fs::create_dir(dir).unwrap();
+                    (None, dir.to_owned())
+                }
+                None => {
+                    let root = tempdir().unwrap();
+                    let path = root.path().to_owned();
+                    (Some(root), path)
+                }
+            };
             ISOLATE_MESHY_VAULT_FOR_TEST.with(|isolated| isolated.set(true));
             let mut previous = Vec::new();
             for name in [
@@ -67,7 +83,7 @@ mod offline_lifecycle {
                 "XDG_CACHE_HOME",
             ] {
                 previous.push((name, std::env::var_os(name)));
-                let path = root.path().join(name);
+                let path = root_path.join(name);
                 std::fs::create_dir(&path).unwrap();
                 std::env::set_var(name, path);
             }
@@ -643,6 +659,131 @@ mod offline_lifecycle {
                 "{file} lost the hoi4_imagegen registration"
             );
         }
+    }
+
+    // Builds one fresh mod the way Create new mod does (the wizard's default components, Claude
+    // Code only, Git with an initial commit, no optional workflows) and keeps it, so a
+    // benchmark can copy it for every prompt. Only the mod goes to the kept folder.
+    #[test]
+    #[ignore = "live: installs the real runtimes into an isolated profile and keeps the mod in HOI4_MOD_SETUP_KEEP_MOD_DIR"]
+    fn live_keep_new_mod_for_benchmarks() {
+        let keep = std::env::var_os("HOI4_MOD_SETUP_KEEP_MOD_DIR")
+            .map(std::path::PathBuf::from)
+            .expect("Set HOI4_MOD_SETUP_KEEP_MOD_DIR to the absolute path of a folder that does not exist yet.");
+        assert!(
+            keep.is_absolute(),
+            "HOI4_MOD_SETUP_KEEP_MOD_DIR must be an absolute path: {keep:?}"
+        );
+        assert!(
+            !keep.exists(),
+            "HOI4_MOD_SETUP_KEEP_MOD_DIR must not exist yet: {keep:?}"
+        );
+        // Setup resolves the project root through its parent, as Create new mod does in the
+        // HOI4 mod folder, so the parent must exist.
+        std::fs::create_dir_all(keep.parent().expect("the kept folder needs a parent")).unwrap();
+        let _guard = test_state_guard();
+        // The mod's `.mcp.json` names the Agent Tools launcher inside this profile's npm folder,
+        // so the profile is kept beside the mod and the registration still works afterwards.
+        let profile_dir = keep.with_file_name(format!(
+            "{}_profile",
+            keep.file_name().and_then(|name| name.to_str()).unwrap()
+        ));
+        assert!(
+            !profile_dir.exists(),
+            "the kept profile folder must not exist yet: {profile_dir:?}"
+        );
+        let _profile = IsolatedProfile::new_in(Some(&profile_dir));
+        let revision = resolve_source(
+            &HttpSourceClient::new().unwrap(),
+            &SourceRequest {
+                mode: SourceMode::Latest,
+                requested_ref: None,
+                release: None,
+            },
+        )
+        .unwrap()
+        .identity
+        .resolved_revision;
+        // Setup requires the launcher descriptor in the same folder as the project, as in the
+        // HOI4 mod folder, so `<project_id>.mod` lands next to the kept folder, not inside it.
+        let app = tempdir().unwrap();
+        // Create new mod names the folder after the project ID, so the folder name is the ID.
+        let project_id = keep
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("the kept folder needs a name")
+            .to_owned();
+        assert!(
+            crate::descriptors::validate_project_id(&project_id).is_ok(),
+            "the kept folder's name is the project ID: lowercase letters, digits and underscores, starting with a letter (no hyphens): {project_id}"
+        );
+        let mut selection = state(&keep, "new");
+        selection["identity"]["displayName"] = json!("Benchmark Template");
+        selection["identity"]["projectId"] = json!(project_id);
+        selection["identity"]["scriptPrefix"] = json!("bmt");
+        selection["identity"]["primaryNamespace"] = json!("bmt");
+        selection["identity"]["launcherDescriptorPath"] =
+            json!(keep.parent().unwrap().join(format!("{project_id}.mod")));
+        selection["description"] = json!("A fresh mod for the kit's end-to-end benchmark.");
+        selection["sourceMode"] = json!("pinned_commit");
+        selection["pinnedRef"] = json!(revision);
+        selection["gitMode"] = json!("initialize");
+        selection["initialCommit"] = json!(true);
+        selection["primaryCodingEnvironment"] = json!("claude_code");
+        selection["additionalCodingEnvironments"] = json!([]);
+        // The wizard's defaults (DEFAULT_COMPONENTS in src/App.tsx): instructions, AGENTS.md,
+        // skills, subagents, HOI4 Agent Tools and the wiki snapshot.
+        selection["selectedComponents"] = json!([
+            "core.claude.instructions",
+            "core.agents",
+            "core.skills",
+            "core.subagents",
+            "mcp.hoi4_agent_tools",
+            "wiki.snapshot"
+        ]);
+        selection["meshSelected"] = json!(false);
+        selection["superEventsSelected"] = json!(false);
+        selection["portraitPipeline"] = json!({"enabled":false,"provider":"disabled"});
+        selection["liveTesting"] = json!({"provider":"none"});
+        selection["imageGeneration"] = json!({"primary_provider":"none","additional_providers":[]});
+        confirm(&mut selection);
+        let (mut plan, prepared) = build_plan(&selection).unwrap();
+        plan.approvals.dry_run_reviewed = true;
+        plan.approvals.external_actions_reviewed = true;
+        let (journal, lock) = run_transaction(
+            &keep,
+            &plan,
+            &prepared,
+            &TransactionOptions {
+                app_data_root: Some(app.path().to_owned()),
+                post_install_action_runner: Some(run_reviewed_post_install_actions),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(journal.state, "completed");
+        assert_eq!(lock.primary_coding_environment, "claude_code");
+        let status = std::process::Command::new("git")
+            .args(["-c", "core.autocrlf=false", "status", "--porcelain"])
+            .current_dir(&keep)
+            .output()
+            .unwrap();
+        assert!(
+            status.status.success(),
+            "the kept mod is not a Git repository"
+        );
+        let status = String::from_utf8_lossy(&status.stdout).to_string();
+        let dirty = status
+            .lines()
+            .filter(|line| {
+                !line.ends_with(".hoi4-mod-setup/") && !line.contains("install.lock.json")
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            dirty.is_empty(),
+            "files changed after Setup's commit: {dirty:?}"
+        );
+        eprintln!("kept mod: {}", keep.display());
     }
 
     #[test]
