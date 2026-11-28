@@ -706,7 +706,11 @@ fn mcp_node_candidates() -> Vec<PathBuf> {
 /// accepts; any other build is described without being started.
 fn probe_mcp_node(node: &Path) -> Result<(String, String), String> {
     let Ok(sha256) = crate::process::verified_executable_sha256(node, "OpenJS Foundation") else {
-        return Err("a Node.js that is not the official nodejs.org build".into());
+        return Err(if Platform::current() == Platform::Linux {
+            "a Node.js at /usr/bin/node that the package manager did not install".into()
+        } else {
+            "a Node.js that is not the official nodejs.org build".into()
+        });
     };
     let spec = crate::process::ProcessSpec {
         executable: node.to_path_buf(),
@@ -762,15 +766,30 @@ fn classify_mcp_node(
     first_unsupported.map_or(McpNode::Absent, McpNode::Unsupported)
 }
 
-fn mcp_unsupported_node_message(found: &str) -> String {
+/// The next step on Linux, where the bootstrap never installs Node.js and
+/// Setup's health check runs only the package-managed `/usr/bin/node`.
+const LINUX_NODE_NEXT_STEP: &str = "Install Node.js 24 (or 22.19 or later) with your package manager so it is /usr/bin/node. Ubuntu and Debian ship an older Node.js, so add the NodeSource Node.js 24 repository first (https://github.com/nodesource/distributions). A Node.js from nvm, a tarball or a snap is not used.";
+
+fn mcp_unsupported_node_message(found: &str, platform: Platform) -> String {
+    if platform == Platform::Linux {
+        return format!(
+            "HOI4 Agent Tools needs Node.js 24, or Node.js 22.19 or later (64-bit), at /usr/bin/node, but this PC has {found}. {LINUX_NODE_NEXT_STEP}"
+        );
+    }
     format!(
         "HOI4 Agent Tools needs Node.js 24 LTS, or Node.js 22.19 or later (64-bit), but this PC has {found}. Install Node.js 24 LTS from {NODE_DOWNLOAD_PAGE} (pick version 24 there; the newest LTS, 26, is not supported yet), or uninstall the current Node.js so Setup installs Node.js 24 for you."
     )
 }
 
-fn node_requirement(node: &McpNode) -> SetupRequirement {
+fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
     let (status, detail) = match node {
         McpNode::Supported(version) => ("ready", format!("Node.js {version} was found.")),
+        McpNode::Absent if platform == Platform::Linux => (
+            "missing",
+            format!(
+                "Node.js is not installed at /usr/bin/node. {LINUX_NODE_NEXT_STEP} Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices."
+            ),
+        ),
         McpNode::Absent => (
             "installs",
             "Node.js is not installed. Setup installs the official Node.js 24 LTS for your Windows user, with no administrator rights.".to_string(),
@@ -779,7 +798,7 @@ fn node_requirement(node: &McpNode) -> SetupRequirement {
             "missing",
             format!(
                 "{} Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices.",
-                mcp_unsupported_node_message(found)
+                mcp_unsupported_node_message(found, platform)
             ),
         ),
     };
@@ -806,19 +825,48 @@ fn mcp_bootstrap_runs(plan: &InstallationPlan) -> bool {
             })
 }
 
-fn windows_mcp_node(plan: &InstallationPlan) -> Option<McpNode> {
-    (Platform::current() == Platform::Windows && mcp_bootstrap_runs(plan))
-        .then(|| classify_mcp_node(&mcp_node_candidates(), probe_mcp_node))
+/// The Node.js the MCP setup will use, when it runs on this platform. On
+/// Windows it is the bootstrap's own search. On Linux the bootstrap needs a
+/// system Node.js and Setup's health check runs only the package-managed
+/// `/usr/bin/node`, so that is the one checked. macOS installs a private
+/// pinned Node.js and needs no check.
+fn mcp_node(plan: &InstallationPlan) -> Option<McpNode> {
+    if !mcp_bootstrap_runs(plan) {
+        return None;
+    }
+    match Platform::current() {
+        Platform::Windows => Some(classify_mcp_node(&mcp_node_candidates(), probe_mcp_node)),
+        Platform::Linux => Some(classify_mcp_node(
+            &linux_mcp_node_candidates(),
+            probe_mcp_node,
+        )),
+        _ => None,
+    }
 }
 
-/// Refuse an installation whose MCP setup cannot succeed because only an
-/// unsupported Node.js is installed. Its bootstrap would fail at readiness,
-/// after every project file was applied, and leave the project in Recovery.
-fn ensure_mcp_node_supported(node: Option<McpNode>) -> Result<(), AppError> {
+fn linux_mcp_node_candidates() -> Vec<PathBuf> {
+    let node = PathBuf::from("/usr/bin/node");
+    if std::fs::symlink_metadata(&node).is_ok() {
+        vec![node]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Refuse an installation whose MCP setup cannot succeed: only an
+/// unsupported Node.js is installed, or, on Linux, none at all (the bootstrap
+/// installs Node.js only on Windows and macOS). Its bootstrap would fail at
+/// readiness, after every project file was applied, and leave the project in
+/// Recovery.
+fn ensure_mcp_node_supported(node: Option<McpNode>, platform: Platform) -> Result<(), AppError> {
+    const AFTER: &str = "Then prepare the changes again, or turn off HOI4 Agent Tools in the setup choices. Nothing was changed.";
     match node {
         Some(McpNode::Unsupported(found)) => Err(AppError::InvalidInput(format!(
-            "{} Then prepare the changes again, or turn off HOI4 Agent Tools in the setup choices. Nothing was changed.",
-            mcp_unsupported_node_message(&found)
+            "{} {AFTER}",
+            mcp_unsupported_node_message(&found, platform)
+        ))),
+        Some(McpNode::Absent) if platform == Platform::Linux => Err(AppError::InvalidInput(format!(
+            "HOI4 Agent Tools needs Node.js, and none is installed at /usr/bin/node. {LINUX_NODE_NEXT_STEP} {AFTER}"
         ))),
         _ => Ok(()),
     }
@@ -3282,8 +3330,8 @@ fn setup_requirements(plan: &InstallationPlan) -> Vec<SetupRequirement> {
     if mcp_bootstrap_runs(plan) {
         requirements.push(python_requirement(mcp_bootstrap_python()));
     }
-    if let Some(node) = windows_mcp_node(plan) {
-        requirements.push(node_requirement(&node));
+    if let Some(node) = mcp_node(plan) {
+        requirements.push(node_requirement(&node, Platform::current()));
     }
     requirements
 }
@@ -7481,7 +7529,8 @@ fn apply_installation(plan_id: String, project_root: String) -> Result<Transacti
     ensure_mcp_package_replaceable(&approved_plan).map_err(planning_command_error)?;
     // Only an unsupported Node.js is installed: the MCP bootstrap would fail
     // at readiness after the project changed, so refuse while nothing has.
-    ensure_mcp_node_supported(windows_mcp_node(&approved_plan)).map_err(planning_command_error)?;
+    ensure_mcp_node_supported(mcp_node(&approved_plan), Platform::current())
+        .map_err(planning_command_error)?;
     // A missing tool is reported on the review screen (check_installation_requirements)
     // but never blocks: the bootstrap records an incomplete state and Repair
     // finishes it once the tool is installed.
@@ -8162,17 +8211,20 @@ mod tests {
 
     #[test]
     fn the_node_requirement_names_what_was_found_and_the_next_step() {
-        let ready = node_requirement(&McpNode::Supported("v24.22.0".into()));
+        let ready = node_requirement(&McpNode::Supported("v24.22.0".into()), Platform::Windows);
         assert_eq!(
             (ready.id.as_str(), ready.status.as_str()),
             (NODE_REQUIREMENT_ID, "ready")
         );
-        let installs = node_requirement(&McpNode::Absent);
+        let installs = node_requirement(&McpNode::Absent, Platform::Windows);
         assert_eq!(installs.status, "installs");
         assert!(installs
             .detail
             .contains("Setup installs the official Node.js 24 LTS"));
-        let missing = node_requirement(&McpNode::Unsupported("Node.js v26.13.1 (x64)".into()));
+        let missing = node_requirement(
+            &McpNode::Unsupported("Node.js v26.13.1 (x64)".into()),
+            Platform::Windows,
+        );
         assert_eq!(missing.status, "missing");
         for expected in [
             "this PC has Node.js v26.13.1 (x64)",
@@ -8191,9 +8243,11 @@ mod tests {
     fn an_unsupported_node_refuses_the_installation_before_any_change() {
         // A public install stopped in Recovery after winget answered 0x8A150010 at readiness. With only an
         // unsupported Node.js installed the bootstrap cannot succeed, so Install refuses while nothing changed.
-        let error =
-            ensure_mcp_node_supported(Some(McpNode::Unsupported("Node.js v26.13.1 (x64)".into())))
-                .expect_err("an unsupported Node.js is refused");
+        let error = ensure_mcp_node_supported(
+            Some(McpNode::Unsupported("Node.js v26.13.1 (x64)".into())),
+            Platform::Windows,
+        )
+        .expect_err("an unsupported Node.js is refused");
         let message = planning_user_message(error);
         assert!(
             message.starts_with("HOI4 Agent Tools needs Node.js 24 LTS"),
@@ -8207,8 +8261,67 @@ mod tests {
             Some(McpNode::Absent),
             Some(McpNode::Supported("v24.22.0".into())),
         ] {
-            assert!(ensure_mcp_node_supported(allowed).is_ok());
+            assert!(ensure_mcp_node_supported(allowed, Platform::Windows).is_ok());
         }
+    }
+
+    #[test]
+    fn linux_refuses_a_missing_or_unsupported_system_node_before_any_change() {
+        // Issue 226: the Linux bootstrap never installs Node.js, so a missing one failed only at readiness,
+        // after the project changed. The review row and the refusal name /usr/bin/node and the next step.
+        let missing = node_requirement(&McpNode::Absent, Platform::Linux);
+        assert_eq!(missing.status, "missing");
+        for expected in [
+            "/usr/bin/node",
+            "NodeSource",
+            "Node.js 24",
+            "choose Check again",
+        ] {
+            assert!(
+                missing.detail.contains(expected),
+                "{expected}: {}",
+                missing.detail
+            );
+        }
+        assert!(
+            !missing.detail.contains("Setup installs"),
+            "{}",
+            missing.detail
+        );
+        let old = node_requirement(
+            &McpNode::Unsupported("Node.js v18.19.1 (x64)".into()),
+            Platform::Linux,
+        );
+        assert_eq!(old.status, "missing");
+        assert!(
+            old.detail.contains("this PC has Node.js v18.19.1 (x64)"),
+            "{}",
+            old.detail
+        );
+        assert!(
+            !old.detail.contains("Setup installs Node.js 24 for you"),
+            "{}",
+            old.detail
+        );
+        for node in [
+            McpNode::Absent,
+            McpNode::Unsupported("Node.js v26.13.1 (x64)".into()),
+        ] {
+            let message = planning_user_message(
+                ensure_mcp_node_supported(Some(node), Platform::Linux)
+                    .expect_err("refused on Linux"),
+            );
+            assert!(message.contains("/usr/bin/node"), "{message}");
+            assert!(message.ends_with("Nothing was changed."), "{message}");
+        }
+        assert!(ensure_mcp_node_supported(
+            Some(McpNode::Supported("v24.22.0".into())),
+            Platform::Linux
+        )
+        .is_ok());
+        assert!(ensure_mcp_node_supported(None, Platform::Linux).is_ok());
+        // Windows still installs Node.js itself when none is present.
+        assert!(ensure_mcp_node_supported(Some(McpNode::Absent), Platform::Windows).is_ok());
     }
 
     pub(super) fn test_state_guard() -> MutexGuard<'static, ()> {
