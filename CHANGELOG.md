@@ -4,6 +4,7 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- Small screen fixes: the step bar no longer stretches into a tall band in a narrow window, unselected options show as empty rings instead of white discs, the Update and repair screen lines up its cards, the recovery choices lose an empty gap, the Online Git options line up with the Git options, and a few labels now match across screens.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 
 ## 0.9.7 - 2026-11-28
