@@ -13,7 +13,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 // Injected into the page once. It finds elements by ARIA role and accessible name,
 // the way the Windows driver's Playwright locators do. Names are an exact string,
 // or {source, flags} for a regular expression.
-const PRELUDE = String.raw`
+export const PRELUDE = String.raw`
 if (!window.__e2e) {
   const ROLES = {
     button: 'button, [role="button"], input[type="button"], input[type="submit"]',
@@ -159,8 +159,7 @@ export class WebDriverSession {
     const element = await this.element(role, name, options);
     const text = await this.waitUntil(() => this.run("const el = arguments[0]; el.scrollIntoView({block: 'center'}); return !el.disabled;", element), options?.timeout ?? this.defaultTimeout, `${role} "${name?.source ?? name}" enabled`);
     void text;
-    try { await this.call("POST", `/element/${element[ELEMENT_KEY]}/click`, {}); }
-    catch { await this.run("arguments[0].click();", element); }
+    await this.nativeClick(element);
   }
   // Styled radio and checkbox inputs are visually hidden, so activate them as a label click would.
   async check(role, name, checked = true, options) {
@@ -188,10 +187,16 @@ export class WebDriverSession {
   }
   async clickText(text) {
     const element = await this.waitUntil(() => this.run("return window.__e2e.byText(arguments[0])[0] ?? null;", text), this.defaultTimeout, `text "${text}"`);
-    try { await this.call("POST", `/element/${element[ELEMENT_KEY]}/click`, {}); } catch { await this.run("arguments[0].click();", element); }
+    await this.nativeClick(element);
   }
   async textVisible(text, timeout = this.defaultTimeout) {
     await this.waitUntil(async () => (await this.text()).includes(text), timeout, `text "${text}"`);
+  }
+
+  // A real pointer click through the driver, or a DOM click when the driver refuses (an overlapped element).
+  async nativeClick(element) {
+    try { await this.call("POST", `/element/${element[ELEMENT_KEY]}/click`, {}); }
+    catch { await this.run("arguments[0].click();", element); }
   }
 
   async close() {
