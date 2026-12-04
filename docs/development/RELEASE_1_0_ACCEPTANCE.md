@@ -51,6 +51,7 @@ Last update: 2026-12-04, candidate `main` at `4dc3d79` (0.9.7 plus fixes). The f
 | E1 | The whole recommended workflow installs from the app: kit skills, HOI4 Agent Tools, hoi4-imagegen with its sign-in, Live Tools guidance | `new` scenario, then `hoi4-imagegen doctor` and the Agent Tools health check in the mod | partly: the scenario covers kit and Agent Tools. The imagegen sign-in is checked by hand only |
 | E2 | The app shows what is installed, its version, and what is outdated, and updates all of it in one action | Update and repair on a mod installed by the previous release | failed: versions are not shown per component, and update is one plan without a per-component view (see the setup-1-0 record) |
 | E3 | Large optional parts (3D, portraits) install only when chosen | `new` with defaults leaves no Blender or ComfyUI steps | not run |
+| E4 | The Intel Mac engine ships in HOI4 Agent Tools (4.22.1 or later) and the kit pins that release | The Agent Tools release assets list the `darwin-x64` engine, and the kit's pin names that version | not run: until then README and CHANGELOG carry the interim note of PR 239 |
 
 ## F. Docs and release
 
@@ -61,3 +62,4 @@ Last update: 2026-12-04, candidate `main` at `4dc3d79` (0.9.7 plus fixes). The f
 | F3 | Release notes and changelog written for modders | `RELEASING.md` steps 7 and 8, `pnpm test:release-assets` | not run |
 | F4 | Third-party notices and SBOM refreshed | `pnpm release:notices`, `pnpm release:sbom` | not run |
 | F5 | The tutorial works for a viewer with nothing private: public app, public kit, public tools | The rehearsal of B1 on a clean user account with no local repositories or keys | not run |
+| F6 | Every installer ships the licence texts of its bundled Rust and JavaScript dependencies, and an About page shows them | `scripts/generate_third_party_notices.mjs` collects the full texts, the installer contents list them, and the About page opens them | failed: releases attach only `THIRD_PARTY_NOTICES.md` (names and licence ids) beside the installers |
