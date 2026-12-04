@@ -70,6 +70,6 @@ export const DESKTOP_ONLY_COMMANDS: Record<string, string[]> = {
 
 /** Components the web edition lists but cannot set up, with what it says. */
 export const DESKTOP_ONLY_COMPONENTS: Record<string, string> = {
-  "workflow.3d": "needs the desktop app, which installs programs on your computer",
+  "workflow.3d": "needs the desktop app, which installs the programs it uses",
   "workflow.live_tools": "needs the desktop app, which installs a program that tests the running game",
 };
