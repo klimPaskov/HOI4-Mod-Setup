@@ -1332,6 +1332,52 @@ fn capture_previous_lock(
     persist_journal(store, journal)
 }
 
+/// The most recently updated journal that recorded a failure, so a diagnostics
+/// report can name what stopped the last run. Read only: a journal that cannot
+/// be read safely is skipped.
+pub fn latest_failed_transaction(app_root: &Path) -> Option<TransactionJournal> {
+    fs::read_dir(app_root.join(TRANSACTIONS_AREA))
+        .ok()?
+        .flatten()
+        .filter_map(|entry| read_journal(&entry.path().join(JOURNAL_FILE)).ok())
+        .filter(|journal| journal.error.is_some())
+        .max_by(|left, right| left.updated_at.cmp(&right.updated_at))
+}
+
+/// The text "Copy diagnostics" gives the user.
+pub fn diagnostics_report(
+    version: &str,
+    recent: &str,
+    failed: Option<&TransactionJournal>,
+) -> String {
+    let mut report = format!(
+        "HOI4 Mod Setup {version} on {}
+",
+        Platform::current().display_name()
+    );
+    if let Some((journal, error)) = failed.and_then(|j| j.error.as_ref().map(|e| (j, e))) {
+        report.push_str(&format!(
+            "Last failed run: {} {} ({}), last checkpoint {}, updated {}
+  {} at {}: {}
+",
+            journal.transaction_kind,
+            journal.transaction_id,
+            journal.state,
+            journal.last_checkpoint,
+            journal.updated_at,
+            error.code,
+            error.stage,
+            redact_secrets(&error.message, &[]),
+        ));
+    }
+    if !recent.trim().is_empty() {
+        report.push_str(recent);
+    } else if failed.is_none() {
+        report.push_str("No diagnostics have been recorded.");
+    }
+    report
+}
+
 pub fn run_transaction(
     project_root: &Path,
     plan: &InstallationPlan,
@@ -14289,6 +14335,18 @@ description: Example skill.
             journal.error.as_ref().unwrap().stage,
             "post-install-action-intent:workflow.3d"
         );
+
+        // "Copy diagnostics" names the failed run even with an empty log.
+        let latest = latest_failed_transaction(app.path()).unwrap();
+        assert_eq!(latest.transaction_id, journal.transaction_id);
+        let report = diagnostics_report("1.0.0", "", Some(&latest));
+        assert!(report.contains("post-install-action-intent:workflow.3d"));
+        assert!(report.contains("reviewed 3D bootstrap failed"));
+        assert!(!report.contains("No diagnostics have been recorded."));
+        assert!(
+            diagnostics_report("1.0.0", "", None).contains("No diagnostics have been recorded.")
+        );
+        assert!(latest_failed_transaction(project.path()).is_none());
     }
 
     #[test]
