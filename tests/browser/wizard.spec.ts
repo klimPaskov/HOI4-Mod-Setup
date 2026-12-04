@@ -266,3 +266,20 @@ test("Windows Clausewitz confirmation is keyboard accessible and can be deferred
   await page.getByLabel("WSL distribution (optional)").fill("Ubuntu");
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 });
+
+test("the change review shows only the counts that apply", async ({ page }) => {
+  await page.goto("/?screenshot=dry-run");
+  // The fixture plan only creates files, which the plan summary already counts, so no tiles show.
+  await expect(page.getByRole("heading", { name: "Plan summary" })).toBeVisible();
+  await expect(page.locator(".metric-grid")).toHaveCount(0);
+  await expect(page.getByText("10 files · 5 folders")).toBeVisible();
+});
+
+test("Ready offers one main action and one way to Update and repair", async ({ page }) => {
+  await page.goto("/?screenshot=ready");
+  await expect(page.locator(".button.primary")).toHaveCount(1);
+  await expect(page.locator(".ready-banner .button.primary")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Update and repair", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Manage installation", exact: true })).toBeVisible();
+  await expect(page.getByText("RunPod: set up later")).toBeVisible();
+});

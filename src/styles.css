@@ -377,6 +377,9 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .ready-check-list { margin: 0 -16px; }
 .ready-panel-action { width: fit-content; }
 .ready-panel-note { padding: 0 !important; }
+/* The image sign-in block spans the panel like the check list, so its own text keeps the row inset. */
+.imagegen-sign-in > .ready-panel-note { margin: 0; padding: 0 16px 12px !important; font-size: 13px; line-height: 1.5; }
+.imagegen-sign-in > .ready-panel-action { margin: 4px 16px 12px; }
 .portrait-workflow-note { padding: 0; color: var(--muted-strong); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .portrait-workflow-note a { color: #a9bdff; font-weight: 700; text-underline-offset: 3px; }
 .portrait-workflow-note a:hover { color: white; }
