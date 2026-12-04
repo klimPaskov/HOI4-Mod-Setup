@@ -2033,6 +2033,9 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     if (!state.plan) return "Prepare the changes before installation.";
     if (state.plan.conflicts.some((conflict) => !conflict.selected)) return "Resolve blocking conflicts before installation.";
     const missing = missingSetupRequirements(state);
+    // Install refuses before any change while Node.js is missing or unsupported, so Repair cannot finish it later.
+    const node = missing.find((item) => item.id === "node.hoi4_agent_tools");
+    if (node) return `${node.label} is missing. Install it and choose Check again, or turn off HOI4 Agent Tools.`;
     if (missing.length) return `${missing[0].label} is missing. You can install now and finish it later with Repair.`;
     return "The reviewed changes are ready to install.";
   }
@@ -2143,7 +2146,7 @@ function analysisConfirmed(state: WizardState): boolean {
 export function missingSetupRequirements(state: WizardState): SetupRequirement[] {
   const checked = state.setupRequirements;
   if (!checked || !state.plan || checked.planId !== state.plan.plan_id) return [];
-  return checked.items.filter((item) => item.status !== "ready");
+  return checked.items.filter((item) => item.status === "missing");
 }
 
 function canAdvanceFromScreen(
