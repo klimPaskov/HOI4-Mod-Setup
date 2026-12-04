@@ -380,6 +380,8 @@ jobs:
           [[ "$(find "$mount" -maxdepth 2 -type d -name '*.app' | wc -l | tr -d ' ')" == "1" ]]
           app="$(find "$mount" -maxdepth 2 -type d -name '*.app')"
           /usr/bin/ditto "$app" "${app_root}/HOI4 Mod Setup.app"
+          # The disk image is rebuilt from this folder after signing, so it needs its own drag target.
+          ln -s /Applications "${app_root}/Applications"
           /usr/bin/hdiutil detach "$mount"
           trap - EXIT
           echo "MACOS_PACKAGE=$package" >> "$GITHUB_ENV"
@@ -434,6 +436,16 @@ jobs:
           /usr/bin/hdiutil create -volname "HOI4 Mod Setup" -srcfolder "$(dirname "$MACOS_APP")" -ov -format UDZO "$MACOS_PACKAGE"
           echo "MACOS_SIGNING_LEVEL=community" >> "$GITHUB_ENV"
           echo "MACOS_SIGNATURE_METHOD=codesign-ad-hoc" >> "$GITHUB_ENV"
+      - name: Check the disk image holds the app and an Applications shortcut
+        shell: bash
+        run: |
+          set -euo pipefail
+          mount="${RUNNER_TEMP}/hoi4-mod-setup-dmg-check"
+          mkdir -p "$mount"
+          /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$MACOS_PACKAGE"
+          trap '/usr/bin/hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
+          [[ -d "$mount/HOI4 Mod Setup.app" ]]
+          [[ -L "$mount/Applications" && "$(readlink "$mount/Applications")" == "/Applications" ]]
       - name: Package and sign macOS update
         shell: bash
         env:
