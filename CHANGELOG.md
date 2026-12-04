@@ -4,6 +4,7 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- The Meshy runtime check works with a runtime installed by npm 11 or newer. It leaves out only what npm itself writes (`node_modules/.package-lock.json` and the `.bin` command shims), which is also not copied for the run. Every package file is still checked.
 - On Linux, the review screen now shows whether Node.js for HOI4 Agent Tools is found at /usr/bin/node. When it is missing or too old, Install stops before any file changes and says how to install Node.js 24.
 - The macOS disk image has an Applications shortcut again, so you can drag the app straight into it.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.

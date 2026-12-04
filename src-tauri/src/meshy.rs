@@ -1,7 +1,7 @@
 //! App-owned credential boundary for the exact supported Meshy MCP runtime.
 
 use crate::mcp::{
-    materialize_verified_package_tree, verify_materialized_package_tree, PrivateTreeLayout,
+    materialize_verified_package_tree_without, verify_materialized_package_tree, PrivateTreeLayout,
     VerifiedPackageTree,
 };
 use crate::security::{safe_join, sha256_file};
@@ -13,8 +13,13 @@ const CLI_MARKER: &str = "--run-verified-meshy-mcp";
 const PACKAGE_NAME: &str = "@meshy-ai/meshy-mcp-server";
 const PACKAGE_VERSION: &str = "0.6.9";
 const RUNTIME_TREE_SHA256: &str =
-    "b322d0b8a4ad03f3f0c4840462c517b79fa41ec44473a5800652c005dab6d082";
-const RUNTIME_FILE_COUNT: u64 = 3956;
+    "b62378d3353d89fcde97d2af2cf88d381b1f9fa8ee9184e2389043d3027b8ec9";
+const RUNTIME_FILE_COUNT: u64 = 3946;
+/// What npm itself writes at the top of `node_modules`: its record of the
+/// install and its command shims. npm versions write different bytes for the
+/// same packages, and the runtime entry loads neither, so the pin and the
+/// private copy leave out exactly these. The kit's bootstrap does the same.
+const NPM_OWN_FILES: [&str; 2] = [".package-lock.json", ".bin/"];
 const RUNTIME_ENTRY: &str = "@meshy-ai/meshy-mcp-server/dist/index.js";
 const MAX_NODE_BYTES: u64 = 128 * 1024 * 1024;
 /// Runtime-read variables pinned for the reviewed 0.6.9 runtime. It runs in
@@ -125,7 +130,11 @@ fn materialize_reviewed_runtime(
     tree_sha256: &str,
     file_count: u64,
 ) -> Result<VerifiedPackageTree, AppError> {
-    let tree = materialize_verified_package_tree(runtime_root, PrivateTreeLayout::NodeModules)?;
+    let tree = materialize_verified_package_tree_without(
+        runtime_root,
+        PrivateTreeLayout::NodeModules,
+        &NPM_OWN_FILES,
+    )?;
     if tree.sha256 != tree_sha256 || tree.file_count != file_count {
         return Err(AppError::Credential(
             "the installed Meshy runtime does not match the reviewed lock".into(),
@@ -205,6 +214,7 @@ pub fn run_cli_if_requested() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mcp::materialize_verified_package_tree;
 
     #[test]
     fn credential_route_accepts_only_the_exact_app_owned_cli_marker() {
@@ -297,6 +307,40 @@ process.stdout.write(value);
             String::from_utf8_lossy(&output.stderr)
         );
         assert_eq!(output.stdout, crate::mcp::HOISTED_FIXTURE_OUTPUT.as_bytes());
+    }
+
+    #[test]
+    fn npms_own_record_is_neither_pinned_nor_copied_but_package_files_are() {
+        let runtime = tempfile::tempdir().unwrap();
+        write_meshy_runtime_fixture(runtime.path());
+        let (sha256, count) = fixture_identity(runtime.path());
+        std::fs::create_dir(runtime.path().join(".bin")).unwrap();
+        for written_by in ["npm 10", "npm 12"] {
+            for own in [".package-lock.json", ".bin/tool.cmd"] {
+                std::fs::write(runtime.path().join(own), written_by).unwrap();
+            }
+            let tree = materialize_reviewed_runtime(runtime.path(), &sha256, count).unwrap();
+            assert!(!tree.root.join(".package-lock.json").exists());
+            assert!(!tree.root.join(".bin").exists());
+            verify_materialized_package_tree(&tree).unwrap();
+            std::fs::write(tree.root.join(".package-lock.json"), b"added later").unwrap();
+            assert!(verify_materialized_package_tree(&tree).is_err());
+        }
+        // The same name inside a package, and any changed package file, are
+        // still part of the identity.
+        for changed in ["sibling-dep/.package-lock.json", "sibling-dep/index.js"] {
+            let path = runtime.path().join(changed);
+            let before = std::fs::read(&path).ok();
+            std::fs::write(&path, b"tampered").unwrap();
+            assert!(
+                materialize_reviewed_runtime(runtime.path(), &sha256, count).is_err(),
+                "{changed}"
+            );
+            match before {
+                Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+                None => std::fs::remove_file(&path).unwrap(),
+            }
+        }
     }
 
     #[test]
