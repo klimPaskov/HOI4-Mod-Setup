@@ -177,6 +177,24 @@ estimated time. When it finishes, choose **Continue**.
 
 Changes are written to your mod folder; use Git to review or undo them.
 
+#### Undo a finished setup or update
+
+**Undo changes** is offered only while a setup or update is unfinished. After it
+has finished, you have two ways back:
+
+- **Git.** Commit your mod before you set it up or update it (choose to
+  initialize Git if the mod has none). `git status` and `git diff` show what
+  changed, and `git restore` returns a changed file to your last commit. New
+  files show as untracked, so delete the ones you do not want.
+- **Remove components.** On the Ready screen choose **Update and repair**, then
+  **Remove components**, and review the list. It deletes the files setup added
+  that you have not edited and keeps your edited files and your mod content. It
+  does not bring back an earlier version of a file that an update changed, so use
+  Git for that.
+
+Programs installed outside the mod folder, such as Node.js or HOI4 Agent Tools,
+stay on your computer.
+
 If setup stops, reopen the project to continue, undo changes, or discard
 prepared files. The app offers the actions available for that installation.
 
