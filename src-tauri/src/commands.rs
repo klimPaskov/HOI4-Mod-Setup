@@ -2869,31 +2869,37 @@ fn run_reviewed_post_install_actions(
             "the reviewed 3D bootstrap changed before execution".into(),
         ));
     }
-    let Some(reference) = plan
+    // The Meshy key is optional: models made in Tripo need none. Without a stored key the bootstrap prepares only
+    // the Blender stage that the Tripo route needs and skips the Meshy runtime.
+    let environment = match plan
         .credential_references
         .iter()
         .find(|reference| reference.name == MESHY_ENVIRONMENT_NAME)
-    else {
-        return Ok(PostInstallActionOutcome {
-            component_id: "workflow.3d".into(),
-            state: "incomplete".into(),
-            evidence: "MESHY_API_KEY was not available in the OS credential vault".into(),
-        });
-    };
-    validate_credential_reference(reference)?;
-    let environment = match ScopedSecretEnvironment::from_credential(
-        &OsCredentialStore,
-        reference,
-        MESHY_ENVIRONMENT_NAME,
-    ) {
-        Ok(environment) => environment,
-        Err(_) => {
-            return Ok(PostInstallActionOutcome {
-                component_id: "workflow.3d".into(),
-                state: "incomplete".into(),
-                evidence: "MESHY_API_KEY could not be loaded from the OS credential vault".into(),
-            });
+    {
+        None => None,
+        Some(reference) => {
+            validate_credential_reference(reference)?;
+            match ScopedSecretEnvironment::from_credential(
+                &OsCredentialStore,
+                reference,
+                MESHY_ENVIRONMENT_NAME,
+            ) {
+                Ok(environment) => Some(environment),
+                Err(_) => {
+                    return Ok(PostInstallActionOutcome {
+                        component_id: "workflow.3d".into(),
+                        state: "incomplete".into(),
+                        evidence: "MESHY_API_KEY could not be loaded from the OS credential vault"
+                            .into(),
+                    });
+                }
+            }
         }
+    };
+    let environment_names = if environment.is_some() {
+        vec![MESHY_ENVIRONMENT_NAME.into()]
+    } else {
+        Vec::new()
     };
     let python = match crate::process::find_path_executable(&["python.exe", "python"]) {
         Ok(python) => python,
@@ -2927,11 +2933,11 @@ fn run_reviewed_post_install_actions(
         ],
         cwd: Some(root.to_path_buf()),
         platform: Platform::Windows,
-        environment_names: vec![MESHY_ENVIRONMENT_NAME.into()],
+        environment_names,
         timeout_seconds: 30 * 60,
         max_output_bytes: 2 * 1024 * 1024,
     };
-    let run_result = spec.run(&[python], Some(&environment));
+    let run_result = spec.run(&[python], environment.as_ref());
     let cleanup_result = remove_private_verified_script(&private_script);
     let result = run_result;
     cleanup_result?;
@@ -3724,25 +3730,36 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
     {
         return Err("the installed 3D bootstrap failed its lock integrity check".into());
     }
-    let credential_reference = workflow
+    // The Meshy key is optional, as in the post-install action: without one the check covers the Tripo route's
+    // Blender stage only.
+    let environment = match workflow
         .credential_reference
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| {
-            "store MESHY_API_KEY in the OS credential vault before running the 3D check".to_string()
-        })?;
-    let reference = CredentialReference {
-        name: MESHY_ENVIRONMENT_NAME.into(),
-        provider: provider_name(Platform::Windows).into(),
-        reference: credential_reference.into(),
-        provider_id: None,
+    {
+        None => None,
+        Some(credential_reference) => {
+            let reference = CredentialReference {
+                name: MESHY_ENVIRONMENT_NAME.into(),
+                provider: provider_name(Platform::Windows).into(),
+                reference: credential_reference.into(),
+                provider_id: None,
+            };
+            Some(
+                ScopedSecretEnvironment::from_credential(
+                    &OsCredentialStore,
+                    &reference,
+                    MESHY_ENVIRONMENT_NAME,
+                )
+                .map_err(command_error)?,
+            )
+        }
     };
-    let environment = ScopedSecretEnvironment::from_credential(
-        &OsCredentialStore,
-        &reference,
-        MESHY_ENVIRONMENT_NAME,
-    )
-    .map_err(command_error)?;
+    let environment_names = if environment.is_some() {
+        vec![MESHY_ENVIRONMENT_NAME.into()]
+    } else {
+        Vec::new()
+    };
     let python =
         crate::process::find_path_executable(&["python.exe", "python"]).map_err(command_error)?;
     crate::process::validate_executable_publisher(&python, "Python Software Foundation")
@@ -3752,6 +3769,7 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
         executable: python.clone(),
         executable_sha256: Some(sha256_file(&python).map_err(command_error)?),
         args: vec![
+            "-I".into(),
             private_script.display().to_string(),
             "--project-root".into(),
             root.display().to_string(),
@@ -3760,11 +3778,11 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
         ],
         cwd: Some(root.clone()),
         platform: Platform::Windows,
-        environment_names: vec![MESHY_ENVIRONMENT_NAME.into()],
+        environment_names,
         timeout_seconds: 10 * 60,
         max_output_bytes: 2 * 1024 * 1024,
     };
-    let run_result = spec.run(&[python], Some(&environment));
+    let run_result = spec.run(&[python], environment.as_ref());
     let cleanup_result = remove_private_verified_script(&private_script);
     let result = run_result.map_err(command_error);
     cleanup_result.map_err(command_error)?;
