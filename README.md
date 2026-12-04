@@ -38,7 +38,7 @@ Cursor, and [many more coding clients](docs/36_coding_environment_catalog.md).
 
 ## Desktop app (recommended)
 
-Writes into your mod after you review every change, with a backup and **Undo changes**, and can
+Writes into your mod after you review every change, keeps a backup, offers **Undo changes** when a setup stops part way, and can
 update, repair, or remove its setup later.
 
 - Windows: [`.exe` installer](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-windows-x64-setup.exe)
@@ -84,7 +84,7 @@ the desktop app for the fuller install.
 
 Your `descriptor.mod`, `thumbnail.png`, `README.md`, and mod content are never overwritten. Importing
 only reads the folder. Updating again shows only the files you edited, and an interrupted install can
-be undone. Details in the [user guide](docs/USER_GUIDE.md#existing-mods-import-reimport-update).
+be undone. To [undo a finished setup or update](docs/USER_GUIDE.md#undo-a-finished-setup-or-update), use Git or remove the components. Details in the [user guide](docs/USER_GUIDE.md#existing-mods-import-reimport-update).
 
 ## What it installs
 
