@@ -16,9 +16,9 @@ const PHASES: Array<{ id: PhaseId; label: string }> = [
   { id: "project", label: "Project" },
   { id: "review", label: "Review" },
   { id: "components", label: "Components" },
-  { id: "integrations", label: "Integrations" },
+  { id: "integrations", label: "Workflows" },
   { id: "git", label: "Git" },
-  { id: "install", label: "Install" },
+  { id: "install", label: "Review and install" },
   { id: "ready", label: "Ready" },
 ];
 
@@ -450,10 +450,6 @@ const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?
   conflict: { title: "Resolve file conflicts", supporting: "Choose the result for each changed file before continuing." },
   recovery: { title: "Installation was interrupted", supporting: "Choose how to continue." },
 };
-
-function phaseIndex(screen: ScreenId): number {
-  return PHASES.findIndex((phase) => phase.id === SCREEN_PHASE[screen]);
-}
 
 const GENERATED_IDENTITY_FIELDS = ["projectId", "scriptPrefix", "primaryNamespace", "descriptorTags", "folderProfile"] as const;
 
@@ -1873,7 +1869,7 @@ export default function App() {
         </div>}
       </header>
       <div className="workspace">
-        <PhaseRail screen={state.screen} maintenanceMode={state.maintenanceMode} />
+        <PhaseRail screen={state.screen} maintenanceMode={state.maintenanceMode} mode={state.recoveryEntry ? undefined : state.mode} />
         <main className="main-viewport" aria-labelledby="screen-title" aria-describedby="screen-supporting" onKeyDown={closeDisclosureOnEscape}>
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
           <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan}>
@@ -1885,11 +1881,13 @@ export default function App() {
   );
 }
 
-function PhaseRail({ screen, maintenanceMode }: { screen: ScreenId; maintenanceMode?: WizardState["maintenanceMode"] }) {
+function PhaseRail({ screen, maintenanceMode, mode }: { screen: ScreenId; maintenanceMode?: WizardState["maintenanceMode"]; mode?: WizardState["mode"] }) {
   const maintenance = screen === "update" || screen === "recovery" || (screen === "conflict" && maintenanceMode !== undefined);
   const currentMaintenance = maintenance ? screen === "update" ? 1 : screen === "conflict" ? 2 : 3 : -1;
-  const current = phaseIndex(screen);
-  const phases = maintenance ? MAINTENANCE_PHASES : PHASES;
+  // A new mod has no scan to review, so its rail lists only the steps it will see.
+  const setupPhases = mode === "new" ? PHASES.filter((phase) => phase.id !== "review") : PHASES;
+  const current = setupPhases.findIndex((phase) => phase.id === SCREEN_PHASE[screen]);
+  const phases = maintenance ? MAINTENANCE_PHASES : setupPhases;
   return <nav className="phase-rail" aria-label={maintenance ? "Maintenance phases" : "Setup phases"}>
     <div className="rail-label">{maintenance ? "MANAGE" : "SETUP"}</div>
     {phases.map((phase, index) => {
