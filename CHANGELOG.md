@@ -6,6 +6,8 @@ HOI4 Mod Setup follows semantic versioning.
 
 - The 3D models workflow has the same steps on Windows, macOS and Linux, wherever the selected source version supports the system.
 - New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with the maintainer's invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
+- On Linux, the review screen now shows whether Node.js for HOI4 Agent Tools is found at /usr/bin/node. When it is missing or too old, Install stops before any file changes and says how to install Node.js 24.
+- The macOS disk image has an Applications shortcut again, so you can drag the app straight into it.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 
 ## 0.9.7 - 2026-11-28

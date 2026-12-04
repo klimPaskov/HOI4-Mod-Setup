@@ -2878,6 +2878,27 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(checkInstallationRequirements).toHaveBeenCalledTimes(2);
   });
 
+  it("says a missing Node.js must be installed first, and does not call a Node.js that setup installs missing", async () => {
+    enableTauriRuntime();
+    const plan = { plan_id: "node-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never;
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "missing", detail: "Node.js is not installed at /usr/bin/node." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
+    const { unmount } = render(<App />);
+    expect(await screen.findByText(/not installed at \/usr\/bin\/node/)).toBeInTheDocument();
+    expect(screen.getByText("Node.js for HOI4 Agent Tools is missing. Install it and choose Check again, or turn off HOI4 Agent Tools.")).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "installs", detail: "Setup installs the official Node.js 24 LTS for your Windows user." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
+    render(<App />);
+    expect(await screen.findByText("Installed by setup")).toBeInTheDocument();
+    expect(screen.getByText("The reviewed changes are ready to install.")).toBeInTheDocument();
+  });
+
   it("opens recovery instead of starting a second transaction for the same project", async () => {
     vi.mocked(buildInstallationPlanResult).mockResolvedValue({
       value: { plan_id: "new-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [] } as never,

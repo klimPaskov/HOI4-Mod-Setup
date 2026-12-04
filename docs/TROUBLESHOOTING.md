@@ -224,7 +224,7 @@ Keep the verified backup until recovery finishes.
 
 **Fix:** On Windows, Setup installs the official Node.js 24 for your user when no Node.js is installed, then prepares HOI4 Agent Tools.
 If another Node.js version is installed (the newest LTS, 26, is not supported yet), the review screen lists it and Install stops before any file changes. Install Node.js 24 LTS from [nodejs.org](https://nodejs.org/en/download), or uninstall the other version, then choose **Check again**.
-On Linux, install Node.js 22.19 or newer (or 24) from your package manager so it is at `/usr/bin/node`; see the [Linux guide](LINUX.md).
+On Linux, Setup does not install Node.js. The review screen lists the Node.js at `/usr/bin/node`, and Install stops before any file changes when it is missing or older than 22.19. Install Node.js 24 with your package manager so it is at `/usr/bin/node` (Ubuntu and Debian need the [NodeSource](https://github.com/nodesource/distributions) Node.js 24 repository first), then choose **Check again**. See the [Linux guide](LINUX.md).
 Use **Manage an existing project**, choose **Repair installation**, and review the changes before applying them so the bootstrap can run again.
 Afterward, use **Refresh checks** on **Project ready**, or **Check integration** if offered.
 
