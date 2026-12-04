@@ -9,6 +9,8 @@ import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
+import { SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
+import { ChoiceIcon, Metric } from "./ui/shared";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
 
@@ -331,16 +333,6 @@ export function buildAnalysisConfirmationValues(state: WizardState): CodexAnalys
   };
 }
 
-function ChoiceIcon({ kind }: { kind: "plus" | "search" | "sparkle" | "circle" }) {
-  const paths = {
-    plus: <><path d="M12 5v14M5 12h14" /></>,
-    search: <><circle cx="10.8" cy="10.8" r="5.6" /><path d="m15.1 15.1 4 4" /></>,
-    sparkle: <><path d="m12 3 1.6 6.4L20 11l-6.4 1.6L12 19l-1.6-6.4L4 11l6.4-1.6L12 3Z" /></>,
-    circle: <><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2" /></>,
-  };
-  return <span className="choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[kind]}</svg></span>;
-}
-
 export const initialState: WizardState = {
   screen: "welcome",
   mode: "new",
@@ -430,20 +422,20 @@ const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
 };
 
 const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
-  welcome: { title: "Start a mod project", supporting: "Choose a starting point." },
-  description: { title: "Describe the mod", supporting: "A few sentences are enough." },
-  identity: { title: "Project identity", supporting: "Confirm the names and paths used by HOI4 and the generated project." },
+  welcome: SCREEN_COPY.welcome,
+  description: SCREEN_COPY.description,
+  identity: { ...SCREEN_COPY.identity, supporting: "Confirm the names and paths used by HOI4 and the generated project." },
   scan: { title: "Scanning project", supporting: "Checking the mod's setup files.", status: { label: "Scanning", tone: "info" } },
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
   environments: { title: "Coding environments", supporting: "Choose the client that should be primary, then add any other clients you use." },
   "live-testing": { title: "Live testing", supporting: "Choose how your coding clients can test the running game." },
   "image-generation": { title: "Image generation", supporting: "Choose how your coding clients can create or edit mod artwork." },
-  components: { title: "Choose what to install", supporting: "Recommended components are selected.", status: { label: "Recommended", tone: "info" } },
+  components: { ...SCREEN_COPY.components, status: { label: "Recommended", tone: "info" } },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
   mesh: { title: "3D model workflow", supporting: "Tripo models need no key. Add a Meshy key only for old Meshy jobs.", status: { label: "Key optional", tone: "info" } },
   mcp: { title: "MCP and credentials", supporting: "Review detected servers and required variables.", status: { label: "Review", tone: "info" } },
   git: { title: "Choose Git setup", supporting: "Keep your project local or connect it online." },
-  "dry-run": { title: "Review changes", supporting: "Review the files and folders to install.", status: { label: "Before installation", tone: "info" } },
+  "dry-run": { ...SCREEN_COPY.dryRun, supporting: "Review the files and folders to install.", status: { label: "Before installation", tone: "info" } },
   install: { title: "Installing components", supporting: "Installing the reviewed changes." },
   ready: { title: "Project ready", supporting: "Setup checks passed.", status: { label: "Ready for agentic development", tone: "pass" } },
   update: { title: "Update and repair", supporting: "Manage the installed workflow." },
@@ -2557,10 +2549,10 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
   };
   return <div className="stack wide welcome-screen"><div className="choice-grid">
     <button type="button" className={`choice-card ${state.mode === "new" ? "selected" : ""}`} aria-pressed={state.mode === "new"} onClick={() => chooseMode("new")}>
-      <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" /><h2>Create new mod</h2><p>Start from a short description.</p>
+      <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" /><h2>{WELCOME_CHOICES.new.title}</h2><p>{WELCOME_CHOICES.new.detail}</p>
     </button>
     <button type="button" className={`choice-card ${state.mode === "existing" ? "selected" : ""}`} aria-pressed={state.mode === "existing"} onClick={() => chooseMode("existing")}>
-      <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" /><h2>Import existing mod</h2><p>Scan the project without changing it.</p>
+      <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" /><h2>{WELCOME_CHOICES.existing.title}</h2><p>{WELCOME_CHOICES.existing.detail}</p>
     </button>
   </div><section><div className="section-label">Setup assistant</div><div className="panel recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in to Claude.</p>}
@@ -4608,7 +4600,6 @@ function Progress({ value, label, valueText }: { value?: number; label: string; 
   return <div className={`progress ${bounded === undefined ? "indeterminate" : ""}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuetext={valueText ?? (bounded === undefined ? "In progress" : `${bounded}% complete`)} {...(bounded === undefined ? {} : { "aria-valuenow": bounded })}><span style={bounded === undefined ? undefined : { width: `${bounded}%` }} /></div>;
 }
 function ToggleRow({ label, detail, checked, disabled = false, onChange }: { label: string; detail: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) { return <button type="button" className="toggle-row" role="switch" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => onChange(!checked)}><span className="toggle-copy"><strong>{label}</strong><small>{detail}</small></span><span className={`toggle ${checked ? "on" : ""}`} aria-hidden="true"><i /></span></button>; }
-function Metric({ label, value, tone }: { label: string; value: string; tone: StatusTone }) { return <div className={`metric metric-${tone}`}><span>{label}</span><strong>{value}</strong></div>; }
 function ChangeRow({ title, detail, value, status }: { title: string; detail: string; value?: string; status?: string }) { return <div className="change-row"><span className="change-icon">◆</span><span><strong>{title}</strong><small className="mono">{detail}</small></span>{value && <span className="size">{value}</span>}{status && <Status label={status} tone="review" />}</div>; }
 function CheckRow({ label, status, tone }: { label: string; status: string; tone: StatusTone }) { return <div className="check-row"><strong>{label}</strong><Status label={status} tone={tone} /></div>; }
 function ActionTile({ title, detail, onClick }: { title: string; detail: string; onClick: () => void }) { return <button className="action-tile" onClick={onClick}><ChoiceIcon kind="sparkle" /><strong>{title}</strong><p>{detail}</p></button>; }

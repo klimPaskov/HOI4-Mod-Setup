@@ -3,6 +3,7 @@
 // they can be chosen.
 
 import type { Comparison, Decision, ExportEntry } from "../protocol";
+import { Metric } from "../../ui/shared";
 
 interface Props {
   entries: ExportEntry[];
@@ -97,14 +98,21 @@ export default function ReviewStep(props: Props) {
   const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} addsAgents={entries.some((item) => item.path === "AGENTS.md" && item.action === "create")} />;
   return (
     <div className="stack">
+      {/* The desktop's change review tiles, from the same component. */}
+      <div className="metric-grid web-metrics">
+        <Metric label="Create" value={String(count("create"))} tone="pass" />
+        <Metric label="Update" value={String(count("update") + count("restore"))} tone="info" />
+        {count("remove") > 0 && <Metric label="Delete" value={String(count("remove"))} tone="review" />}
+        <Metric label="Skip" value={String(count("unchanged") + count("modified") + count("release") + own.length)} tone="review" />
+        <Metric label="Conflicts" value={String(decide.length)} tone={decide.length > 0 ? "block" : "pass"} />
+      </div>
       <section className="panel">
-        <ul className="web-counts">
-          {GROUPS.filter((group) => count(group.action) > 0 && (existing || group.action !== "unchanged")).map((group) => (
-            <li key={group.action}><strong>{count(group.action)}</strong> {group.title.toLowerCase()}</li>
-          ))}
-          {own.length > 0 && <li><strong>{own.length}</strong> of your own files kept</li>}
-          {decide.length > 0 && <li><strong>{decide.length}</strong> need a decision</li>}
-        </ul>
+        {(own.length > 0 || decide.length > 0) && (
+          <ul className="web-counts">
+            {own.length > 0 && <li><strong>{own.length}</strong> of your own files kept</li>}
+            {decide.length > 0 && <li><strong>{decide.length}</strong> need a decision</li>}
+          </ul>
+        )}
         {decide.map(row)}
         {own.length > 0 && (
           <details className="manifest-details">
