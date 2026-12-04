@@ -2672,9 +2672,11 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\atlantis_rising" } });
 
-    expect(await screen.findByText("Stage 8 of 12")).toBeInTheDocument();
+    expect(await screen.findByText("Interrupted")).toBeInTheDocument();
+    expect(screen.queryByText(/^Stage d+ of d+$/)).not.toBeInTheDocument();
+    expect(screen.getByText("Step 8 of 12")).toBeInTheDocument();
     expect(screen.getByText(/Backup checked.*Project changes had not started.*3 files prepared/)).toBeInTheDocument();
-    expect(screen.getByText("Check the prepared files", { selector: "code" })).toBeInTheDocument();
+    expect(screen.getByText("Check the prepared files", { selector: ".recovery-checkpoint-name" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /continue setup/i }).find((button) => button.classList.contains("recovery-card"))).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /discard prepared files/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /undo changes/i })).not.toBeInTheDocument();
@@ -2686,7 +2688,8 @@ describe("HOI4 Mod Setup wizard", () => {
     // who never opens Details still learns why setup stopped.
     expect(screen.getByText("What stopped setup")).toBeInTheDocument();
     const failureMessages = screen.getAllByText(/Launcher descriptor path did not match the selected project root/);
-    expect(failureMessages).toHaveLength(2);
+    // Said once, in the callout, not again under Details.
+    expect(failureMessages).toHaveLength(1);
     const failureMessage = failureMessages[failureMessages.length - 1];
     expect(failureMessage).toHaveTextContent("[REDACTED]");
     expect(new TextEncoder().encode(failureMessage.textContent ?? "").length).toBeLessThanOrEqual(2048);

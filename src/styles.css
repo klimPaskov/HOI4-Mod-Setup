@@ -388,7 +388,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .recovery-state span { color: #c9aa61; }
 .recovery-checkpoint { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 16px; }
 .recovery-checkpoint > div { min-width: 0; display: grid; gap: 4px; }
-.recovery-checkpoint code { min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+.recovery-checkpoint-name { display: block; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
 .recovery-checkpoint > details { position: static; border: 0; }
 .recovery-checkpoint > details > summary { min-height: 32px; padding: 6px 4px; color: #9db5ff; font-size: 12px; }
 .recovery-checkpoint > details[open] { grid-column: 1 / -1; }
