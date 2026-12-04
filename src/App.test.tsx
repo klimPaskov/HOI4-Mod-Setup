@@ -1817,6 +1817,16 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(screen.getByRole("button", { name: /open in codex/i })).toBeDisabled();
   });
 
+  it("shows running readiness checks in a neutral colour, and red only for a blocked project", () => {
+    const { container, rerender } = render(<Ready state={{ ...readyState(), readiness: null }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Checking readiness" })).toBeInTheDocument();
+    expect(container.querySelector(".ready-banner")).toHaveClass("checking");
+    expect(container.querySelector(".ready-banner")).not.toHaveClass("block");
+
+    rerender(<Ready state={{ ...readyState(), readiness: { openInCodex: false, coreReady: false, blockingCheckIds: ["descriptor.project"], checks: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(container.querySelector(".ready-banner")).toHaveClass("block");
+  });
+
   it("shows selected portrait provider guidance only after core setup succeeds", () => {
     const { rerender } = render(<Ready state={{ ...readyState(), readiness: null }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.queryByRole("link", { name: /portrait workflow/i })).not.toBeInTheDocument();

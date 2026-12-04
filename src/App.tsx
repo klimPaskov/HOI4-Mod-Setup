@@ -4211,7 +4211,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   };
   return (
     <div className="stack">
-      <section className={`ready-banner ${coreReady ? "pass" : "block"}`} aria-live="polite">
+      <section className={`ready-banner ${readinessPending ? "checking" : coreReady ? "pass" : "block"}`} aria-live="polite" aria-busy={readinessPending || undefined}>
         <span className="ready-icon">{readinessPending ? "…" : coreReady ? "✓" : "!"}</span>
         <div>
           <h2>{readinessPending ? "Checking readiness" : `${state.identity.displayName || "Project"} ${coreReady ? "is ready" : "needs review"}`}</h2>
@@ -4267,6 +4267,51 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
  * `hoi4-imagegen login` and reads `login-status`; the program opens the browser
  * and keeps its tokens in the operating-system keychain.
  */
+/** hoi4-imagegen prints its sign-in notice as plain text: a first line, then "* " points whose lines are
+ * wrapped for a terminal. This reads it back into a title, whole points and any plain paragraphs, so the
+ * Ready page can show real list items instead of the terminal's asterisks and wrap indents. */
+export function parseRiskNote(text: string): { title?: string; blocks: Array<{ kind: "points"; items: string[] } | { kind: "text"; text: string }> } {
+  const blocks: Array<{ kind: "points"; items: string[] } | { kind: "text"; text: string }> = [];
+  let title: string | undefined;
+  let current: { kind: "points"; items: string[] } | { kind: "text"; text: string } | undefined;
+  const join = (left: string, right: string) => (left ? `${left} ${right}` : right);
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line) { current = undefined; continue; }
+    const point = /^[*\u2022-]\s+(.*)$/.exec(line);
+    if (point) {
+      if (current?.kind !== "points") { current = { kind: "points", items: [] }; blocks.push(current); }
+      current.items.push(point[1]);
+    } else if (current?.kind === "points") {
+      current.items[current.items.length - 1] = join(current.items[current.items.length - 1], line);
+    } else if (current?.kind === "text") {
+      current.text = join(current.text, line);
+    } else if (title === undefined && !blocks.length) {
+      title = line;
+      current = undefined;
+    } else {
+      current = { kind: "text", text: line };
+      blocks.push(current);
+    }
+  }
+  return { title, blocks };
+}
+
+// Backticks in the notice mark a command, shown as code rather than as raw backticks.
+const noticeInline = (text: string) => text.split(/`([^`]+)`/).map((part, index) => index % 2 ? <code key={index}>{part}</code> : part);
+
+function RiskNote({ text }: { text: string }) {
+  const { title, blocks } = parseRiskNote(text);
+  return <section className="imagegen-risk" role="note" aria-label={title ?? "Sign-in notice"}>
+    {title && <p className="imagegen-risk-title"><span className="status-symbol" aria-hidden="true">!</span> {title}</p>}
+    <div className="imagegen-risk-body" tabIndex={0}>
+      {blocks.map((block, index) => block.kind === "points"
+        ? <ul key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{noticeInline(item)}</li>)}</ul>
+        : <p key={index}>{noticeInline(block.text)}</p>)}
+    </div>
+  </section>;
+}
+
 // A project's sign-in is started automatically once per app session; a later visit to the Ready
 // screen only shows the status and the button.
 const autoSignInAttempted = new Set<string>();
@@ -4313,7 +4358,7 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   if (!isTauriRuntime() || !projectRoot) return null;
   return <div className="ready-check-list imagegen-sign-in">
     <CheckRow label="Image sign-in" status={busy ? "Waiting for the browser" : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking"} tone={status?.signed_in ? "pass" : "muted"} />
-    {riskNote && !status?.signed_in && <p className="ready-panel-note muted" role="note" style={{ whiteSpace: "pre-wrap" }}>{riskNote}</p>}
+    {riskNote && !status?.signed_in && <RiskNote text={riskNote} />}
     {!status?.signed_in && !busy && status && <button type="button" className="button secondary ready-panel-action" onClick={() => void signIn()}>{error ? "Try again" : "Sign in with ChatGPT"}</button>}
     <p className="ready-panel-note muted">{status?.signed_in ? "hoi4-imagegen can make images with your ChatGPT plan." : busy ? riskNote ? "Your browser opens the ChatGPT sign-in. Finishing it accepts the notice above." : "Your browser opens the ChatGPT sign-in." : "Signing in to ChatGPT is optional. You can pick another backend later in Update and repair."}</p>
     {status && !status.signed_in && !busy && status.detail && <p className="ready-panel-note muted" role="status">{status.detail}</p>}

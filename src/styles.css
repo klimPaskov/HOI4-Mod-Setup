@@ -420,6 +420,9 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .plan-preparation-meta span:last-child { text-align: right; }
 .ready-banner { min-width: 0; display: flex; align-items: center; gap: 18px; padding: 22px; border: 1px solid; border-radius: 13px; overflow-wrap: anywhere; }.ready-banner > :not(.ready-icon) { min-width: 0; }.ready-banner.pass { border-color: #1d6f5a; background: rgba(40, 164, 119, .09); }.ready-banner.block { border-color: #74384a; background: rgba(190, 73, 99, .08); }
 .ready-icon { width: 44px; height: 44px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: #07150f; background: var(--green); font-size: 22px; font-weight: 900; }.ready-banner.block .ready-icon { color: white; background: var(--red); }
+/* Checks still running are not a problem: an accent ring, never the red of a blocked project. */
+.ready-banner.checking { border-color: #2f4778; background: rgba(93, 137, 255, .07); }
+.ready-banner.checking .ready-icon { color: var(--blue); background: transparent; border: 2px solid var(--blue); }
 .ready-banner h2 { margin: 0 0 3px; font-size: 20px; }.ready-banner p { margin: 0; color: var(--muted); font-size: 13px; }.ready-banner .button { margin-left: auto; }.ready-action { display: grid; justify-items: end; gap: 7px; margin-left: auto; }.ready-action .button { margin-left: 0; }.ready-action-message { max-width: 360px; text-align: right; }
 .completion-panel { min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 18px; text-align: left; }.completion-panel h2 { margin: 0 0 5px; font-size: 22px; }.completion-panel p { margin: 0; color: var(--muted); }
 .ready-options-panel { display: grid; gap: 14px; padding: 0 16px 16px; }
@@ -429,6 +432,14 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 /* The image sign-in block spans the panel like the check list, so its own text keeps the row inset. */
 .imagegen-sign-in > .ready-panel-note { margin: 0; padding: 0 16px 12px !important; font-size: 13px; line-height: 1.5; }
 .imagegen-sign-in > .ready-panel-action { margin: 4px 16px 12px; }
+/* The sign-in notice: a titled block inside the card, its points as a list, its height bounded so the page stays calm. */
+.imagegen-risk { margin: 0 16px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); }
+.imagegen-risk-title { margin: 0; padding: 10px 12px 8px; font-size: 13px; font-weight: 600; color: var(--muted-strong); }
+.imagegen-risk-body { max-height: 168px; overflow-y: auto; padding: 0 12px 18px; font-size: 13px; line-height: 1.5; color: var(--muted); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
+.imagegen-risk-body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.imagegen-risk-title .status-symbol { color: var(--amber); }
+.imagegen-risk-body ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.imagegen-risk-body p { margin: 6px 0 0; }
 .portrait-workflow-note { padding: 0; color: var(--muted-strong); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .portrait-workflow-note a { color: #a9bdff; font-weight: 700; text-underline-offset: 3px; }
 .portrait-workflow-note a:hover { color: white; }
