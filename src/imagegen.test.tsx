@@ -46,6 +46,15 @@ describe("hoi4-imagegen sign-in step", () => {
     expect(imagegenSignIn).toHaveBeenCalledTimes(1);
   });
 
+  it("points at the notice only when there is one to read", async () => {
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: false, detail: "" } });
+    vi.mocked(imagegenLoginRiskNote).mockResolvedValue({ value: null });
+    vi.mocked(imagegenSignIn).mockReturnValue(new Promise(() => {}));
+    render(<ImagegenSignIn projectRoot="C:/mods/no_notice" autoStart />);
+    expect(await screen.findByText("Your browser opens the ChatGPT sign-in.")).toBeInTheDocument();
+    expect(screen.queryByText(/accepts the notice above/)).not.toBeInTheDocument();
+  });
+
   it("starts the sign-in once per project, not on every visit", async () => {
     vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: false, detail: "" } });
     vi.mocked(imagegenLoginRiskNote).mockResolvedValue({ value: "Risk: unofficial route." });

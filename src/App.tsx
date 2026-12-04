@@ -4231,7 +4231,7 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
     <CheckRow label="Image sign-in" status={busy ? "Waiting for the browser" : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking"} tone={status?.signed_in ? "pass" : "muted"} />
     {riskNote && !status?.signed_in && <p className="ready-panel-note muted" role="note" style={{ whiteSpace: "pre-wrap" }}>{riskNote}</p>}
     {!status?.signed_in && !busy && status && <button type="button" className="button secondary ready-panel-action" onClick={() => void signIn()}>{error ? "Try again" : "Sign in with ChatGPT"}</button>}
-    <p className="ready-panel-note muted">{status?.signed_in ? "hoi4-imagegen can make images with your ChatGPT plan." : busy ? "Your browser opens the ChatGPT sign-in. Finishing it accepts the notice above." : "Signing in to ChatGPT is optional. You can pick another backend later in Update and repair."}</p>
+    <p className="ready-panel-note muted">{status?.signed_in ? "hoi4-imagegen can make images with your ChatGPT plan." : busy ? riskNote ? "Your browser opens the ChatGPT sign-in. Finishing it accepts the notice above." : "Your browser opens the ChatGPT sign-in." : "Signing in to ChatGPT is optional. You can pick another backend later in Update and repair."}</p>
     {status && !status.signed_in && !busy && status.detail && <p className="ready-panel-note muted" role="status">{status.detail}</p>}
     {error && <p className="ready-panel-note" role="alert">{error}</p>}
   </div>;
