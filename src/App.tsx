@@ -421,7 +421,7 @@ const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
   recovery: "install",
 };
 
-const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
+export const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
   welcome: SCREEN_COPY.welcome,
   description: SCREEN_COPY.description,
   identity: { ...SCREEN_COPY.identity, supporting: "Confirm the names and paths used by HOI4 and the generated project." },
