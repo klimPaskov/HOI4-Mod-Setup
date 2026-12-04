@@ -503,6 +503,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     return undefined;
   };
 
+  // B1 (D-223): the details open as a summary card. The fields stay one click
+  // away under Edit details, and open by themselves when something needs fixing.
+  const [editDetails, setEditDetails] = useState(false);
   const identityProblem = useMemo(() => {
     if (!identity.displayName.trim()) return "Enter the mod name.";
     if (!PROJECT_ID.test(identity.projectId)) return "The mod ID must start with a lowercase letter and use only lowercase letters, digits, and underscores.";
@@ -1111,7 +1114,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   )}
                   <button type="button" className="text-button" disabled={busy !== null} onClick={analyze}>Ask {assistantName} again</button>
                 </section>}
-                <div className="panel form-panel">
+                <section className="panel web-identity-summary" aria-label="Project summary">
+                  <h2 className="panel-title">{identity.displayName.trim() || "Untitled mod"}</h2>
+                  <dl>
+                    <div><dt className="field-label">Mod ID</dt><dd className="mono">{identity.projectId || "Not set"}</dd></div>
+                    <div><dt className="field-label">Event namespace and script prefix</dt><dd className="mono">{identity.primaryNamespace || "Not set"} · {identity.scriptPrefix || "Not set"}</dd></div>
+                    <div><dt className="field-label">Launcher tags</dt><dd>{identity.descriptorTags.length ? identity.descriptorTags.join(", ") : "None"}</dd></div>
+                    {identity.author.trim() && <div><dt className="field-label">Author</dt><dd>{identity.author}</dd></div>}
+                  </dl>
+                  {identityProblem && <p className="status-review"><span className="status-symbol" aria-hidden="true">!</span> {identityProblem}</p>}
+                </section>
+                <details className="panel form-panel web-identity-edit" open={editDetails || identityProblem !== null || !analysis} onToggle={(event) => { const open = event.currentTarget.open; if (open !== editDetails) setEditDetails(open); }}>
+                  <summary className="details">Edit details</summary>
                   <div className="form-grid">
                     <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} badge={badge("displayName", "display_name")} />
                     <TextField label="Mod ID" value={identity.projectId} onChange={(value) => updateIdentity("projectId", value.toLowerCase())} mono badge={badge("projectId")} />
@@ -1142,7 +1156,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     </label>
                     {thumbnail && <button type="button" className="text-button" onClick={() => setThumbnail(null)}>Remove</button>}
                   </div>
-                </div>
+                </details>
               </Screen>
             )}
 
@@ -1245,7 +1259,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
               {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={startContinue}>Continue</button>}
               {step === "describe" && <button type="button" className="button primary" disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={analyze}>Continue</button>}
-              {step === "details" && <button type="button" className="button primary" disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={goToComponents}>Continue</button>}
+              {step === "details" && <button type="button" className="button primary" disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={goToComponents}>{analysis ? "Looks good" : "Continue"}</button>}
               {step === "components" && (hasIntegrations
                 ? <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={() => setStep("integrations")}>Continue</button>
                 : <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={prepare}>Download and review</button>)}

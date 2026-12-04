@@ -110,7 +110,8 @@ test("the assistant fills a new mod and it reaches the component choice with the
   await newModDetails(page);
   await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
   await expect(page.getByLabel(/Event namespace/)).toHaveValue("ecm");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("region", { name: "Project summary" })).toContainText("iron_dawn");
+  await page.getByRole("button", { name: "Looks good" }).click();
   await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByLabel("Primary")).not.toHaveValue("");
   expect(errors).toEqual([]);
@@ -120,7 +121,7 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
   test.skip(browserName !== "chromium", "The full download runs once; the other engines cover the core above.");
   const errors = await prepare(page);
   await newModDetails(page);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Looks good" }).click();
   await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Continue" }).click();
   // Format 6 sources offer image, portrait, and live-testing integrations.

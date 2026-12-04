@@ -277,8 +277,13 @@ describe("web edition", () => {
     const turn = calls.find((call) => call.op === "assistantTurn")!.args as CoreOperations["assistantTurn"]["args"];
     expect(turn.request.brief).toBe("Balkan nations rise in 1936 through events and decisions.");
     expect(turn.request.constraints).toMatchObject({ requested_mod_name: "Iron Dawn", component_registry: { component_ids: ["workflow.super_events"] } });
+    // B1: the values show as a summary card, with the fields closed under Edit details.
+    const summary = screen.getByRole("region", { name: "Project summary" });
+    expect(within(summary).getByRole("heading", { name: "Iron Dawn" })).toBeInTheDocument();
+    expect(within(summary).getByText("suggested_id")).toBeInTheDocument();
+    expect((screen.getByText("Edit details").closest("details") as HTMLDetailsElement).open).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
     expect(screen.getByLabelText("Primary")).toHaveValue("claude_code");
     // The assistant's recommendation is preselected.
@@ -339,7 +344,7 @@ describe("web edition", () => {
     expect(screen.getByRole("heading", { name: "Start a mod project" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Project identity" });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
     expect(await screen.findByRole("button", { name: "Compare" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Compare" }));
@@ -381,7 +386,7 @@ describe("web edition", () => {
     expect(turn.request.evidence.map((item) => item.reference)).toEqual(["context-1"]);
     expect(turn.request.evidence[0].path).toBe("@context/1-lore.md");
 
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
     await screen.findByRole("heading", { name: "Review changes" });
     const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
@@ -479,7 +484,7 @@ describe("web edition", () => {
     chooseAssistant();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Project identity" });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
     await screen.findByRole("heading", { name: "Review changes" });
     return core;
@@ -589,6 +594,20 @@ describe("web edition", () => {
     await waitFor(() => expect(leave()).toBe(true));
   });
 
+  it("opens Edit details by itself and says why when a value needs fixing", async () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    const edit = screen.getByText("Edit details").closest("details") as HTMLDetailsElement;
+    expect(edit.open).toBe(false);
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText(/Mod ID/), { target: { value: "1bad" } });
+    expect(edit.open).toBe(true);
+    expect(within(screen.getByRole("region", { name: "Project summary" })).getByText(/The mod ID must start with a lowercase letter/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+  });
+
   it("starts the next mod from a clean page, keeping only the assistant choice", async () => {
     await existingToReview({ export: () => [entry("AGENTS.md", "core.agents", "create")] });
     stubDownloads();
@@ -607,7 +626,7 @@ describe("web edition", () => {
     const { client, calls } = fakeCore({ preview: () => integrationsPreview });
     render(<WebApp client={client} />);
     await describeNewMod();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     await screen.findByRole("heading", { name: "Choose what to install" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
@@ -636,7 +655,7 @@ describe("web edition", () => {
     const { client, calls } = fakeCore({ preview: () => comfy });
     render(<WebApp client={client} />);
     await describeNewMod();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     await screen.findByRole("heading", { name: "Choose what to install" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Choose integrations" });
@@ -787,7 +806,7 @@ describe("web edition", () => {
     chooseAssistant();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     fireEvent.change(await screen.findByLabelText("Your computer"), { target: { value: "linux" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Download and review" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
@@ -832,7 +851,7 @@ describe("web edition", () => {
     const { client } = fakeCore({ download: () => { throw new Error("SHA-256 mismatch for AGENTS.md"); } });
     render(<WebApp client={client} />);
     await describeNewMod();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("SHA-256 mismatch");
     // An error that is not the assistant's offers nothing about it.
