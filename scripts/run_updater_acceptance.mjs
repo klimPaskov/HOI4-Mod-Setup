@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
+import { cleanAppEnvironment, downloadPublic, fileHash, githubJson, requireDisposableLinux, requireHostedWindows, sanitizeReport } from "./released_e2e_support.mjs";
+import { freePort } from "./linux_webdriver.mjs";
+
+// The in-app updater on a real published release: install the release before the latest one, start it with an
+// isolated profile, and let it find the latest release in latest.json, verify it, install it and restart. Windows
+// uses the signed NSIS installer, Linux the AppImage. Nothing here is a candidate build: both ends are published,
+// signed releases, so this checks the update route users actually take. The .deb route asks for elevation through
+// pkexec, which needs a desktop polkit agent, so it is a manual check.
+const platform = process.platform === "win32" ? "windows" : "linux";
+if (platform === "windows") requireHostedWindows(); else requireDisposableLinux();
+const token = process.env.GITHUB_TOKEN;
+for (const name of Object.keys(process.env)) {
+  if (/TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTHORIZATION|API.?KEY|^ACTIONS_/i.test(name)) delete process.env[name];
+}
+const exec = promisify(execFile);
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const repository = resolve(import.meta.dirname, "..");
+const output = resolve(repository, "test-results", `updater-${platform}`);
+await mkdir(output, { recursive: true });
+const workRoot = await mkdtemp(join(process.env.RUNNER_TEMP ?? "/tmp", "hoi4-updater-"));
+const profile = join(workRoot, "profile");
+for (const part of ["home", "config", "data", "cache", "state", "temp"]) await mkdir(join(profile, part), { recursive: true });
+const result = { platform, steps: [], success: false };
+const step = (name, evidence = {}) => { result.steps.push({ name, at: new Date().toISOString(), ...evidence }); console.log(`updater ${platform}: ${name}`); };
+async function waitUntil(check, ms, label) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) { try { const value = await check(); if (value) return value; } catch (error) { last = error; } await pause(2000); }
+  throw new Error(`Timed out: ${label}${last ? ` (${last.message})` : ""}`);
+}
+
+const releases = (await githubJson("/repos/klimPaskov/HOI4-Mod-Setup/releases?per_page=10", token)).filter((release) => !release.draft && !release.prerelease);
+const [latest, previous] = releases;
+assert.ok(latest && previous, "two published releases are needed");
+const latestVersion = latest.tag_name.replace(/^v/, "");
+const manifest = await (await fetch(`https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/latest.json`)).json();
+assert.equal(manifest.version, latestVersion, "latest.json names the latest release");
+result.from = previous.tag_name; result.to = latest.tag_name;
+step("latest.json names the latest release", { from: previous.tag_name, to: latest.tag_name });
+const asset = (release, name) => release.assets.find((item) => item.name === name);
+const cleanups = [];
+let failure;
+
+async function windows() {
+  const { assertWindowsInstallerRegistryIsClean, cleanupWindowsInstallerRegistry, resolveSystemPowerShellPath, uninstallKey, windowsRegistry } = await import("./windows_installer_registry.mjs");
+  const { configureHostedWebView } = await import("./released_e2e_windows.mjs");
+  const { chromium } = await import("@playwright/test");
+  const installer = join(workRoot, "previous-setup.exe");
+  const source = asset(previous, "HOI4-Mod-Setup-windows-x64-setup.exe");
+  await downloadPublic(source.browser_download_url, installer, 64 * 1024 * 1024);
+  const powershell = resolveSystemPowerShellPath();
+  const signer = async (path) => (await exec(powershell, ["-NoProfile", "-NonInteractive", "-Command",
+    "$s=Get-AuthenticodeSignature -LiteralPath $env:TARGET; if ($s.Status -ne 'Valid') { throw ('signature ' + $s.Status) }; $s.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)"],
+  { env: { ...process.env, TARGET: path }, windowsHide: true, timeout: 60_000 })).stdout.trim();
+  const fileVersion = async (path) => (await exec(powershell, ["-NoProfile", "-NonInteractive", "-Command", "(Get-Item -LiteralPath $env:TARGET).VersionInfo.ProductVersion"],
+    { env: { ...process.env, TARGET: path }, windowsHide: true, timeout: 30_000 })).stdout.trim();
+  step("the previous installer is signed", { signer: await signer(installer) });
+  const installRoot = join(workRoot, "installed");
+  await assertWindowsInstallerRegistryIsClean();
+  cleanups.push(async () => {
+    const uninstaller = join(installRoot, "uninstall.exe");
+    await exec("taskkill.exe", ["/IM", "hoi4-mod-setup.exe", "/T", "/F"], { windowsHide: true }).catch(() => {});
+    if (existsSync(uninstaller)) await exec(uninstaller, ["/S"], { windowsHide: true, timeout: 120_000 }).catch(() => {});
+    for (let i = 0; i < 60 && await windowsRegistry.keyExists(uninstallKey); i += 1) await pause(1000);
+    await cleanupWindowsInstallerRegistry({ workRoot, installRoot, tempRoot: process.env.RUNNER_TEMP });
+  });
+  await exec(installer, ["/S", `/D=${installRoot}`], { windowsHide: true, timeout: 120_000 });
+  const executable = join(installRoot, "hoi4-mod-setup.exe");
+  const before = await fileVersion(executable);
+  step("the previous release is installed", { productVersion: before });
+  assert.ok(before.startsWith(previous.tag_name.replace(/^v/, "")), `installed ${before}`);
+  const port = await freePort();
+  const env = cleanAppEnvironment(profile, port, join(profile, "webview"));
+  const clearPolicy = await configureHostedWebView(env);
+  cleanups.unshift(async () => clearPolicy());
+  const app = spawn(executable, [], { cwd: workRoot, env, stdio: "ignore", windowsHide: true });
+  const seen = new Set();
+  let browser;
+  try {
+    await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 90_000, "CDP");
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    const page = await waitUntil(async () => browser.contexts().flatMap((context) => context.pages()).find((candidate) => /tauri\.localhost/.test(candidate.url())), 30_000, "page");
+    // Watch the titlebar status until the app exits for the install.
+    await waitUntil(async () => {
+      try { const text = await page.locator(".app-update").innerText({ timeout: 1000 }); if (text.trim()) seen.add(text.trim()); } catch { /* the page is closing */ }
+      if (app.exitCode !== null) return true;
+      if ([...seen].some((text) => /Update failed/.test(text))) throw new Error(`the update failed: ${[...seen].join(" | ")}`);
+      return false;
+    }, 10 * 60_000, "the app leaves to install the update");
+  } finally { await browser?.close().catch(() => {}); }
+  step("the running app showed the update and left to install it", { titlebar: [...seen] });
+  assert.ok([...seen].some((text) => text.includes(latestVersion)), "the titlebar named the new version");
+  const after = await waitUntil(async () => { const version = await fileVersion(executable); return version.startsWith(latestVersion) && version; }, 10 * 60_000, "the installed version changes");
+  step("the installed app is now the latest release", { productVersion: after, signer: await signer(executable) });
+  // The installer restarts the app. The policy still opens CDP on the same port, so look at the restarted window.
+  const restarted = await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 120_000, "the restarted app").catch(() => false);
+  if (restarted) {
+    const again = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    const page = await waitUntil(async () => again.contexts().flatMap((context) => context.pages()).find((candidate) => /tauri\.localhost/.test(candidate.url())), 30_000, "restarted page");
+    const heading = await waitUntil(async () => (await page.locator("#screen-title").innerText({ timeout: 2000 })).trim(), 60_000, "first screen");
+    await pause(15_000);
+    const chip = await page.locator(".app-update").innerText({ timeout: 2000 }).catch(() => "");
+    await again.close();
+    step("the app restarted on its first screen and offers no further update", { heading, titlebar: chip });
+    assert.equal(heading, "Start a mod project");
+    assert.ok(!/available|Installing/.test(chip), `still offers an update: ${chip}`);
+  } else {
+    step("the installer did not restart the app with the debugging port; the updated app was started by the test instead");
+    const again = spawn(executable, [], { cwd: workRoot, env, stdio: "ignore", windowsHide: true });
+    await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 90_000, "updated app");
+    again.kill();
+  }
+}
+
+async function linux() {
+  const name = "HOI4-Mod-Setup-linux-x64.AppImage";
+  const appImage = join(workRoot, "HOI4-Mod-Setup.AppImage");
+  const latestCopy = join(workRoot, "latest.AppImage");
+  await downloadPublic(asset(previous, name).browser_download_url, appImage, 256 * 1024 * 1024);
+  await downloadPublic(asset(latest, name).browser_download_url, latestCopy, 256 * 1024 * 1024);
+  const previousHash = await fileHash(appImage);
+  const latestHash = await fileHash(latestCopy);
+  await rm(latestCopy);
+  assert.notEqual(previousHash, latestHash);
+  await chmod(appImage, 0o755);
+  step("the previous AppImage is downloaded", { previousHash, latestHash });
+  const keep = ["PATH", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "LANG", "WEBKIT_DISABLE_DMABUF_RENDERER"];
+  const env = { ...Object.fromEntries(keep.filter((key) => process.env[key]).map((key) => [key, process.env[key]])),
+    HOME: join(profile, "home"), XDG_CONFIG_HOME: join(profile, "config"), XDG_DATA_HOME: join(profile, "data"), XDG_CACHE_HOME: join(profile, "cache"), XDG_STATE_HOME: join(profile, "state"), TMPDIR: join(profile, "temp") };
+  const app = spawn(appImage, [], { cwd: workRoot, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const log = [];
+  app.stdout.on("data", (chunk) => log.push(String(chunk))); app.stderr.on("data", (chunk) => log.push(String(chunk)));
+  cleanups.push(async () => {
+    try { process.kill(-app.pid, "SIGKILL"); } catch { /* gone */ }
+    await exec("pkill", ["-KILL", "-f", appImage]).catch(() => {});
+  });
+  const replaced = await waitUntil(async () => existsSync(appImage) && await fileHash(appImage) === latestHash, 10 * 60_000, "the AppImage is replaced by the latest release").catch((error) => { result.appLog = log.join("").slice(-3000); throw error; });
+  step("the AppImage file is now byte-identical to the latest release", { sha256: latestHash, replaced: Boolean(replaced) });
+  const running = await waitUntil(async () => {
+    const { stdout } = await exec("pgrep", ["-f", appImage]).catch(() => ({ stdout: "" }));
+    return stdout.trim().split("\n").filter(Boolean).length > 0 && stdout.trim();
+  }, 120_000, "the app runs again after the update").catch(() => "");
+  step("the app restarted after the update", { running: Boolean(running) });
+  assert.ok(running, "the app did not restart after the update");
+}
+
+try {
+  if (platform === "windows") await windows(); else await linux();
+  result.success = true;
+} catch (error) {
+  failure = error;
+  result.error = String(error.message).slice(0, 2000);
+} finally {
+  for (const cleanup of cleanups) { try { await cleanup(); } catch (error) { result.cleanupError = String(error.message).slice(0, 500); } }
+  Object.assign(result, sanitizeReport(result, [token]));
+  await writeFile(join(output, "result.json"), JSON.stringify(result, null, 2) + "\n");
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, [`### updater ${platform} ${result.from} to ${result.to}: ${result.success ? "passed" : "FAILED"}`, ...result.steps.map((item) => `- ${item.name}`), result.error ? `\n**Error:** ${result.error}` : "", ""].join("\n")).catch(() => {});
+  await rm(workRoot, { recursive: true, force: true }).catch(() => {});
+}
+if (failure) throw failure;
+console.log(`updater ${platform} ${result.from} to ${result.to} passed.`);
