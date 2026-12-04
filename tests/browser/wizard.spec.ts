@@ -169,12 +169,12 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
 test("pre-apply recovery presents details and safe choices", async ({ page }) => {
   await page.goto("/?screenshot=recovery");
   await expect(page.locator("#screen-title")).toBeVisible();
-  // The cause is visible without opening Details, and repeated inside them.
+  // The cause is visible without opening Details, and said only once.
   const cause = page.getByText("Launcher descriptor path did not match the selected project root.", { exact: true });
   await expect(page.getByText("What stopped setup", { exact: true })).toBeVisible();
   await expect(page.locator(".recovery-cause").getByText("Launcher descriptor path did not match the selected project root.", { exact: true })).toBeVisible();
   await page.getByText("Details", { exact: true }).click();
-  await expect(cause).toHaveCount(2);
+  await expect(cause).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
 });
 
@@ -238,7 +238,8 @@ test("review captures can show coding environments with no client preselected", 
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/?screenshot=environments&coding-environments=none");
   await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox")).toHaveCount(5);
-  await expect(page.locator('input[type="radio"]:checked')).toHaveCount(0);
+  // The image backend radios share this page, so only the client list is checked here.
+  await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Coding clients" }).locator('input[type="checkbox"]:checked')).toHaveCount(0);
 });
 
