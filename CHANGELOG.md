@@ -18,6 +18,8 @@ HOI4 Mod Setup follows semantic versioning.
 - Web edition: checkboxes sit beside their labels again.
 - Web edition: when the setup assistant cannot be reached or is rate limited, the message says what to do and a button leads back to the assistant choice.
 - Web edition: if the setup assistant fails, **Fill in myself** appears beside the error, so you can type the mod details and still get your ZIP.
+- Web edition: the start screen, headings and review counts now match the desktop app (**Create new mod**, **Import existing mod**, **Create / Update / Skip / Conflicts**), from shared code.
+- Web edition: finished steps are marked, the reason **Continue** is off is shown, progress and errors no longer cover the form, the review list uses the full width, and the step list stays on one line on tablets and phones.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 
 ## 0.9.7 - 2026-11-28
