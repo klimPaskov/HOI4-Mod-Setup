@@ -265,6 +265,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .scan-panel .list-row > div > span { overflow-wrap: anywhere; }
 .scan-path { color: #c8d5ec; font-size: 12px; }
 .path-preview { overflow-wrap: anywhere; word-break: break-word; }
+.git-details > details:first-child { border-top: 0; }
 .scan-cancel { display: block; margin-top: 20px; }
 
 @keyframes scan-progress {
