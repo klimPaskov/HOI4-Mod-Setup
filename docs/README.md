@@ -26,7 +26,8 @@ requirements and architecture (there is no 24 or 25).
 - `source-audit/`: source inventories and verification boundaries
 - `ui-references/`: design references
 - `screenshots/`: walkthrough images
-- `development/`: implementation status, test notes and archived release validations
+- `development/`: implementation status, test notes and archived release validations.
+  The [1.0.0 acceptance checklist](development/RELEASE_1_0_ACCEPTANCE.md) gates the 1.0.0 release
 
 The workflow source is
 [`klimPaskov/Agentic-HOI4-Modding`](https://github.com/klimPaskov/Agentic-HOI4-Modding).
