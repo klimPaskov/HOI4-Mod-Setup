@@ -63,3 +63,10 @@ test("the change review uses body text and a green Ready", async ({ page }) => {
   expect(await detail.evaluate((element) => getComputedStyle(element).fontFamily)).not.toMatch(/mono|consol|courier/i);
   await expect(page.locator(".change-row .status").filter({ hasText: "Ready" }).first()).toHaveClass(/status-pass/);
 });
+
+test("scrollbars follow the dark theme", async ({ page }) => {
+  await page.goto("/?screenshot=maintenance");
+  await expect(page.locator("#screen-title")).toBeVisible();
+  // scrollbar-color is inherited, so every scrolling panel uses the dark thumb.
+  expect(await page.locator("#screen-title").evaluate((element) => getComputedStyle(element).scrollbarColor)).not.toBe("auto");
+});
