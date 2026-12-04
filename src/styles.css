@@ -355,6 +355,10 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .coding-environment-copy strong { color: #e6edf8; font-size: 14px; line-height: 1.35; }
 .coding-environment-copy small { color: var(--muted); font-size: 13px; line-height: 1.5; }
 .coding-environment-unavailable { margin-top: 12px; }
+.panel.coding-clients > p.muted { margin: 0; padding: 0 16px 14px; font-size: 14px; }
+.panel > p.coding-clients-note { margin: 0; padding: 0 16px 16px; font-size: 13px; }
+.coding-main-client { margin: 0; padding: 0 16px 16px; display: grid; gap: 6px; }
+.coding-main-client > .muted { font-size: 13px; }
 .coding-environment-unavailable ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 12px; line-height: 1.5; }
 .coding-environment-unavailable li strong { color: #e6edf8; }
 .coding-environment-option > .status { align-self: start; justify-content: flex-end; text-align: right; }

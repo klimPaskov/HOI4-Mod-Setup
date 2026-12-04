@@ -157,8 +157,16 @@ async function approveSuggestions() {
 let imageRoute = "hoi4_imagegen";
 async function commonSetup() {
   await at("Coding environments");
-  await page.getByRole("radiogroup", { name: "Primary coding environment" }).getByRole("radio", { name: /^Claude Code/ }).check();
-  await page.getByRole("checkbox", { name: /^Codex / }).check();
+  if (await page.getByRole("radiogroup", { name: "Primary coding environment" }).count()) {
+    await page.getByRole("radiogroup", { name: "Primary coding environment" }).getByRole("radio", { name: /^Claude Code/ }).check();
+    await page.getByRole("checkbox", { name: /^Codex / }).check();
+  } else {
+    // Newer releases list every client once, with a Main client choice when more than one is ticked.
+    const clients = page.getByRole("group", { name: "Coding clients" });
+    await clients.getByRole("checkbox", { name: /^Claude Code/ }).check();
+    await clients.getByRole("checkbox", { name: /^Codex\b/ }).check();
+    await page.getByRole("combobox", { name: "Main client" }).selectOption("claude_code");
+  }
   await record("coding-environments"); await next();
   await at("Image generation");
   // the default image route follows the published kit manifest: hoi4-imagegen once the kit offers it, GPTImage before

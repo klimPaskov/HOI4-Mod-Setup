@@ -202,8 +202,15 @@ try {
     await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
 
     await at("Coding environments");
-    await session.check("radio", /^Claude Code/);
-    await session.check("checkbox", /^Codex /);
+    if (await session.has("radiogroup", "Primary coding environment")) {
+      await session.check("radio", /^Claude Code/);
+      await session.check("checkbox", /^Codex /);
+    } else {
+      // Newer releases list every client once, with a Main client choice when more than one is ticked.
+      await session.check("checkbox", /^Claude Code/);
+      await session.check("checkbox", /^Codex\b/);
+      await session.selectOption("Main client", "claude_code");
+    }
     await record("coding-environments"); await next();
     await at("Image generation");
     assert.equal(await session.isChecked("checkbox", /Install hoi4-imagegen/, { timeout: 180_000 }), true);

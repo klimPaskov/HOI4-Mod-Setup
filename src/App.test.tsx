@@ -160,41 +160,55 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(normalizeCodingEnvironmentSelection(undefined, ["windsurf"], declared)).toEqual({ primary: "codex", additional: ["windsurf"] });
   });
 
-  it("lets every supported environment be primary and keeps the primary out of additional choices", () => {
+  it("lists every client once and asks for the main client only when more than one is ticked", () => {
     for (const environment of ["codex", "claude_code", "cursor", "qoder", "opencode"] as const) {
       const update = vi.fn();
       const state = { ...initialState, primaryCodingEnvironment: environment, additionalCodingEnvironments: [] };
       render(<CodingEnvironments state={state} update={update} />);
-      expect(screen.getByRole("radio", { name: new RegExp(environment === "claude_code" ? "Claude Code" : environment, "i") })).toBeChecked();
-      expect(screen.queryByRole("checkbox", { name: new RegExp(environment === "claude_code" ? "Claude Code" : environment, "i") })).not.toBeInTheDocument();
+      const name = new RegExp(environment === "claude_code" ? "^Claude Code" : `^${environment}`, "i");
+      expect(screen.getByRole("checkbox", { name })).toBeChecked();
+      // The only ticked client cannot be unticked, and no main-client choice is needed.
+      expect(screen.getByRole("checkbox", { name })).toBeDisabled();
+      expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+      expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "Main client" })).not.toBeInTheDocument();
       cleanup();
     }
   });
 
-  it("updates a controlled selection when the primary changes and removes it from additions", () => {
+  it("moves the main client when it is unticked and lets the user choose another", () => {
     function ControlledEnvironmentStep() {
       const [state, setState] = useState<WizardState>({ ...initialState, primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["cursor", "qoder"] });
       return <CodingEnvironments state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
     }
 
     render(<ControlledEnvironmentStep />);
-    fireEvent.click(screen.getByRole("radio", { name: /^Cursor/ }));
-    expect(screen.getByRole("radio", { name: /^Cursor/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Codex/ })).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /Cursor/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /Qoder/ })).toBeChecked();
+    const main = screen.getByRole("combobox", { name: "Main client" });
+    expect(main).toHaveValue("codex");
+    expect(within(main).getAllByRole("option").map((option) => option.textContent)).toEqual(["Codex", "Cursor", "Qoder"]);
+    fireEvent.change(main, { target: { value: "cursor" } });
+    expect(screen.getByRole("combobox", { name: "Main client" })).toHaveValue("cursor");
+    expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Cursor/ }));
+    expect(screen.getByRole("checkbox", { name: /^Cursor/ })).not.toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Main client" })).toHaveValue("codex");
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Qoder/ }));
+    expect(screen.queryByRole("combobox", { name: "Main client" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
+    expect(screen.getByRole("combobox", { name: "Main client" })).toHaveValue("codex");
   });
 
-  it("keeps environment names, descriptions, and primary state in bounded layout cells", () => {
+  it("keeps client names and differing descriptions in bounded layout cells, and states the shared one once", () => {
     const { container } = render(<CodingEnvironments state={initialState} update={vi.fn()} />);
-    const group = screen.getByRole("radiogroup", { name: /primary coding environment/i });
+    const group = screen.getByRole("group", { name: "Coding clients" });
 
     expect(group).toHaveClass("coding-environment-options");
     expect(container.querySelectorAll(".coding-environment-option")).toHaveLength(5);
     expect(container.querySelectorAll(".coding-environment-copy")).toHaveLength(5);
-    expect(within(group).getByText("Codex").closest(".coding-environment-copy")).toHaveTextContent(/project instructions, skills, agents, and MCP/i);
+    expect(screen.getByText(/Each one gets: Project instructions, skills, agents, and MCP./)).toBeInTheDocument();
+    expect(within(group).queryByText("Project instructions, skills, agents, and MCP")).not.toBeInTheDocument();
     expect(container.querySelector(".coding-environment-option")).toHaveTextContent(/Claude Code/);
-    expect(screen.getByRole("group", { name: /additional coding environments/i })).toContainElement(screen.getByRole("checkbox", { name: /Cursor/ }));
   });
 
   const formatSixPreview = {
@@ -211,14 +225,13 @@ describe("HOI4 Mod Setup wizard", () => {
   it("labels manual and absent MCP routes and lists clients this version cannot install", () => {
     const state = { ...initialState, manifestPreview: formatSixPreview, primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] } as WizardState;
     render(<CodingEnvironments state={state} update={vi.fn()} />);
-    const primary = screen.getByRole("radiogroup", { name: /primary coding environment/i });
-    expect(within(primary).getAllByRole("radio")).toHaveLength(4);
-    expect(within(primary).getByText("Gemini CLI").closest(".coding-environment-copy")).toHaveTextContent(/\.gemini agents/);
-    expect(within(primary).getByText("Gemini CLI").closest(".coding-environment-copy")).not.toHaveTextContent(/set up in the client/);
-    expect(within(primary).getByText("Cline").closest(".coding-environment-copy")).toHaveTextContent("MCP is set up in the client");
-    expect(within(primary).getByText("Aider").closest(".coding-environment-copy")).toHaveTextContent("No MCP support");
+    const clients = screen.getByRole("group", { name: "Coding clients" });
+    expect(within(clients).getAllByRole("checkbox")).toHaveLength(4);
+    expect(within(clients).getByText("Gemini CLI").closest(".coding-environment-copy")).toHaveTextContent(/\.gemini agents/);
+    expect(within(clients).getByText("Gemini CLI").closest(".coding-environment-copy")).not.toHaveTextContent(/set up in the client/);
+    expect(within(clients).getByText("Cline").closest(".coding-environment-copy")).toHaveTextContent("MCP is set up in the client");
+    expect(within(clients).getByText("Aider").closest(".coding-environment-copy")).toHaveTextContent("No MCP support");
     // Unavailable clients are visible behind disclosure but never selectable.
-    expect(screen.queryByRole("radio", { name: /Augment/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Augment/ })).not.toBeInTheDocument();
     const unavailable = screen.getByText("Not available (1)").closest("details")!;
     expect(unavailable).toHaveTextContent(/Augment \(Auggie CLI\).*not supported on Windows/);
@@ -229,11 +242,11 @@ describe("HOI4 Mod Setup wizard", () => {
       const update = vi.fn();
       const state = { ...initialState, aiProvider, manifestPreview: formatSixPreview, primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] } as unknown as WizardState;
       render(<CodingEnvironments state={state} update={update} />);
-      expect(screen.getByRole("radio", { name: /^Claude Code/ })).toBeChecked();
-      expect(screen.getByRole("radio", { name: /^Gemini CLI/ })).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /^Gemini CLI/ })).not.toBeChecked();
       expect(update).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("radio", { name: /^Gemini CLI/ }));
-      expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "gemini_cli", additionalCodingEnvironments: [] }));
+      fireEvent.click(screen.getByRole("checkbox", { name: /^Gemini CLI/ }));
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: ["gemini_cli"] }));
       expect(update.mock.calls[0][0]).not.toHaveProperty("aiProvider");
       cleanup();
     }
