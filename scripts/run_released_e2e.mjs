@@ -271,7 +271,17 @@ async function openMaintenance(target, ref) {
     await page.getByLabel("Commit", { exact: true }).fill(ref);
   }
 }
+// Since 1.0 Update and repair is a task picker. Open a task page when the build has one,
+// so the same steps also drive older releases.
+async function showMaintenanceTask(tile) {
+  const back = page.getByRole("button", { name: /All tasks/ });
+  if (await back.count()) await back.first().click();
+  if (!tile) return;
+  const task = page.getByRole("button", { name: new RegExp(`^${tile}`) });
+  if (await task.count()) await task.first().click();
+}
 async function reviewProject() {
+  await showMaintenanceTask("Update everything");
   await page.getByRole("button", { name: "Scan the project", exact: true }).click();
   await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
   await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
@@ -281,6 +291,7 @@ function clientCheckbox(label) {
   return page.locator(".maintenance-environment-panel").getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(label)}(?:\\s|$)`) });
 }
 async function openAdditionalClients() {
+  await showMaintenanceTask("Add or remove parts");
   const details = page.locator(".maintenance-environment-panel details");
   if (!await details.evaluate((element) => element.open)) await details.locator("summary").click();
 }
@@ -402,6 +413,7 @@ async function clientPackagesFlow() {
   await rm(join(project, repaired.path));
   await page.getByRole("button", { name: "Manage installation", exact: true }).click();
   await at("Update and repair");
+  await showMaintenanceTask();
   await page.getByRole("button", { name: /^Repair installation/ }).click();
   await waitForReview(true); await applyAndReady(true);
   assert.equal(await fileHash(join(project, repaired.path)), repaired.installed_sha256);
@@ -586,6 +598,7 @@ try {
     await rm(repairPath);
     await page.getByRole("button", { name: "Manage installation", exact: true }).click();
     await at("Update and repair");
+    await showMaintenanceTask();
     await page.getByRole("button", { name: /^Repair installation/ }).click();
     await waitForReview(true); await applyAndReady(true);
     assert.equal(await fileHash(repairPath), repairFile.installed_sha256);
@@ -614,6 +627,7 @@ try {
         await version.selectOption(target);
         if (target === "pinned_commit") await page.getByLabel("Commit", { exact: true }).fill(expectedSourceRevision);
         await record(`update-${target}-target`);
+        await showMaintenanceTask("Update everything");
         await page.getByRole("button", { name: "Scan the project", exact: true }).click();
         await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
         await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
@@ -649,6 +663,7 @@ try {
           await rm(repairPath);
           await page.getByRole("button", { name: "Manage installation", exact: true }).click();
           await at("Update and repair");
+          await showMaintenanceTask();
           await page.getByRole("button", { name: /^Repair installation/ }).click();
           await waitForReview(true); await applyAndReady(true);
           const pinnedRepair = JSON.parse(await readFile(join(project, ".hoi4-mod-setup/install.lock.json"), "utf8"));

@@ -119,12 +119,13 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
     };
   });
   await page.goto("/?screenshot=maintenance");
+  await page.getByRole("button", { name: /Add or remove parts/ }).click();
   await page.getByText("Use another backend").click();
   const openAi = page.getByRole("radio", { name: /^OpenAI/ });
   await openAi.check();
   await expect(openAi).toBeChecked();
 
-  await page.getByRole("button", { name: "Repair installation" }).click();
+  await page.getByRole("button", { name: "Review these changes" }).click();
   await expect(page.getByRole("alert")).toContainText("captured by browser test");
 
   const call = await page.evaluate(() =>
@@ -182,6 +183,7 @@ test(`maintenance sends the changed live testing provider on ${platform}`, async
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = { invoke: async (command: string, args: Record<string, unknown>) => { calls.push({ command, args }); if (command === "scan_project") return { scan_id: "maintenance-scan", project_root: args.root, findings: [], conflicts: [], partial: false, cancelled: false, limits_hit: [], completed_at: "2026-10-14T00:00:00Z" }; if (command === "build_maintenance_plan") throw "captured live testing request"; return null; } };
   });
   await page.goto("/?screenshot=maintenance");
+  await page.getByRole("button", { name: /Add or remove parts/ }).click();
   const isMac = await page.evaluate(() => /macintosh|mac os x/i.test(navigator.userAgent));
   const liveProviders = page.getByRole("radiogroup", { name: "Live testing provider" });
   if (isMac || platform === "linux") {
@@ -190,7 +192,7 @@ test(`maintenance sends the changed live testing provider on ${platform}`, async
   } else {
     await liveProviders.getByRole("radio", { name: /HOI4 Live Tools \(experimental\)/ }).check();
   }
-  await page.getByRole("button", { name: "Repair installation" }).click();
+  await page.getByRole("button", { name: "Review these changes" }).click();
   await expect(page.getByRole("alert")).toContainText("captured live testing request");
   const call = await page.evaluate(() => (window as unknown as { __HOI4_TEST_COMMANDS__: Array<{ command: string; args: Record<string, unknown> }> }).__HOI4_TEST_COMMANDS__.find((entry) => entry.command === "build_maintenance_plan"));
   expect(call?.args.liveTesting).toEqual({ provider: isMac || platform === "linux" ? "none" : "hoi4_live_tools", linux_ready: false, wsl_distribution: "", ssh_host: "" });
