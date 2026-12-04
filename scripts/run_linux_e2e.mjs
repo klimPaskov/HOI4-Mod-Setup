@@ -256,6 +256,8 @@ try {
     await rm(repairPath);
     await session.click("button", "Manage installation");
     await at("Update and repair");
+    // Since 1.0 Update and repair is a task picker, and Repair is one of its tasks.
+    if (await session.has("button", /All tasks/)) await session.click("button", /All tasks/);
     await session.click("button", /^Repair installation/);
     await waitForReview(true);
     await applyAndReady(true);

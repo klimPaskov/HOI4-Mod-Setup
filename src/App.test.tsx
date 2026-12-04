@@ -564,6 +564,37 @@ describe("HOI4 Mod Setup wizard", () => {
     await waitFor(() => expect(onConfirmAnalysis).toHaveBeenCalledTimes(1));
   });
 
+  it("shows Update and repair as three tasks, each on its own short page", () => {
+    const onStartMaintenance = vi.fn();
+    const onMaintenance = vi.fn();
+    render(<Update
+      state={{ ...readyState(), aiProvider: "codex", existingInstallationDetected: true, maintenanceEvidenceReady: false, findings: [] } as unknown as WizardState}
+      update={vi.fn()}
+      findings={[]}
+      setFindings={vi.fn()}
+      onMaintenance={onMaintenance}
+      onStartMaintenance={onStartMaintenance}
+      onReanalyze={vi.fn().mockResolvedValue(true)}
+    />);
+    expect(screen.getByRole("region", { name: "Installed state" })).toBeInTheDocument();
+    for (const task of ["Update everything", "Repair installation", "Add or remove parts"]) expect(screen.getByRole("button", { name: new RegExp(task) })).toBeInTheDocument();
+    // The picker holds no settings: those live on the task pages.
+    expect(screen.queryByRole("combobox", { name: "Target version" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Live testing")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Recover interrupted setup" }));
+    expect(onMaintenance).toHaveBeenCalledWith("recovery");
+
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    expect(screen.getByRole("combobox", { name: "Target version" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(onStartMaintenance).toHaveBeenCalledWith("update");
+    fireEvent.click(screen.getByRole("button", { name: /All tasks/ }));
+    expect(screen.queryByRole("combobox", { name: "Target version" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove components" }));
+    expect(onStartMaintenance).toHaveBeenCalledWith("remove");
+  });
+
   it("opens every prepared maintenance plan in a visible review step", () => {
     expect(maintenanceReviewScreen({ conflicts: [] })).toBe("dry-run");
     expect(maintenanceReviewScreen({ conflicts: [{ selected: undefined }] as never })).toBe("conflict");
@@ -583,6 +614,7 @@ describe("HOI4 Mod Setup wizard", () => {
     let finish: ((response: Awaited<ReturnType<typeof runCodexAnalysisResult>>) => void) | undefined;
     vi.mocked(runCodexAnalysisResult).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
     fireEvent.click(screen.getByRole("button", { name: "Scan the project" }));
     const run = await screen.findByRole("button", { name: "Run Codex reanalysis" });
     fireEvent.click(run);
@@ -1528,11 +1560,12 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={onStartMaintenance}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
 
     expect(screen.getByText("3D models workflow")).toBeInTheDocument();
-    expect(screen.getAllByText("Super Events workflow")).toHaveLength(2);
+    expect(screen.getAllByText("Super Events workflow")).toHaveLength(1);
     expect(screen.getAllByText("Add it during the next update or repair")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: /Repair installation/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Review these changes" }));
     expect(onStartMaintenance).toHaveBeenCalledWith("repair");
 
     cleanup();
@@ -1556,6 +1589,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={vi.fn()}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
     expect(screen.getByLabelText("Meshy API key")).toBeInTheDocument();
   });
 
@@ -1589,6 +1623,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={vi.fn()}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
     expect(screen.getByText(/Installed but not in this source version: gemini_cli\..*will not remove its files implicitly/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /^Cursor/, hidden: true }));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: ["codex", "cursor", "gemini_cli"] }));
@@ -1670,6 +1705,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={vi.fn()}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
     expect(screen.getByText("Minimum recommended to run this workflow: 16 GB VRAM and 25 GB storage.")).toBeInTheDocument();
   });
 
