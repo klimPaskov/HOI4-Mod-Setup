@@ -7,6 +7,9 @@
 .web-dropzone { display: flex; flex-direction: column; align-items: flex-start; border-style: dashed; }
 .web-dropzone.dragging { border-color: var(--blue); background: #132443; }
 .web-pick { margin-top: 10px; }
+.web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
+.web-fixed-model .field-label { display: block; margin-bottom: 8px; }
+.web-manual-copy { flex-basis: 100%; }
 /* A stack inside a screen's stack keeps the full width. */
 .web-shell .stack > .stack { width: 100%; }
 .web-metrics { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }

@@ -14,6 +14,7 @@ import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { ChoiceIcon } from "../ui/shared";
+import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
 import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
@@ -43,7 +44,7 @@ const STEP_LABELS: Record<Step, string> = {
 };
 /** Need a desktop installer or launcher: the 3D workflow runs Meshy through
  * the app, and Live Tools installs its MCP server. */
-const DESKTOP_ONLY_COMPONENTS = new Set(["workflow.3d", "workflow.live_tools"]);
+const DESKTOP_ONLY_IDS = new Set(Object.keys(DESKTOP_ONLY_COMPONENTS));
 /** Chosen on the Integrations step, not as separate components. */
 const HIDDEN_COMPONENT_PREFIXES = ["workflow.portraits", "imagegen.", "workflow.live_testing"];
 /** Shown although another optional component depends on it. */
@@ -714,7 +715,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       seededAnalysis.current = seedKey;
       const recommendedIds = new Set((analysis?.component_recommendations ?? []).filter((item) => item.recommendation !== "not_recommended").map((item) => item.component_id));
       const currentProfile = current.profiles.find((item) => item.id === profileId) ?? current.profiles.find((item) => item.default) ?? current.profiles[0];
-      setOptional(seededOptionalIds(optionalComponentsFor(current, currentProfile), recommendedIds, DESKTOP_ONLY_COMPONENTS, platform));
+      setOptional(seededOptionalIds(optionalComponentsFor(current, currentProfile), recommendedIds, DESKTOP_ONLY_IDS, platform));
     }
     setStep("components");
   });
@@ -763,7 +764,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
   /** Select, download and verify, adapt, and compare: the reviewed result. */
   const prepareWith = async (current: SourcePreview, plan: Plan) => {
-    const selected = [...plan.profileComponents, ...plan.optionalIds].filter((id) => !DESKTOP_ONLY_COMPONENTS.has(id));
+    const selected = [...plan.profileComponents, ...plan.optionalIds].filter((id) => !DESKTOP_ONLY_IDS.has(id));
     const hasImageCatalog = Boolean(current.image_generation);
     const selection = await client().call("select", {
       request: {
@@ -901,6 +902,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
   const problem = step === "start" ? startProblem : step === "describe" ? briefProblem : step === "details" ? identityProblem : step === "integrations" ? integrationsProblem : null;
 
+  // A page can open a folder only where the browser supports it, and dragging
+  // a folder needs a pointer that can drag.
+  const touch = window.matchMedia?.("(pointer: coarse)").matches === true;
+  const canPickFolder = "webkitdirectory" in HTMLInputElement.prototype;
+  const canDropFolder = !touch && typeof DataTransferItem !== "undefined" && "webkitGetAsEntry" in DataTransferItem.prototype;
+
   const startContinue = () => {
     if (maintaining && maintenance) startMaintenance(maintenance);
     else if (kind === "existing") analyze();
@@ -950,11 +957,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" />
                     <h2>{WELCOME_CHOICES.existing.title}</h2>
                     <p>{WELCOME_CHOICES.existing.detail}</p>
-                    <p>Drop the mod folder here, or</p>
-                    <label className="button web-pick">
-                      Choose folder
-                      <input type="file" className="visually-hidden" onChange={onPick} disabled={busy !== null} {...{ webkitdirectory: "", directory: "" }} />
-                    </label>
+                    {canPickFolder ? (
+                      <>
+                        {canDropFolder && <p>Drop the mod folder here, or</p>}
+                        <label className="button web-pick">
+                          Choose folder
+                          <input type="file" className="visually-hidden" onChange={onPick} disabled={busy !== null} {...{ webkitdirectory: "", directory: "" }} />
+                        </label>
+                        {touch && <p>Phones and tablets often cannot choose a whole folder. A computer works best.</p>}
+                      </>
+                    ) : (
+                      <p className="status-review">{canDropFolder ? "Drop the mod folder here. This browser cannot open a folder chooser." : "This browser cannot open a folder. Use a computer's browser, or the desktop app."}</p>
+                    )}
                   </div>
                 </div>
                 {folder && scan && (
@@ -1010,11 +1024,15 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                           <input className="text-input mono" type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
                         </label>
                       )}
-                      <label className="field">
-                        <span className="field-label">Model</span>
-                        <input className="text-input mono" list="assistant-models" value={assistantModel} readOnly={assistantProvider.free} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }} />
-                        <datalist id="assistant-models">{modelChoices(assistantProvider).map((model) => <option key={model} value={model} />)}</datalist>
-                      </label>
+                      {assistantProvider.free ? (
+                        <p className="web-fixed-model"><span className="field-label">Model</span> <span className="mono">{assistantModel}</span></p>
+                      ) : (
+                        <label className="field">
+                          <span className="field-label">Model</span>
+                          <input className="text-input mono" list="assistant-models" value={assistantModel} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }} />
+                          <datalist id="assistant-models">{modelChoices(assistantProvider).map((model) => <option key={model} value={model} />)}</datalist>
+                        </label>
+                      )}
                       {assistantProvider.efforts.length > 1 && (
                         <label className="field">
                           <span className="field-label">Reasoning effort</span>
@@ -1140,11 +1158,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       </label>
                     ))}
                     {optionalComponents.map((component) => {
-                      const desktopOnly = DESKTOP_ONLY_COMPONENTS.has(component.id);
+                      const desktopOnly = DESKTOP_ONLY_IDS.has(component.id);
                       return (
                         <label key={component.id} className="check-row">
                           <input type="checkbox" disabled={desktopOnly} checked={optional.has(component.id)} onChange={(event) => setOptional((current) => { const next = new Set(current); if (event.target.checked) next.add(component.id); else next.delete(component.id); return next; })} />
-                          <span>{component.display_name}{desktopOnly && <span className="muted"> — desktop app only</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info"> · Recommended by {assistantName}</span>}</span>
+                          <span>{component.display_name}{desktopOnly && <span className="muted"> — {DESKTOP_ONLY_COMPONENTS[component.id]}</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info"> · Recommended by {assistantName}</span>}</span>
                         </label>
                       );
                     })}
@@ -1314,6 +1332,7 @@ function TextField({ label, value, onChange, mono, badge }: { label: string; val
  * revision, and recent request addresses. Never a key or file contents. */
 function CopyDetails({ error, step, revision, network }: { error: string; step: string; revision: string | null; network: NetworkRecord[] }) {
   const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState<string | null>(null);
   const copy = async () => {
     const lines = [
       `HOI4 Mod Setup web edition`,
@@ -1329,11 +1348,23 @@ function CopyDetails({ error, step, revision, network }: { error: string; step: 
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
       setCopied(true);
+      setManual(null);
     } catch {
       setCopied(false);
+      setManual(lines.join("\n"));
     }
   };
-  return <button type="button" className="text-button" onClick={copy}>{copied ? "Copied" : "Copy details"}</button>;
+  return (
+    <>
+      <button type="button" className="text-button" onClick={copy}>{copied ? "Copied" : "Copy details"}</button>
+      {manual !== null && (
+        <label className="field web-manual-copy">
+          <span className="field-label">The browser did not allow copying. Select this text and copy it.</span>
+          <textarea className="brief-input mono" readOnly rows={5} value={manual} onFocus={(event) => event.target.select()} />
+        </label>
+      )}
+    </>
+  );
 }
 
 function NetworkPanel({ records }: { records: NetworkRecord[] }) {

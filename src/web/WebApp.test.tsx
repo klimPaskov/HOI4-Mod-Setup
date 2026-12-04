@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
 import WebApp from "./WebApp";
 import { BROWSER_PROVIDERS, FREE_PROVIDER } from "./assistant";
 import { createCoreClient } from "./core-client";
@@ -183,6 +183,11 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+// jsdom has no folder support; the supported browsers do.
+beforeAll(() => {
+  Object.defineProperty(HTMLInputElement.prototype, "webkitdirectory", { value: false, configurable: true, writable: true });
 });
 
 describe("web edition", () => {
@@ -833,5 +838,29 @@ describe("web edition", () => {
     // An error that is not the assistant's offers nothing about it.
     expect(screen.queryByRole("button", { name: "Fill in myself" })).toBeNull();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Choose what to install" })).toBeInTheDocument());
+  });
+  it("says what to do where the browser cannot open a folder, instead of offering the button", () => {
+    stubGitHub();
+    const prototype = HTMLInputElement.prototype as unknown as Record<string, unknown>;
+    const supported = prototype.webkitdirectory;
+    delete prototype.webkitdirectory;
+    try {
+      const { client } = fakeCore();
+      render(<WebApp client={client} />);
+      expect(screen.queryByText("Choose folder")).toBeNull();
+      expect(screen.getByText(/This browser cannot open a folder/)).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(HTMLInputElement.prototype, "webkitdirectory", { value: supported, configurable: true, writable: true });
+    }
+  });
+
+  it("shows the free model as text, not as a field that cannot be typed in", () => {
+    if (!FREE_PROVIDER) return;
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    expect(screen.getByText(BROWSER_PROVIDERS[0].defaultModel)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Model" })).toBeNull();
   });
 });
