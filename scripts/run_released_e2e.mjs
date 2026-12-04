@@ -518,7 +518,7 @@ try {
     }
     await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
   } else {
-    await at("Project identity"); await page.getByLabel("Project folder", { exact: true }).fill(project);
+    await at(/^(Project identity|Choose the mod folder)$/); await page.getByLabel("Project folder", { exact: true }).fill(project);
     await next(); await at("Scanning project"); await next(); await at("Confirm scan findings");
     await assertOriginals(project, original, { exact: true });
     await next("Review with Local model");

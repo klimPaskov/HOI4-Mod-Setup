@@ -299,6 +299,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
   .maintenance-tasks .action-tile .choice-icon { grid-row: span 2; }
   .maintenance-tasks .action-tile p { margin: 2px 0 0; }
 }
+.git-details > details:first-child { border-top: 0; }
 .scan-cancel { display: block; margin-top: 20px; }
 
 @keyframes scan-progress {
