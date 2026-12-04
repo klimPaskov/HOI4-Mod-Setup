@@ -426,6 +426,8 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .ready-banner h2 { margin: 0 0 3px; font-size: 20px; }.ready-banner p { margin: 0; color: var(--muted); font-size: 13px; }.ready-banner .button { margin-left: auto; }.ready-action { display: grid; justify-items: end; gap: 7px; margin-left: auto; }.ready-action .button { margin-left: 0; }.ready-action-message { max-width: 360px; text-align: right; }
 .completion-panel { min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 18px; text-align: left; }.completion-panel h2 { margin: 0 0 5px; font-size: 22px; }.completion-panel p { margin: 0; color: var(--muted); }
 .ready-options-panel { display: grid; gap: 14px; padding: 0 16px 16px; }
+/* Each Ready card is as tall as its own rows. A long sign-in notice on the right never stretches the left card. */
+.ready-columns { align-items: start; }
 .ready-check-list { margin: 0 -16px; }
 .ready-panel-action { width: fit-content; }
 .ready-panel-note { padding: 0 !important; }

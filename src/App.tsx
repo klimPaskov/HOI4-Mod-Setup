@@ -4226,7 +4226,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           {readinessPending ? "Readiness checks are still running." : open ? nativeTerminal ? `Opens a project terminal where you can run ${primaryLabel}.` : `Opens the project in ${primaryLabel}, or shows how to open it manually.` : coreReady && opensCodex ? "Install the Codex configuration component before opening in Codex." : `Resolve blocking checks before opening in ${primaryLabel}.`}
         </span>
       </section>
-      <div className="two-column">
+      <div className="two-column ready-columns">
         <section className="panel ready-options-panel">
           <div className="ready-check-list">
             <CheckRow label="Project and descriptors" status={project.status} tone={project.tone} />
