@@ -12,9 +12,9 @@ interface Props {
 }
 
 const CHOICES: Array<{ value: MaintenanceChoice; label: string; detail: string }> = [
-  { value: "update", label: "Update everything", detail: "Get the newest modding package. Files you never changed update; changed files are reviewed." },
-  { value: "repair", label: "Repair installation", detail: "Restore missing or broken setup files at the installed version." },
-  { value: "change", label: "Add or remove parts", detail: "Add or remove coding clients, components, and integrations." },
+  { value: "update", label: "Update", detail: "Get the newest modding package. Files you never changed update; changed files are reviewed." },
+  { value: "repair", label: "Repair", detail: "Restore missing or broken setup files at the installed version." },
+  { value: "change", label: "Change clients or workflows", detail: "Add or remove coding clients, components, and integrations." },
   { value: "remove", label: "Remove the setup", detail: "List the setup files you never changed for deletion. Your mod files stay." },
 ];
 
