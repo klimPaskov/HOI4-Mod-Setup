@@ -146,6 +146,12 @@ def main() -> None:
         raise SystemExit("preview publication must consume the curated artifact")
 
     release_jobs = release["jobs"]
+    macos_steps = release_jobs["sign-macos"].get("steps", [])
+    extract = next((step for step in macos_steps if step.get("name") == "Extract macOS application"), {})
+    if 'ln -s /Applications "${app_root}/Applications"' not in str(extract.get("run", "")):
+        raise SystemExit("the rebuilt macOS disk image must keep an Applications shortcut")
+    if not any(step.get("name") == "Check the disk image holds the app and an Applications shortcut" for step in macos_steps):
+        raise SystemExit("the macOS release must check the disk image's Applications shortcut")
     release_events = release.get("on", release.get(True, {}))
     if not isinstance(release_events, dict) or "workflow_dispatch" in release_events:
         raise SystemExit("stable release must be tag-only; previews own manual dispatch")
