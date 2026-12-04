@@ -107,6 +107,7 @@ interface TauriCommandMap {
   pick_project_folder: { args: Record<string, never>; result: FolderSelection };
   pick_launcher_folder: { args: Record<string, never>; result: FolderSelection };
   suggest_project_paths: { args: { projectId: string }; result: SuggestedProjectPaths };
+  detect_coding_environments: { args: Record<string, never>; result: string[] };
   pick_context_documents: { args: Record<string, never>; result: ContextPick<ContextDocument> };
   pick_context_images: { args: Record<string, never>; result: ContextPick<ContextImage> };
   forget_context_attachment: { args: { id: string }; result: void };
@@ -429,6 +430,11 @@ export async function forgetContextAttachment(id: string): Promise<boolean> {
 /** Recent redacted diagnostics for the user to copy into a report. */
 export async function readDiagnostics(): Promise<string | null> {
   return invokeCommand("read_diagnostics", {});
+}
+
+/** Coding clients on this computer's PATH (existence only, nothing is run). */
+export async function detectCodingEnvironments(): Promise<string[] | null> {
+  return invokeCommand("detect_coding_environments", {});
 }
 
 export async function suggestProjectPaths(projectId: string): Promise<SuggestedProjectPaths | null> {

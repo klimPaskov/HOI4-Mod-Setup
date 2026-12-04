@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
@@ -3235,20 +3235,49 @@ function superEventsComponentUnavailableOnComputer(state: WizardState): boolean 
   return Boolean(component && !manifestComponentSupportsPlatform(component));
 }
 
+/**
+ * What detection changes: it always records the clients found, and for a new
+ * mod whose clients the user has not chosen it selects them, the first found
+ * (in the order Claude Code, Codex, Cursor, OpenCode, Qoder) as primary.
+ */
+export function codingEnvironmentDetectionPatch(
+  state: Pick<WizardState, "mode" | "codingEnvironmentsChosen">,
+  found: string[],
+  options: CodingEnvironmentOption[],
+): Partial<WizardState> {
+  const ids = found.filter((id) => options.some((option) => option.id === id));
+  if (state.mode !== "new" || state.codingEnvironmentsChosen || ids.length === 0) return { clientsOnComputer: ids };
+  const next = normalizeCodingEnvironmentSelection(ids[0], ids.slice(1), options);
+  return { clientsOnComputer: ids, primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined };
+}
+
 export function CodingEnvironments({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const options = codingEnvironmentOptions(state.manifestPreview);
   const unavailable = state.manifestPreview?.unavailable_coding_environments ?? [];
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
+  const onComputer = new Set(state.clientsOnComputer ?? []);
+  // Find the clients this computer already has and, for a new mod the user has
+  // not configured yet, select them instead of asking.
+  useEffect(() => {
+    if (state.clientsOnComputer !== undefined || !isTauriRuntime()) return;
+    let active = true;
+    void detectCodingEnvironments().then((found) => {
+      if (!active || !found) return;
+      update(codingEnvironmentDetectionPatch(state, found, options));
+    });
+    return () => { active = false; };
+    // Detection runs once per visit; later choices never re-trigger it.
+  }, []);
   const choosePrimary = (primary: CodingEnvironmentId) => {
     const next = normalizeCodingEnvironmentSelection(primary, selection.additional, options);
-    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined, transactionError: undefined });
+    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, codingEnvironmentsChosen: true, plan: undefined, transactionError: undefined });
   };
   const toggleAdditional = (environment: CodingEnvironmentId, checked: boolean) => {
     const additional = checked
       ? [...selection.additional, environment]
       : selection.additional.filter((candidate) => candidate !== environment);
     const next = normalizeCodingEnvironmentSelection(selection.primary, additional, options);
-    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined, transactionError: undefined });
+    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, codingEnvironmentsChosen: true, plan: undefined, transactionError: undefined });
   };
   return <div className="stack narrow">
     <section className="panel">
@@ -3257,7 +3286,7 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
       <div className="coding-environment-options" role="radiogroup" aria-label="Primary coding environment">
         {options.map((environment) => <label className="coding-environment-option" key={environment.id}>
           <input type="radio" name="primary-coding-environment" value={environment.id} checked={selection.primary === environment.id} onChange={() => choosePrimary(environment.id)} />
-          <span className="coding-environment-copy"><strong>{environment.label}</strong><small>{environment.detail}</small>{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
+          <span className="coding-environment-copy"><strong>{environment.label}</strong><small>{environment.detail}</small>{onComputer.has(environment.id) && <small className="coding-environment-found">On this computer</small>}{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
           {selection.primary === environment.id && <Status label="Primary" tone="info" />}
         </label>)}
       </div>

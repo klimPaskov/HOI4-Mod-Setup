@@ -1114,6 +1114,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            detect_coding_environments,
             app_update_check,
             app_update_install,
             ai_provider_profiles,
@@ -1200,6 +1201,16 @@ fn app_info() -> Value {
         "manifest": crate::source::MANIFEST_PATH,
         "supported_platforms": ["windows", "macos", "linux"],
     })
+}
+
+/// Coding clients whose command is on this computer's PATH. Only existence is
+/// checked, nothing is run, so setup can pre-select them without asking.
+#[tauri::command(async)]
+fn detect_coding_environments() -> Vec<String> {
+    crate::client_detection::detect_installed()
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
 #[tauri::command(async)]
