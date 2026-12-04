@@ -192,6 +192,8 @@ export interface ExportRequest {
   installedAt: string;
   thumbnailPng?: string | null;
   assistant?: AssistantProvenance | null;
+  /** The user typed the details; `assistant` is only the recorded route. */
+  filledByHand?: boolean;
   contextDocuments?: Array<{ name: string; data: string }>;
   contextImages?: Array<{ name: string; data: string }>;
 }

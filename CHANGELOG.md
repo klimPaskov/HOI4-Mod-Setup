@@ -4,6 +4,7 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- Web edition: **Fill in myself** lets you type the mod details when you want no AI assistant or it cannot be reached.
 - Web edition: the download page gives the steps for your system (mod folder, HOI4 Agent Tools, hoi4-imagegen, approving MCP servers), and repeats them in the ZIP's change list.
 - Web edition: the hoi4-imagegen entry runs the program from your PATH instead of a file the ZIP does not hold, and the instructions name the default Steam folders instead of a placeholder.
 - Web edition: keeping your own `CLAUDE.md` is reported plainly, and no mismatching `AGENTS.md` is added.

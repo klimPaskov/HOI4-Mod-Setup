@@ -1,4 +1,5 @@
-// The browser setup assistant. Every web setup uses one: it sends a
+// The browser setup assistant. It fills in the project details unless the
+// user types them instead. It sends a
 // structured-output request to a reviewed hosted route that allows browser
 // requests, with the API key the user typed or got from OpenRouter sign-in
 // for this tab only. The free route needs no key: the maintainer's relay holds
@@ -138,7 +139,7 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
     throw new AssistantError(route.provider === "local"
       ? "The local model could not be reached. Start its server and allow this page's address (for Ollama, set OLLAMA_ORIGINS); your browser may also ask to allow local network access."
       : route.provider === "free"
-        ? "The free assistant could not be reached. Try again later, or choose another assistant."
+        ? "The free assistant could not be reached. Try again later, choose another assistant, or fill in the details yourself."
         : "The provider could not be reached. Check your connection and try again.");
   } finally {
     clearTimeout(timer);
@@ -147,8 +148,8 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
   const text = await response.text();
   if (text.length > MAX_RESPONSE_BYTES) throw new AssistantError("The provider's reply was too large.");
   if (route.provider === "free" && !response.ok) throw new AssistantError(response.status === 429
-    ? "The free assistant is busy or has reached its limit for now. Try again later, or choose another assistant."
-    : "The free assistant is not available right now. Try again later, or choose another assistant.");
+    ? "The free assistant is busy or has reached its limit for now. Try again later, choose another assistant, or fill in the details yourself."
+    : "The free assistant is not available right now. Try again later, choose another assistant, or fill in the details yourself.");
   if (response.status === 429) throw new AssistantError("Provider usage is limited right now. Try again later.");
   if (response.status === 401 || response.status === 403) throw new AssistantError("The provider did not accept the API key.");
   if (!response.ok) throw new AssistantError(`The provider returned HTTP ${response.status}.`);

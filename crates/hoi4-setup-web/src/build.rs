@@ -79,6 +79,9 @@ pub(crate) struct ExportOptions {
     /// The browser assistant that made suggestions.
     #[serde(default)]
     assistant: Option<AssistantProvenance>,
+    /// The user typed the details; no assistant analyzed the project.
+    #[serde(default)]
+    filled_by_hand: bool,
     /// Documents to keep under `docs/reference/`.
     #[serde(default)]
     context_documents: Vec<ContextCopyInput>,
@@ -122,8 +125,8 @@ const WEB_ASSISTANT_PROVIDERS: &[&str] = &[
 pub(crate) fn assistant_provenance(
     assistant: Option<AssistantProvenance>,
 ) -> Result<AssistantProvenance, AppError> {
-    // Every web setup is prepared with a setup assistant, so an export always
-    // names the reviewed route that filled in the details.
+    // The installation lock names a reviewed assistant route, also when the
+    // user typed the details and the route is only their recorded choice.
     let Some(assistant) = assistant else {
         return Err(AppError::InvalidInput(
             "ask the setup assistant for the project details before exporting".into(),
@@ -461,7 +464,13 @@ fn state_document(
     chosen: &Chosen,
     conventions: &ProjectConventions,
     assistant: &AssistantProvenance,
+    filled_by_hand: bool,
 ) -> Result<Vec<u8>, AppError> {
+    let (auth_status, analysis_status) = if filled_by_hand {
+        ("signed_out", "pending")
+    } else {
+        ("configured", "confirmed")
+    };
     let reasoning_effort = if assistant.reasoning_effort == "none" {
         "high"
     } else {
@@ -490,9 +499,9 @@ fn state_document(
                 FREE_PROVIDER_ID => FREE_AUTH_MODE,
                 _ => "api_key",
             },
-            "auth_status": "configured",
+            "auth_status": auth_status,
             "analysis_required": true,
-            "analysis_status": "confirmed",
+            "analysis_status": analysis_status,
             "account_values_persisted": false
         },
         "coding_environments": {
@@ -735,7 +744,13 @@ pub(crate) fn prepare(
                 incoming.push(generated(
                     STATE_PATH,
                     "project.state",
-                    state_document(identity, &chosen, &pipeline.conventions, provenance)?,
+                    state_document(
+                        identity,
+                        &chosen,
+                        &pipeline.conventions,
+                        provenance,
+                        options.filled_by_hand,
+                    )?,
                     Ownership::Generated,
                 ));
             }
@@ -925,6 +940,7 @@ pub(crate) fn prepare(
         &source.manifest,
         &chosen,
         lock.is_none() && local.is_none(),
+        options.filled_by_hand && maintenance.is_none(),
     );
     let components = chosen
         .components
@@ -1186,6 +1202,7 @@ fn readiness_checks(
     manifest: &RemoteManifest,
     chosen: &Chosen,
     new_mod: bool,
+    filled_by_hand: bool,
 ) -> Vec<Check> {
     let file = |path: &str| -> Option<Vec<u8>> {
         incoming
@@ -1232,6 +1249,13 @@ fn readiness_checks(
             "If the launcher does not list the mod yet, download its launcher file and put it in the Hearts of Iron IV mod folder.".into(),
         )
     });
+    if filled_by_hand {
+        checks.push(Check::info(
+            "details",
+            "Project details",
+            "You filled these in yourself; no setup assistant analyzed the project.".into(),
+        ));
+    }
     if file("CLAUDE.md").is_some() || file("AGENTS.md").is_some() {
         checks.push(Check::pass(
             "instructions",
@@ -1473,6 +1497,26 @@ mod tests {
             .readiness
             .iter()
             .any(|check| check.id == "image.openai_api" && check.state == "action"));
+    }
+
+    #[test]
+    fn details_filled_in_by_hand_are_recorded_as_not_analyzed() {
+        let source = source_with(selection());
+        let mut request = setup_request();
+        request["filledByHand"] = json!(true);
+        let export = prepare(&source, &request.to_string(), None).unwrap();
+        let state: Value = serde_json::from_slice(
+            &export
+                .incoming
+                .iter()
+                .find(|file| file.path == STATE_PATH)
+                .unwrap()
+                .bytes,
+        )
+        .unwrap();
+        assert_eq!(state["codex"]["analysis_status"], "pending");
+        assert_eq!(state["codex"]["auth_status"], "signed_out");
+        assert!(export.readiness.iter().any(|check| check.id == "details"));
     }
 
     #[test]

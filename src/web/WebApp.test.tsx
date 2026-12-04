@@ -669,6 +669,66 @@ describe("web edition", () => {
     expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
   });
 
+  it("offers to fill in the details when the assistant fails, and goes on without one", async () => {
+    stubGitHub(() => new Response("{}", { status: 429 }));
+    stubDownloads();
+    const { client, calls } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const row = (await screen.findByRole("alert")).parentElement!;
+    fireEvent.click(within(row).getByRole("button", { name: "Fill in myself" }));
+
+    expect(screen.getByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Setup steps" })).queryByText("Describe")).toBeNull();
+    expect(screen.getByLabelText(/Mod ID/)).toHaveValue("iron_dawn");
+    expect(screen.getByLabelText(/^Description/)).toHaveValue("Balkan nations rise.");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose components" })).toBeInTheDocument();
+    // Nothing is preselected on a recommendation nobody made.
+    expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
+    const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
+    expect(exported.request).toMatchObject({ filledByHand: true, description: "Balkan nations rise.", identity: { projectId: "iron_dawn" }, assistant: { provider: "claude" } });
+    expect(calls.some((call) => call.op === "assistantReply")).toBe(false);
+  });
+
+  it("can be filled in by hand from the first step, with no key and no request to an assistant", async () => {
+    const providerCalls = stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    expect(screen.getByRole("button", { name: "Fill in myself" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    chooseAssistant("");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Fill in myself" }));
+    expect(screen.getByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose components" })).toBeInTheDocument();
+    expect(providerCalls).toHaveLength(0);
+  });
+
+  it("fills an existing mod's details from the folder when the user types the rest", async () => {
+    const providerCalls = stubGitHub();
+    const { client } = fakeCore();
+    const { container } = render(<WebApp client={client} />);
+    pickFolder(container);
+    expect(await screen.findByText("demo_mod")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fill in myself" }));
+    expect(screen.getByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Mod name/)).toHaveValue("Demo Mod");
+    expect(screen.getByLabelText(/Mod ID/)).toHaveValue("demo_mod");
+    expect(screen.getByLabelText(/Event namespace/)).toHaveValue("demo");
+    expect(providerCalls).toHaveLength(0);
+  });
+
   it("says what a kept CLAUDE.md leaves out, and how to install the tools", async () => {
     stubGitHub();
     stubDownloads();

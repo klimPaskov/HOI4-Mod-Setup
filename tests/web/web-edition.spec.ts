@@ -175,6 +175,20 @@ test("checkboxes sit beside their labels, and the ZIP page gives the Linux steps
   expect(errors).toEqual([]);
 });
 
+test("a new mod can be filled in by hand, without any assistant", async ({ page }) => {
+  const errors = await prepare(page);
+  await page.getByRole("button", { name: /New mod/ }).click();
+  await page.getByRole("button", { name: "Fill in myself" }).click();
+  await page.getByLabel("Mod name").fill("Iron Dawn");
+  await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose components" })).toBeVisible({ timeout: 60_000 });
+  const hosts = (page as Page & { hosts?: Set<string> }).hosts!;
+  const external = [...hosts].filter((host) => !host.startsWith("127.0.0.1"));
+  expect(new Set(external)).toEqual(new Set(["api.github.com", "raw.githubusercontent.com"]));
+  expect(errors).toEqual([]);
+});
+
 test("an existing mod folder is scanned in the browser", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Folder upload with webkitdirectory is a Chromium-only Playwright feature.");
   const errors = await prepare(page);
