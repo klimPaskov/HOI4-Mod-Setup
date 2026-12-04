@@ -40,7 +40,8 @@ describe("coding clients found on this computer", () => {
       return <CodingEnvironments state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
     }
     render(<Step />);
-    await waitFor(() => expect(screen.getByRole("radio", { name: /Codex/ })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeChecked());
+    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).not.toBeChecked();
     expect(screen.getAllByText("On this computer")).toHaveLength(1);
     expect(detectCodingEnvironments).toHaveBeenCalledTimes(1);
   });
