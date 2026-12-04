@@ -4,7 +4,9 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- "Copy diagnostics" now names the step and error of the last setup run that failed. Before, an install that stopped late could give an empty report.
 - On Linux, the review screen now shows whether Node.js for HOI4 Agent Tools is found at /usr/bin/node. When it is missing or too old, Install stops before any file changes and says how to install Node.js 24.
+- Small screen fixes: the step bar no longer stretches into a tall band in a narrow window, unselected options show as empty rings instead of white discs, the Update and repair screen lines up its cards, the recovery choices lose an empty gap, the Online Git options line up with the Git options, and a few labels now match across screens.
 - The macOS disk image has an Applications shortcut again, so you can drag the app straight into it.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 

@@ -97,7 +97,7 @@
     {
       "id": "workflow.3d",
       "category": "workflow",
-      "label": "3D model workflow",
+      "label": "3D models workflow",
       "status": "pass",
       "blocking": false,
       "message": "Credential, dependencies, and selected MCP health checks passed.",
