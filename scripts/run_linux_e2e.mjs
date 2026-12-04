@@ -179,6 +179,8 @@ try {
     });
     await record("welcome");
     await session.click("button", /^Create new mod/);
+    // Newer releases keep the free assistant's settings behind a closed disclosure.
+    await session.run("const assistant = document.querySelector('details.provider-choice'); if (assistant) assistant.open = true;");
     await session.selectOption("AI provider", "local");
     await session.fill("Model", "e2e-planner");
     await session.fill("Local model address", planner.endpoint);

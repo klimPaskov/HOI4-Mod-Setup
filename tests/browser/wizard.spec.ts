@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { DOCUMENTATION_SCENARIOS } from "../../src/documentation-scenarios";
 import { resolve } from "node:path";
+import type { Page } from "@playwright/test";
+
+// The free assistant keeps its settings behind a closed disclosure.
+async function openAssistant(page: Page) {
+  const assistant = page.locator("details.provider-choice");
+  if (!(await assistant.evaluate((element) => (element as HTMLDetailsElement).open))) await page.locator("details.provider-choice > summary").click();
+}
 
 const screenshotNames: Record<string, string> = {
   welcome: "01-welcome.jpg", description: "02-description.png", identity: "03-identity.png",
@@ -49,8 +56,19 @@ test("existing-project management remains available while signed out", async ({ 
   await expect(page.getByRole("button", { name: "Browse project folder", exact: true })).toBeEnabled();
 });
 
+test("the free assistant needs no choice, and its settings open on request", async ({ page }) => {
+  await page.goto("/?screenshot=welcome");
+  const assistant = page.locator("details.provider-choice");
+  await expect(page.getByLabel("AI provider")).toBeHidden();
+  await expect(page.locator("details.provider-choice > summary")).toContainText("Use my own AI");
+  await expect(page.getByText(/Free models may keep what you send/)).toBeVisible();
+  await page.locator("details.provider-choice > summary").click();
+  await expect(page.getByLabel("AI provider")).toBeVisible();
+});
+
 test("Claude offers the verified catalog with Haiku 5.5 as its default model", async ({ page }) => {
   await page.goto("/?screenshot=welcome");
+  await openAssistant(page);
   // The free model is the default assistant once its relay is deployed.
   await page.getByLabel("AI provider").selectOption("claude_account");
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("claude-haiku-5-5");
@@ -62,6 +80,7 @@ test("Claude offers the verified catalog with Haiku 5.5 as its default model", a
 for (const [id, label] of [["gemini_account", "Gemini"], ["grok_account", "Grok"]]) {
   test(`${label} account choice exposes sign-in without an API-key field`, async ({ page }) => {
     await page.goto("/?screenshot=welcome");
+    await openAssistant(page);
     await page.getByLabel("AI provider").selectOption(id);
     await expect(page.getByRole("group", { name: `${label} account access` })).toBeVisible();
     await expect(page.getByRole("button", { name: `Sign in to ${label}`, exact: true })).toBeVisible();
