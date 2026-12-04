@@ -11,6 +11,7 @@ import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
+import tripoSignup from "./tripo-signup.json";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
   { id: "project", label: "Project" },
@@ -369,6 +370,7 @@ export const initialState: WizardState = {
   components: DEFAULT_COMPONENTS,
   folderProfile: DEFAULT_GENERATED_IDENTITY.folderProfile,
   meshSelected: false,
+  meshMotionLibrary: true,
   superEventsSelected: false,
   portraitPipeline: DEFAULT_PORTRAIT_PIPELINE,
   meshKeyDraft: "",
@@ -440,7 +442,7 @@ const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?
   "image-generation": { title: "Image generation", supporting: "Choose how your coding clients can create or edit mod artwork." },
   components: { title: "Choose what to install", supporting: "Recommended components are selected.", status: { label: "Recommended", tone: "info" } },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
-  mesh: { title: "3D model workflow", supporting: "Tripo models need no key. Add a Meshy key only for old Meshy jobs.", status: { label: "Key optional", tone: "info" } },
+  mesh: { title: "3D model workflow", supporting: "A Meshy key is optional. Tripo models need none.", status: { label: "Key optional", tone: "info" } },
   mcp: { title: "MCP and credentials", supporting: "Review detected servers and required variables.", status: { label: "Review", tone: "info" } },
   git: { title: "Choose Git setup", supporting: "Keep your project local or connect it online." },
   "dry-run": { title: "Review changes", supporting: "Review the files and folders to install.", status: { label: "Before installation", tone: "info" } },
@@ -1573,7 +1575,7 @@ export default function App() {
           : []),
       ]
       : [];
-    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined);
+    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined);
     const plan = planResult.value;
     if (!plan) {
       update({ transactionError: planResult.error ? `The maintenance plan is unavailable: ${planResult.error}` : "The maintenance plan is unavailable. Nothing was changed." });
@@ -2366,6 +2368,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
       codexAnalysisRecord: undefined,
       semanticComponentRecommendations: undefined,
       meshSelected: state.meshSelected,
+      meshMotionLibrary: state.meshMotionLibrary !== false,
       transactionError: undefined,
     });
     setAiKeyDraft("");
@@ -3749,6 +3752,22 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
   return <PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} />;
 }
 
+/** The steps under the "3D models workflow" toggle, identical on every platform. */
+function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
+  return <div className="workflow-provider-panel" role="group" aria-label="3D models workflow steps">
+    <ToggleRow label="Humanoid motion library" detail="Ready-made animations for humanoid units, about 6 MB" checked={state.meshMotionLibrary !== false} onChange={(checked) => update({ meshMotionLibrary: checked })} />
+    <div className="workflow-provider-summary">
+      <Status label="Tripo: recommended" tone="info" />
+      <span>Tripo gives better, more reliable results and is tested more. No account yet, or want to subscribe?</span>
+      <ExternalLink href={tripoSignup.url}>Sign up for Tripo (the maintainer's invite link)</ExternalLink>
+    </div>
+    <div className="workflow-provider-summary">
+      <Status label="Meshy key: optional" tone="info" />
+      <span>Meshy is fully supported for every kind of model. Store its key here or later; Setup keeps it in your computer's credential vault.</span>
+    </div>
+  </div>;
+}
+
 function PortraitProviderSetup({
   state,
   portrait,
@@ -3797,7 +3816,8 @@ function PortraitProviderSetup({
       : "Unavailable in the selected source version";
   return <div className="stack narrow">
     <section className="panel">
-      <ToggleRow label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools. Models are made in Tripo, which needs no key"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
+      <ToggleRow label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
+      {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
       <ToggleRow label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
       {portraitAvailable && portrait.enabled && <div className="workflow-provider-panel">
@@ -3873,7 +3893,7 @@ export function Mesh({ state, update }: { state: WizardState; update: (patch: Pa
       update({ transactionError: "The operating-system credential was not removed; no project files were changed." });
     }
   };
-  return <div className="stack narrow"><section className="panel form-panel"><label className="field-label" htmlFor="meshy-key">Meshy API key</label><p className="muted">A Meshy key is optional. Models made in Tripo need no key, so choose Configure later unless you have old Meshy jobs to continue. Meshy.ai may charge for provider usage: review its current pricing and account limits before using a key.</p><input id="meshy-key" className="text-input focused" type="password" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} autoComplete="off" /><div className="button-row mesh-actions"><button type="button" className="button primary" onClick={save}>Store in vault</button><button type="button" className="button secondary" onClick={() => update({ meshKeyDraft: "", meshKeyStatus: state.meshCredentialReference ? "present" : "missing", screen: "mcp" })}>Configure later</button>{state.meshCredentialReference && <button type="button" className="text-button" onClick={() => void remove()}>Delete stored key</button>}</div></section><section className="panel"><div className="list-row"><div><strong>MESHY_API_KEY</strong><span>Process-only environment variable</span></div><Status label={credentialLabel} tone={state.meshKeyStatus === "verified" ? "pass" : "review"} /></div><WorkflowDeclaration state={state} /></section></div>;
+  return <div className="stack narrow"><section className="panel form-panel"><label className="field-label" htmlFor="meshy-key">Meshy API key</label><p className="muted">A Meshy key is optional. Meshy is fully supported for every kind of model. Tripo is recommended because it gives better, more reliable results and is tested more, and it needs no key here. Meshy.ai may charge for provider usage: review its current pricing and account limits before using a key.</p><input id="meshy-key" className="text-input focused" type="password" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} autoComplete="off" /><div className="button-row mesh-actions"><button type="button" className="button primary" onClick={save}>Store in vault</button><button type="button" className="button secondary" onClick={() => update({ meshKeyDraft: "", meshKeyStatus: state.meshCredentialReference ? "present" : "missing", screen: "mcp" })}>Configure later</button>{state.meshCredentialReference && <button type="button" className="text-button" onClick={() => void remove()}>Delete stored key</button>}</div></section><section className="panel"><div className="list-row"><div><strong>MESHY_API_KEY</strong><span>Process-only environment variable</span></div><Status label={credentialLabel} tone={state.meshKeyStatus === "verified" ? "pass" : "review"} /></div><WorkflowDeclaration state={state} /></section></div>;
 }
 
 export function Mcp({ state }: { state: WizardState }) {
@@ -4315,6 +4335,7 @@ function PortraitMaintenanceSetup({
   return <section className="panel maintenance-workflow-panel">
     <PanelTitle title="Optional workflows" />
     <ToggleRow label="3D models workflow" detail={meshInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={meshInstalled || state.meshSelected} disabled={meshInstalled} onChange={(checked) => update({ meshSelected: checked })} />
+    {state.meshSelected && !meshInstalled && <ThreeDSubSteps state={state} update={update} />}
     <ToggleRow label="Super Events workflow" detail={superEventsInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={superEventsInstalled || state.superEventsSelected} disabled={superEventsInstalled} onChange={(checked) => update({ superEventsSelected: checked })} />
     <ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={portrait.enabled} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
     {portrait.enabled && <div className="workflow-provider-panel">

@@ -133,6 +133,7 @@ pub(crate) fn adapt_selected_source(
                 codex,
                 mcp_selected,
                 launcher.as_deref(),
+                Platform::current(),
                 super_events_selected,
                 portrait,
             )
@@ -794,6 +795,7 @@ pub(crate) fn build_plan_with(
         optional_workflows,
         portrait_pipeline: Some(portrait_pipeline),
         image_generation: Some(image_generation),
+        three_d_motion_library: mesh_selected.then(|| motion_library_from_state(state)),
         live_testing: Some(live_testing),
         operations,
         conflicts,
@@ -903,6 +905,14 @@ impl PlanBuilder for DefaultPlanBuilder {
 struct ServiceHost<'a> {
     request: &'a PlanRequest<'a>,
     source: Arc<dyn SourceFetcher>,
+}
+
+/// The motion library sub-step under the 3D toggle, ticked unless unticked.
+fn motion_library_from_state(state: &Value) -> bool {
+    state
+        .get("meshMotionLibrary")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
 }
 
 const NEEDS_DESKTOP_3D: &str =
@@ -1027,5 +1037,18 @@ impl PlanHost for ServiceHost<'_> {
             )));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod motion_library_tests {
+    use super::*;
+
+    #[test]
+    fn the_motion_library_is_ticked_unless_unticked() {
+        assert!(motion_library_from_state(&serde_json::json!({})));
+        assert!(!motion_library_from_state(
+            &serde_json::json!({"meshMotionLibrary": false})
+        ));
     }
 }

@@ -105,10 +105,11 @@ with your coding client.
 - **[ComfyUI portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on Comfy Cloud, your own ComfyUI, or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
-  [Blender](https://www.blender.org/) and the HOI4 mesh tools on Windows. Models are made in
-  [Tripo](https://www.tripo3d.ai/)'s web app in your own browser, which needs no API key. The
-  workflow can also prepare [Meshy](https://www.meshy.ai/) for old Meshy jobs when you add a Meshy key; no key
-  is needed otherwise, and a missing key never leaves the workflow incomplete.
+  [Blender](https://www.blender.org/) and the HOI4 mesh tools, with the same steps on Windows, macOS and
+  Linux when the selected source version supports your system. It includes a humanoid motion library
+  (ticked by default). [Tripo](https://www.tripo3d.ai/) is recommended: it gives better, more reliable
+  results and is tested more. [Meshy](https://www.meshy.ai/) is fully supported for every kind of model
+  with an optional key.
 - **[Coding clients](docs/36_coding_environment_catalog.md)**: Claude Code, Codex, Cursor, and many
   more each get their own native package. You pick one primary client and any others.
 

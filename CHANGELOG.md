@@ -4,6 +4,8 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- The 3D models workflow has the same steps on Windows, macOS and Linux, wherever the selected source version supports the system.
+- New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with the maintainer's invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 
 ## 0.9.7 - 2026-11-28

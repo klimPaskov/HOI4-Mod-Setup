@@ -4,6 +4,7 @@ use crate::mcp::{
     materialize_verified_package_tree, verify_materialized_package_tree, PrivateTreeLayout,
     VerifiedPackageTree,
 };
+use crate::models::Platform;
 use crate::security::{safe_join, sha256_file};
 use crate::AppError;
 use serde_json::Value;
@@ -15,6 +16,11 @@ const PACKAGE_VERSION: &str = "0.6.9";
 const RUNTIME_TREE_SHA256: &str =
     "b322d0b8a4ad03f3f0c4840462c517b79fa41ec44473a5800652c005dab6d082";
 const RUNTIME_FILE_COUNT: u64 = 3956;
+/// macOS and Linux install with `npm ci --no-bin-links`, so the tree has none of
+/// the `.bin` command shims npm writes on Windows.
+const POSIX_RUNTIME_TREE_SHA256: &str =
+    "beb4eda82b596e10b479d3f6566f05d07498c9deed04634b82f9f781c9af6b32";
+const POSIX_RUNTIME_FILE_COUNT: u64 = 3_947;
 const RUNTIME_ENTRY: &str = "@meshy-ai/meshy-mcp-server/dist/index.js";
 const MAX_NODE_BYTES: u64 = 128 * 1024 * 1024;
 /// Runtime-read variables pinned for the reviewed 0.6.9 runtime. It runs in
@@ -73,11 +79,30 @@ fn cli_requested(args: &[String]) -> bool {
     args.len() == 2 && args[1] == CLI_MARKER
 }
 
+/// The per-user folder the kit's bootstrap installs the runtime into.
+fn runtime_base(
+    platform: Platform,
+    read: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let var = |name: &str| {
+        read(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    match platform {
+        Platform::Windows => var("LOCALAPPDATA"),
+        Platform::Macos => var("HOME").map(|home| home.join("Library/Application Support")),
+        Platform::Linux => {
+            var("XDG_DATA_HOME").or_else(|| var("HOME").map(|home| home.join(".local/share")))
+        }
+        Platform::Unsupported => None,
+    }
+}
+
 fn installed_runtime_root() -> Result<PathBuf, AppError> {
-    let local = std::env::var_os("LOCALAPPDATA")
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::Process("LOCALAPPDATA is unavailable".into()))?;
-    let root = PathBuf::from(local)
+    let base = runtime_base(Platform::current(), |name| std::env::var_os(name))
+        .ok_or_else(|| AppError::Process("the user data folder is unavailable".into()))?;
+    let root = base
         .join("HOI4 Mod Setup")
         .join("runtimes")
         .join(format!("meshy-{PACKAGE_VERSION}"))
@@ -103,15 +128,15 @@ fn copy_node_bytes(node: &Path, private_root: &Path) -> Result<PathBuf, AppError
         filename,
         MAX_NODE_BYTES,
     )?;
-    let private_node = private_root.join("node.exe");
+    let private_node = private_root.join(if cfg!(windows) { "node.exe" } else { "node" });
     std::fs::write(&private_node, bytes)?;
     Ok(private_node)
 }
 
 fn copy_private_node(node: &Path, private_root: &Path) -> Result<PathBuf, AppError> {
     let private_node = copy_node_bytes(node, private_root)?;
-    // Verify the exact copied bytes through the native Windows verifier route
-    // and exact certificate simple-name comparison, then bind the spawn hash.
+    // Verify the exact copied bytes through the native signature verifier
+    // (Windows and macOS), then bind the spawn hash.
     crate::process::validate_executable_publisher(&private_node, "OpenJS Foundation")?;
     Ok(private_node)
 }
@@ -144,9 +169,10 @@ fn materialize_reviewed_runtime(
 }
 
 fn launch() -> Result<i32, AppError> {
-    if crate::models::Platform::current() != crate::models::Platform::Windows {
+    let platform = Platform::current();
+    if platform == Platform::Unsupported {
         return Err(AppError::UnsupportedPlatform(
-            "the verified Meshy runtime is currently Windows-only".into(),
+            "the verified Meshy runtime has no route for this computer".into(),
         ));
     }
     let key = std::env::var("MESHY_API_KEY")
@@ -155,17 +181,25 @@ fn launch() -> Result<i32, AppError> {
         .ok_or_else(|| AppError::Credential("MESHY_API_KEY is missing".into()))?;
     std::env::remove_var("MESHY_API_KEY");
 
-    let tree = materialize_reviewed_runtime(
-        &installed_runtime_root()?,
-        RUNTIME_TREE_SHA256,
-        RUNTIME_FILE_COUNT,
-    )?;
+    let (tree_sha256, file_count) = if platform == Platform::Windows {
+        (RUNTIME_TREE_SHA256, RUNTIME_FILE_COUNT)
+    } else {
+        (POSIX_RUNTIME_TREE_SHA256, POSIX_RUNTIME_FILE_COUNT)
+    };
+    let tree = materialize_reviewed_runtime(&installed_runtime_root()?, tree_sha256, file_count)?;
     let node = crate::process::find_path_executable(&["node.exe", "node"])?;
     let private_root = tree
         .root
         .parent()
         .ok_or_else(|| AppError::Process("private Meshy root is invalid".into()))?;
-    let private_node = copy_private_node(&node, private_root)?;
+    // Linux trusts only the distribution's root-owned Node, which a private
+    // copy would not be: verify it and run it where it is.
+    let private_node = if platform == Platform::Linux {
+        crate::process::validate_executable_publisher(&node, "OpenJS Foundation")?;
+        node
+    } else {
+        copy_private_node(&node, private_root)?
+    };
     let node_sha256 = sha256_file(&private_node)?;
     verify_materialized_package_tree(&tree)?;
     let entry = safe_join(&tree.root, RUNTIME_ENTRY)?;
@@ -214,6 +248,28 @@ mod tests {
             CLI_MARKER.into(),
             "project-script.py".into()
         ]));
+    }
+
+    #[test]
+    fn the_runtime_folder_follows_each_platforms_user_data_folder() {
+        let read = |name: &str| Some(std::ffi::OsString::from(format!("/{name}")));
+        assert_eq!(
+            runtime_base(Platform::Windows, read),
+            Some("/LOCALAPPDATA".into())
+        );
+        assert_eq!(
+            runtime_base(Platform::Macos, read),
+            Some(PathBuf::from("/HOME").join("Library/Application Support"))
+        );
+        assert_eq!(
+            runtime_base(Platform::Linux, read),
+            Some("/XDG_DATA_HOME".into())
+        );
+        let home_only = |name: &str| (name == "HOME").then(|| "/h".into());
+        assert_eq!(
+            runtime_base(Platform::Linux, home_only),
+            Some(PathBuf::from("/h").join(".local/share"))
+        );
     }
 
     #[test]
