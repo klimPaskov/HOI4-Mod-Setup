@@ -2361,6 +2361,31 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(screen.getByLabelText("selected components")).toHaveTextContent("");
   });
 
+  it("sums up the recommended parts on one line and keeps every part under Customize", async () => {
+    enableTauriRuntime();
+    const manifest = {
+      schema_version: "1.0.0", manifest_id: "summary", source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      components: [{ id: "core.claude.instructions", display_name: "Project instructions", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }, { id: "core.skills", display_name: "HOI4 Skills", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }, { id: "wiki", display_name: "HOI4 wiki", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }],
+      profiles: [],
+    } as unknown as SourceManifestPreview;
+    vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: manifest });
+    function ControlledComponents() {
+      const [state, setState] = useState({ ...initialState, sourceMode: "latest" as const, pinnedRef: "", selectedComponents: ["core.claude.instructions", "core.skills"] } as WizardState);
+      return <Components state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
+    }
+
+    render(<ControlledComponents />);
+    expect(await screen.findByText("2 of 3 parts")).toBeInTheDocument();
+    expect(screen.getByText("Project instructions (CLAUDE.md), HOI4 Skills")).toBeInTheDocument();
+    expect(screen.getByText("Components loaded.")).toHaveClass("visually-hidden");
+    const customize = screen.getByText("Customize parts").closest("details") as HTMLDetailsElement;
+    expect(customize.open).toBe(false);
+    fireEvent.click(within(customize).getByRole("button", { name: /HOI4 wiki/ }));
+    expect(await screen.findByText("3 of 3 parts")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Agentic HOI4 Modding/ }).closest("p")).toHaveTextContent("download size appears before installation");
+  });
+
   it("announces a live catalog that omits the selected model and recovers when a listed model is chosen", async () => {
     enableTauriRuntime();
     vi.mocked(readAiModels).mockResolvedValue([{ id: "listed-model", display_name: "Listed model", default_reasoning_effort: "high", supported_reasoning_efforts: ["high"] }]);
