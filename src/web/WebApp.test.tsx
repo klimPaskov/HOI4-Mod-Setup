@@ -702,6 +702,27 @@ describe("web edition", () => {
     expect(screen.getByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
   });
 
+  it("says what to do when the assistant is rate limited, and leads back to the choice", async () => {
+    stubGitHub(() => new Response("{}", { status: 429 }));
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Try again later, or go back to the first step and choose another assistant");
+    expect(alert).toHaveTextContent("your own API key");
+    fireEvent.click(screen.getByRole("button", { name: "Choose another assistant" }));
+    expect(screen.getByLabelText("AI provider")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // What was typed is still there on the way back.
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
+  });
+
   it("shows a core error and keeps the user on the same step", async () => {
     stubGitHub();
     const { client } = fakeCore({ download: () => { throw new Error("SHA-256 mismatch for AGENTS.md"); } });

@@ -9,7 +9,7 @@ import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
 import { renderCoverPng, renderReferenceJpeg } from "../lib/images";
 import { startCoreWorker } from "./core-client";
 import type { CoreClient } from "./core-client";
-import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
+import { AssistantError, BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
@@ -155,6 +155,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [signInAbort, setSignInAbort] = useState<AbortController | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
+  // The last error came from the setup assistant, so another one may help.
+  const [assistantFailed, setAssistantFailed] = useState(false);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [provenance, setProvenance] = useState<AssistantProvenance | null>(null);
   const [suggested, setSuggested] = useState<Set<keyof Identity>>(new Set());
@@ -214,6 +216,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
   const run = useCallback(async (label: string, task: () => Promise<void>) => {
     setError(null);
+    setAssistantFailed(false);
     setBusy({ label, done: 0, total: 0 });
     try {
       await task();
@@ -560,7 +563,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     };
     if (kind === "existing" && request.evidence.length === 0) throw new Error(`Include at least one scan finding or document for ${assistantLabel} to read.`);
     const route = routeFor(assistantProvider, assistantModel.trim(), assistantEffort, assistantProvider.local ? assistantEndpoint.trim() : assistantProvider.endpoint);
-    const result = await runAssistant(client(), route, apiKey, request);
+    const result = await runAssistant(client(), route, apiKey, request).catch((cause: unknown) => {
+      setAssistantFailed(cause instanceof AssistantError);
+      throw cause;
+    });
     const text = (key: string) => {
       const value = proposal(result, key);
       return typeof value === "string" ? value : undefined;
@@ -1147,6 +1153,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {error && (
               <div className="web-error-row">
                 <p className="web-error status-block" role="alert"><span className="status-symbol" aria-hidden="true">!</span> {error}</p>
+                {assistantFailed && (step === "describe" || step === "details") && <button type="button" className="button" disabled={busy !== null} onClick={() => { setError(null); setStep("start"); }}>Choose another assistant</button>}
                 <CopyDetails error={error} step={STEP_LABELS[step]} revision={source?.revision ?? null} network={network} />
               </div>
             )}
