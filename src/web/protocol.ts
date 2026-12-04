@@ -311,9 +311,10 @@ export interface CoreOperations {
   compare: { args: { path: string }; result: Comparison };
   fetchBases: { args: Record<string, never>; result: { loaded: string[]; failed: Array<{ path: string; reason: string }> } };
   merge: { args: { path: string }; result: string };
-  readiness: { args: Record<string, never>; result: ReadinessCheck[] };
+  /** With the ZIP's decisions, the checks say which own files were kept. */
+  readiness: { args: { decisions?: Record<string, Decision> }; result: ReadinessCheck[] };
   launcher: { args: { folder: string }; result: string };
-  zip: { args: { decisions: Record<string, Decision>; layout?: "overlay" | "full_copy" }; result: ArrayBuffer };
+  zip: { args: { decisions: Record<string, Decision>; layout?: "overlay" | "full_copy"; nextSteps?: string }; result: ArrayBuffer };
   evidence: { args: { excluded?: string[] }; result: ApprovedEvidence[] };
   registry: { args: Record<string, never>; result: Record<string, unknown> };
   contextDocument: { args: { number: number; name: string; buffer: ArrayBuffer }; result: ContextDocument };

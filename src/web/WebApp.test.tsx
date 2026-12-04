@@ -346,7 +346,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
     await screen.findByRole("heading", { name: "Your ZIP is ready" });
     expect(calls.find((call) => call.op === "export")!.args).toMatchObject({ existing: true, request: { identity: { projectId: "demo_mod" } } });
-    expect(calls.find((call) => call.op === "zip")!.args).toEqual({ decisions: { "README.md": "replace" }, layout: "full_copy" });
+    expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "README.md": "replace" }, layout: "full_copy" });
     // An existing mod can get its launcher file.
     fireEvent.click(screen.getByRole("button", { name: "Download launcher file" }));
     await waitFor(() => expect(calls.some((call) => call.op === "launcher")).toBe(true));
@@ -667,6 +667,39 @@ describe("web edition", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("did not accept the API key");
     expect(screen.getByRole("heading", { name: "Describe the mod" })).toBeInTheDocument();
     expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
+  });
+
+  it("says what a kept CLAUDE.md leaves out, and how to install the tools", async () => {
+    stubGitHub();
+    stubDownloads();
+    const { client, calls } = fakeCore({
+      export: () => [
+        { path: "AGENTS.md", component_id: "core", action: "create", incoming_sha256: "a".repeat(64), local_sha256: null, size: 1 },
+        { path: "CLAUDE.md", component_id: "core", action: "conflict", incoming_sha256: "b".repeat(64), local_sha256: "c".repeat(64), size: 2 },
+      ],
+    });
+    const { container } = render(<WebApp client={client} />);
+    pickFolder(container);
+    expect(await screen.findByText("demo_mod")).toBeInTheDocument();
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Review the details" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText("Your computer"), { target: { value: "linux" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download and review" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    expect(await screen.findByText(/AGENTS.md repeats CLAUDE.md/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
+    expect(await screen.findByRole("heading", { name: "Your ZIP is ready" })).toBeInTheDocument();
+
+    const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
+    expect(zip.nextSteps).toContain("## Next steps");
+    expect(zip.nextSteps).toContain("bootstrap_hoi4_agent_tools.py");
+    expect(calls.filter((call) => call.op === "readiness").at(-1)!.args).toEqual({ decisions: { "CLAUDE.md": "keep" } });
+    expect(screen.getByRole("heading", { name: "Install HOI4 Agent Tools" })).toBeInTheDocument();
+    expect(screen.getByText("python3 -I .tools/mcp/bootstrap_hoi4_agent_tools.py")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to review" }));
+    expect(screen.getByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
   });
 
   it("shows a core error and keeps the user on the same step", async () => {

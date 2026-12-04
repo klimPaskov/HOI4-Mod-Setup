@@ -4,6 +4,10 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- Web edition: the download page gives the steps for your system (mod folder, HOI4 Agent Tools, hoi4-imagegen, approving MCP servers), and repeats them in the ZIP's change list.
+- Web edition: the hoi4-imagegen entry runs the program from your PATH instead of a file the ZIP does not hold, and the instructions name the default Steam folders instead of a placeholder.
+- Web edition: keeping your own `CLAUDE.md` is reported plainly, and no mismatching `AGENTS.md` is added.
+- Web edition: checkboxes sit beside their labels again.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 
 ## 0.9.7 - 2026-11-28
