@@ -19,6 +19,7 @@ import type { NetworkRecord, ResolvedSource, SourceMode } from "./github";
 import { availableImageProviders, defaultImageChoice, isLoopbackUrl, imageChoiceProblem, liveTestingProblem, NO_LIVE_TESTING, NO_PORTRAITS, normalizeImageChoice, portraitProblem } from "./integrations";
 import ContextPanel from "./parts/ContextPanel";
 import type { ContextDocumentEntry, ContextImageEntry } from "./parts/ContextPanel";
+import { nextSteps, nextStepsMarkdown } from "./next-steps";
 import FindingsPanel from "./parts/FindingsPanel";
 import MaintenancePanel from "./parts/MaintenancePanel";
 import type { MaintenanceChoice } from "./parts/MaintenancePanel";
@@ -812,7 +813,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   });
 
   const download = () => run("Building the ZIP", async () => {
-    const bytes = await client().call("zip", { decisions, layout });
+    const steps = maintenance === "remove" ? undefined : nextStepsMarkdown(nextSteps(platform, readiness));
+    const bytes = await client().call("zip", { decisions, layout, nextSteps: steps });
+    setReadiness(await client().call("readiness", { decisions }));
     const name = identity.projectId || existingSetup?.project_id || folder?.name || "mod";
     const suffix = kind === "existing" ? (maintenance === "remove" ? "-without-setup" : layout === "overlay" ? "-setup" : "-with-setup") : "";
     saveBlob(bytes, `${name}${suffix}.zip`);
@@ -1131,7 +1134,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
             {step === "done" && (
               <Screen title="Your ZIP is ready" headingRef={headingRef}>
-                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} />
+                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} />
               </Screen>
             )}
 

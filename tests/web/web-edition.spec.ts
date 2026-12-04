@@ -147,6 +147,34 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
   expect(errors).toEqual([]);
 });
 
+test("checkboxes sit beside their labels, and the ZIP page gives the Linux steps", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The full download runs once; the other engines cover the core above.");
+  const errors = await prepare(page);
+  await newModDetails(page);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose components" })).toBeVisible({ timeout: 60_000 });
+  // Every checkbox sits right beside its label.
+  const rows = await page.locator("label.check-row:has(> input + span)").evaluateAll((labels) => labels.map((label) => {
+    const box = label.querySelector("input")!.getBoundingClientRect();
+    const text = label.querySelector("input + span")!.getBoundingClientRect();
+    return { gap: text.left - box.right, below: text.top >= box.bottom };
+  }));
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.below).toBe(false);
+    expect(row.gap).toBeLessThan(24);
+  }
+  await page.getByLabel("Your computer").selectOption("linux");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Download and review" }).click({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Review the changes" })).toBeVisible({ timeout: 180_000 });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download ZIP" }).click();
+  await download;
+  await expect(page.getByText("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("an existing mod folder is scanned in the browser", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Folder upload with webkitdirectory is a Chromium-only Playwright feature.");
   const errors = await prepare(page);
