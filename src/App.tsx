@@ -435,7 +435,7 @@ const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?
   identity: { title: "Project identity", supporting: "Confirm the names and paths used by HOI4 and the generated project." },
   scan: { title: "Scanning project", supporting: "Checking the mod's setup files.", status: { label: "Scanning", tone: "info" } },
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
-  environments: { title: "Coding environments", supporting: "Choose the client that should be primary, then add any other clients you use." },
+  environments: { title: "Coding environments", supporting: "Tick the coding clients you use. Setup writes the files each one reads." },
   "live-testing": { title: "Live testing", supporting: "Choose how your coding clients can test the running game." },
   "image-generation": { title: "Image generation", supporting: "Choose how your coding clients can create or edit mod artwork." },
   components: { title: "Choose what to install", supporting: "Recommended components are selected.", status: { label: "Recommended", tone: "info" } },
@@ -3223,39 +3223,42 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
     return () => { active = false; };
     // Detection runs once per visit; later choices never re-trigger it.
   }, []);
-  const choosePrimary = (primary: CodingEnvironmentId) => {
-    const next = normalizeCodingEnvironmentSelection(primary, selection.additional, options);
+  // One list: every ticked client gets its project files. The main client,
+  // which Ready opens, is asked only when more than one is ticked.
+  const ticked = [selection.primary, ...selection.additional].filter((id): id is CodingEnvironmentId => Boolean(id));
+  const tickedSet = new Set<CodingEnvironmentId>(ticked);
+  const detailCounts = new Map<string, number>();
+  for (const environment of options) detailCounts.set(environment.detail, (detailCounts.get(environment.detail) ?? 0) + 1);
+  const commonDetail = [...detailCounts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0];
+  const sharedDetail = commonDetail && (detailCounts.get(commonDetail) ?? 0) > 1 ? commonDetail : undefined;
+  const choose = (primary: CodingEnvironmentId | undefined, additional: CodingEnvironmentId[]) => {
+    const next = normalizeCodingEnvironmentSelection(primary, additional, options);
     update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, codingEnvironmentsChosen: true, plan: undefined, transactionError: undefined });
   };
-  const toggleAdditional = (environment: CodingEnvironmentId, checked: boolean) => {
-    const additional = checked
-      ? [...selection.additional, environment]
-      : selection.additional.filter((candidate) => candidate !== environment);
-    const next = normalizeCodingEnvironmentSelection(selection.primary, additional, options);
-    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, codingEnvironmentsChosen: true, plan: undefined, transactionError: undefined });
+  const toggleClient = (environment: CodingEnvironmentId, checked: boolean) => {
+    if (checked) {
+      choose(selection.primary || environment, [...selection.additional, environment]);
+      return;
+    }
+    const remaining = ticked.filter((candidate) => candidate !== environment);
+    if (!remaining.length) return;
+    const primary = environment === selection.primary ? remaining[0] : selection.primary;
+    choose(primary, remaining.filter((candidate) => candidate !== primary));
   };
+  const chooseMain = (primary: CodingEnvironmentId) => choose(primary, ticked.filter((candidate) => candidate !== primary));
   return <div className="stack narrow">
-    <section className="panel">
-      <PanelTitle title="Primary environment" />
-      <p className="muted">Choose any supported coding client as primary; setup creates matching project files for the clients you select.</p>
-      <div className="coding-environment-options" role="radiogroup" aria-label="Primary coding environment">
+    <section className="panel coding-clients">
+      <PanelTitle title="Coding clients" />
+      <p className="muted">{sharedDetail ? `Each one gets: ${sharedDetail}.` : "Each client gets the project files it reads."}</p>
+      <div className="coding-environment-options" role="group" aria-label="Coding clients">
         {options.map((environment) => <label className="coding-environment-option" key={environment.id}>
-          <input type="radio" name="primary-coding-environment" value={environment.id} checked={selection.primary === environment.id} onChange={() => choosePrimary(environment.id)} />
-          <span className="coding-environment-copy"><strong>{environment.label}</strong><small>{environment.detail}</small>{onComputer.has(environment.id) && <small className="coding-environment-found">On this computer</small>}{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
-          {selection.primary === environment.id && <Status label="Primary" tone="info" />}
+          <input type="checkbox" checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} onChange={(event) => toggleClient(environment.id, event.target.checked)} />
+          <span className="coding-environment-copy"><strong>{environment.label}</strong>{environment.detail !== sharedDetail && <small>{environment.detail}</small>}{onComputer.has(environment.id) && <small className="coding-environment-found">On this computer</small>}{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
+          {ticked.length > 1 && selection.primary === environment.id && <Status label="Main" tone="info" />}
         </label>)}
       </div>
-    </section>
-    <section className="panel">
-      <PanelTitle title="Additional environments" />
-      <p className="muted">Install any other native client packages alongside the primary. The primary environment is excluded automatically.</p>
-      <div className="stack" role="group" aria-label="Additional coding environments">
-        {options.filter((environment) => environment.id !== selection.primary).map((environment) => <label className="radio-row" key={environment.id}>
-          <input type="checkbox" checked={selection.additional.includes(environment.id)} onChange={(event) => toggleAdditional(environment.id, event.target.checked)} />
-          <span><strong>{environment.label}</strong><small>{environment.detail}</small>{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
-          {selection.additional.includes(environment.id) && <Status label="Selected" tone="pass" />}
-        </label>)}
-      </div>
+      {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
+      {ticked.length > 1 && <div className="field coding-main-client"><label className="field-label" htmlFor="main-coding-client">Main client</label><select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={selection.primary} onChange={(event) => chooseMain(event.target.value as CodingEnvironmentId)}>{ticked.map((id) => <option key={id} value={id}>{options.find((environment) => environment.id === id)?.label ?? id}</option>)}</select><span id="main-coding-client-help" className="muted">Setup opens the project in it when it finishes.</span></div>}
       {unavailable.length > 0 && <details className="coding-environment-unavailable">
         <summary>{`Not available (${unavailable.length})`}</summary>
         <ul>{unavailable.map((environment) => <li key={environment.id}><strong>{environment.display_name}</strong> <span className="muted">{environment.reason}</span></li>)}</ul>

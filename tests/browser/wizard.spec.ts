@@ -72,18 +72,22 @@ for (const [id, label] of [["gemini_account", "Gemini"], ["grok_account", "Grok"
   });
 }
 
-test("each coding environment can be primary without becoming an additional choice", async ({ page }) => {
+test("each coding client is listed once and any ticked client can be the main one", async ({ page }) => {
   await page.goto("/?screenshot=environments");
-  const radios = page.getByRole("radio");
-  await expect(radios).toHaveCount(5);
-  for (let index = 0; index < 5; index += 1) {
-    await radios.nth(index).check();
-    await expect(radios.nth(index)).toBeChecked();
-    await expect(page.getByRole("checkbox")).toHaveCount(4);
+  const clients = page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox");
+  await expect(clients).toHaveCount(5);
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  for (let index = 0; index < 5; index += 1) await clients.nth(index).check();
+  const main = page.getByRole("combobox", { name: "Main client" });
+  await expect(main.locator("option")).toHaveCount(5);
+  for (const value of await main.locator("option").evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value))) {
+    await main.selectOption(value);
+    await expect(main).toHaveValue(value);
+    await expect(clients).toHaveCount(5);
   }
-  await radios.first().focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(radios.nth(1)).toBeChecked();
+  await clients.first().focus();
+  await page.keyboard.press("Space");
+  await expect(clients.first()).not.toBeChecked();
 });
 
 test("image-generation setup is one checkbox, with the other backends behind a disclosure", async ({ page }) => {
@@ -212,7 +216,7 @@ test("Linux Clausewitz is native and needs no remote environment fields", async 
 test("review captures can show coding environments with no client preselected", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/?screenshot=environments&coding-environments=none");
-  await expect(page.getByRole("radio")).toHaveCount(5);
+  await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox")).toHaveCount(5);
   await expect(page.locator('input[type="radio"]:checked')).toHaveCount(0);
   await expect(page.locator('input[type="checkbox"]:checked')).toHaveCount(0);
 });
