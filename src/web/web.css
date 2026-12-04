@@ -28,7 +28,9 @@
 .web-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
 .web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 13px; }
-.web-done ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; }
+.web-done ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
+.web-step-title { margin: 6px 0 8px; font-size: 15px; }
+.web-command { padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: 13px; }
 .web-progress { max-width: 920px; margin: 20px auto 0; display: grid; gap: 8px; color: var(--muted-strong); font-size: 14px; }
 .web-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
 .web-error { max-width: 920px; margin: 20px auto 0; justify-content: flex-start; text-align: left; font-size: 14px; }
@@ -88,8 +90,9 @@
 .web-group-note { margin: 6px 0; font-size: 13px; }
 .web-unavailable { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
 .web-checks { margin: 0; padding: 0 18px 12px; list-style: none; display: grid; }
-.web-check { align-items: flex-start; min-height: 0; padding: 10px 0; }
-.web-check-state { min-width: 5.5rem; justify-content: flex-start; }
+.web-check { align-items: flex-start; flex-wrap: nowrap; min-height: 0; padding: 10px 0; }
+.web-check > span:last-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.web-check-state { flex: 0 0 auto; min-width: 5.5rem; justify-content: flex-start; }
 .web-check-detail { display: block; margin-top: 2px; font-size: 13px; }
 @media (max-width: 760px) {
   .web-compare-grid.three { grid-template-columns: 1fr; }
@@ -117,3 +120,11 @@
 /* The file inputs inside these buttons are visually hidden, so the button
  * itself shows the keyboard focus. */
 .web-shell label.button:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* Checkbox and check rows: the box or state sits beside its text, never pushed
+ * to the far side of the row or left on a line of its own. */
+.web-shell .check-row { justify-content: flex-start; }
+.web-shell label.check-row { flex-wrap: nowrap; }
+.web-shell label.check-row > input { flex: 0 0 auto; margin: 0; }
+.web-shell label.check-row > input + span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.web-shell label.web-top > input { align-self: flex-start; margin-top: 2px; }

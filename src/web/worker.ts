@@ -22,9 +22,9 @@ interface WasmExport {
   mergeBases(): string;
   addBase(path: string, bytes: Uint8Array): void;
   merge(path: string): string;
-  readiness(): string;
+  readiness(decisions?: string): string;
   launcherFile(folder: string): string;
-  zip(decisions: string, layout?: string): Uint8Array;
+  zip(decisions: string, layout?: string, nextSteps?: string): Uint8Array;
   free(): void;
 }
 
@@ -193,8 +193,8 @@ async function handle<Op extends Operation>(op: Op, args: CoreOperations[Op]["ar
       return { result: JSON.parse(exported.compare((args as CoreOperations["compare"]["args"]).path)) };
     case "zip": {
       if (!exported) throw new Error("Review the changes first.");
-      const { decisions, layout } = args as CoreOperations["zip"]["args"];
-      const bytes = exported.zip(JSON.stringify(decisions), layout);
+      const { decisions, layout, nextSteps } = args as CoreOperations["zip"]["args"];
+      const bytes = exported.zip(JSON.stringify(decisions), layout, nextSteps);
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       return { result: buffer, transfer: [buffer] };
     }
@@ -217,9 +217,11 @@ async function handle<Op extends Operation>(op: Op, args: CoreOperations[Op]["ar
     case "merge":
       if (!exported) throw new Error("Review the changes first.");
       return { result: exported.merge((args as CoreOperations["merge"]["args"]).path) };
-    case "readiness":
+    case "readiness": {
       if (!exported) throw new Error("Review the changes first.");
-      return { result: JSON.parse(exported.readiness()) };
+      const { decisions } = args as CoreOperations["readiness"]["args"];
+      return { result: JSON.parse(exported.readiness(decisions && JSON.stringify(decisions))) };
+    }
     case "launcher":
       if (!exported) throw new Error("Review the changes first.");
       return { result: exported.launcherFile((args as CoreOperations["launcher"]["args"]).folder) };
