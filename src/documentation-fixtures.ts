@@ -309,7 +309,7 @@ const readiness: ReadinessReport = {
     ["hashes.managed", "Installed files", "pass"],
     ["conflicts.resolved", "File conflicts", "pass"],
     ["dependencies.core", "Required tools", "pass"],
-    ["workflow.3d", "3D model workflow", "not_selected"],
+    ["workflow.3d", "3D models workflow", "not_selected"],
     ["workflow.super_events", "Super Events workflow", "pass"],
     ["workflow.portraits", "Portrait production", "warn"],
   ].map(([id, label, status]) => ({ id, label, status, blocking: false, message: status === "pass" ? "Ready" : status === "warn" ? "RunPod setup still required" : "Not selected" })),

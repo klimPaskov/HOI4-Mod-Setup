@@ -14,8 +14,9 @@ Setup installs most tools for you. Install these yourself before the first run:
 - **Windows:** Python 3.9 or newer from
   [python.org](https://www.python.org/downloads/windows/). The package scripts
   need it, and Setup accepts only the python.org build (it checks the
-  signature). Node.js is optional: when it is missing, Setup installs the LTS
-  release with winget.
+  signature). Node.js is optional: when it is missing, Setup installs the
+  official Node.js 24 for your user, with no administrator rights. If another
+  version is installed (such as Node.js 26), install Node.js 24 LTS first.
 - **macOS:** Python 3.9 or newer, from python.org or Apple's Command Line Tools
   (`xcode-select --install`). Node.js is not needed. HOI4 Agent Tools needs an
   Apple silicon Mac.
