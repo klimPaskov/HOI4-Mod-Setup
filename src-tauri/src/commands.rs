@@ -567,6 +567,15 @@ fn command_error(error: AppError) -> String {
     error.to_string()
 }
 
+/// Like `command_error`, for a step that changes files: the cause is also kept
+/// in the diagnostics log that "Copy diagnostics" reads.
+fn recorded_command_error(context: &'static str) -> impl Fn(AppError) -> String {
+    move |error| {
+        crate::paths::record_diagnostic(context, &error.to_string());
+        command_error(error)
+    }
+}
+
 fn provider_analysis_user_error(error: AppError) -> String {
     match error {
         AppError::UnsafeProviderOutput(_) => {
@@ -2484,19 +2493,18 @@ async fn pick_context_images(
     .await
 }
 
-/// The recent diagnostics log, with the app version, for the user to copy.
+/// The recent diagnostics log and the last failed setup run, with the app
+/// version, for the user to copy.
 #[tauri::command(async)]
 fn read_diagnostics(app: tauri::AppHandle) -> Result<String, String> {
     let recent = crate::paths::recent_diagnostics(32 * 1024);
-    Ok(format!(
-        "HOI4 Mod Setup {} on {}\n{}",
-        app.package_info().version,
-        Platform::current().display_name(),
-        if recent.trim().is_empty() {
-            "No diagnostics have been recorded."
-        } else {
-            recent.as_str()
-        }
+    let failed = application_data_root()
+        .ok()
+        .and_then(|root| crate::transaction::latest_failed_transaction(&root));
+    Ok(crate::transaction::diagnostics_report(
+        &app.package_info().version.to_string(),
+        &recent,
+        failed.as_ref(),
     ))
 }
 
@@ -7607,7 +7615,7 @@ fn run_agent_setup(plan_id: String, project_root: String) -> Result<AgentSetupRe
     if reviewed_root != root {
         return Err("installation root changed after review".into());
     }
-    run_agent_setup_blocking(&plan, &root).map_err(command_error)
+    run_agent_setup_blocking(&plan, &root).map_err(recorded_command_error("development tools"))
 }
 
 #[tauri::command(async)]
@@ -7650,7 +7658,7 @@ fn apply_installation(plan_id: String, project_root: String) -> Result<Transacti
             ..Default::default()
         },
     )
-    .map_err(command_error)?;
+    .map_err(recorded_command_error("apply"))?;
     if crate::agent_setup::reviewed_action(&approved_plan)
         .ok()
         .flatten()
@@ -7682,7 +7690,7 @@ fn rollback_installation(
         .join("journal.json");
     let mut journal = crate::transaction::read_journal(&journal_path).map_err(command_error)?;
     crate::transaction::rollback_transaction(&root, &mut journal, &journal_path)
-        .map_err(command_error)?;
+        .map_err(recorded_command_error("rollback"))?;
     Ok(journal)
 }
 
@@ -7736,7 +7744,7 @@ fn resume_installation(
         id,
         Some(run_reviewed_post_install_actions),
     )
-    .map_err(command_error)?;
+    .map_err(recorded_command_error("resume"))?;
     Ok(journal)
 }
 
