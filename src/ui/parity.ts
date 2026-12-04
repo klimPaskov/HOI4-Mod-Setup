@@ -20,7 +20,7 @@ export const SCREEN_PARITY: Record<ScreenId, ScreenParity> = {
   "live-testing": { title: "Live testing", web: "integrations" },
   components: { title: "Choose what to install", web: "components" },
   workflows: { title: "Optional workflows", web: "components" },
-  mesh: { title: "3D model workflow", desktopOnly: "It installs and checks programs on the computer." },
+  mesh: { title: "3D models workflow", desktopOnly: "It installs and checks programs on the computer." },
   mcp: { title: "MCP and credentials", desktopOnly: "It starts local servers and uses the system's credential vault." },
   git: { title: "Choose Git setup", desktopOnly: "It runs Git on the computer." },
   "dry-run": { title: "Review changes", web: "review" },

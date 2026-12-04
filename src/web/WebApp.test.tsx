@@ -816,7 +816,7 @@ describe("web edition", () => {
     fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Try again later, or go back to the first step and choose another assistant");
+    expect(alert).toHaveTextContent("Try again later, or choose another assistant on the first step");
     expect(alert).toHaveTextContent("your own API key");
     fireEvent.click(screen.getByRole("button", { name: "Choose another assistant" }));
     expect(screen.getByLabelText("AI provider")).toBeInTheDocument();

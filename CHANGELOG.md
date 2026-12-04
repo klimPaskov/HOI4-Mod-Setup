@@ -18,6 +18,7 @@ HOI4 Mod Setup follows semantic versioning.
 - Web edition: checkboxes sit beside their labels again.
 - Web edition: when the setup assistant cannot be reached or is rate limited, the message says what to do and a button leads back to the assistant choice.
 - Web edition: if the setup assistant fails, **Fill in myself** appears beside the error, so you can type the mod details and still get your ZIP.
+- Web edition: the retry message no longer says to go back to the first step when you are already on it.
 - Web edition: controls a browser cannot use now say so: desktop-only workflows give the reason, the free assistant's model is plain text, a browser that cannot open a folder is told what to do, and **Copy details** shows the text when copying is refused.
 - A parity check fails when the desktop app gains a screen, command or setup assistant that the web edition neither has nor explains.
 - Web edition: the start screen, headings and review counts now match the desktop app (**Create new mod**, **Import existing mod**, **Create / Update / Skip / Conflicts**), from shared code.

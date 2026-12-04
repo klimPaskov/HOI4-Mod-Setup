@@ -65,7 +65,7 @@ export function isLoopbackEndpoint(value: string): boolean {
 
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 /** What to do when an assistant cannot answer. */
-const RECOVER = "Try again later, or go back to the first step and choose another assistant, such as OpenRouter (it has free models) or your own API key.";
+const RECOVER = "Try again later, or choose another assistant on the first step, such as OpenRouter (it has free models) or your own API key.";
 const REQUEST_TIMEOUT_MS = 120_000;
 export const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
@@ -139,7 +139,7 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
   } catch {
     recordRequest(route.endpoint, "failed");
     throw new AssistantError(route.provider === "local"
-      ? "The local model could not be reached. Start its server and allow this page's address (for Ollama, set OLLAMA_ORIGINS); your browser may also ask to allow local network access. Or go back to the first step and choose another assistant."
+      ? "The local model could not be reached. Start its server and allow this page's address (for Ollama, set OLLAMA_ORIGINS); your browser may also ask to allow local network access. Or choose another assistant."
       : route.provider === "free"
         ? `The free assistant could not be reached. ${RECOVER}`
         : `The provider could not be reached. Check your connection. ${RECOVER}`);
