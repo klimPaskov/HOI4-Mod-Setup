@@ -160,7 +160,7 @@ An AppImage registers the image file as the Meshy launcher.
 
 ## Sub-steps
 
-The **Humanoid motion library** choice is ticked by default. Setup appends `--motion-library` to the bootstrap run only when the verified script bytes contain that flag. The manifest's declared arguments never change. Tripo is recommended and informational. Its invite link has one copy, `src/tripo-signup.json`, whose source of truth is the kit's `docs/3d-resources.md#tripo-sign-up`. The Meshy key is optional.
+The **Humanoid motion library** choice is ticked by default. Setup appends `--motion-library` when it is ticked and `--without-motion-library` when it is not (the kit fetches the library by default), each only when the verified script bytes contain that flag. The manifest's declared arguments never change. Tripo is recommended and informational. Its invite link has one copy, `src/tripo-signup.json`, whose source of truth is the kit's `docs/3d-resources.md#tripo-sign-up`. The Meshy key is optional.
 
 ## Health matrix
 

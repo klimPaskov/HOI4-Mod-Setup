@@ -3061,8 +3061,9 @@ fn python_in_three_d_range(python: &Path) -> bool {
         .is_ok_and(|result| result.status_code == Some(0) && !result.timed_out)
 }
 
-/// The reviewed bootstrap arguments. `--motion-library` is added only when the
-/// choice is ticked and these exact script bytes know the flag, so older kit
+/// The reviewed bootstrap arguments. The choice adds `--motion-library` when
+/// ticked and `--without-motion-library` when not (the kit fetches by default),
+/// each only when these exact script bytes know the flag, so older kit
 /// revisions keep working. The manifest's declared list is never changed.
 fn three_d_bootstrap_arguments(
     private_script: &Path,
@@ -3070,7 +3071,11 @@ fn three_d_bootstrap_arguments(
     script_bytes: &[u8],
     motion_library: bool,
 ) -> Vec<String> {
-    const MOTION_LIBRARY_FLAG: &str = "--motion-library";
+    let flag = if motion_library {
+        "--motion-library"
+    } else {
+        "--without-motion-library"
+    };
     let mut arguments = vec![
         "-I".into(),
         private_script.display().to_string(),
@@ -3079,12 +3084,11 @@ fn three_d_bootstrap_arguments(
         "--verify-reviewed-config".into(),
         "--quiet".into(),
     ];
-    if motion_library
-        && script_bytes
-            .windows(MOTION_LIBRARY_FLAG.len())
-            .any(|window| window == MOTION_LIBRARY_FLAG.as_bytes())
+    if script_bytes
+        .windows(flag.len())
+        .any(|window| window == flag.as_bytes())
     {
-        arguments.push(MOTION_LIBRARY_FLAG.into());
+        arguments.push(flag.into());
     }
     arguments
 }
@@ -10795,12 +10799,16 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         let arguments = |script: &[u8], choice| {
             three_d_bootstrap_arguments(Path::new("s.py"), Path::new("mod"), script, choice)
         };
-        let new_kit = b"parser.add_argument(\"--motion-library\")";
+        let new_kit =
+            b"add_argument(\"--motion-library\"); add_argument(\"--without-motion-library\")";
         let old_kit = b"parser.add_argument(\"--quiet\")";
         assert_eq!(arguments(new_kit, true).last().unwrap(), "--motion-library");
-        for without in [arguments(new_kit, false), arguments(old_kit, true)] {
-            assert_eq!(without.last().unwrap(), "--quiet");
-            assert!(!without.iter().any(|value| value == "--motion-library"));
+        assert_eq!(
+            arguments(new_kit, false).last().unwrap(),
+            "--without-motion-library"
+        );
+        for choice in [true, false] {
+            assert_eq!(arguments(old_kit, choice).last().unwrap(), "--quiet");
         }
     }
 
