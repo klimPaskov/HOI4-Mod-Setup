@@ -187,6 +187,8 @@ async function commonSetup() {
   await at("Choose what to install");
   // The image route is always hoi4-imagegen now; a backend choice does not swap the component.
   const imagegenInstalled = imageRoute === "hoi4_imagegen" || fresh;
+  // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+  await page.evaluate(() => { document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; }); });
   await expect(page.getByRole("button", { name: /Image provider MCP adapter/ })).toHaveAttribute("aria-pressed", "false");
   const imageComponent = imageRoute === "hoi4_imagegen" ? /hoi4-imagegen image server/ : /GPTImage MCP source/;
   await expect(page.getByRole("button", { name: imageComponent })).toHaveAttribute("aria-pressed", imagegenInstalled ? "true" : "false");

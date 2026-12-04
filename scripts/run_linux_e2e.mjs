@@ -190,6 +190,8 @@ try {
     await session.fill("Mod name", "Linux Acceptance Mod");
     await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
     await clock.measure("planning with the loopback model", async () => { await next(); await at("Project identity"); });
+    // Since 1.0 the identity step is a summary card with its fields behind "Edit details".
+    if (await session.has("button", "Looks good")) await session.clickText("Edit details");
     await session.fill("Project folder", project);
     await session.clickText("Launcher file location");
     await session.fill("Launcher descriptor path", launcherPath);
@@ -217,6 +219,8 @@ try {
     assert.equal(await session.isChecked("checkbox", /Install hoi4-imagegen/, { timeout: 180_000 }), true);
     await record("image-provider"); await next();
     await at("Choose what to install");
+    // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+    await session.run("document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; });");
     assert.equal(await session.attribute("button", /Image provider MCP adapter/, "aria-pressed"), "false");
     assert.equal(await session.attribute("button", /hoi4-imagegen image server/, "aria-pressed"), "true");
     await record("selected-components"); await next();
