@@ -733,6 +733,8 @@ describe("web edition", () => {
     stubGitHub();
     stubDownloads();
     const { client, calls } = fakeCore({
+      // An existing mod goes to the assistant only with something to read.
+      evidence: () => [{ reference: "profile.detected", path: "@scan/profile/detected", excerpt: "[]", excerpt_sha256: "0".repeat(64), confidence: 1 }],
       export: () => [
         { path: "AGENTS.md", component_id: "core", action: "create", incoming_sha256: "a".repeat(64), local_sha256: null, size: 1 },
         { path: "CLAUDE.md", component_id: "core", action: "conflict", incoming_sha256: "b".repeat(64), local_sha256: "c".repeat(64), size: 2 },
