@@ -465,6 +465,27 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .recovery-progress > span, .recovery-progress > small { min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
 .recovery-progress > small { display: block; line-height: 1.5; word-break: break-word; }
 
+/* The smallest supported window (960 x 640, or larger at 125 to 150% scaling) keeps the side rail but gives the page more room. */
+@media (min-width: 901px) and (max-width: 1000px) {
+  .workspace { grid-template-columns: 184px minmax(0, 1fr); }
+  .phase-rail { padding: 22px 10px 14px; }
+  .phase-item { gap: 9px; padding: 6px 8px; font-size: 13px; }
+  .content-scroll { padding-left: 28px; padding-right: 28px; }
+}
+
+@media (max-height: 700px) {
+  .titlebar { height: 54px; flex-basis: 54px; }
+  .content-scroll { padding-top: 24px; padding-bottom: 30px; }
+  .screen-heading { margin-bottom: 20px; }
+  .screen-heading h1 { margin: 6px 0 3px; font-size: 28px; }
+  .footer-bar { min-height: 58px; }
+}
+
+@media (min-width: 901px) and (max-height: 700px) {
+  .phase-rail { padding-top: 18px; }
+  .phase-item { min-height: 36px; }
+}
+
 @media (max-width: 900px) {
   .app-shell { width: 100%; min-height: 100vh; }
   .workspace { grid-template-columns: 1fr; }.phase-rail { flex-direction: row; overflow-x: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }.rail-label, .rail-repo { display: none; }.phase-item { flex: 0 0 auto; min-height: 34px; padding: 5px 8px; }.phase-number { width: 20px; height: 20px; }.content-scroll { padding: 28px 20px 40px; }.screen-heading { flex-direction: column; }.screen-heading > div:first-child { flex: 0 0 auto; width: 100%; }.screen-heading .status { align-self: flex-start; }.footer-bar { flex-wrap: wrap; padding: 12px 20px; align-items: flex-end; }.footer-note { max-width: none; flex: 1 1 220px; }.footer-actions { flex: 1 1 auto; }.two-column, .choice-grid, .diff-grid { grid-template-columns: 1fr; }.recovery-grid { grid-template-columns: 1fr; }.diff-pane { min-height: 250px; }.diff-code { min-height: 200px; }.existing-setup-callout { align-items: stretch; flex-direction: column; }.maintenance-key { margin-left: 0; }
