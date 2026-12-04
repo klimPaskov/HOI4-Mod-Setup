@@ -432,7 +432,7 @@ const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
 const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
   welcome: { title: "Start a mod project", supporting: "Choose a starting point." },
   description: { title: "Describe the mod", supporting: "A few sentences are enough." },
-  identity: { title: "Project identity", supporting: "Confirm the names and paths used by HOI4 and the generated project." },
+  identity: { title: "Project identity", supporting: "Check the mod name and where the project is created." },
   scan: { title: "Scanning project", supporting: "Checking the mod's setup files.", status: { label: "Scanning", tone: "info" } },
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
   environments: { title: "Coding environments", supporting: "Choose the client that should be primary, then add any other clients you use." },
@@ -1381,22 +1381,23 @@ export default function App() {
       setMaintenancePending(false);
     }
   };
-  const confirmAnalysis = async () => {
+  const confirmAnalysis = async (): Promise<boolean> => {
     if (!state.codexAnalysis || !state.codexAnalysisRecord) {
       update({ transactionError: `The ${aiProviderLabel(state.aiProvider, state.aiProfiles)} suggestions are no longer available. Go back and run the analysis again; your entries are kept.` });
-      return;
+      return false;
     }
     const confirmedFields = state.codexAnalysis.proposals.map((proposal) => proposal.key);
     const record = await confirmCodexAnalysis(state.codexAnalysisRecord, confirmedFields, buildAnalysisConfirmationValues(state));
     if (!record) {
       update({ transactionError: `${aiProviderLabel(state.aiProvider, state.aiProfiles)} suggestions could not be confirmed.` });
-      return;
+      return false;
     }
     update({
       codexAnalysisRecord: record,
       maintenanceCodexAnalysisRecord: state.maintenanceCodexAnalysisRecord ? record : state.maintenanceCodexAnalysisRecord,
       transactionError: undefined,
     });
+    return true;
   };
   const applyReviewedPlan = async (plan: InstallationPlan) => {
     const pendingTransaction = state.identity.projectRoot.trim()
@@ -1737,6 +1738,12 @@ export default function App() {
       }
       if (isTauriRuntime()) return;
     }
+    if (state.screen === "identity" && state.mode === "new" && !state.recoveryEntry
+      && isTauriRuntime() && state.codexAnalysis && !analysisConfirmed(state)) {
+      if (!await confirmAnalysis()) return;
+      update({ screen: nextScreen(state), installProgress: state.installProgress });
+      return;
+    }
     if ((state.screen === "identity" && state.mode === "new")
       || (state.screen === "findings" && state.mode === "existing")) {
       if (isTauriRuntime() && !state.codexAnalysisRecord?.confirmed_fields.length) {
@@ -1877,7 +1884,7 @@ export default function App() {
         <main className="main-viewport" aria-labelledby="screen-title" aria-describedby="screen-supporting" onKeyDown={closeDisclosureOnEscape}>
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
           <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan}>
-            {renderScreen(state, update, updateIdentity, updateDescription, findings, selectedFinding, setSelectedFinding, setFindings, scanComplete, scanError, scanProgress, scanPartial, scanLimitsHit, scanRequestId, scanCancellationRequested, cancelActiveScan, openMaintenance, startMaintenance, runMaintenanceReanalysis, chooseConflict, chooseProjectFolder, chooseLauncherFolder, confirmAnalysis, recoveryPending, maintenancePending)}
+            {renderScreen(state, update, updateIdentity, updateDescription, findings, selectedFinding, setSelectedFinding, setFindings, scanComplete, scanError, scanProgress, scanPartial, scanLimitsHit, scanRequestId, scanCancellationRequested, cancelActiveScan, openMaintenance, startMaintenance, runMaintenanceReanalysis, chooseConflict, chooseProjectFolder, chooseLauncherFolder, async () => { await confirmAnalysis(); }, recoveryPending, maintenancePending)}
           </ScreenFrame>
         </main>
       </div>
@@ -1919,7 +1926,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
   const installDone = screen === "install" && state.installProgress >= 100;
   const unresolvedConflicts = state.plan?.conflicts.some((conflict) => !conflict.selected) === true;
   const recoveryLabel = state.recoveryChoice === "rollback" ? "Undo changes" : state.recoveryChoice === "discard" ? "Discard prepared files" : "Continue setup";
-  const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "findings" && !state.codexAnalysis ? `Review with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}` : screen === "dry-run" ? "Start installation" : screen === "install" ? (installDone ? "Continue" : "") : screen === "ready" ? state.finished ? "" : "Finish" : screen === "recovery" ? recoveryLabel : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (state.plan ? "Apply reviewed plan" : "") : "Next";
+  const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "identity" && state.mode === "new" && !state.recoveryEntry && state.codexAnalysis ? "Looks good" : screen === "findings" && !state.codexAnalysis ? `Review with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}` : screen === "dry-run" ? "Start installation" : screen === "install" ? (installDone ? "Continue" : "") : screen === "ready" ? state.finished ? "" : "Finish" : screen === "recovery" ? recoveryLabel : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (state.plan ? "Apply reviewed plan" : "") : "Next";
   const showBack = !["welcome", "install"].includes(screen) && !(screen === "ready" && state.finished);
   return <>
     <div className="content-scroll">
@@ -2176,7 +2183,7 @@ function canAdvanceFromScreen(
       }
       return planningReady
         && (state.projectPathStatus === "ready" || state.projectPathStatus === "manual")
-        && analysisConfirmed(state)
+        && (analysisConfirmed(state) || Boolean(state.codexAnalysis && state.codexAnalysisRecord))
         && [
           state.identity.displayName,
           state.identity.projectId,
@@ -2851,10 +2858,12 @@ interface CodexReviewProps {
   update?: (patch: Partial<WizardState>) => void;
   updateIdentity?: (patch: Partial<ProjectIdentity>) => void;
   updateDescription?: (description: string, preserveAnalysis?: boolean) => void;
-  onConfirmAnalysis: () => Promise<void>;
+  onConfirmAnalysis: () => Promise<unknown>;
+  /** The identity summary's "Looks good" confirms instead of a second button. */
+  hideConfirm?: boolean;
 }
 
-function CodexReview({ state, update, updateIdentity, updateDescription, onConfirmAnalysis }: CodexReviewProps) {
+function CodexReview({ state, update, updateIdentity, updateDescription, onConfirmAnalysis, hideConfirm }: CodexReviewProps) {
   const analysis = state.codexAnalysis;
   const [draftValues, setDraftValues] = useState<Record<string, string | string[]>>({});
   const [confirmPending, setConfirmPending] = useState(false);
@@ -2911,7 +2920,7 @@ function CodexReview({ state, update, updateIdentity, updateDescription, onConfi
       </div>;
     })}</div></details>
     {analysis.warnings.length > 0 && <details className="analysis-notes"><summary>Before you continue</summary><ul>{analysis.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details>}
-    {!confirmed && <div className="proposal-actions"><button type="button" className="button primary" onClick={() => void confirm()} disabled={confirmPending} aria-busy={confirmPending || undefined}>{confirmPending ? "Confirming suggestions…" : `Confirm ${providerLabel} suggestions`}</button></div>}
+    {!confirmed && !hideConfirm && <div className="proposal-actions"><button type="button" className="button primary" onClick={() => void confirm()} disabled={confirmPending} aria-busy={confirmPending || undefined}>{confirmPending ? "Confirming suggestions…" : `Confirm ${providerLabel} suggestions`}</button></div>}
   </section>;
 }
 
@@ -3034,7 +3043,8 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
   // With a setup-assistant review on screen, identity values are edited in
   // that review only; repeating the same fields here would double the task.
   const reviewedIdentity = Boolean(state.codexAnalysis) && state.mode === "new";
-  return <div className="stack">{state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}<div className="two-column"><section className="panel form-panel"><p className="muted">{reviewedIdentity ? "The suggested values above are edited there. Choose where the project is created and adjust advanced details here." : "Generated from the mod name and description. Edit any value when you want a different convention."}</p><div className="form-grid">
+  const review = state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} hideConfirm={reviewedIdentity} />;
+  const editor = <div className="two-column"><section className="panel form-panel"><p className="muted">{reviewedIdentity ? "Edit the suggested values above. Choose where the project is created and adjust advanced details here." : "Generated from the mod name and description. Edit any value when you want a different convention."}</p><div className="form-grid">
     {!reviewedIdentity && <>
     <Field label="Mod name" value={state.identity.displayName} onChange={(value) => updateIdentity({ displayName: value })} />
     <Field label="Project ID" value={state.identity.projectId} onChange={(value) => updateIdentity({ projectId: value })} mono />
@@ -3049,7 +3059,32 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
     <Field label="Supported game version" value={state.identity.supportedGameVersion} onChange={(value) => updateIdentity({ supportedGameVersion: value })} />
     <Field label="Default branch" value={state.identity.defaultBranch} onChange={(value) => updateIdentity({ defaultBranch: value })} />
     </details>
-  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}<details><summary>Launcher file location</summary><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div></div>;
+  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}<details><summary>Launcher file location</summary><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div>;
+  if (reviewedIdentity) {
+    return <div className="stack"><IdentitySummary state={state} onChangeLocation={() => void chooseFolder()} folderMessage={folderMessage} /><details className="panel identity-edit"><summary>Edit details</summary><div className="stack">{review}{editor}</div></details></div>;
+  }
+  return <div className="stack">{review}{editor}</div>;
+}
+
+/** One card that says what will be created, so the usual answer is one click. */
+export function IdentitySummary({ state, onChangeLocation, folderMessage }: { state: WizardState; onChangeLocation: () => void; folderMessage?: string }) {
+  const identity = state.identity;
+  const tags = identity.descriptorTags ?? [];
+  const folders = state.folderProfile ?? [];
+  const pathProblem = state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable";
+  return <section className="panel identity-summary" aria-label="Project summary">
+    <div className="identity-summary-head"><h2 className="panel-title">{identity.displayName || "Your mod"}</h2>{state.codexAnalysis?.project_summary && <p>{state.codexAnalysis.project_summary}</p>}</div>
+    <dl className="identity-summary-facts">
+      <div><dt>Project folder</dt><dd><code className="identity-summary-path">{identity.projectRoot || "Finding the HOI4 mod folder…"}</code><button type="button" className="text-button" onClick={onChangeLocation}>Change location</button></dd></div>
+      <div><dt>Mod ID</dt><dd><code>{identity.projectId}</code></dd></div>
+      <div><dt>Script prefix and namespace</dt><dd><code>{identity.scriptPrefix}</code> and <code>{identity.primaryNamespace}</code></dd></div>
+      <div><dt>Launcher tags</dt><dd>{tags.length ? tags.join(", ") : "None"}</dd></div>
+      <div><dt>What will be created</dt><dd><ul className="identity-summary-files"><li><code>descriptor.mod</code> and the launcher file <code>{identity.projectId || "project"}.mod</code></li><li><code>thumbnail.png</code>, {state.contextThumbnail ? "from your chosen image" : "a placeholder you can replace"}</li>{folders.length > 0 && <li>Folders: {folders.join(", ")}</li>}</ul></dd></div>
+    </dl>
+    {state.projectPathMessage && <p className={pathProblem ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}
+    {folderMessage && <p className="muted" role="status">{folderMessage}</p>}
+    {(state.codexAnalysis?.warnings ?? []).map((warning) => <p className="muted identity-summary-note" key={warning}>{warning}</p>)}
+  </section>;
 }
 
 function GeneratedFilesPreview({ state, ready, pending, selected, message, onPreview }: { state: WizardState; ready: boolean; pending: boolean; selected?: GeneratedArtifactPreview; message?: string; onPreview: (componentId: string) => Promise<void> }) {

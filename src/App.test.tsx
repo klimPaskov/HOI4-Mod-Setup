@@ -1076,7 +1076,7 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Project identity" });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     await screen.findByRole("heading", { name: "Coding environments" });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Image generation" });
@@ -2251,14 +2251,28 @@ describe("HOI4 Mod Setup wizard", () => {
     await screen.findByText("10 suggested values");
     expect(vi.mocked(runCodexAnalysisResult).mock.calls[0][0].constraints).toMatchObject({ requested_mod_name: "Iron Dawn" });
 
+    // The summary card shows the suggestion, and the full editor waits behind "Edit details".
+    const summary = screen.getByRole("region", { name: "Project summary" });
+    expect(within(summary).getByRole("heading", { name: "Iron Dawn" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm Codex suggestions" })).not.toBeInTheDocument();
     const review = screen.getByRole("region", { name: "Codex proposal review" });
+    expect(review.closest("details")).not.toHaveAttribute("open");
     fireEvent.change(within(review).getAllByRole("textbox")[0], { target: { value: "Iron Dawn Reforged" } });
     expect(within(review).getByDisplayValue("Alternative History, Military")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Codex suggestions" }));
+    expect(within(summary).getByRole("heading", { name: "Iron Dawn Reforged" })).toBeInTheDocument();
+    // No mod folder was found in this test, so the user picks a location first.
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
+    expect(within(summary).getByText("C:/mods/iron_dawn")).toBeInTheDocument();
+    // One click confirms the edited suggestions and moves on.
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
 
     await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(1));
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][0]).toMatchObject({ analysis_id: "analysis-edit" });
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][2]).toMatchObject({ identity: expect.objectContaining({ displayName: "Iron Dawn Reforged" }) });
+    await screen.findByRole("heading", { name: "Coding environments" });
 
     const edits = [
       { label: "Project folder", field: "projectRoot", value: "C:/mods/iron_dawn_reforged" },
@@ -2266,15 +2280,13 @@ describe("HOI4 Mod Setup wizard", () => {
       { label: "Author", field: "author", value: "Mod team", disclosure: "Advanced project metadata" },
     ];
     for (const [index, edit] of edits.entries()) {
-      await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm Codex suggestions" })).not.toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      await screen.findByRole("heading", { name: "Project identity" });
       if (edit.disclosure) fireEvent.click(screen.getByText(edit.disclosure));
       fireEvent.change(screen.getByLabelText(edit.label), { target: { value: edit.value } });
-      const confirm = screen.getByRole("button", { name: "Confirm Codex suggestions" });
-      expect(confirm).toBeEnabled();
       for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview).toBeDisabled();
-      fireEvent.click(screen.getByRole("button", { name: "Next" }));
-      expect(screen.getByRole("heading", { name: "Project identity" })).toBeInTheDocument();
-      fireEvent.click(confirm);
+      fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+      await screen.findByRole("heading", { name: "Coding environments" });
       await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(index + 2));
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][0]).toMatchObject({ analysis_id: "analysis-edit" });
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][2]).toMatchObject({ identity: expect.objectContaining({ [edit.field]: edit.value }) });
