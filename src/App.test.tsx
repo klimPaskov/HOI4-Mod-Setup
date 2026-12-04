@@ -748,6 +748,19 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
   });
 
+  it("lists only the steps a new mod will see, named like their pages", () => {
+    render(<App />);
+    const rail = () => within(screen.getByRole("navigation", { name: "Setup phases" }));
+    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    expect(rail().queryByText("Review")).not.toBeInTheDocument();
+    for (const label of ["Project", "Components", "Workflows", "Git", "Review and install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
+    expect(rail().getByText("6")).toBeInTheDocument();
+    expect(rail().queryByText("7")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    expect(rail().getByText("Review")).toBeInTheDocument();
+    expect(rail().getByText("7")).toBeInTheDocument();
+  });
+
   it("starts in the Project phase and exposes the two supported entry routes", () => {
     render(<App />);
     expect(screen.getAllByText("HOI4 Mod Setup").length).toBeGreaterThan(0);

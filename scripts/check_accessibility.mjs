@@ -34,7 +34,7 @@ const requiredAppTokens = [
   'openExternalUrlResult',
 ];
 
-const requiredPhaseLabels = ["Project", "Review", "Components", "Integrations", "Git", "Install", "Ready", "Overview", "Update", "Conflicts", "Recovery"];
+const requiredPhaseLabels = ["Project", "Review", "Components", "Workflows", "Git", "Review and install", "Ready", "Overview", "Update", "Conflicts", "Recovery"];
 const requiredScreens = ["welcome", "description", "identity", "scan", "findings", "environments", "image-generation", "live-testing", "components", "workflows", "mesh", "mcp", "git", "dry-run", "install", "ready", "update", "conflict", "recovery"];
 const optionalWorkflowTitles = [
   "3D models workflow",
