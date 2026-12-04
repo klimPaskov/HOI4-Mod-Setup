@@ -74,12 +74,14 @@ for (const [id, label] of [["gemini_account", "Gemini"], ["grok_account", "Grok"
 
 test("each coding environment can be primary without becoming an additional choice", async ({ page }) => {
   await page.goto("/?screenshot=environments");
-  const radios = page.getByRole("radio");
+  // The page also holds the image-generation choice, so count inside the client lists only.
+  const clients = page.locator(".environments-page > .stack.narrow");
+  const radios = clients.getByRole("radio");
   await expect(radios).toHaveCount(5);
   for (let index = 0; index < 5; index += 1) {
     await radios.nth(index).check();
     await expect(radios.nth(index)).toBeChecked();
-    await expect(page.getByRole("checkbox")).toHaveCount(4);
+    await expect(clients.getByRole("checkbox")).toHaveCount(4);
   }
   await radios.first().focus();
   await page.keyboard.press("ArrowRight");
@@ -212,9 +214,10 @@ test("Linux Clausewitz is native and needs no remote environment fields", async 
 test("review captures can show coding environments with no client preselected", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/?screenshot=environments&coding-environments=none");
-  await expect(page.getByRole("radio")).toHaveCount(5);
-  await expect(page.locator('input[type="radio"]:checked')).toHaveCount(0);
-  await expect(page.locator('input[type="checkbox"]:checked')).toHaveCount(0);
+  const clients = page.locator(".environments-page > .stack.narrow");
+  await expect(clients.getByRole("radio")).toHaveCount(5);
+  await expect(clients.locator('input[type="radio"]:checked')).toHaveCount(0);
+  await expect(clients.locator('input[type="checkbox"]:checked')).toHaveCount(0);
 });
 
 

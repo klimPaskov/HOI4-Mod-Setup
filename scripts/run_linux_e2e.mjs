@@ -200,8 +200,9 @@ try {
     await at("Coding environments");
     await session.check("radio", /^Claude Code/);
     await session.check("checkbox", /^Codex /);
-    await record("coding-environments"); await next();
-    await at("Image generation");
+    await record("coding-environments");
+    // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+    if (!await session.run("return Boolean(document.querySelector('.environments-image-generation'));")) { await next(); await at("Image generation"); }
     assert.equal(await session.isChecked("checkbox", /Install hoi4-imagegen/, { timeout: 180_000 }), true);
     await record("image-provider"); await next();
     await at("Choose what to install");

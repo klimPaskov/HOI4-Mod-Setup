@@ -159,8 +159,9 @@ async function commonSetup() {
   await at("Coding environments");
   await page.getByRole("radiogroup", { name: "Primary coding environment" }).getByRole("radio", { name: /^Claude Code/ }).check();
   await page.getByRole("checkbox", { name: /^Codex / }).check();
-  await record("coding-environments"); await next();
-  await at("Image generation");
+  await record("coding-environments");
+  // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+  if (!await page.getByRole("region", { name: "Image generation" }).count()) { await next(); await at("Image generation"); }
   // the default image route follows the published kit manifest: hoi4-imagegen once the kit offers it, GPTImage before
   const imagegenRadio = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
   const gptimageRadio = page.getByRole("radio", { name: /^ChatGPT subscription \(GPTImage\)/ });

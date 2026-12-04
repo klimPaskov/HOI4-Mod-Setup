@@ -265,6 +265,8 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .scan-panel .list-row > div > span { overflow-wrap: anywhere; }
 .scan-path { color: #c8d5ec; font-size: 12px; }
 .path-preview { overflow-wrap: anywhere; word-break: break-word; }
+.environments-image-generation > .section-label { margin-top: 6px; }
+.environments-page > .stack.narrow, .environments-image-generation > .stack.narrow { width: 100%; max-width: none; margin: 0; }
 .scan-cancel { display: block; margin-top: 20px; }
 
 @keyframes scan-progress {
