@@ -4,6 +4,7 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
 - On Linux, the review screen now shows whether Node.js for HOI4 Agent Tools is found at /usr/bin/node. When it is missing or too old, Install stops before any file changes and says how to install Node.js 24.
 - The macOS disk image has an Applications shortcut again, so you can drag the app straight into it.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
