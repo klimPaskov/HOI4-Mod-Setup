@@ -8103,7 +8103,9 @@ mod tests {
                     .iter()
                     .map(|requirement| requirement.id.as_str())
                     .collect::<Vec<_>>(),
-                if Platform::current() == Platform::Windows {
+                // Setup installs its own Node.js on macOS, so only Windows and
+                // Linux list it as a requirement.
+                if matches!(Platform::current(), Platform::Windows | Platform::Linux) {
                     vec![PYTHON_REQUIREMENT_ID, NODE_REQUIREMENT_ID]
                 } else {
                     vec![PYTHON_REQUIREMENT_ID]
