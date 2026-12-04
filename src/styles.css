@@ -432,6 +432,8 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 /* The image sign-in block spans the panel like the check list, so its own text keeps the row inset. */
 .imagegen-sign-in > .ready-panel-note { margin: 0; padding: 0 16px 12px !important; font-size: 13px; line-height: 1.5; }
 .imagegen-sign-in > .ready-panel-action { margin: 4px 16px 12px; }
+/* The sign-in continues the check list above it: no panel gap, one divider line like the rows. */
+.ready-check-list + .imagegen-sign-in { margin-top: -14px; border-top: 1px solid var(--line); }
 /* The sign-in notice: a titled block inside the card, its points as a list, its height bounded so the page stays calm. */
 .imagegen-risk { margin: 0 16px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); }
 .imagegen-risk-title { margin: 0; padding: 10px 12px 8px; font-size: 13px; font-weight: 600; color: var(--muted-strong); }
