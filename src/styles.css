@@ -302,6 +302,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .coding-environment-option { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 14px; border: 1px solid #344864; border-radius: 10px; background: #0a111c; cursor: pointer; }
 .coding-environment-option:has(input:checked) { border-color: #6489ff; background: #111a2b; }
 .coding-environment-option:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.coding-environment-option .coding-environment-found { color: var(--green); font-weight: 650; }
 .coding-environment-option input { width: 17px; height: 17px; margin: 1px 0 0; accent-color: #7680ff; }
 .coding-environment-copy { min-width: 0; display: grid; gap: 5px; }
 .coding-environment-copy strong, .coding-environment-copy small { display: block; min-width: 0; overflow-wrap: anywhere; }
