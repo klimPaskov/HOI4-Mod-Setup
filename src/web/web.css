@@ -117,3 +117,12 @@
 /* The file inputs inside these buttons are visually hidden, so the button
  * itself shows the keyboard focus. */
 .web-shell label.button:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* B1: the details step opens as a summary card, with the fields under Edit details. */
+.web-identity-summary { padding-bottom: 6px; }
+.web-identity-summary dl { margin: 0; padding: 0 18px 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 20px; }
+.web-identity-summary dl > div { min-width: 0; display: grid; gap: 4px; }
+.web-identity-summary dd { margin: 0; min-width: 0; color: #dce5f4; font-size: 14px; overflow-wrap: anywhere; }
+.web-identity-summary > .status-review { margin: 0; padding: 0 18px 12px; }
+.web-identity-edit > summary { padding: 13px 16px; }
+.web-identity-edit[open] > summary { margin-bottom: 10px; }
