@@ -55,7 +55,7 @@ const CHOICES: Array<{ value: Decision; label: string }> = [
   { value: "skip", label: "Skip" },
 ];
 
-function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, onDecision, onMerge, onCompare }: { entry: ExportEntry; decision: Decision | undefined; merged: Record<string, string>; mergeErrors: Record<string, string>; basesReady: boolean; busy: boolean; onDecision: (path: string, decision: Decision) => void; onMerge: (path: string) => void; onCompare: (path: string) => void }) {
+function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, onDecision, onMerge, onCompare, addsAgents }: { addsAgents: boolean; entry: ExportEntry; decision: Decision | undefined; merged: Record<string, string>; mergeErrors: Record<string, string>; basesReady: boolean; busy: boolean; onDecision: (path: string, decision: Decision) => void; onMerge: (path: string) => void; onCompare: (path: string) => void }) {
   const choices = CHOICES.filter((choice) => choice.value !== "merge" || entry.mergeable);
   return (
     <div className="change-row web-conflict">
@@ -79,6 +79,12 @@ function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, o
         )}
       </fieldset>
       {entry.path === "descriptor.mod" && <p className="muted web-group-note">The setup's version is a new descriptor. It leaves out fields such as remote_file_id and replace_path.</p>}
+      {(entry.path === "CLAUDE.md" || entry.path === "AGENTS.md") && decision !== "replace" && (
+        <p className="muted web-group-note">
+          The setup's version holds the modding instructions for your coding client. Keep mine and Skip leave them out; Keep both adds them as {entry.path.replace(".md", ".incoming.md")}.
+          {entry.path === "CLAUDE.md" && addsAgents && " AGENTS.md repeats CLAUDE.md, so it is added only with the setup's version."}
+        </p>
+      )}
       {mergeErrors[entry.path] && <p className="web-merge-error status-review"><span className="status-symbol" aria-hidden="true">!</span> {mergeErrors[entry.path]}</p>}
     </div>
   );
@@ -88,7 +94,7 @@ export default function ReviewStep(props: Props) {
   const { entries, decisions, onDecision, merged, mergeErrors, basesReady, onMerge, onCompare, comparison, onCloseComparison, existing, removal, layout, onLayout, busy, keepOwnFiles = false, descriptorValid = false } = props;
   const { decide, own } = splitConflicts(entries, keepOwnFiles, descriptorValid);
   const count = (action: ExportEntry["action"]) => entries.filter((entry) => entry.action === action).length;
-  const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} />;
+  const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} addsAgents={entries.some((item) => item.path === "AGENTS.md" && item.action === "create")} />;
   return (
     <div className="stack">
       <section className="panel">

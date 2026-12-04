@@ -633,8 +633,8 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(run);
     await waitFor(() => expect(runCodexAnalysisResult).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("combobox", { name: "Target version" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Review in progress..." })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Review in progress..." }));
+    expect(screen.getByRole("button", { name: "Review in progress…" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Review in progress…" }));
     expect(runCodexAnalysisResult).toHaveBeenCalledTimes(1);
     expect(vi.mocked(runCodexAnalysisResult).mock.calls[0][0].constraints).toMatchObject({ update_source: { mode: "latest" } });
     // Programmatic state change models navigation or a late external update.
@@ -675,7 +675,7 @@ describe("HOI4 Mod Setup wizard", () => {
 
     render(<App />);
 
-    expect(await screen.findByText("Installing version 0.2.0...")).toBeInTheDocument();
+    expect(await screen.findByText("Installing version 0.2.0…")).toBeInTheDocument();
     await waitFor(() => expect(installAppUpdate).toHaveBeenCalledTimes(1));
   });
 
@@ -1802,7 +1802,7 @@ describe("HOI4 Mod Setup wizard", () => {
 
   it("keeps 3D readiness in the report without a redundant Ready-screen action", () => {
     render(<Ready state={{ ...readyState(), meshSelected: true } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
-    expect(screen.getByText("3D model workflow")).toBeInTheDocument();
+    expect(screen.getByText("3D models workflow")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /check 3d setup/i })).not.toBeInTheDocument();
   });
 
