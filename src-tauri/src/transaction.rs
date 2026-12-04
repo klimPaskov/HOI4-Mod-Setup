@@ -1336,10 +1336,19 @@ fn capture_previous_lock(
 /// report can name what stopped the last run. Read only: a journal that cannot
 /// be read safely is skipped.
 pub fn latest_failed_transaction(app_root: &Path) -> Option<TransactionJournal> {
-    fs::read_dir(app_root.join(TRANSACTIONS_AREA))
+    if path_has_link_component(app_root) {
+        return None;
+    }
+    let transactions_root = app_root.join(TRANSACTIONS_AREA);
+    let transactions = RootedDir::open_read(app_root)
+        .and_then(|app| app.open_dir(TRANSACTIONS_AREA))
+        .ok()?;
+    transactions
+        .read_dir_names()
         .ok()?
-        .flatten()
-        .filter_map(|entry| read_journal(&entry.path().join(JOURNAL_FILE)).ok())
+        .iter()
+        .filter_map(|entry| entry.to_str())
+        .filter_map(|name| read_journal(&transactions_root.join(name).join(JOURNAL_FILE)).ok())
         .filter(|journal| journal.error.is_some())
         .max_by(|left, right| left.updated_at.cmp(&right.updated_at))
 }
