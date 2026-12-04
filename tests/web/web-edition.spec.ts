@@ -175,6 +175,34 @@ test("checkboxes sit beside their labels, and the ZIP page gives the Linux steps
   expect(errors).toEqual([]);
 });
 
+test("filling in by hand is offered only after the assistant fails", async ({ page }) => {
+  const errors = await prepare(page);
+  // The newest route wins: the assistant is now rate limited.
+  let asked = 0;
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const preflight = route.request().method() === "OPTIONS";
+    if (!preflight) asked += 1;
+    await route.fulfill({ status: preflight ? 204 : 429, headers: CORS, body: preflight ? "" : "{}" });
+  });
+  const byHand = page.getByRole("button", { name: "Fill in myself" });
+  await page.getByRole("button", { name: /New mod/ }).click();
+  await useClaude(page);
+  await expect(byHand).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Mod name").fill("Iron Dawn");
+  await page.getByLabel("What the mod is about").fill("Balkan nations rise in 1936.");
+  await expect(byHand).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await byHand.click({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Fill in the details" })).toBeVisible();
+  await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose components" })).toBeVisible({ timeout: 60_000 });
+  expect(asked).toBe(1);
+  // The browser itself logs the refused request.
+  expect(errors.filter((error) => !error.includes("429"))).toEqual([]);
+});
+
 test("an existing mod folder is scanned in the browser", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Folder upload with webkitdirectory is a Chromium-only Playwright feature.");
   const errors = await prepare(page);

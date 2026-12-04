@@ -131,7 +131,7 @@ function fakeCore(overrides: Partial<Answers> = {}) {
   return { client: createCoreClient(worker) as CoreClient, calls };
 }
 
-function stubGitHub(provider: (init: RequestInit) => Response = () => new Response("{}", { status: 200 })) {
+function stubGitHub(provider: (init: RequestInit) => Response | Promise<Response> = () => new Response("{}", { status: 200 })) {
   const providerCalls: RequestInit[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith("https://api.anthropic.com/")) {
@@ -669,6 +669,102 @@ describe("web edition", () => {
     expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
   });
 
+  const byHand = () => screen.queryByRole("button", { name: "Fill in myself" });
+  const scanned = () => [{ reference: "profile.detected", path: "@scan/profile/detected", excerpt: "[]", excerpt_sha256: "0".repeat(64), confidence: 1 }];
+
+  it("never offers to fill in by hand before the assistant has failed", async () => {
+    let respond!: (response: Response) => void;
+    const providerCalls = stubGitHub(() => new Promise<Response>((resolve) => { respond = resolve; }));
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    expect(byHand()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    expect(byHand()).toBeNull();
+    chooseAssistant("");
+    expect(byHand()).toBeNull();
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(byHand()).toBeNull();
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(providerCalls).toHaveLength(1));
+    // Still waiting for the answer.
+    expect(byHand()).toBeNull();
+    respond(new Response("{}", { status: 429 }));
+    await screen.findByRole("alert");
+    expect(byHand()).toBeInTheDocument();
+    // Asking again takes the offer away until that attempt fails too.
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(providerCalls).toHaveLength(2));
+    expect(byHand()).toBeNull();
+    respond(new Response("{}", { status: 429 }));
+    await screen.findByRole("alert");
+    expect(byHand()).toBeInTheDocument();
+  });
+
+  it("offers to fill in the details when the assistant fails, and goes on to the review without one", async () => {
+    const providerCalls = stubGitHub(() => new Response("{}", { status: 429 }));
+    stubDownloads();
+    const { client, calls } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const row = (await screen.findByRole("alert")).parentElement!;
+    fireEvent.click(within(row).getByRole("button", { name: "Fill in myself" }));
+
+    expect(screen.getByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Setup steps" })).queryByText("Describe")).toBeNull();
+    expect(screen.getByLabelText(/Mod ID/)).toHaveValue("iron_dawn");
+    expect(screen.getByLabelText(/^Description/)).toHaveValue("Balkan nations rise.");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose components" })).toBeInTheDocument();
+    // Nothing is preselected on a recommendation nobody made.
+    expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
+    const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
+    expect(exported.request).toMatchObject({ filledByHand: true, description: "Balkan nations rise.", identity: { projectId: "iron_dawn" }, assistant: { provider: "claude" } });
+    expect(providerCalls).toHaveLength(1);
+    expect(calls.some((call) => call.op === "assistantReply")).toBe(false);
+  });
+
+  it("offers the same for an existing mod only after the assistant fails there", async () => {
+    const providerCalls = stubGitHub(() => new Response("{}", { status: 429 }));
+    stubDownloads();
+    let findings: ReturnType<typeof scanned> = [];
+    const { client, calls } = fakeCore({ evidence: () => findings });
+    const { container } = render(<WebApp client={client} />);
+    pickFolder(container);
+    expect(await screen.findByText("demo_mod")).toBeInTheDocument();
+    chooseAssistant();
+    expect(byHand()).toBeNull();
+    // Nothing to read is not the assistant failing: it was never asked.
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Include at least one scan finding");
+    expect(byHand()).toBeNull();
+    expect(providerCalls).toHaveLength(0);
+
+    findings = scanned();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(byHand()).toBeInTheDocument());
+    fireEvent.click(byHand()!);
+    expect(screen.getByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Mod name/)).toHaveValue("Demo Mod");
+    expect(screen.getByLabelText(/Mod ID/)).toHaveValue("demo_mod");
+    expect(screen.getByLabelText(/Event namespace/)).toHaveValue("demo");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose components" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
+    expect(calls.find((call) => call.op === "export")!.args).toMatchObject({ existing: true, request: { filledByHand: true } });
+    expect(providerCalls).toHaveLength(1);
+  });
+
   it("says what a kept CLAUDE.md leaves out, and how to install the tools", async () => {
     stubGitHub();
     stubDownloads();
@@ -720,6 +816,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose another assistant" }));
     expect(screen.getByLabelText("AI provider")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(byHand()).toBeNull();
     // What was typed is still there on the way back.
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
@@ -733,6 +830,8 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("SHA-256 mismatch");
+    // An error that is not the assistant's offers nothing about it.
+    expect(screen.queryByRole("button", { name: "Fill in myself" })).toBeNull();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Choose components" })).toBeInTheDocument());
   });
 });

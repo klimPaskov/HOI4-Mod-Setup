@@ -9,7 +9,7 @@ import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
 import { renderCoverPng, renderReferenceJpeg } from "../lib/images";
 import { startCoreWorker } from "./core-client";
 import type { CoreClient } from "./core-client";
-import { AssistantError, BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
+import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
@@ -155,7 +155,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [signInAbort, setSignInAbort] = useState<AbortController | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
-  // The last error came from the setup assistant, so another one may help.
+  // The user typed the details after the assistant failed.
+  const [byHand, setByHand] = useState(false);
+  // The error on screen came from asking the setup assistant.
   const [assistantFailed, setAssistantFailed] = useState(false);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [provenance, setProvenance] = useState<AssistantProvenance | null>(null);
@@ -200,7 +202,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   useEffect(() => onNetworkLog(setNetwork), []);
   // Nothing is saved between visits (the key and the folder live in memory), so
   // a reload or a closed tab would silently discard work in progress.
-  const workInProgress = step !== "done" && (scan !== null || analysis !== null || entries !== null || brief.trim() !== "");
+  const workInProgress = step !== "done" && (scan !== null || analysis !== null || byHand || entries !== null || brief.trim() !== "");
   useEffect(() => {
     if (!workInProgress) return undefined;
     const warn = (event: BeforeUnloadEvent) => {
@@ -225,6 +227,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     } finally {
       setBusy(null);
     }
+  }, []);
+
+  /** Show an error that did not come from the setup assistant. */
+  const showError = useCallback((cause: unknown) => {
+    setAssistantFailed(false);
+    setError(cause instanceof Error ? cause.message : String(cause));
   }, []);
 
   /** Resolve the source to an exact commit and read its manifest. */
@@ -310,6 +318,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       descriptorTags: detectedList(result, "descriptor_tags") ?? defaults.descriptorTags,
     });
     setEdited(new Set());
+    setByHand(false);
     setExcluded(new Set());
     setMaintenance(result.existing_setup?.valid ? (result.existing_setup.desktop_only ? "remove" : "update") : null);
     resetAnalysis();
@@ -321,9 +330,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     try {
       importFolder(await folderFromDrop(event.dataTransfer.items));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showError(cause);
     }
-  }, [importFolder]);
+  }, [importFolder, showError]);
 
   const onPick = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
@@ -331,10 +340,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     try {
       importFolder(folderFromInput(files));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showError(cause);
     }
     event.target.value = "";
-  }, [importFolder]);
+  }, [importFolder, showError]);
 
   const chooseNew = () => {
     if (kind === "new") return;
@@ -345,6 +354,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setIdentity({ displayName: "", projectId: "", description: "", author: "", primaryNamespace: "", scriptPrefix: "", descriptorTags: [] });
     setEdited(new Set());
     setBrief("");
+    setByHand(false);
+    setAssistantFailed(false);
     resetAnalysis();
   };
 
@@ -360,6 +371,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setIdentity({ displayName: "", projectId: "", description: "", author: "", primaryNamespace: "", scriptPrefix: "", descriptorTags: [] });
     setEdited(new Set());
     setBrief("");
+    setByHand(false);
+    setAssistantFailed(false);
     resetAnalysis();
     setEvidencePreview(null);
     setExcluded(new Set());
@@ -409,7 +422,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     try {
       setThumbnail(await renderCoverPng(await readDataUrl(file), 512));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showError(cause);
     }
   };
 
@@ -564,7 +577,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     if (kind === "existing" && request.evidence.length === 0) throw new Error(`Include at least one scan finding or document for ${assistantLabel} to read.`);
     const route = routeFor(assistantProvider, assistantModel.trim(), assistantEffort, assistantProvider.local ? assistantEndpoint.trim() : assistantProvider.endpoint);
     const result = await runAssistant(client(), route, apiKey, request).catch((cause: unknown) => {
-      setAssistantFailed(cause instanceof AssistantError);
+      setAssistantFailed(true);
       throw cause;
     });
     const text = (key: string) => {
@@ -602,8 +615,33 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setEdited((current) => new Set([...current, ...applied]));
     setAnalysis(result);
     setProvenance(provenanceFor(route));
+    setByHand(false);
     setStep("details");
   });
+
+  /** After the assistant failed: the user types the details on the next step. Details
+   * an assistant already filled in stay, with their provenance. */
+  const fillInMyself = () => {
+    setError(null);
+    setAssistantFailed(false);
+    if (!(analysis && provenance)) {
+      setByHand(true);
+      if (kind === "new" && !identity.description.trim() && brief.trim()) updateIdentity("description", brief.trim());
+    }
+    setStep("details");
+  };
+  const canFillInMyself = usesAssistant && (kind === "new" || (kind === "existing" && scan !== null));
+
+  /** The route the setup records when the user filled in the details. */
+  const chosenRouteProvenance = (): AssistantProvenance => {
+    try {
+      return provenanceFor(routeFor(assistantProvider, assistantModel.trim(), assistantEffort, assistantProvider.local ? assistantEndpoint.trim() : assistantProvider.endpoint));
+    } catch {
+      // An unfinished choice, such as a local server with no model yet.
+      const fallback = BROWSER_PROVIDERS[0];
+      return provenanceFor(routeFor(fallback, fallback.defaultModel, fallback.defaultEffort, fallback.endpoint));
+    }
+  };
 
   const profileFor = (current: SourcePreview, components: string[]) =>
     // The richest profile whose components the setup has, else the default.
@@ -657,13 +695,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   });
 
   const goToComponents = () => run("Reading the setup source", async () => {
-    if (!analysis || !provenance) throw new Error(`Ask ${assistantLabel} for the project details first.`);
+    if (!byHand && (!analysis || !provenance)) throw new Error(`Ask ${assistantLabel} for the project details first.`);
     const current = preview ?? await loadSource();
     // The assistant's recommendations are preselected once per analysis;
     // later changes are the user's.
-    if (seededAnalysis.current !== analysis.analysis_id) {
-      seededAnalysis.current = analysis.analysis_id;
-      const recommendedIds = new Set(analysis.component_recommendations.filter((item) => item.recommendation !== "not_recommended").map((item) => item.component_id));
+    const seedKey = analysis?.analysis_id ?? "by-hand";
+    if (seededAnalysis.current !== seedKey) {
+      seededAnalysis.current = seedKey;
+      const recommendedIds = new Set((analysis?.component_recommendations ?? []).filter((item) => item.recommendation !== "not_recommended").map((item) => item.component_id));
       const currentProfile = current.profiles.find((item) => item.id === profileId) ?? current.profiles.find((item) => item.default) ?? current.profiles[0];
       setOptional(seededOptionalIds(optionalComponentsFor(current, currentProfile), recommendedIds, DESKTOP_ONLY_COMPONENTS, platform));
     }
@@ -763,7 +802,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         layout,
         installedAt: new Date().toISOString(),
         thumbnailPng: thumbnail,
-        assistant: provenance,
+        assistant: byHand ? chosenRouteProvenance() : provenance,
+        ...(byHand ? { filledByHand: true } : {}),
         contextDocuments: documents.filter((entry) => entry.keepCopy).map((entry) => ({ name: entry.document.name, data: entry.data })),
         contextImages: images.filter((image) => image.keep && image.reference).map((image) => ({ name: image.name, data: image.reference as string })),
       };
@@ -845,14 +885,17 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       : ["start", "review", "done"]
     : kind === "existing"
       ? ["start", "details", "components", ...(hasIntegrations ? ["integrations" as Step] : []), "review", "done"]
-      : ["start", "describe", "details", "components", ...(hasIntegrations ? ["integrations" as Step] : []), "review", "done"];
+      : ["start", ...(byHand ? [] : ["describe" as Step]), "details", "components", ...(hasIntegrations ? ["integrations" as Step] : []), "review", "done"];
   const stepIndex = steps.indexOf(step);
   const previous = stepIndex > 0 ? steps[stepIndex - 1] : null;
 
   const startContinue = () => {
     if (maintaining && maintenance) startMaintenance(maintenance);
     else if (kind === "existing") analyze();
-    else setStep("describe");
+    else {
+      setByHand(false);
+      setStep("describe");
+    }
   };
 
   return (
@@ -1015,9 +1058,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               </Screen>
             )}
 
-            {step === "details" && analysis && (
-              <Screen title="Review the details" sentence={kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${assistantName} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
-                <section className="panel web-assistant-result" aria-label={`${assistantName} summary`}>
+            {step === "details" && (analysis || byHand) && (
+              <Screen title={analysis ? "Review the details" : "Fill in the details"} sentence={!analysis
+                ? kind === "existing" ? "Values found in the folder are filled in. Add or change the rest." : "The mod ID, namespace, prefix, and tags follow from the name. Check them and change anything you like."
+                : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${assistantName} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
+                {analysis && <section className="panel web-assistant-result" aria-label={`${assistantName} summary`}>
                   <p>{analysis.project_summary}</p>
                   {analysis.warnings.map((warning) => <p key={warning} className="status-review">{warning}</p>)}
                   {conventionSuggestions.length > 0 && (
@@ -1034,7 +1079,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     </details>
                   )}
                   <button type="button" className="text-button" disabled={busy !== null} onClick={analyze}>Ask {assistantName} again</button>
-                </section>
+                </section>}
                 <div className="panel form-panel">
                   <div className="form-grid">
                     <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} badge={badge("displayName", "display_name")} />
@@ -1154,6 +1199,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               <div className="web-error-row">
                 <p className="web-error status-block" role="alert"><span className="status-symbol" aria-hidden="true">!</span> {error}</p>
                 {assistantFailed && (step === "describe" || step === "details") && <button type="button" className="button" disabled={busy !== null} onClick={() => { setError(null); setStep("start"); }}>Choose another assistant</button>}
+                {/* The only way to type the details: offered once the assistant has failed. */}
+                {assistantFailed && canFillInMyself && (step === "start" || step === "describe") && <button type="button" className="button" disabled={busy !== null} onClick={fillInMyself}>Fill in myself</button>}
                 <CopyDetails error={error} step={STEP_LABELS[step]} revision={source?.revision ?? null} network={network} />
               </div>
             )}

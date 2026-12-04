@@ -1,4 +1,5 @@
-// The browser setup assistant. Every web setup uses one: it sends a
+// The browser setup assistant. It fills in the project details; only when it
+// fails may the user type them instead. It sends a
 // structured-output request to a reviewed hosted route that allows browser
 // requests, with the API key the user typed or got from OpenRouter sign-in
 // for this tab only. The free route needs no key: the maintainer's relay holds
@@ -63,7 +64,7 @@ export function isLoopbackEndpoint(value: string): boolean {
 }
 
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
-/** What to do when an assistant cannot answer: every setup still uses one. */
+/** What to do when an assistant cannot answer. */
 const RECOVER = "Try again later, or go back to the first step and choose another assistant, such as OpenRouter (it has free models) or your own API key.";
 const REQUEST_TIMEOUT_MS = 120_000;
 export const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;

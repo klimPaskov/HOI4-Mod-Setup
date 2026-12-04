@@ -265,11 +265,13 @@ install. Choose a setup assistant: the free model, which needs no account
 when it is offered, **Sign in with OpenRouter** (free models included), or
 Claude, Gemini, Grok, DeepSeek, or GLM with your API key. Then start a new mod
 from a short description or drop your mod folder on the page. The assistant fills in the mod's details and recommends
-components; you review everything and download a ZIP to unpack yourself. The
-download page then lists the steps for your system: where to unpack, how to
-install HOI4 Agent Tools and hoi4-imagegen, and how to approve their MCP
-servers. If your mod keeps its own `CLAUDE.md`, the setup's instructions are not
-merged into it; the page says how to get them. Your
+components; you review everything and download a ZIP to unpack yourself. If the
+assistant fails, **Fill in myself** appears beside the error and you can type
+the details instead (the web edition only). The download page then lists the
+steps for your system: where to unpack, how to install HOI4 Agent Tools and
+hoi4-imagegen, and how to approve their MCP servers. If your mod keeps its own
+`CLAUDE.md`, the setup's instructions are not merged into it; the page says how
+to get them. Your
 files stay in the browser tab: any key stays in the tab's memory, the
 provider sees only your description or a scan summary, and the page downloads
 only the selected modding files from GitHub at one exact commit and checks each
