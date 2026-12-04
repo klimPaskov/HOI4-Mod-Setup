@@ -191,11 +191,13 @@ try {
     await session.fill("Project folder", project);
     await session.clickText("Launcher file location");
     await session.fill("Launcher descriptor path", launcherPath);
-    await approveSuggestions();
+    // Since 1.0 the identity summary's "Looks good" confirms and moves on in one click.
+    const oneClickIdentity = await session.has("button", "Looks good");
+    if (!oneClickIdentity) await approveSuggestions();
     assert.ok(!existsSync(project) && !existsSync(launcherPath), "Nothing may be written before the reviewed install.");
     assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
     assert.equal(planner.requests[1].correction, true);
-    await record("confirmed-identity"); await next();
+    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
 
     await at("Coding environments");
     await session.check("radio", /^Claude Code/);
