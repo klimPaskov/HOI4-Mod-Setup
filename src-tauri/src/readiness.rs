@@ -1414,7 +1414,7 @@ fn add_workflow_3d_check(checks: &mut Vec<ReadinessCheck>, status: &str) {
     checks.push(ReadinessCheck {
         id: "workflow.3d".into(),
         category: "workflow".into(),
-        label: "3D model workflow".into(),
+        label: "3D models workflow".into(),
         status: normalized.into(),
         blocking: false,
         message: Some(match normalized {
