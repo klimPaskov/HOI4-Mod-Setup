@@ -438,7 +438,7 @@ const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?
   identity: { title: "Project identity", supporting: "Check the mod name and where the project is created." },
   scan: { title: "Scanning project", supporting: "Checking the mod's setup files.", status: { label: "Scanning", tone: "info" } },
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
-  environments: { title: "Coding environments", supporting: "Tick the coding clients you use. Setup writes the files each one reads." },
+  environments: { title: "Coding environments", supporting: "Tick the coding clients you use, then choose how they make mod artwork." },
   "live-testing": { title: "Live testing", supporting: "Choose how your coding clients can test the running game." },
   "image-generation": { title: "Image generation", supporting: "Choose how your coding clients can create or edit mod artwork." },
   components: { title: "Choose what to install", supporting: "Recommended components are selected.", status: { label: "Recommended", tone: "info" } },
@@ -567,6 +567,15 @@ function beforeIntegrationReview(state: WizardState): ScreenId {
   return meshScreenShown(state) ? "mesh" : liveTestingSelected(state) || state.liveTestingVisited ? "live-testing" : "workflows";
 }
 
+/** The image-generation choice is complete and usable on this computer. */
+function imageGenerationReady(state: WizardState): boolean {
+  return Boolean(state.imageGeneration?.primary_provider)
+    && [...new Set([state.imageGeneration.primary_provider, ...state.imageGeneration.additional_providers])]
+      .every((id) => providerAvailableForSelection(id, state))
+    && (state.imageGeneration.primary_provider !== IMAGEGEN_PROVIDER_ID
+      || !backendSettingsProblem(state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [], state.imageGeneration.route_settings[IMAGEGEN_PROVIDER_ID]));
+}
+
 export function nextScreen(state: WizardState): ScreenId {
   switch (state.screen) {
     case "welcome": return state.recoveryEntry ? "identity" : state.mode === "new" ? "description" : "identity";
@@ -574,7 +583,7 @@ export function nextScreen(state: WizardState): ScreenId {
     case "identity": return state.recoveryEntry ? "recovery" : state.mode === "existing" ? "scan" : "environments";
     case "scan": return "findings";
     case "findings": return "environments";
-    case "environments": return "image-generation";
+    case "environments": return "components";
     case "image-generation": return "components";
     case "components": return "workflows";
     case "workflows": return liveTestingSelected(state) ? "live-testing" : meshScreenShown(state) ? "mesh" : afterOptionalWorkflows(state);
@@ -597,7 +606,7 @@ export function previousScreen(state: WizardState): ScreenId {
     case "identity": return state.recoveryEntry ? "welcome" : state.mode === "existing" ? "welcome" : "description";
     case "scan": return "identity";
     case "findings": return "scan";
-    case "components": return "image-generation";
+    case "components": return "environments";
     case "image-generation": return "environments";
     case "environments": return state.mode === "existing" ? "findings" : "identity";
     case "workflows": return "components";
@@ -2210,15 +2219,12 @@ function canAdvanceFromScreen(
       const selection = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments);
       return selection.primary === (state.primaryCodingEnvironment ?? "codex")
         && selection.additional.length === (state.additionalCodingEnvironments ?? []).length
-        && !selection.additional.includes(selection.primary);
+        && !selection.additional.includes(selection.primary)
+        && imageGenerationReady(state);
     }
     case "live-testing": return liveTestingSelectionValid(state);
     case "image-generation":
-      return Boolean(state.imageGeneration?.primary_provider)
-        && [...new Set([state.imageGeneration.primary_provider, ...state.imageGeneration.additional_providers])]
-          .every((id) => providerAvailableForSelection(id, state))
-        && (state.imageGeneration.primary_provider !== IMAGEGEN_PROVIDER_ID
-          || !backendSettingsProblem(state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [], state.imageGeneration.route_settings[IMAGEGEN_PROVIDER_ID]));
+      return imageGenerationReady(state);
     case "components":
       return planningReady
         && Boolean(state.manifestPreview || !isTauriRuntime())
@@ -2251,7 +2257,7 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
     case "identity": return <Identity state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onPickProjectFolder={onPickProjectFolder} onPickLauncherFolder={onPickLauncherFolder} onConfirmAnalysis={onConfirmAnalysis} />;
     case "scan": return <Scan state={state} complete={scanComplete} error={scanError} progress={scanProgress} partial={scanPartial} limitsHit={scanLimitsHit} canCancel={Boolean(scanRequestId)} cancellationRequested={scanCancellationRequested} onCancel={onCancelScan} />;
     case "findings": return <Findings state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} findings={findings} selected={selectedFinding} setSelected={setSelectedFinding} setFindings={setFindings} onConfirmAnalysis={onConfirmAnalysis} onManageExisting={() => onMaintenance("update")} />;
-    case "environments": return <CodingEnvironments state={state} update={update} />;
+    case "environments": return <div className="stack environments-page"><CodingEnvironments state={state} update={update} /><section className="environments-image-generation" aria-label="Image generation"><div className="section-label">Image generation</div><ImageGenerationSetup state={state} update={update} /></section></div>;
     case "live-testing": return <LiveTestingSetup state={state} update={update} />;
     case "image-generation": return <ImageGenerationSetup state={state} update={update} />;
     case "components": return <Components state={state} update={update} />;

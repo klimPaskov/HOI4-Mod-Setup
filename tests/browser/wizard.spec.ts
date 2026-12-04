@@ -95,7 +95,7 @@ test("each coding client is listed once and any ticked client can be the main on
   await page.goto("/?screenshot=environments");
   const clients = page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox");
   await expect(clients).toHaveCount(5);
-  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("radio")).toHaveCount(0);
   for (let index = 0; index < 5; index += 1) await clients.nth(index).check();
   const main = page.getByRole("combobox", { name: "Main client" });
   await expect(main.locator("option")).toHaveCount(5);
@@ -239,7 +239,7 @@ test("review captures can show coding environments with no client preselected", 
   await page.goto("/?screenshot=environments&coding-environments=none");
   await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox")).toHaveCount(5);
   await expect(page.locator('input[type="radio"]:checked')).toHaveCount(0);
-  await expect(page.locator('input[type="checkbox"]:checked')).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Coding clients" }).locator('input[type="checkbox"]:checked')).toHaveCount(0);
 });
 
 
