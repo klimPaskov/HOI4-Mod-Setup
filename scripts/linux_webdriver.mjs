@@ -199,6 +199,24 @@ export class WebDriverSession {
     catch { await this.run("arguments[0].click();", element); }
   }
 
+  // Real key presses for the keyboard-only run. Each entry is one key or a chord such as "Shift+Tab".
+  async pressKeys(...keys) {
+    const CODES = { Tab: "", Enter: "", Space: " ", Escape: "", ArrowDown: "", ArrowUp: "", ArrowLeft: "", ArrowRight: "", Shift: "", Control: "" };
+    const actions = [];
+    for (const key of keys) {
+      const parts = key.split("+").map((part) => CODES[part] ?? part);
+      for (const part of parts) actions.push({ type: "keyDown", value: part });
+      for (const part of [...parts].reverse()) actions.push({ type: "keyUp", value: part });
+    }
+    await this.call("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
+    await this.call("DELETE", "/actions").catch(() => {});
+  }
+  // Type text into the element that has keyboard focus.
+  async typeIntoFocused(text) {
+    const element = await this.run("return document.activeElement;");
+    await this.call("POST", `/element/${element[ELEMENT_KEY]}/value`, { text });
+  }
+
   async close() {
     try { await this.call("DELETE", ""); } catch { /* The application may already have exited. */ }
     if (this.driver?.pid && this.driver.exitCode === null) {

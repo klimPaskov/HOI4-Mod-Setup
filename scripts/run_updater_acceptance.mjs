@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { cleanAppEnvironment, downloadPublic, fileHash, githubJson, requireDisposableLinux, requireHostedWindows, sanitizeReport } from "./released_e2e_support.mjs";
@@ -33,6 +33,28 @@ async function waitUntil(check, ms, label) {
   let last;
   while (Date.now() < end) { try { const value = await check(); if (value) return value; } catch (error) { last = error; } await pause(2000); }
   throw new Error(`Timed out: ${label}${last ? ` (${last.message})` : ""}`);
+}
+
+// B4: the update must keep what the returning user has. The app's own data (its settings and saved draft) lives in the
+// profile, outside the install folder. Record it while the previous release runs and check it after the update.
+async function profileInventory() {
+  const found = new Map();
+  async function walk(directory, depth) {
+    if (depth > 8 || found.size > 2000) return;
+    for (const entry of await readdir(directory, { withFileTypes: true }).catch(() => [])) {
+      const path = join(directory, entry.name);
+      if (/webview|cache|temp|EBWebView|Crashpad|GPUCache|Code Cache/i.test(entry.name)) continue;
+      if (entry.isDirectory()) await walk(path, depth + 1);
+      else if (entry.isFile()) found.set(path.slice(profile.length).replaceAll("\\", "/"), await fileHash(path).catch(() => "unreadable"));
+    }
+  }
+  await walk(profile, 0);
+  return found;
+}
+function assertProfileKept(before, after, label) {
+  const lost = [...before.keys()].filter((path) => !after.has(path));
+  assert.deepEqual(lost, [], `${label}: files of the app's own data disappeared in the update`);
+  return { files: before.size, rewritten: [...before].filter(([path, hash]) => after.get(path) !== hash).map(([path]) => path).slice(0, 20) };
 }
 
 const releases = (await githubJson("/repos/klimPaskov/HOI4-Mod-Setup/releases?per_page=10", token)).filter((release) => !release.draft && !release.prerelease);
@@ -82,12 +104,14 @@ async function windows() {
   const app = spawn(executable, [], { cwd: workRoot, env, stdio: "ignore", windowsHide: true });
   const seen = new Set();
   let browser;
+  let profileBefore;
   try {
     await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 90_000, "CDP");
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
     const page = await waitUntil(async () => browser.contexts().flatMap((context) => context.pages()).find((candidate) => /tauri\.localhost/.test(candidate.url())), 30_000, "page");
     // Watch the titlebar status until the app exits for the install.
     await waitUntil(async () => {
+      if (!profileBefore && await page.locator("#screen-title").count().catch(() => 0)) profileBefore = await profileInventory();
       try { const text = await page.locator(".app-update").innerText({ timeout: 1000 }); if (text.trim()) seen.add(text.trim()); } catch { /* the page is closing */ }
       if (app.exitCode !== null) return true;
       if ([...seen].some((text) => /Update failed/.test(text))) throw new Error(`the update failed: ${[...seen].join(" | ")}`);
@@ -108,6 +132,8 @@ async function windows() {
     const chip = await page.locator(".app-update").innerText({ timeout: 2000 }).catch(() => "");
     await again.close();
     step("the app restarted on its first screen and offers no further update", { heading, titlebar: chip });
+    if (profileBefore) step("the app's own data survived the update", assertProfileKept(profileBefore, await profileInventory(), "after the update"));
+    else step("the app's own data was not recorded before the update (the page was never ready)");
     assert.equal(heading, "Start a mod project");
     assert.ok(!/available|Installing/.test(chip), `still offers an update: ${chip}`);
   } else {
@@ -140,6 +166,8 @@ async function linux() {
     try { process.kill(-app.pid, "SIGKILL"); } catch { /* gone */ }
     await exec("pkill", ["-KILL", "-f", appImage]).catch(() => {});
   });
+  const profileBefore = await waitUntil(async () => { const inventory = await profileInventory(); return inventory.size > 0 && inventory; }, 120_000, "the previous app writes its own data").catch(() => new Map());
+  step("the previous AppImage wrote its own data", { files: profileBefore.size });
   const replaced = await waitUntil(async () => existsSync(appImage) && await fileHash(appImage) === latestHash, 10 * 60_000, "the AppImage is replaced by the latest release").catch((error) => { result.appLog = log.join("").slice(-3000); throw error; });
   step("the AppImage file is now byte-identical to the latest release", { sha256: latestHash, replaced: Boolean(replaced) });
   const running = await waitUntil(async () => {
@@ -147,6 +175,7 @@ async function linux() {
     return stdout.trim().split("\n").filter(Boolean).length > 0 && stdout.trim();
   }, 120_000, "the app runs again after the update").catch(() => "");
   step("the app restarted after the update", { running: Boolean(running) });
+  step("the app's own data survived the update", assertProfileKept(profileBefore, await profileInventory(), "after the update"));
   assert.ok(running, "the app did not restart after the update");
 }
 

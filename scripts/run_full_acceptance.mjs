@@ -28,6 +28,8 @@ const SCENARIOS = {
   offline: "No network for the app",
   locked: "A managed file held open while Remove components deletes it, then Undo",
   workflows: "Super Events, portraits, 3D and live testing selected together",
+  keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
+  repeat: "Install a new mod, repair it twice and update it once: the second run changes nothing (B7)",
 };
 const scenario = process.argv[2];
 assert.ok(Object.hasOwn(SCENARIOS, scenario), `Unknown scenario. Use one of: ${Object.keys(SCENARIOS).join(", ")}`);
@@ -58,13 +60,18 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const heading = async () => (await session.heading()) ?? "";
 
 // A step is a checked claim with its evidence, so result.json reads as the test record.
+function softAssert(condition, message) { if (!condition) { (result.faults ??= []).push(message); console.log(`E2E ${platform} ${scenario}: FAULT ${message}`); } }
 function step(name, evidence = {}) { result.steps.push({ name, at: new Date().toISOString(), ...evidence }); console.log(`E2E ${platform} ${scenario}: ${name}`); }
 async function record(name) {
   result.stages.push({ name, at: new Date().toISOString(), heading: await heading() });
   const file = `${String(result.stages.length).padStart(2, "0")}-${name.replace(/[^a-z0-9-]/gi, "-")}.png`;
   if (await session.screenshot(join(output, file))) result.screenshots.push(file);
 }
-async function next(name = "Next") { await session.click("button", name, { timeout: 180_000 }); }
+// Since 1.0 the identity step is a summary card whose primary action is "Looks good" instead of "Next".
+async function next(name = "Next") {
+  if (name === "Next" && await heading() === "Project identity" && await session.has("button", "Looks good")) name = "Looks good";
+  await session.click("button", name, { timeout: 180_000 });
+}
 async function at(title, timeout = 180_000) { await session.waitUntil(async () => (await heading()) === title, timeout, `screen "${title}" (now "${await heading()}")`); }
 async function errorsShown() { return (await session.alerts()).filter((text) => /could not|unavailable|failed|error|stopped/i.test(text)); }
 async function footerText() { return session.run("return document.querySelector('.footer-note, footer')?.innerText ?? '';"); }
@@ -150,7 +157,20 @@ async function launchLinux() {
   stopApp = async () => { await started.close().catch(() => {}); stopApp = async () => {}; await pause(1000); };
   return started;
 }
+// A picture every 90 seconds while a scenario runs, so a slow or stuck screen can be looked at afterwards.
+let tickTimer;
+let tickCount = 0;
+function startTicks() {
+  if (tickTimer || process.env.E2E_TICKS === "0") return;
+  tickTimer = setInterval(async () => {
+    if (!session || tickCount >= 60) return;
+    tickCount += 1;
+    try { await session.screenshot(join(output, `tick-${String(tickCount).padStart(2, "0")}.png`)); result.ticks = [...(result.ticks ?? []), { n: tickCount, at: new Date().toISOString(), heading: await heading() }].slice(-60); } catch { /* best effort */ }
+  }, 90_000);
+  tickTimer.unref();
+}
 async function launch() {
+  startTicks();
   await stopApp();
   session = await clock.measure("launch to first screen", async () => {
     const started = platform === "windows" ? await launchWindows() : await launchLinux();
@@ -207,6 +227,8 @@ async function withInstalledApp(body) {
 
 // ---------------------------------------------------------------- wizard steps
 async function connectLocal() {
+  // Newer releases keep the free assistant's settings behind a closed disclosure.
+  await session.run("const d = document.querySelector('details.provider-choice'); if (d) d.open = true;");
   await session.selectOption("AI provider", "local");
   await session.fill("Model", "e2e-planner");
   await session.fill("Local model address", planner.endpoint);
@@ -224,16 +246,19 @@ async function createNew({ name, project, launcher }) {
   await session.fill("Mod name", name);
   await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
   await clock.measure("planning with the loopback model", async () => { await next(); await at("Project identity"); });
+  // Since 1.0 the identity fields sit behind "Edit details" and "Looks good" confirms the suggestions in one click.
+  const oneClick = await session.has("button", "Looks good");
+  if (oneClick) await session.clickText("Edit details");
   await session.fill("Project folder", project);
   await session.clickText("Launcher file location");
   await session.fill("Launcher descriptor path", launcher);
-  await approveSuggestions();
+  if (!oneClick) await approveSuggestions();
   await record("identity");
 }
 async function importExisting(project, { expectExisting = false } = {}) {
   await session.click("button", /^Import existing mod/);
   await connectLocal();
-  await at("Project identity");
+  await session.waitUntil(async () => ["Project identity", "Choose the mod folder"].includes(await heading()), 60_000, "mod folder screen");
   await session.fill("Project folder", project);
   await next();
   await session.waitUntil(async () => ["Scanning project", "Confirm scan findings"].includes(await heading()), 120_000, "scan");
@@ -247,12 +272,17 @@ async function importExisting(project, { expectExisting = false } = {}) {
 }
 async function chooseEnvironments(primary, additional = []) {
   await at("Coding environments");
-  await session.check("radio", new RegExp(`^${primary}`));
-  for (const label of additional) await session.check("checkbox", new RegExp(`^${label}(\\s|$)`));
-  await record("environments"); await next();
+  // Since 1.0 every client is one checkbox in the "Coding clients" group, with a Main client choice when several are ticked.
+  const scope = '[aria-label="Coding clients"]';
+  for (const label of [primary, ...additional]) await session.check("checkbox", new RegExp(`^${label}(\\s|$)`), true, { scope });
+  if (additional.length) await session.selectOption("Main client", CLIENT_IDS[primary] ?? primary);
+  await record("environments");
+  // Image generation sits on the same page since 1.0, so there is no separate step to move to.
+  if (!await session.has("checkbox", /Install hoi4-imagegen/)) await next();
 }
+const CLIENT_IDS = { "Claude Code": "claude_code", Codex: "codex", Cursor: "cursor", OpenCode: "opencode", Qoder: "qoder" };
 async function chooseImage(install = true) {
-  await at("Image generation");
+  if (await heading() !== "Coding environments") await at("Image generation");
   await session.check("checkbox", /Install hoi4-imagegen/, install, { timeout: 180_000 });
   await next();
   await at("Choose what to install");
@@ -284,10 +314,11 @@ async function chooseGit(mode, { initialCommit = true } = {}) {
 // Wait for the reviewed plan. Returns "ready" with the apply button enabled, or the refusal text shown instead.
 async function waitForReview(maintenance, { conflicts = "fail" } = {}) {
   let refusal;
+  let unexpectedConflict;
   await clock.measure(maintenance ? "maintenance: resolve, download, verify and review" : "resolve, download, verify and review", () => session.waitUntil(async () => {
     const title = await heading();
     if (title === "Resolve file conflicts") {
-      if (conflicts === "fail") throw new Error(`Unexpected conflicts: ${(await session.text()).slice(0, 800)}`);
+      if (conflicts === "fail") { unexpectedConflict = (await session.text()).slice(0, 1200); return true; }
       return "conflict";
     }
     const label = reviewedApplyLabel(title, maintenance);
@@ -299,6 +330,7 @@ async function waitForReview(maintenance, { conflicts = "fail" } = {}) {
     return false;
   }, 15 * 60_000, "reviewed plan"));
   await record(maintenance ? "maintenance-review" : "dry-run");
+  if (unexpectedConflict) throw new Error(`Unexpected conflicts: ${unexpectedConflict}`);
   return refusal;
 }
 async function completedJournal(previousIds, kind = "installation") {
@@ -329,6 +361,20 @@ async function applyAndReady(maintenance = false) {
   return { journal, readiness };
 }
 async function readJson(path) { return JSON.parse(await readFile(path, "utf8")); }
+// A managed file the user has not touched must still have the hash the lock recorded for it. A mismatch right after an
+// install makes the next update treat the file as the user's own edit.
+async function lockDrift(project) {
+  const lock = await lockOf(project);
+  const drift = [];
+  for (const file of lock.files) {
+    if (file.external || file.preserved_local) continue;
+    const path = join(project, file.path);
+    if (!existsSync(path)) { drift.push({ path: file.path, installed: file.installed_sha256, actual: "missing" }); continue; }
+    const actual = await fileHash(path);
+    if (actual !== file.installed_sha256) drift.push({ path: file.path, installed: file.installed_sha256.slice(0, 12), actual: actual.slice(0, 12) });
+  }
+  return drift;
+}
 async function lockOf(project) { return readJson(join(project, ".hoi4-mod-setup/install.lock.json")); }
 async function git(cwd, args, options = {}) {
   const { stdout } = await exec("git", ["-c", "core.autocrlf=false", "-c", "core.quotepath=false", ...args], { cwd, timeout: 60_000, maxBuffer: 16 * 1024 * 1024, ...options });
@@ -337,6 +383,11 @@ async function git(cwd, args, options = {}) {
 async function openMaintenance() {
   await session.click("button", "Manage installation");
   await at("Update and repair");
+}
+// Since 1.0 Update and repair opens a task picker. Open one task page by its tile name.
+async function maintenanceTask(tile) {
+  if (await session.has("button", /All tasks/)) await session.click("button", /All tasks/);
+  await session.click("button", new RegExp(`^${tile}`));
 }
 async function reanalyse() {
   await session.click("button", "Scan the project");
@@ -353,6 +404,187 @@ function assertLauncherPoints(launcherText, project) {
   assert.ok(encoded, "launcher has no path line");
   const actual = resolve(JSON.parse(encoded));
   assert.equal(platform === "windows" ? actual.toLowerCase() : actual, platform === "windows" ? resolve(project).toLowerCase() : resolve(project));
+}
+// B7: running an operation twice changes nothing the second time.
+function diffInventories(before, after) {
+  const changes = [];
+  for (const [path, value] of after) {
+    const old = before.get(path);
+    if (!old) changes.push(`added ${path}`);
+    else if (old.sha256 !== value.sha256) changes.push(`changed ${path}`);
+  }
+  for (const path of before.keys()) if (!after.has(path)) changes.push(`removed ${path}`);
+  return changes;
+}
+// The lock names the time and transaction of each run. Everything else in it must stay identical.
+function stableLock(value) {
+  if (Array.isArray(value)) return value.filter((item) => !(typeof item === "string" && /^transactions\/.*rollback-record\.json$/.test(item))).map(stableLock);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([key]) => !/(^|_)(at|time|timestamp|transaction_id|created|updated)$|_at$|^transaction/i.test(key)).map(([key, item]) => [key, stableLock(item)]));
+  return value;
+}
+async function projectState(project) {
+  const files = await snapshot(project);
+  const lock = JSON.parse(await readFile(join(project, ".hoi4-mod-setup/install.lock.json"), "utf8"));
+  files.delete(".hoi4-mod-setup/install.lock.json");
+  const config = {};
+  for (const name of [".mcp.json", ".codex/config.toml"]) config[name] = existsSync(join(project, name)) ? await readFile(join(project, name), "utf8") : null;
+  return { files, lock: JSON.stringify(stableLock(lock), null, 1), config };
+}
+function assertSameState(label, before, after) {
+  assert.deepEqual(diffInventories(before.files, after.files), [], `${label}: files changed`);
+  assert.equal(after.config[".mcp.json"], before.config[".mcp.json"], `${label}: .mcp.json changed`);
+  assert.equal(after.config[".codex/config.toml"], before.config[".codex/config.toml"], `${label}: .codex/config.toml changed`);
+  if (after.lock !== before.lock) {
+    const was = before.lock.split(/\r?\n/), now = after.lock.split(/\r?\n/);
+    const removed = was.filter((line) => !now.includes(line)).slice(0, 40), added = now.filter((line) => !was.includes(line)).slice(0, 40);
+    (result.lockDiffs ??= []).push({ label, removed, added });
+    softAssert(false, `${label}: the lock changed apart from its time and transaction fields (${removed.length} lines removed, ${added.length} added; see lockDiffs)`);
+  }
+}
+async function scenarioRepeat() {
+  const project = join(mods, "repeat_acceptance_mod");
+  const launcher = join(mods, "repeat_acceptance_mod.mod");
+  planner = await startPlannerFixture({ projectName: "Repeat Acceptance Mod" });
+  await launch();
+  await createNew({ name: "Repeat Acceptance Mod", project, launcher });
+  await next();
+  // E2E_REPEAT_CODEX=0 and E2E_REPEAT_IMAGE=0 isolate which part causes a difference.
+  await chooseEnvironments("Claude Code", process.env.E2E_REPEAT_CODEX === "0" ? [] : ["Codex"]);
+  await chooseImage(process.env.E2E_REPEAT_IMAGE !== "0");
+  await chooseWorkflows();
+  await chooseGit("skip");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  const installed = await projectState(project);
+  const drift = await lockDrift(project);
+  if (drift.length) result.lockDrift = drift;
+  softAssert(drift.length === 0, `right after a fresh install ${drift.length} managed files differ from the hash the lock recorded: ${drift.map((item) => item.path).slice(0, 8).join(", ")}`);
+  step("new mod installed", { files: installed.files.size });
+  const states = [installed];
+  for (const round of [1, 2]) {
+    await stopApp(); await launch();
+    await importExisting(project, { expectExisting: true });
+    await session.click("button", "Repair or add workflows"); await at("Update and repair");
+    await session.click("button", /^Repair installation/);
+    assert.equal(await waitForReview(true), undefined);
+    await applyAndReady(true);
+    const state = await projectState(project);
+    assertSameState(`repair ${round} against the first install`, installed, state);
+    states.push(state);
+    step(`repair ${round} changed no file, no .mcp.json or .codex/config.toml byte, and nothing in the lock but its time and transaction fields`, { files: state.files.size });
+  }
+  if (process.env.E2E_REPEAT_CODEX !== "0") await assertMcpWorks(project);
+  // An update on Latest over the repaired project must also leave it as it is.
+  await stopApp(); await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  await reanalyse();
+  await session.click("button", /^Check for updates/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  assertSameState("Check for updates after two repairs", installed, await projectState(project));
+  step("Check for updates after two repairs changed nothing");
+}
+// D3: the main path of a new mod with the keyboard only (Tab, Shift+Tab, Space, Enter and typing), on the real app.
+// Every Tab stop is recorded with whether the focused control (or its card) looks different from when it is not focused.
+const focusStops = [];
+const keyboardFallbacks = [];
+async function focusInfo() {
+  return session.run(`
+    const el = document.activeElement; if (!el || el === document.body) return null;
+    const E = window.__e2e;
+    const tag = el.tagName;
+    const role = el.getAttribute('role') || (tag === 'BUTTON' ? 'button' : tag === 'SELECT' ? 'combobox' : tag === 'SUMMARY' ? 'summary' : tag === 'A' ? 'link' : el.type === 'checkbox' ? 'checkbox' : el.type === 'radio' ? 'radio' : (tag === 'TEXTAREA' || tag === 'INPUT') ? 'textbox' : tag.toLowerCase());
+    const snap = (n) => { const s = getComputedStyle(n); return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderTopColor, s.backgroundColor].join('|'); };
+    const holders = [el, el.closest('label'), el.closest('.coding-environment-option, .radio-option, .component-row, .action-tile, .toggle-row')].filter(Boolean);
+    const focused = holders.map(snap);
+    const own = getComputedStyle(el);
+    const outline = own.outlineStyle !== 'none' && parseFloat(own.outlineWidth) > 0;
+    const rect = el.getBoundingClientRect();
+    const onScreen = rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+    el.blur(); const blurred = holders.map(snap); el.focus();
+    return { role, name: E.nameOf(el).replace(/\s+/g, ' ').slice(0, 90), tag, outline, changed: focused.some((value, index) => value !== blurred[index]), onScreen, value: el.value ?? null };
+  `);
+}
+// Press Tab until the focused control satisfies the page predicate, recording every stop on the way.
+async function keyTo(label, predicate, { max = 80, back = false } = {}) {
+  const heading0 = await heading();
+  for (let presses = 1; presses <= max; presses += 1) {
+    await session.pressKeys(back ? "Shift+Tab" : "Tab");
+    const info = await focusInfo();
+    if (!info) continue;
+    const hit = await session.run(`const el = document.activeElement; const E = window.__e2e; return !!(${predicate});`);
+    focusStops.push({ screen: heading0, target: label, role: info.role, name: info.name, indicator: info.outline || info.changed, onScreen: info.onScreen, hit });
+    if (hit) { if (!info.onScreen) keyboardFallbacks.push(`${label}: focused control was off screen`); return { ...info, presses }; }
+  }
+  throw new Error(`The keyboard cannot reach ${label} on "${heading0}" in ${max} Tab presses (a keyboard trap or a control with no tab stop).`);
+}
+const isButton = (re) => `el.tagName === 'BUTTON' && /${re}/.test(E.nameOf(el))`;
+const isName = (tag, re) => `el.matches('${tag}') && /${re}/.test(E.nameOf(el))`;
+async function typeReplacing(text) { await session.pressKeys("Control+a"); await session.typeIntoFocused(text); }
+async function scenarioKeyboard() {
+  assert.equal(platform, "linux", "The keyboard run drives WebKitWebDriver key actions.");
+  const project = join(mods, "keyboard_acceptance_mod");
+  const launcher = join(mods, "keyboard_acceptance_mod.mod");
+  planner = await startPlannerFixture({ projectName: "Keyboard Acceptance Mod" });
+  await launch();
+  await keyTo("Create new mod", isButton("^Create new mod")); await session.pressKeys("Enter");
+  await keyTo("the setup assistant disclosure", `el.matches('details.provider-choice > summary')`); await session.pressKeys("Enter");
+  const select = await keyTo("AI provider", isName("select", "^AI provider$"));
+  for (let i = 0; i < 20 && (await focusInfo()).value !== "local"; i += 1) await session.pressKeys("ArrowDown");
+  if ((await focusInfo()).value !== "local") { keyboardFallbacks.push("AI provider: the arrow keys did not reach Local model, set by script"); await session.selectOption("AI provider", "local"); }
+  await keyTo("Model", isName("input", "^Model$")); await typeReplacing("e2e-planner");
+  await keyTo("Local model address", isName("input", "^Local model address$")); await typeReplacing(planner.endpoint);
+  await keyTo("Connect Local model", isButton("^(Connect|Check) Local model$")); await session.pressKeys("Enter");
+  await keyTo("Continue", isButton("^Continue$")); await session.pressKeys("Enter");
+  await at("Describe the mod");
+  await keyTo("Mod name", isName("input", "^Mod name$")); await typeReplacing("Keyboard Acceptance Mod");
+  await keyTo("Mod description", isName("textarea", "^Mod description$")); await typeReplacing("An alternative-history mod focused on diplomacy in Europe.");
+  await record("keyboard-describe");
+  await keyTo("Next", isButton("^Next$")); await session.pressKeys("Enter");
+  await at("Project identity");
+  const edit = await keyTo("Edit details", `el.tagName === 'SUMMARY' && /Edit details/.test(el.innerText)`); await session.pressKeys("Enter");
+  await keyTo("Project folder", isName("input", "^Project folder$")); await typeReplacing(project);
+  await keyTo("Launcher file location", `el.tagName === 'SUMMARY' && /Launcher file location/.test(el.innerText)`); await session.pressKeys("Enter");
+  await keyTo("Launcher descriptor path", isName("input", "^Launcher descriptor path$")); await typeReplacing(launcher);
+  await record("keyboard-identity");
+  await keyTo("Looks good", isButton("^Looks good$")); await session.pressKeys("Enter");
+  await at("Coding environments");
+  await keyTo("Codex", `el.matches('input[type=checkbox]') && /^Codex(\\s|$)/.test(E.nameOf(el))`); await session.pressKeys("Space");
+  assert.ok(await session.isChecked("checkbox", /^Codex(\s|$)/), "Space ticked Codex");
+  await record("keyboard-environments");
+  for (let guard = 0; guard < 8 && await heading() !== "Choose Git setup"; guard += 1) {
+    const before = await heading();
+    await keyTo(`Next on "${before}"`, isButton("^Next$"), { max: 160 }); await session.pressKeys("Enter");
+    await session.waitUntil(async () => await heading() !== before, 120_000, `leave "${before}"`);
+  }
+  await at("Choose Git setup");
+  // A radio group has one tab stop (the chosen radio). The other radios are reached with the arrow keys.
+  await keyTo("the Git setup radio group", `el.matches('input[type=radio]') && /^(Initialize a Git repository|Skip Git setup)/.test(E.nameOf(el))`);
+  await session.pressKeys("ArrowDown");
+  assert.ok(await session.isChecked("radio", /^Skip Git setup/), "Space chose Skip Git setup");
+  await keyTo("Next", isButton("^Next$")); await session.pressKeys("Enter");
+  assert.equal(await waitForReview(false), undefined);
+  const previousIds = (await journals()).map((item) => item.transaction_id);
+  await keyTo("Start installation", isButton("^Start installation$"), { max: 160 }); await session.pressKeys("Enter");
+  const journal = await completedJournal(previousIds);
+  assert.ok(journal.stages.every((stage) => stage.status === "complete"));
+  await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled");
+  await keyTo("Continue", isButton("^Continue$")); await session.pressKeys("Enter");
+  await at("Project ready");
+  await record("keyboard-ready");
+  // Shift+Tab goes back through the same controls.
+  const forward = await focusInfo();
+  await session.pressKeys("Shift+Tab");
+  const backward = await focusInfo();
+  assert.ok(backward && backward.name !== forward?.name, "Shift+Tab moves focus backwards");
+  assert.ok(existsSync(project), "the mod was created through the keyboard-only run");
+  const missing = focusStops.filter((stop) => !stop.indicator);
+  result.keyboard = { tabStops: focusStops.length, stopsWithoutVisibleFocus: missing.map((stop) => `${stop.screen}: ${stop.role} "${stop.name}"`), offScreen: keyboardFallbacks };
+  step("the whole main path of a new mod ran with the keyboard only, from the welcome screen to Project ready", result.keyboard);
+  softAssert(missing.length === 0, `${missing.length} Tab stops showed no visible focus change: ${missing.slice(0, 6).map((stop) => `${stop.role} "${stop.name}"`).join("; ")}`);
+  softAssert(keyboardFallbacks.length === 0, `keyboard gaps: ${keyboardFallbacks.join("; ")}`);
 }
 async function managedSample(project, lock, count = 5) {
   const unchanged = [];
@@ -380,6 +612,9 @@ async function scenarioGitNew() {
   assert.ok(!existsSync(project), "nothing is written before the reviewed install");
   assert.equal(await waitForReview(false), undefined);
   await applyAndReady();
+  const drift = await lockDrift(project);
+  if (drift.length) result.lockDrift = drift;
+  softAssert(drift.length === 0, `right after a fresh install ${drift.length} managed files differ from the hash the lock recorded: ${drift.map((item) => item.path).slice(0, 8).join(", ")}`);
   const lock = await lockOf(project);
   assert.equal(lock.primary_coding_environment, "claude_code");
   assert.ok(lock.additional_coding_environments.includes("codex"));
@@ -388,7 +623,9 @@ async function scenarioGitNew() {
   assert.equal(log.length, 1, `one initial commit, got ${log.length}`);
   const status = (await git(project, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
   step("Git initialised with one commit, and only the lock is left uncommitted (issue 189)", { commits: log.length, branch: (await git(project, ["branch", "--show-current"])).trim(), status });
-  assert.deepEqual(status, ["?? .hoi4-mod-setup/install.lock.json"], `fresh install left the tree dirty: ${status.join(", ")}`);
+  if (status.length !== 1) result.dirtyDiff = (await git(project, ["diff", "--no-color", "-U1"])).slice(0, 6000);
+  // Recorded as a fault and reported at the end, so the rest of the scenario still runs.
+  softAssert(status.length === 1 && status[0] === "?? .hoi4-mod-setup/install.lock.json", `fresh install left the tree dirty: ${status.join(", ")}`);
   assert.ok((await readJson(join(project, ".mcp.json"))).mcpServers.hoi4_imagegen, ".mcp.json registers hoi4_imagegen");
   assert.match(await readFile(join(project, ".codex/config.toml"), "utf8"), /\[mcp_servers\.hoi4_imagegen\]/);
   assertLauncherPoints(await readFile(launcher, "utf8"), project);
@@ -396,6 +633,7 @@ async function scenarioGitNew() {
 
   // An unchanged project: Check for updates on Latest has no conflict and keeps the imagegen registration.
   await openMaintenance();
+  await maintenanceTask("Update everything");
   await reanalyse();
   await session.click("button", /^Check for updates/);
   assert.equal(await waitForReview(true), undefined);
@@ -699,29 +937,25 @@ async function scenarioOffline() {
   const dead = "http://127.0.0.1:9";
   appOverrides = { HTTPS_PROXY: dead, HTTP_PROXY: dead, ALL_PROXY: dead, https_proxy: dead, http_proxy: dead, all_proxy: dead, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   await launch();
-  await createNew({ name: "Offline Acceptance Mod", project, launcher });
+  // Since 1.0 the planning step needs the setup source, so the no-network message appears on "Describe the mod".
+  await session.click("button", /^Create new mod/);
+  await connectLocal();
+  await at("Describe the mod");
+  await session.fill("Mod name", "Offline Acceptance Mod");
+  await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
   await next();
-  await at("Coding environments");
-  await record("offline-environments");
-  // The components list comes from the source manifest, which is unreachable.
-  const shown = await session.waitUntil(async () => {
+  const message = await session.waitUntil(async () => {
     const text = await session.text();
-    return /could not be loaded|could not be downloaded|connection|Retry/i.test(text) && text;
-  }, 180_000, "offline message").catch(() => null);
-  let message = shown?.slice(0, 1200);
-  if (!message) {
-    // The environments screen may come from the bundled list; continue until the first download.
-    await next();
-    for (let guard = 0; guard < 8 && !message; guard += 1) {
-      const text = await session.text();
-      if (/could not be loaded|could not be downloaded|check your connection/i.test(text)) { message = text.slice(0, 1200); break; }
-      if (await session.has("button", "Next") && await session.isEnabled("button", "Next")) await next(); else await pause(5000);
-    }
-  }
+    return /could not be loaded|could not be downloaded|check your connection|check the connection/i.test(text) && text.slice(text.search(/planning could not finish|could not be loaded/i) - 40);
+  }, 180_000, "the no-network message");
   await record("offline-message");
-  step("the app with no network", { message: message ?? "none", heading: await heading() });
-  assert.match(message ?? "", /connection|could not be (loaded|downloaded)/i, "the user is told the source could not be reached");
-  assert.ok(await session.has("button", /Retry|Try again/) || /try again/i.test(message ?? ""), "the user can retry");
+  step("the app with no network", { message: message.slice(0, 600), heading: await heading() });
+  assert.match(message, /connection|could not be (loaded|downloaded)/i, "the user is told the source could not be reached");
+  assert.match(message, /try again/i, "the message says to try again");
+  assert.match(message, /draft is unchanged/i, "the message says the draft is kept");
+  assert.equal(await heading(), "Describe the mod", "the user stays on the screen with their input");
+  assert.ok(await session.isEnabled("button", "Next"), "Next stays available, so the user can retry");
+  assert.ok(await session.has("button", /Copy diagnostics/), "a way to copy diagnostics is offered");
   assert.ok(!existsSync(project), "nothing is written offline");
 }
 
@@ -816,8 +1050,9 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows }[scenario]();
+        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, keyboard: scenarioKeyboard }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);
+      assert.equal(result.faults?.length ?? 0, 0, `Faults recorded during the run: ${(result.faults ?? []).join(" | ")}`);
       assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
     } catch (error) {
       result.error = String(error.message).slice(0, 2000);
