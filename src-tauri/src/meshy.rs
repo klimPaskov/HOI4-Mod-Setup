@@ -13,8 +13,8 @@ const CLI_MARKER: &str = "--run-verified-meshy-mcp";
 const PACKAGE_NAME: &str = "@meshy-ai/meshy-mcp-server";
 const PACKAGE_VERSION: &str = "0.6.9";
 const RUNTIME_TREE_SHA256: &str =
-    "b62378d3353d89fcde97d2af2cf88d381b1f9fa8ee9184e2389043d3027b8ec9";
-const RUNTIME_FILE_COUNT: u64 = 3946;
+    "25ee1fcbe68f931c1786725a252dff4b5e06a0f464c6ac13ffb0e31bb88506cd";
+const RUNTIME_FILE_COUNT: u64 = 3950;
 /// What npm itself writes at the top of `node_modules`: its record of the
 /// install and its command shims. npm versions write different bytes for the
 /// same packages, and the runtime entry loads neither, so the pin and the
