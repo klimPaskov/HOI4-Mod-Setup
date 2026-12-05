@@ -4,6 +4,8 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
+
 ## 0.9.8 - 2026-12-04
 
 - "Copy diagnostics" now names the step and error of the last setup run that failed. Before, an install that stopped late could give an empty report.
