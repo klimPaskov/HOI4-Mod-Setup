@@ -866,7 +866,9 @@ config_file = \"agents/hoi4_portrait_creator.toml\"
                 runpod_workspace: String::new(),
                 mcp_registered: false,
             };
-            let adapted = adapt_codex_config(source, true, None, false, &portrait).unwrap();
+            let adapted =
+                adapt_codex_config(source, true, None, Platform::Windows, false, &portrait)
+                    .unwrap();
             let text = String::from_utf8(adapted).unwrap();
             assert!(text.contains("hoi4_icon_artist"));
             assert_eq!(text.contains("hoi4_portrait_creator"), enabled);
