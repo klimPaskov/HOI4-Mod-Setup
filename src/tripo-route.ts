@@ -89,8 +89,14 @@ export const TRIPO_SIGN_IN: Record<string, { how: string; command?: string; deta
 export type TripoSignInWhen = "now" | "after";
 
 /** A client's full sign-in line. */
-export function tripoSignInLine(clientId: string, when: TripoSignInWhen): string {
+export function tripoSignInLine(clientId: string, when: TripoSignInWhen, terminalButton = false): string {
   const how = TRIPO_SIGN_IN[clientId]?.how ?? "";
+  // The Ready screen's own "Open project terminal" button opens a terminal
+  // in the mod folder, so the terminal clients point at it.
+  const command = TRIPO_SIGN_IN[clientId]?.command;
+  if (when === "now" && terminalButton && command && TERMINAL_CLIENTS.includes(clientId)) {
+    return `Press Open project terminal at the top of this screen, then paste: ${command}. Your browser opens. Approve, then press Check.`;
+  }
   // Where the entry exists the section title already says "Sign in to
   // Tripo", so the line starts with the verb.
   return when === "now"
@@ -121,6 +127,15 @@ export const TRIPO_SIGN_IN_WHEN: Record<TripoSignInWhen, string> = {
   now: "Sign in once per client below, and the agent checks the connection at its first 3D task.",
   after: "After the install you sign in once per client, and the agent checks the connection at its first 3D task.",
 };
+
+const TERMINAL_CLIENTS = ["claude_code", "codex"];
+
+/** The website route's summary: what the user still does, and what Claude
+ * in Chrome is. */
+export const TRIPO_WEBSITE_NOTE = "Setup writes no Tripo MCP entry. The agent uses the Tripo website through Claude in Chrome, the Chrome extension that lets the agent use your browser. Before your first 3D task, sign in to tripo3d.ai in Chrome. Nothing else to set up here.";
+
+/** Shown under Check until a client is connected. */
+export const TRIPO_REACHABLE_NOTE = "Tripo's server can be reached. This does not mean you are signed in yet.";
 
 /** The colour of a client's check state: green when connected, amber when
  * the user still has something to do, grey when Setup could not tell. */

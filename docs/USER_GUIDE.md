@@ -159,7 +159,10 @@ project files for a ChatGPT project.
       Measured on 5 December 2026, the Tripo MCP charged about two thirds of
       Tripo's listed prices, but each preset clip is a paid retarget there. It is slower and needs
       Chrome. The agent drives your browser (Claude in Chrome) or guides
-      you. Setup writes no `tripo` entry, and the agent uses the website.
+      you. Claude in Chrome is the Chrome extension that lets the agent use
+      your browser. Setup writes no `tripo` entry, and the agent uses the
+      website. Before your first 3D task, sign in to tripo3d.ai in Chrome.
+      Nothing else needs setting up.
 
     **Check** first asks Tripo's server from this computer, without signing
     in. Then, for Claude Code, Codex and Gemini CLI, it runs the client's own

@@ -84,6 +84,7 @@ test("the Tripo MCP route is the default and says to sign in after the install",
   await group.getByRole("radio", { name: /Tripo website/ }).check();
   await expect(group.getByRole("radio", { name: /Tripo website/ })).toBeChecked();
   await expect(group).toContainText("Setup writes no Tripo MCP entry");
+  await expect(group).toContainText("Claude in Chrome, the Chrome extension that lets the agent use your browser. Before your first 3D task, sign in to tripo3d.ai in Chrome. Nothing else to set up here.");
   await expect(group.getByRole("list", { name: "Sign in to Tripo" })).toHaveCount(0);
   await capture(page, "new-workflows-website.png");
 });
@@ -100,19 +101,31 @@ test("the Ready screen signs in now: Check says not signed in yet, then Connecte
   await fakeBridge(page, [beforeSignIn, afterSignIn]);
   // The 3D workflow is installed, so its readiness row passes.
   await openScene(page, "ready", `(f) => ({ meshSelected: true, selectedComponents: [...f.selectedComponents, "workflow.3d"], ${clients}, readiness: { ...f.readiness, checks: f.readiness.checks.map((check) => check.id === "workflow.3d" ? { ...check, status: "pass", message: "Ready" } : check) } })`);
-  const block = page.getByRole("group", { name: "Sign in to Tripo" });
+  // Tripo has its own readiness row, apart from the image sign-in.
+  const block = page.getByRole("group", { name: "Tripo sign-in" });
   await expect(block).toBeVisible();
-  // The title says it once. Each line starts with the verb.
+  await expect(block.locator(".check-row")).toContainText("Tripo sign-in");
+  await expect(block.locator(".check-row")).toContainText("Sign-in needed");
+  await expect(block).not.toContainText("ChatGPT");
+  // Each line starts with the verb, and no line repeats a title.
   await expect(block.getByText(/sign in to Tripo:/i)).toHaveCount(0);
   const claude = block.locator('li[data-client="claude_code"]');
-  await expect(claude.locator(".tripo-sign-in-line")).toHaveText("Open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
-  // Only the client Setup cannot ask has a checkbox.
+  // The Linux fixture shows the Open project terminal button, so the
+  // terminal clients point at it.
+  const terminalButton = await page.getByRole("button", { name: /Open project terminal/ }).count();
+  await expect(claude.locator(".tripo-sign-in-line")).toHaveText(terminalButton
+    ? "Press Open project terminal at the top of this screen, then paste: claude mcp login tripo. Your browser opens. Approve, then press Check."
+    : "Open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
+  await expect(block.locator('li[data-client="cursor"] .tripo-sign-in-line')).toHaveText(/^Open Cursor Settings/);
+  // Only the client Setup cannot ask has a checkbox, and it has its own badge.
   await expect(block.getByRole("checkbox")).toHaveCount(1);
-  await expect(block.locator('li[data-client="cursor"]').getByRole("checkbox")).toHaveCount(1);
+  const cursor = block.locator('li[data-client="cursor"]');
+  await expect(cursor.getByRole("checkbox")).toHaveCount(1);
+  await expect(cursor.locator(".tripo-client-head")).toContainText("You confirm this one");
   await expect(block.getByRole("button", { name: "Check" })).toHaveCount(1);
   await block.getByRole("button", { name: "Check" }).click();
   await expect(claude.locator(".tripo-client-head")).toContainText("Not signed in yet");
-  await expect(block.getByRole("status")).toContainText("Tripo server reachable");
+  await expect(block.getByRole("status")).toHaveText("Tripo's server can be reached. This does not mean you are signed in yet.");
   // The instruction is not printed again.
   await expect(claude.locator(".tripo-sign-in-line")).toHaveCount(1);
   await expect(claude).not.toContainText("Do this, then press Check again");
@@ -120,7 +133,14 @@ test("the Ready screen signs in now: Check says not signed in yet, then Connecte
   await block.getByRole("button", { name: "Check" }).click();
   await expect(claude.locator(".tripo-client-head")).toContainText("Connected");
   await expect(claude).not.toContainText("Not signed in yet");
+  await expect(claude).toContainText("Tripo is ready for Claude Code.");
+  // The instruction folds into Details once connected.
+  await expect(claude.locator(".tripo-sign-in-line")).toBeHidden();
   await expect(block.locator('li[data-client="codex"] .tripo-client-head')).toContainText("Connected");
+  await expect(block.locator(".check-row")).toContainText("Connected");
+  await expect(block.getByRole("status")).toHaveCount(0);
+  await cursor.getByRole("checkbox").check();
+  await expect(cursor.locator(".tripo-client-head")).toContainText("Confirmed");
   await capture(page, "new-ready-connected.png");
 });
 
@@ -132,8 +152,15 @@ test("Update and repair shows the installed route and lets the user switch it", 
   await expect(group).toBeVisible();
   await expect(group.getByRole("radio", { name: /Tripo MCP \(recommended\)/ })).toBeChecked();
   await expect(group.locator('li[data-client="claude_code"] .tripo-sign-in-line')).toHaveText(/^Open a terminal in the mod folder/);
-  await expect(group.getByRole("button", { name: "Check" })).toBeVisible();
+  // Only the ticked clients are listed.
+  await expect(group.locator("li[data-client]")).toHaveCount(3);
+  await expect(group.locator('li[data-client="cursor"] .tripo-client-head')).toContainText("You confirm this one");
+  await group.getByRole("button", { name: "Check" }).click();
+  // The same per-client badges as on the Ready screen.
+  await expect(group.locator('li[data-client="claude_code"] .tripo-client-head')).toContainText("Not signed in yet");
+  await expect(group.locator('li[data-client="codex"] .tripo-client-head')).toContainText("Not signed in yet");
   await capture(page, "new-update-3d.png");
   await group.getByRole("radio", { name: /Tripo website/ }).check();
   await expect(group).toContainText("Update removes the tripo entry Setup added.");
+  await expect(group).toContainText("Before your first 3D task, sign in to tripo3d.ai in Chrome. Nothing else to set up here.");
 });
