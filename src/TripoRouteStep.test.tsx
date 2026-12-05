@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TripoRouteStep } from "./App";
 import { tripoMcpCheck } from "./lib/tauri";
-import { effectiveTripoRoute, installedTripoRoute, tripoClients, tripoSignInConfirmed, TRIPO_SIGN_IN, withoutTripoRoute } from "./tripo-route";
+import { effectiveTripoRoute, installedTripoRoute, tripoClients, tripoSignInConfirmed, TRIPO_SIGN_IN, tripoSignInLine, withoutTripoRoute } from "./tripo-route";
 import type { WizardState } from "./types";
 
 vi.mock("./lib/tauri", async () => {
@@ -38,9 +38,10 @@ describe("Tripo route sub-step", () => {
 
   it("states the cost difference honestly", () => {
     render(<TripoRouteStep state={stateFor("claude_code")} update={vi.fn()} />);
-    expect(screen.getByText(/same Tripo credits/)).toBeInTheDocument();
-    expect(screen.getByText(/Preset animations, free trials and free retries are free only on the website/)).toBeInTheDocument();
-    expect(screen.getByText(/the MCP route can cost more credits/)).toBeInTheDocument();
+    // The tripo-mcp lane's measured figure, in at most two sentences.
+    const note = screen.getByText(/^Measured on 5 December 2026, the Tripo MCP charged about two thirds of Tripo's listed prices\./);
+    expect(note).toHaveTextContent(/The website stays cheaper for animated units, because preset clips, free trials and free retries are free only there, while each preset clip is a paid retarget on the MCP\.$/);
+    expect(note.textContent?.split(". ").length).toBe(2);
   });
 
   it("shows the address, the sign-in line and the Claude Code notes on the MCP route", () => {
@@ -53,21 +54,33 @@ describe("Tripo route sub-step", () => {
     expect(within(list).getByText(/claude -p cannot sign in/)).toBeInTheDocument();
     expect(within(list).getByText(/codex mcp login tripo/)).toBeInTheDocument();
     expect(within(list).getByText(/only in a trusted project/)).toBeInTheDocument();
-    expect(screen.getByText(/No key is stored/)).toBeInTheDocument();
+    expect(screen.getByText(/and stores no key\./)).toBeInTheDocument();
+  });
+
+  it("on a new install says to sign in after the install, with no Check yet", () => {
+    render(<TripoRouteStep state={stateFor("claude_code", ["codex", "cursor"])} update={vi.fn()} />);
+    const list = screen.getByRole("list", { name: "Sign in to Tripo" });
+    for (const item of Array.from(list.querySelectorAll("li[data-client]"))) {
+      expect(item.querySelector(".tripo-sign-in-line")).toHaveTextContent(/^After the install, sign in to Tripo: .*, then press Check on the last screen\.$/);
+    }
+    expect(list).not.toHaveTextContent(/Now sign in/);
+    expect(screen.getByText(/After the install you sign in once per client/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check" })).toBeNull();
+    // The command is set in mono.
+    expect(list.querySelector('li[data-client="codex"] code')).toHaveTextContent("codex mcp login tripo");
   });
 
   it("gives each client one plain line and keeps the technical notes behind Details", () => {
-    render(<TripoRouteStep state={stateFor("claude_code", ["gemini_cli"])} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("claude_code", ["gemini_cli"], { existingInstallationDetected: true })} update={vi.fn()} />);
     const list = screen.getByRole("list", { name: "Sign in to Tripo" });
     const claude = list.querySelector('li[data-client="claude_code"]') as HTMLElement;
     const gemini = list.querySelector('li[data-client="gemini_cli"]') as HTMLElement;
-    expect(claude.querySelector(":scope > span")).toHaveTextContent("Now sign in to Tripo: open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
-    // Every client's line, in the default view, says when, how and what next.
+    expect(claude.querySelector(".tripo-sign-in-line")).toHaveTextContent("Now sign in to Tripo: open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
+    // Where the entry exists, every line says sign in now, then press Check.
     for (const item of Array.from(list.querySelectorAll("li[data-client]"))) {
-      expect(item.querySelector(":scope > span")).toHaveTextContent(/^Now sign in to Tripo: .*then press Check\.$/);
+      expect(item.querySelector(".tripo-sign-in-line")).toHaveTextContent(/^Now sign in to Tripo: .*, then press Check\.$/);
     }
-    // A new install signs in on the last screen, once the entry exists.
-    expect(screen.getByText(/after Setup installs the files\. The last screen shows these lines again with a Check button\./)).toBeInTheDocument();
+    expect(screen.getByText(/Sign in once per client below/)).toBeInTheDocument();
     const claudeDetails = claude.querySelector("details") as HTMLElement;
     expect(within(claudeDetails).getByText("Details")).toBeInTheDocument();
     expect(claudeDetails).not.toHaveAttribute("open");
@@ -75,7 +88,7 @@ describe("Tripo route sub-step", () => {
     expect(claudeDetails).toHaveTextContent(/Pending approval/);
     expect(claudeDetails).toHaveTextContent("Personal Tripo accounts only. Team accounts are not supported yet.");
     // The plain line itself carries no jargon.
-    expect(claude.querySelector(":scope > span")).not.toHaveTextContent(/Pending approval|"type"|claude -p/);
+    expect(claude.querySelector(".tripo-sign-in-line")).not.toHaveTextContent(/Pending approval|"type"|claude -p/);
     const geminiDetails = gemini.querySelector("details") as HTMLElement;
     expect(geminiDetails).toHaveTextContent("Sign-in needs a browser on this computer, not over SSH.");
     expect(geminiDetails).toHaveTextContent("Personal Tripo accounts only.");
@@ -122,7 +135,7 @@ describe("Tripo route sub-step", () => {
   it("runs the two-level check and shows each state, with a confirmation for clients without a command", async () => {
     let resolve: (value: Awaited<ReturnType<typeof tripoMcpCheck>>) => void = () => {};
     vi.mocked(tripoMcpCheck).mockImplementation(() => new Promise((done) => { resolve = done; }));
-    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"])} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"], { existingInstallationDetected: true })} update={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     expect(tripoMcpCheck).toHaveBeenCalledWith("C:/mods/example", ["claude_code", "cursor"]);
     const busy = screen.getByRole("button", { name: "Checking Tripo…" });
@@ -150,7 +163,7 @@ describe("Tripo route sub-step", () => {
     // The tick lasts for this session: the step shows it again after it
     // is left and reopened, and only for this project folder.
     cleanup();
-    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"])} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"], { existingInstallationDetected: true })} update={vi.fn()} />);
     expect(screen.getByRole("checkbox", { name: /I signed in/ })).toBeChecked();
     expect(screen.getByText("Confirmed")).toBeInTheDocument();
     expect(tripoSignInConfirmed("C:/mods/other", "cursor")).toBe(false);
@@ -159,30 +172,30 @@ describe("Tripo route sub-step", () => {
   });
 
   it("says not signed in yet with the same line before the sign-in, and Connected right after it", async () => {
-    const claudeLine = TRIPO_SIGN_IN.claude_code.line;
+    const claudeLine = tripoSignInLine("claude_code", "now");
+    const lines = (item: HTMLElement) => Array.from(item.querySelectorAll(".tripo-sign-in-line")).map((line) => line.textContent);
     const reachable = { reachable: true, detail: "Tripo's server answered and asks for sign-in, as expected." };
     vi.mocked(tripoMcpCheck)
       .mockResolvedValueOnce({ value: { reachability: reachable, clients: [{ clientId: "claude_code", state: "needs_authentication", detail: "Not signed in to Tripo yet. Do this, then press Check again:" }] } })
       .mockResolvedValueOnce({ value: { reachability: reachable, clients: [{ clientId: "claude_code", state: "connected", detail: "Connected." }] } });
     render(<TripoRouteStep state={stateFor("claude_code", [], { existingInstallationDetected: true })} update={vi.fn()} />);
-    expect(screen.getByText("Sign in once for each client below. Do it now, then press Check.")).toBeInTheDocument();
     const item = screen.getByRole("list", { name: "Sign in to Tripo" }).querySelector('li[data-client="claude_code"]') as HTMLElement;
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(within(item).getByText("Not signed in yet")).toBeInTheDocument());
     expect(within(item).getByText(/Not signed in to Tripo yet\. Do this, then press Check again:/)).toBeInTheDocument();
     // The line is shown again right under the result.
-    expect(within(item).getAllByText(claudeLine)).toHaveLength(2);
+    expect(lines(item)).toEqual([claudeLine, claudeLine]);
     // The user signs in in a terminal, then presses Check again in the same session.
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(within(item).getByText("Connected")).toBeInTheDocument());
     expect(within(item).queryByText("Not signed in yet")).toBeNull();
-    expect(within(item).getAllByText(claudeLine)).toHaveLength(1);
+    expect(lines(item)).toEqual([claudeLine]);
     expect(tripoMcpCheck).toHaveBeenCalledTimes(2);
   });
 
   it("reports an unreachable server and a failed check", async () => {
     vi.mocked(tripoMcpCheck).mockResolvedValueOnce({ value: { reachability: { reachable: false, detail: "Tripo's server could not be reached from this computer." }, clients: [{ clientId: "codex", state: "connected", detail: "Connected." }] } });
-    render(<TripoRouteStep state={stateFor("codex")} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("codex", [], { existingInstallationDetected: true })} update={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(screen.getByText("Tripo server not reachable")).toBeInTheDocument());
     expect(screen.getByText("Connected")).toBeInTheDocument();

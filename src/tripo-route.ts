@@ -20,20 +20,21 @@ export const TRIPO_ROUTE_OPTIONS: Array<{ id: TripoRoute; label: string; detail:
   },
 ];
 
-/** The honest cost note shown under the choice. */
-export const TRIPO_COST_NOTE = "Both routes use the same Tripo credits. Preset animations, free trials and free retries are free only on the website, so the MCP route can cost more credits for the same model.";
-
-/** What the kit checks at the first 3D task. */
-export const TRIPO_FIRST_TASK_NOTE = "At the first 3D task the agent checks that its tool list holds the Tripo tools and makes one free, read-only call.";
+/** The honest cost note shown under the choice: the tripo-mcp lane's
+ * measurement of 5 December 2026, merged with the website's free steps. */
+export const TRIPO_COST_NOTE = "Measured on 5 December 2026, the Tripo MCP charged about two thirds of Tripo's listed prices. The website stays cheaper for animated units, because preset clips, free trials and free retries are free only there, while each preset clip is a paid retarget on the MCP.";
 
 /** Shown in every client's Details. */
 export const TRIPO_ACCOUNT_NOTE = "Personal Tripo accounts only. Team accounts are not supported yet.";
 
-/** What to do next for each client Setup writes a `tripo` entry for: one
- * plain `line`, and the technical notes behind a Details disclosure. */
-export const TRIPO_SIGN_IN: Record<string, { line: string; details: string[]; cliCheck: boolean }> = {
+/** What to do for each client Setup writes a `tripo` entry for. `how` is the
+ * plain step, finished by `tripoSignInLine` with when to do it. `command`,
+ * when there is one, is shown in mono. The technical notes sit behind a
+ * Details disclosure. */
+export const TRIPO_SIGN_IN: Record<string, { how: string; command?: string; details: string[]; cliCheck: boolean }> = {
   claude_code: {
-    line: "Now sign in to Tripo: open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.",
+    how: "open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve",
+    command: "claude mcp login tripo",
     details: [
       "Or type /mcp in a Claude Code session, pick tripo and press Authenticate.",
       "Claude Code needs \"type\": \"http\" in the entry. Setup writes it.",
@@ -43,43 +44,57 @@ export const TRIPO_SIGN_IN: Record<string, { line: string; details: string[]; cl
     cliCheck: true,
   },
   codex: {
-    line: "Now sign in to Tripo: run codex mcp login tripo in the mod folder. Your browser opens. Approve, then press Check.",
+    how: "run codex mcp login tripo in the mod folder. Your browser opens. Approve",
+    command: "codex mcp login tripo",
     details: ["Start a new Codex chat after signing in, so Codex loads the Tripo tools.", "Codex reads project servers only in a trusted project, so trust the mod folder when Codex asks."],
     cliCheck: true,
   },
   cursor: {
-    line: "Now sign in to Tripo: open Cursor Settings, go to MCPs and click Authenticate next to tripo. Approve in your browser, then press Check.",
+    how: "open Cursor Settings, go to MCPs and click Authenticate next to tripo. Approve in your browser",
     details: ["The MCPs page is under Customize in Cursor Settings."],
     cliCheck: false,
   },
   antigravity: {
-    line: "Now sign in to Tripo: open MCP Servers in Antigravity and click Authenticate next to tripo. Approve in your browser, then press Check.",
+    how: "open MCP Servers in Antigravity and click Authenticate next to tripo. Approve in your browser",
     details: ["MCP Servers is under Customizations, Installed. Paste the code Antigravity shows if it asks for one."],
     cliCheck: false,
   },
   gemini_cli: {
-    line: "Now sign in to Tripo: start Gemini CLI in the mod folder and type /mcp auth tripo. Your browser opens. Approve, then press Check.",
+    how: "start Gemini CLI in the mod folder and type /mcp auth tripo. Your browser opens. Approve",
+    command: "/mcp auth tripo",
     details: ["Gemini CLI also opens the sign-in page the first time it uses tripo.", "Sign-in needs a browser on this computer, not over SSH."],
     cliCheck: true,
   },
   kiro: {
-    line: "Now sign in to Tripo: open the mod folder in Kiro. Your browser opens when it connects. Approve, then press Check.",
+    how: "open the mod folder in Kiro. Your browser opens when it connects. Approve",
     details: ["Its MCP Servers panel then shows tripo as Connected."],
     cliCheck: false,
   },
-  qwen_code: { line: "Now sign in to Tripo: in Qwen Code type /mcp and sign in to tripo. Approve in your browser, then press Check.", details: [], cliCheck: false },
-  opencode: { line: "Now sign in to Tripo: run opencode mcp auth tripo in the mod folder. Your browser opens. Approve, then press Check.", details: [], cliCheck: false },
+  qwen_code: { how: "in Qwen Code type /mcp and sign in to tripo. Approve in your browser", command: "/mcp", details: [], cliCheck: false },
+  opencode: { how: "run opencode mcp auth tripo in the mod folder. Your browser opens. Approve", command: "opencode mcp auth tripo", details: [], cliCheck: false },
   kilo_code: {
-    line: "Now sign in to Tripo: open the mod folder in Kilo Code and sign in when it asks. Approve in your browser, then press Check.",
+    how: "open the mod folder in Kilo Code and sign in when it asks. Approve in your browser",
     details: ["If a needs_auth notice shows, click it to sign in."],
     cliCheck: false,
   },
   grok_build: {
-    line: "Now sign in to Tripo: start Grok Build in the mod folder. Your browser opens. Approve, then press Check.",
+    how: "start Grok Build in the mod folder. Your browser opens. Approve",
     details: ["To sign in again, type /mcps in a session and press i."],
     cliCheck: false,
   },
 };
+
+/** When the sign-in happens: `now` where the entry exists (the Ready screen
+ * and Update and repair), `after` on a new install's Workflows step. */
+export type TripoSignInWhen = "now" | "after";
+
+/** A client's full sign-in line. */
+export function tripoSignInLine(clientId: string, when: TripoSignInWhen): string {
+  const how = TRIPO_SIGN_IN[clientId]?.how ?? "";
+  return when === "now"
+    ? `Now sign in to Tripo: ${how}, then press Check.`
+    : `After the install, sign in to Tripo: ${how}, then press Check on the last screen.`;
+}
 
 /** The plain reason a selected client gets the website route instead. */
 export function tripoUnsupportedReason(clientId: string): string {
@@ -100,8 +115,10 @@ export function tripoUnsupportedDetail(clientId: string): string | undefined {
 }
 
 /** When to sign in, said above the lines. */
-export const TRIPO_SIGN_IN_NOW = "Sign in once for each client below. Do it now, then press Check.";
-export const TRIPO_SIGN_IN_AFTER_INSTALL = "You sign in once for each client below after Setup installs the files. The last screen shows these lines again with a Check button.";
+export const TRIPO_SIGN_IN_WHEN: Record<TripoSignInWhen, string> = {
+  now: "Sign in once per client below, and the agent checks the connection at its first 3D task.",
+  after: "After the install you sign in once per client, and the agent checks the connection at its first 3D task.",
+};
 
 /** Check states that mean the user still has to sign in. */
 export function tripoNeedsSignIn(state: string): boolean {

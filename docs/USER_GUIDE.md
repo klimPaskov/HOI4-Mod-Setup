@@ -154,8 +154,10 @@ project files for a ChatGPT project.
       in. Codex reads project servers only in a trusted project. Gemini CLI
       needs a browser on this computer to sign in, so it does not work over
       SSH.
-    - **Tripo website**: cheaper, because preset animations, free trials and
-      free retries are free only on the website. It is slower and needs
+    - **Tripo website**: cheaper for animated units, because preset
+      animations, free trials and free retries are free only on the website.
+      Measured on 5 December 2026, the Tripo MCP charged about two thirds of
+      Tripo's listed prices, but each preset clip is a paid retarget there. It is slower and needs
       Chrome. The agent drives your browser (Claude in Chrome) or guides
       you. Setup writes no `tripo` entry, and the agent uses the website.
 

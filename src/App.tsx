@@ -14,7 +14,8 @@ import { ChoiceIcon, Metric } from "./ui/shared";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
 import tripoSignup from "./tripo-signup.json";
-import { effectiveTripoRoute, installedTripoRoute, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_COST_NOTE, TRIPO_FIRST_TASK_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, tripoCheckLabel, tripoClients, tripoNeedsSignIn, tripoSignInConfirmed, TRIPO_SIGN_IN_AFTER_INSTALL, TRIPO_SIGN_IN_NOW, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
+import { effectiveTripoRoute, installedTripoRoute, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_COST_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, tripoCheckLabel, tripoClients, tripoNeedsSignIn, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
+import type { TripoSignInWhen } from "./tripo-route";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
   { id: "project", label: "Project" },
@@ -3931,10 +3932,9 @@ export function TripoRouteStep({ state, update }: { state: WizardState; update: 
       : <>
         <div className="workflow-provider-summary">
           <Status label="MCP route" tone="info" />
-          <span>Setup adds one tripo entry with the address <code>{TRIPO_MCP_URL}</code> to each client below and keeps every other entry. No key is stored. Each client signs in once and keeps its own sign-in.</span>
-          <small>{TRIPO_FIRST_TASK_NOTE}</small>
+          <span>Setup adds Tripo&apos;s server <code>{TRIPO_MCP_URL}</code> to each client below and stores no key. {TRIPO_SIGN_IN_WHEN[installed ? "now" : "after"]}</span>
         </div>
-        <TripoSignIn state={state} intro={installed ? TRIPO_SIGN_IN_NOW : TRIPO_SIGN_IN_AFTER_INSTALL} />
+        <TripoSignIn state={state} when={installed ? "now" : "after"} />
       </>}
   </div>;
 }
@@ -3942,7 +3942,7 @@ export function TripoRouteStep({ state, update }: { state: WizardState; update: 
 /** Each ticked client's sign-in line, in the default view, with Check. Check
  * asks the clients again on every press, so signing in and pressing Check
  * shows Connected without restarting Setup. */
-export function TripoSignIn({ state, intro }: { state: WizardState; intro: string }) {
+export function TripoSignIn({ state, when }: { state: WizardState; when: TripoSignInWhen }) {
   const [check, setCheck] = useState<TripoMcpCheck>();
   const [checkError, setCheckError] = useState<string>();
   const [checking, setChecking] = useState(false);
@@ -3962,8 +3962,10 @@ export function TripoSignIn({ state, intro }: { state: WizardState; intro: strin
     if (result.value) setCheck(result.value);
     else setCheckError(result.error ?? "The check could not run.");
   };
+  // Before a new install there is no entry to sign in to, so the Check
+  // waits for the Ready screen.
+  const canCheck = when === "now";
   return <div className="tripo-route tripo-sign-in-panel">
-        <p className="workflow-resource-note tripo-sign-in-when">{intro}</p>
         <ul className="tripo-sign-in" role="list" aria-label="Sign in to Tripo">
           {supported.map((id) => {
             const signIn = TRIPO_SIGN_IN[id];
@@ -3972,23 +3974,35 @@ export function TripoSignIn({ state, intro }: { state: WizardState; intro: strin
             const manual = result?.state === "manual" || (!result && !signIn.cliCheck && confirmed);
             return <li key={id} data-client={id}>
               <strong>{codingEnvironmentLabel(id as CodingEnvironmentId, state.manifestPreview)}</strong>
-              <span>{signIn.line}</span>
+              <TripoSignInText clientId={id} when={when} />
               <details><summary>Details</summary><ul>{[...signIn.details, TRIPO_ACCOUNT_NOTE].map((note) => <li key={note}><small>{note}</small></li>)}</ul></details>
               {result && !(manual && confirmed) && <span className="tripo-client-result"><Status label={tripoCheckLabel(result.state)} tone={result.state === "connected" ? "pass" : result.state === "manual" || result.state === "not_found" ? "info" : "review"} /><small>{result.detail}</small></span>}
-              {result && tripoNeedsSignIn(result.state) && <small className="tripo-sign-in-again">{signIn.line}</small>}
+              {result && tripoNeedsSignIn(result.state) && <TripoSignInText clientId={id} when={when} again />}
               {manual && confirmed && <span className="tripo-client-result"><Status label="Confirmed" tone="pass" /><small>You said you signed in. Setup keeps this only until it closes.</small></span>}
               {manual && <label className="tripo-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(id, event.target.checked)} /> I signed in and tripo shows as connected</label>}
             </li>;
           })}
         </ul>
-        <small className="muted">{TRIPO_CHECK_NOTE}</small>
-        <button type="button" className="button secondary" aria-busy={checking || undefined} disabled={checking} onClick={() => void runCheck()}>{checking ? "Checking Tripo…" : "Check"}</button>
-        {checkError && <small className="muted" role="alert">{checkError}</small>}
+        {canCheck && <div className="tripo-check-row">
+          <button type="button" className="button secondary" aria-busy={checking || undefined} disabled={checking} onClick={() => void runCheck()}>{checking ? "Checking Tripo…" : "Check"}</button>
+          <small>{TRIPO_CHECK_NOTE}</small>
+        </div>}
+        {checkError && <small className="tripo-note" role="alert">{checkError}</small>}
         {check && <div className="workflow-provider-summary" role="status">
           <Status label={check.reachability.reachable ? "Tripo server reachable" : "Tripo server not reachable"} tone={check.reachability.reachable ? "pass" : "review"} />
           <span>{check.reachability.detail}</span>
         </div>}
   </div>;
+}
+
+/** A client's sign-in line, with its command in mono. */
+function TripoSignInText({ clientId, when, again = false }: { clientId: string; when: TripoSignInWhen; again?: boolean }) {
+  const line = tripoSignInLine(clientId, when);
+  const command = TRIPO_SIGN_IN[clientId]?.command;
+  const at = command ? line.indexOf(command) : -1;
+  return <span className={again ? "tripo-sign-in-line tripo-sign-in-again" : "tripo-sign-in-line"}>
+    {at < 0 || !command ? line : <>{line.slice(0, at)}<code>{command}</code>{line.slice(at + command.length)}</>}
+  </span>;
 }
 
 function PortraitProviderSetup({
@@ -4407,7 +4421,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
             <CheckRow label="Portrait production" status={!portraitPipeline.enabled ? "Disabled" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "RunPod: set up later" : `${portraitProviderLabel}: ${portraits.status}`} tone={!portraitPipeline.enabled ? "muted" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "info" : portraits.tone} />
           </div>
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
-          {coreReady && (state.meshSelected || state.selectedComponents.includes("workflow.3d")) && effectiveTripoRoute(state) === "mcp" && <div className="workflow-provider-fields" role="group" aria-labelledby="ready-tripo-label"><span className="field-label" id="ready-tripo-label">Now sign in to Tripo</span><TripoSignIn state={state} intro={TRIPO_SIGN_IN_NOW} /></div>}
+          {coreReady && (state.meshSelected || state.selectedComponents.includes("workflow.3d")) && effectiveTripoRoute(state) === "mcp" && <div className="workflow-provider-fields" role="group" aria-labelledby="ready-tripo-label"><span className="field-label" id="ready-tripo-label">Now sign in to Tripo</span><TripoSignIn state={state} when="now" /></div>}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
           <details>
@@ -4611,7 +4625,7 @@ function PortraitMaintenanceSetup({
     <PanelTitle title="Optional workflows" />
     <ToggleRow label="3D models workflow" detail={meshInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={meshInstalled || state.meshSelected} disabled={meshInstalled} onChange={(checked) => update({ meshSelected: checked })} />
     {state.meshSelected && !meshInstalled && <ThreeDSubSteps state={state} update={update} />}
-    {meshInstalled && <TripoRouteStep state={state} update={update} />}
+    {meshInstalled && <div className="workflow-provider-panel"><TripoRouteStep state={state} update={update} /></div>}
     {state.meshSelected && (!meshInstalled || keyNeedsConfiguration) && <div className="maintenance-key"><p className="muted">A Meshy key is optional for the file repair. Store it now if you want the workflow ready to run.</p><label className="field-label" htmlFor="maintenance-meshy-key">Meshy API key</label><div className="input-with-action"><input id="maintenance-meshy-key" className="text-input" type="password" autoComplete="off" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} /><button type="button" className="input-action" onClick={() => void storeKey()} disabled={!state.meshKeyDraft}>Store</button></div><span className="muted">Stored in the operating-system credential vault.</span></div>}
     <ToggleRow label="Super Events workflow" detail={superEventsInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={superEventsInstalled || state.superEventsSelected} disabled={superEventsInstalled} onChange={(checked) => update({ superEventsSelected: checked })} />
     <ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={portrait.enabled} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
