@@ -5624,9 +5624,127 @@ fn maintenance_tripo_route(
     }
 }
 
+/// True when a client MCP file Setup merged, and the user has not edited
+/// since, differs from the update's result only by the Tripo route the user
+/// chose. The `tripo` entry is Setup's own, so that switch is applied without
+/// a file review. A file the user edited still goes to review.
+fn tripo_route_switch_applies(
+    operation: &PlanOperation,
+    local: Option<&[u8]>,
+    incoming: &[u8],
+    coding_environments: &CodingEnvironmentSelection,
+    route: Option<bool>,
+) -> bool {
+    is_image_generation_client_config_path(&operation.destination)
+        && operation.action == OperationAction::Skip
+        && operation.local_state == LocalState::Unmodified
+        && matches!(
+            operation.resolution.as_deref(),
+            None | Some("merged_base_required")
+        )
+        && !operation.external
+        && local.is_some_and(|local| {
+            operation.local_sha256.as_deref() == Some(sha256_bytes(local).as_str())
+                && hoi4_setup_core::tripo_mcp::is_only_route_change(
+                    local,
+                    incoming,
+                    &operation.destination,
+                    coding_environments,
+                    route,
+                )
+        })
+}
+
 #[cfg(test)]
 mod maintenance_tripo_route_tests {
-    use super::maintenance_tripo_route;
+    use super::{maintenance_tripo_route, tripo_route_switch_applies};
+    use crate::models::{
+        CodingEnvironmentSelection, LocalState, ManifestPlatform, OperationAction, Ownership,
+        PlanOperation, RollbackAction,
+    };
+    use crate::security::sha256_bytes;
+
+    fn merged_mcp_file(local: &[u8], state: LocalState) -> PlanOperation {
+        PlanOperation {
+            id: "update-00001".into(),
+            component_id: "core.agents".into(),
+            ownership: Some(Ownership::Merged),
+            location_scope: Some("project".into()),
+            action: OperationAction::Skip,
+            source_path: Some(".mcp.json".into()),
+            destination: ".mcp.json".into(),
+            source_sha256: Some("a".repeat(64)),
+            source_size: Some(1),
+            platform: Some(ManifestPlatform::All),
+            executable: false,
+            result_sha256: None,
+            base_sha256: Some("c".repeat(64)),
+            local_sha256: Some(sha256_bytes(local)),
+            local_state: state,
+            resolution: Some("merged_base_required".into()),
+            external: false,
+            rollback: RollbackAction::RestoreBackup,
+            external_parent_identity: None,
+        }
+    }
+
+    #[test]
+    fn switching_to_the_website_removes_the_entry_setup_merged_without_a_review() {
+        let selection = CodingEnvironmentSelection {
+            primary: "claude_code".into(),
+            additional: Vec::new(),
+        };
+        let local = b"{\"mcpServers\":{\"mine\":{\"command\":\"x\"},\"tripo\":{\"type\":\"http\",\"url\":\"https://msapi.tripo3d.ai/mcp\"}}}";
+        let website = hoi4_setup_core::tripo_mcp::adapt_client_config(
+            local,
+            ".mcp.json",
+            &selection,
+            Some(false),
+        )
+        .unwrap();
+        let operation = merged_mcp_file(local, LocalState::Unmodified);
+        assert!(tripo_route_switch_applies(
+            &operation,
+            Some(local),
+            &website,
+            &selection,
+            Some(false)
+        ));
+        // A file the user edited since Setup merged it stays in review.
+        let edited = merged_mcp_file(local, LocalState::Modified);
+        assert!(!tripo_route_switch_applies(
+            &edited,
+            Some(local),
+            &website,
+            &selection,
+            Some(false)
+        ));
+        // Any other change in the update also keeps the review.
+        let other = b"{\"mcpServers\":{\"mine\":{\"command\":\"y\"}}}";
+        assert!(!tripo_route_switch_applies(
+            &operation,
+            Some(local),
+            other,
+            &selection,
+            Some(false)
+        ));
+        // A file that changed on disk after planning is not trusted.
+        assert!(!tripo_route_switch_applies(
+            &operation,
+            Some(b"{}"),
+            &website,
+            &selection,
+            Some(false)
+        ));
+        // No route choice in this plan: nothing to switch.
+        assert!(!tripo_route_switch_applies(
+            &operation,
+            Some(local),
+            &website,
+            &selection,
+            None
+        ));
+    }
 
     #[test]
     fn the_choice_applies_only_while_the_3d_workflow_stays_installed() {
@@ -6982,6 +7100,25 @@ fn build_maintenance_plan_blocking(
         // adapted bytes become this operation's result hash, including for
         // a skipped file: its prepared bytes are what Use new would install,
         // while a skip itself is verified against the unchanged local hash.
+        // A merged client MCP file whose only change is the Tripo route the
+        // user chose (the `tripo` entry is Setup's own) is applied too, so
+        // switching the route in Update and repair needs no file review.
+        let local_bytes = safe_join(&root, &operation.destination)
+            .ok()
+            .and_then(|path| std::fs::read(path).ok());
+        if tripo_route_switch_applies(
+            operation,
+            local_bytes.as_deref(),
+            &bytes,
+            &coding_environment_selection,
+            maintenance_tripo_route(
+                &mode,
+                &maintenance_components,
+                tripo_route_choice.as_deref(),
+            ),
+        ) {
+            operation.resolution = None;
+        }
         if is_image_generation_client_config_path(&operation.destination)
             && operation.action == OperationAction::Skip
             && operation.local_state == LocalState::Unmodified

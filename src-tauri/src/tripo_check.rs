@@ -57,15 +57,19 @@ pub fn probe(url: &str) -> Reachability {
         Err(_) => return failed("Tripo's server could not be reached from this computer.".into()),
     };
     let status = response.status().as_u16();
-    let header = response
+    // A server may send several challenges, each in its own header.
+    let headers: Vec<String> = response
         .headers()
-        .get(reqwest::header::WWW_AUTHENTICATE)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
+        .get_all(reqwest::header::WWW_AUTHENTICATE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .map(str::to_owned)
+        .collect();
     // Drain a bounded part of the body so the connection closes cleanly.
     let mut sink = Vec::new();
     let _ = response.take(MAX_PROBE_BODY_BYTES).read_to_end(&mut sink);
-    if tripo_mcp::reachable(status, header.as_deref()) {
+    let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+    if tripo_mcp::reachable(status, &headers) {
         Reachability {
             reachable: true,
             detail: "Tripo's server answered and asks for sign-in, as expected.".into(),
@@ -111,27 +115,44 @@ fn client_executable(client_id: &str) -> Result<PathBuf, AppError> {
     }
 }
 
-/// Turn a list result into the state the page shows.
-pub fn client_check_from_output(client_id: &str, output: Option<&str>) -> ClientCheck {
-    let (state, detail) = match output {
-        None => (
-            "unavailable",
-            "The client's program could not be run from Setup. Check in the client itself.",
-        ),
-        Some(output) => match tripo_mcp::parse_list_output(output) {
+const MANUAL_DETAIL: &str =
+    "Setup cannot ask this client. Sign in with the line above, then tick I signed in.";
+
+const COULD_NOT_ASK: &str =
+    "Setup could not ask this client for its servers. Sign in with the line above, then check in the client itself.";
+
+/// What one run of a client's list command produced.
+pub struct ListRun {
+    pub output: String,
+    /// The program exited with status 0.
+    pub succeeded: bool,
+}
+
+/// Turn a list result into the state the page shows. `None` means the
+/// program could not be run at all. A failed run counts only when its
+/// output still names `tripo`: an error message is not an empty list.
+pub fn client_check_from_output(client_id: &str, run: Option<&ListRun>) -> ClientCheck {
+    let parsed = run.map(|run| (run, tripo_mcp::parse_list_output(&run.output)));
+    let (state, detail) = match parsed {
+        None => ("unavailable", COULD_NOT_ASK),
+        Some((run, ListState::NotFound)) if !run.succeeded => ("unavailable", COULD_NOT_ASK),
+        Some((_, parsed)) => match parsed {
             ListState::Connected => ("connected", "Connected."),
             ListState::NeedsAuthentication => (
                 "needs_authentication",
-                "Needs authentication. Sign in with the line above.",
+                "Not signed in to Tripo yet. Do this, then press Check again:",
             ),
             ListState::PendingApproval => (
                 "pending_approval",
-                "Pending approval. Approve the project's servers in an interactive session first.",
+                "Pending approval. Start the client in the mod folder and approve the project's servers, then press Check again.",
             ),
-            ListState::Failed => ("failed", "Listed, but not connected."),
+            ListState::Failed => (
+                "failed",
+                "Listed, but not connected. Sign in again, then press Check again:",
+            ),
             ListState::Listed => (
                 "listed",
-                "Listed. Sign in with the line above if you have not yet.",
+                "Listed. If you have not signed in yet, do this, then press Check again:",
             ),
             ListState::NotFound => (
                 "not_found",
@@ -146,29 +167,55 @@ pub fn client_check_from_output(client_id: &str, output: Option<&str>) -> Client
     }
 }
 
-fn run_list(client_id: &str, args: &[&str], project_root: &Path) -> Option<String> {
+/// The child's PATH: the client program's own folder first, so a launcher
+/// such as `gemini.cmd` finds the `node` installed beside it, then the PATH
+/// Setup's other tools get.
+fn child_path(executable: &Path) -> Option<std::ffi::OsString> {
+    let base: Vec<PathBuf> = if cfg!(target_os = "linux") {
+        vec![PathBuf::from("/usr/bin"), PathBuf::from("/bin")]
+    } else {
+        std::env::var_os("PATH")
+            .map(|path| std::env::split_paths(&path).collect())
+            .unwrap_or_default()
+    };
+    let folder = executable
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty());
+    std::env::join_paths(folder.map(Path::to_path_buf).into_iter().chain(base)).ok()
+}
+
+fn run_list(client_id: &str, args: &[&str], project_root: &Path) -> Option<ListRun> {
     let executable = client_executable(client_id).ok()?;
+    // A canonical Windows path starts with `\\?\`, which cmd.exe (the host
+    // of `.cmd` launchers) refuses as a working folder.
+    let cwd = PathBuf::from(crate::paths::user_facing_path(project_root));
     let spec = crate::process::ProcessSpec {
         executable: executable.clone(),
         executable_sha256: None,
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-        cwd: Some(project_root.to_path_buf()),
+        cwd: Some(cwd),
         platform: Platform::current(),
         environment_names: Vec::new(),
         timeout_seconds: LIST_TIMEOUT_SECONDS,
         max_output_bytes: MAX_LIST_OUTPUT_BYTES,
     };
-    let extra = [
+    let mut extra = vec![
         ("DISABLE_AUTOUPDATER".to_owned(), "1".into()),
         ("NO_COLOR".to_owned(), "1".into()),
     ];
+    if let Some(path) = child_path(&executable) {
+        extra.push(("PATH".to_owned(), path));
+    }
     let result = spec
         .run_reviewed_tool(&[executable], &extra, None, None, false)
         .ok()?;
     if result.timed_out {
         return None;
     }
-    Some(format!("{}\n{}", result.stdout, result.stderr))
+    Some(ListRun {
+        output: format!("{}\n{}", result.stdout, result.stderr),
+        succeeded: result.status_code == Some(0),
+    })
 }
 
 /// Check each selected client that Setup writes a `tripo` entry for.
@@ -178,13 +225,19 @@ pub fn check_clients(project_root: Option<&Path>, client_ids: &[String]) -> Vec<
         .filter(|id| tripo_mcp::client_supported(id))
         .map(|id| match (list_command(id), project_root) {
             (Some(args), Some(root)) => {
-                client_check_from_output(id, run_list(id, args, root).as_deref())
+                client_check_from_output(id, run_list(id, args, root).as_ref())
             }
-            (Some(_), None) => client_check_from_output(id, Some("")),
+            (Some(_), None) => client_check_from_output(
+                id,
+                Some(&ListRun {
+                    output: String::new(),
+                    succeeded: true,
+                }),
+            ),
             (None, _) => ClientCheck {
                 client_id: id.clone(),
                 state: "manual".into(),
-                detail: "Open the MCP page and press Authenticate, then come back.".into(),
+                detail: MANUAL_DETAIL.into(),
             },
         })
         .collect()
@@ -297,31 +350,119 @@ mod tests {
     }
 
     #[test]
+    fn two_challenge_headers_are_all_read() {
+        let (url, server) = fake_server(
+            "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nWWW-Authenticate: Bearer resource_metadata=\"https://msapi.tripo3d.ai/.well-known/oauth-protected-resource/mcp\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        let result = probe(&url);
+        assert!(result.reachable, "{result:?}");
+        server.join().unwrap();
+    }
+
+    fn run(output: &str, succeeded: bool) -> ListRun {
+        ListRun {
+            output: output.into(),
+            succeeded,
+        }
+    }
+
+    #[test]
     fn list_results_become_page_states() {
+        let state = |id: &str, output: &str, succeeded: bool| {
+            client_check_from_output(id, Some(&run(output, succeeded))).state
+        };
         assert_eq!(
-            client_check_from_output(
+            state(
                 "claude_code",
-                Some("tripo: https://msapi.tripo3d.ai/mcp (HTTP) - \u{2713} Connected")
-            )
-            .state,
+                "tripo: https://msapi.tripo3d.ai/mcp (HTTP) - \u{2713} Connected",
+                true
+            ),
             "connected"
         );
         assert_eq!(
-            client_check_from_output(
+            state(
                 "claude_code",
-                Some("tripo: https://msapi.tripo3d.ai/mcp (HTTP) - Needs authentication")
-            )
-            .state,
+                "tripo: https://msapi.tripo3d.ai/mcp (HTTP) - Needs authentication",
+                true
+            ),
             "needs_authentication"
         );
-        assert_eq!(
-            client_check_from_output("codex", Some("")).state,
-            "not_found"
-        );
+        assert_eq!(state("codex", "", true), "not_found");
         assert_eq!(
             client_check_from_output("gemini_cli", None).state,
             "unavailable"
         );
+    }
+
+    #[test]
+    fn checking_before_and_after_signing_in() {
+        // Each Check runs the list command again, so the second press sees
+        // the sign-in that happened in between.
+        for (id, before, after) in [
+            (
+                "claude_code",
+                "tripo: https://msapi.tripo3d.ai/mcp (HTTP) - \u{26a0} Needs authentication\n",
+                "tripo: https://msapi.tripo3d.ai/mcp (HTTP) - \u{2713} Connected\n",
+            ),
+            (
+                "codex",
+                "Name   Url                            Bearer Token Env Var  Status   Auth\ntripo  https://msapi.tripo3d.ai/mcp  -                     enabled  Not logged in\n",
+                "Name   Url                            Bearer Token Env Var  Status   Auth\ntripo  https://msapi.tripo3d.ai/mcp  -                     enabled  OAuth\n",
+            ),
+        ] {
+            let first = client_check_from_output(id, Some(&run(before, true)));
+            assert_eq!(first.state, "needs_authentication", "{id}");
+            assert!(first.detail.starts_with("Not signed in to Tripo yet."), "{first:?}");
+            assert!(first.detail.contains("press Check again"), "{first:?}");
+            let second = client_check_from_output(id, Some(&run(after, true)));
+            assert_eq!(second.state, "connected", "{id}");
+        }
+    }
+
+    #[test]
+    fn a_failed_list_command_is_never_read_as_an_empty_list() {
+        let failed = client_check_from_output(
+            "codex",
+            Some(&run("Error: could not read config.toml", false)),
+        );
+        assert_eq!(failed.state, "unavailable");
+        assert!(failed.detail.contains("could not ask"), "{failed:?}");
+        assert!(failed.detail.contains("line above"), "{failed:?}");
+        // A failed run that still lists tripo reports what it listed.
+        assert_eq!(
+            client_check_from_output(
+                "claude_code",
+                Some(&run(
+                    "tripo: https://msapi.tripo3d.ai/mcp (HTTP) - Needs authentication\nother: failed",
+                    false
+                ))
+            )
+            .state,
+            "needs_authentication"
+        );
+    }
+
+    #[test]
+    fn the_client_program_folder_comes_first_on_path() {
+        let folder = std::env::temp_dir().join("tripo-client-bin");
+        let path = child_path(&folder.join("gemini.cmd")).unwrap();
+        let entries: Vec<PathBuf> = std::env::split_paths(&path).collect();
+        assert_eq!(entries[0], folder);
+        if cfg!(target_os = "linux") {
+            assert_eq!(
+                &entries[1..],
+                [PathBuf::from("/usr/bin"), PathBuf::from("/bin")]
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_working_folder_has_no_verbatim_prefix() {
+        let root = tempfile::tempdir().unwrap();
+        let canonical = std::fs::canonicalize(root.path()).unwrap();
+        assert!(canonical.to_string_lossy().starts_with(r"\\?\"));
+        assert!(!crate::paths::user_facing_path(&canonical).starts_with(r"\\?\"));
     }
 
     #[test]
@@ -344,8 +485,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["cursor", "antigravity", "kiro"]
         );
-        assert!(checks.iter().all(|check| check.state == "manual"
-            && check.detail == "Open the MCP page and press Authenticate, then come back."));
+        assert!(checks
+            .iter()
+            .all(|check| check.state == "manual" && check.detail == MANUAL_DETAIL));
         // Without a project folder the list command is not run.
         assert_eq!(
             check_clients(None, &["claude_code".into()])[0].state,

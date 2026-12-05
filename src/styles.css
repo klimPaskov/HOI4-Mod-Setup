@@ -392,6 +392,13 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .tripo-route li small { color: #c3d2eb; }
 .tripo-client-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tripo-confirm { display: flex; align-items: center; gap: 8px; }
+.tripo-route details summary { cursor: pointer; color: #c3d2eb; font-size: 0.9em; }
+.tripo-route details ul { gap: 2px; padding: 4px 0 0 14px; list-style: disc; }
+.tripo-route details li { display: list-item; }
+.tripo-route > small.muted { padding: 0; }
+.tripo-sign-in-panel { display: grid; gap: 10px; min-width: 0; }
+.tripo-sign-in-panel .tripo-sign-in-when { margin: 0; font-weight: 600; }
+.tripo-sign-in-again { color: #c3d2eb; }
 .tripo-route > .button { justify-self: start; }
 .workflow-provider-summary .status { justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; }
 .workflow-provider-summary > :where(span, small, code) { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }

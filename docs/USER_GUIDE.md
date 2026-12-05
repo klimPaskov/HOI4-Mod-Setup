@@ -142,11 +142,18 @@ project files for a ChatGPT project.
       Antigravity, Gemini CLI, Kiro, Qwen Code, OpenCode, Kilo Code and Grok
       Build). Every other entry in the file stays. Setup stores no key: each
       client signs in to Tripo once and keeps its own sign-in. The step shows
-      the sign-in line for each client, for example `claude mcp login tripo`
-      in a terminal in the mod folder. In Claude Code a project server reads
-      Pending approval until you approve it in an interactive session, and
-      `claude -p` cannot sign in. Codex reads project servers only in a
-      trusted project.
+      one line per client that says what to do next, for example `claude mcp
+      login tripo` in a terminal in the mod folder. Your browser opens, you
+      approve, then you press **Check**. On a new install you sign in on the
+      last screen, which shows the same lines with Check once the entry
+      exists. In Update and repair you can sign in and check on the 3D step
+      itself. **Details** under each line
+      holds the technical notes. Only personal Tripo accounts work, not team
+      accounts. In Claude Code a project server reads Pending approval until
+      you approve it in an interactive session, and `claude -p` cannot sign
+      in. Codex reads project servers only in a trusted project. Gemini CLI
+      needs a browser on this computer to sign in, so it does not work over
+      SSH.
     - **Tripo website**: cheaper, because preset animations, free trials and
       free retries are free only on the website. It is slower and needs
       Chrome. The agent drives your browser (Claude in Chrome) or guides
@@ -154,12 +161,16 @@ project files for a ChatGPT project.
 
     **Check** first asks Tripo's server from this computer, without signing
     in. Then, for Claude Code, Codex and Gemini CLI, it runs the client's own
-    read-only `mcp list` command in the mod folder and shows Connected, Needs
-    authentication, Pending approval or Not found. Cursor, Antigravity and the
-    other clients have no such command: open their MCP page, press
-    Authenticate, then come back and tick the confirmation. At the first 3D
-    task the agent checks its own tool list again with one free, read-only
-    call.
+    read-only `mcp list` command in the mod folder and shows Connected, Not
+    signed in yet (with the sign-in line again), Pending approval or Not
+    found. It asks again on every press, so Check right after signing in
+    shows Connected without restarting Setup. Listing its servers can
+    start the mod's own tool servers for a moment. When the command fails,
+    the step says Setup could not ask the client. Cursor, Antigravity and
+    the other clients have no such command: sign in there, then tick the
+    confirmation. Setup keeps that tick only until it closes. At the first
+    3D task the agent checks its own tool list again with one free,
+    read-only call.
 
     Qoder, GitHub Copilot, Aider and the clients you set up by hand (Devin
     Desktop, Augment, Cline and Continue) use the website route, and the step
@@ -167,8 +178,10 @@ project files for a ChatGPT project.
     Streamable HTTP server with OAuth on and no client id.
 
     Update and repair shows the route that is installed (MCP when a client's
-    file holds a `tripo` entry) and can switch it. Removing the setup removes
-    the entry. To also drop a client's stored Tripo sign-in, use its own sign
+    file holds a `tripo` entry) and can switch it. Switching applies to a
+    file that only changes by the `tripo` entry. A file you edited since
+    Setup wrote it is listed for review instead. Changing the project folder
+    resets the choice. Removing the setup removes the entry. To also drop a client's stored Tripo sign-in, use its own sign
     out, for example `claude mcp logout tripo`.
   - **Meshy** is fully supported for every kind of model. Its key is optional
     and stays in your computer's credential vault.

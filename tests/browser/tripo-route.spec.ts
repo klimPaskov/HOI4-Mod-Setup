@@ -17,8 +17,16 @@ test("the Tripo MCP route is the default and shows each client's sign-in line", 
   await expect(group.getByText("https://msapi.tripo3d.ai/mcp", { exact: true })).toBeVisible();
   const signIn = group.getByRole("list", { name: "Sign in to Tripo" });
   await expect(signIn.locator("li[data-client]")).toHaveCount(2);
-  await expect(signIn.locator('li[data-client="claude_code"]')).toContainText("claude mcp login tripo");
+  await expect(signIn.locator('li[data-client="claude_code"] > span').first()).toHaveText("Now sign in to Tripo: open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
+  await expect(group).toContainText("The last screen shows these lines again with a Check button.");
   await expect(signIn.locator('li[data-client="codex"]')).toContainText("codex mcp login tripo");
+  // The technical notes stay folded until the user opens Details.
+  const claudeDetails = signIn.locator('li[data-client="claude_code"] details');
+  await expect(claudeDetails.getByText("Personal Tripo accounts only. Team accounts are not supported yet.")).toBeHidden();
+  await claudeDetails.locator("summary").click();
+  await expect(claudeDetails.getByText("Personal Tripo accounts only. Team accounts are not supported yet.")).toBeVisible();
+  await expect(claudeDetails).toContainText("Pending approval");
+  await expect(group).toContainText("Check asks each client to list its MCP servers.");
   await expect(group.getByRole("list", { name: "Clients on the website route" })).toContainText("Qoder");
   await expect(group).toContainText("free only on the website");
 
