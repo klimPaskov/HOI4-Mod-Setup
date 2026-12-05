@@ -165,6 +165,11 @@
 .web-command-block .text-button { flex: 0 0 auto; }
 .web-step-summary, .web-footer-privacy { display: none; }
 .web-review-summary { padding-bottom: 8px; }
+.web-key-row { display: flex; align-items: center; gap: 8px; }
+.web-key-row .text-input { flex: 1 1 auto; min-width: 0; }
+.web-key-row .text-button { flex: 0 0 auto; min-width: 52px; }
+.web-component-names ul { max-height: 220px; margin: 6px 0 0; padding-left: 18px; overflow: auto; }
+.web-component-names li { overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   /* The steps become a short bar and one line, so no step is ever cut off. */
@@ -179,5 +184,12 @@
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }
   .web-shell .web-error { font-size: 13px; }
   .web-shell .web-error-row { gap: 6px 8px; }
-  .web-shell .web-error-row .button { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+  .web-shell .web-error-row .button { padding: 4px 12px; font-size: 13px; }
+  /* A finger needs 44 px: buttons, text buttons, fields and every disclosure line. */
+  .web-shell .button, .web-shell .text-button, .web-shell .web-pick { min-height: 44px; }
+  .web-shell .text-button { display: inline-flex; align-items: center; }
+  .web-shell .text-input, .web-shell select { min-height: 44px; }
+  .web-shell summary { padding-block: 14px; }
+  .web-shell .web-tag, .web-shell label.web-inline { min-height: 44px; }
+  .web-shell .web-decision label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 }

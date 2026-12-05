@@ -266,9 +266,34 @@ export class Audit {
     for (const line of found) this.problems.push(`layout: wider than the window in ${name}: ${line}`);
   }
 
+  /** Controls a finger cannot hit reliably on a phone: under 44 px tall, listed once per
+   * label and screen. They are written to the rows and reported by summarize.mjs; with
+   * AUDIT_TOUCH_STRICT=1 they also fail the test. */
+  readonly smallTargets: string[] = [];
+  private async touch(name: string): Promise<void> {
+    const found = await this.page.evaluate(() => {
+      const targets = [...document.querySelectorAll<HTMLElement>(".web-shell button, .web-shell summary, .web-shell select, .web-shell textarea, .web-shell input:not([type=hidden]):not(.visually-hidden), .web-shell [role=button]")]
+        .filter((element) => element.getClientRects().length > 0 && !element.closest(".visually-hidden") && !element.closest(".web-steps"));
+      const small: string[] = [];
+      for (const element of targets) {
+        const input = element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
+        // A box or radio is hit through its label row.
+        const box = (input ? element.closest("label") ?? element : element).getBoundingClientRect();
+        if (box.height < 43.5) small.push(`${element.tagName.toLowerCase()} "${(element.textContent || element.getAttribute("aria-label") || element.getAttribute("value") || (element as HTMLInputElement).name || "").trim().slice(0, 30)}" ${Math.round(box.height)} px`);
+      }
+      return small;
+    });
+    for (const line of found) {
+      const entry = `${name}: ${line}`;
+      if (!this.smallTargets.includes(entry)) this.smallTargets.push(entry);
+      if (process.env.AUDIT_TOUCH_STRICT) this.problems.push(`touch: ${entry}`);
+    }
+  }
+
   async shot(name: string): Promise<void> {
     this.shots += 1;
     await this.clipped(name);
+    if (this.width <= 760) await this.touch(name);
     if (!this.out) return;
     const folder = join(this.out, "shots", `${this.engine}-${this.width}`);
     mkdirSync(folder, { recursive: true });
@@ -516,5 +541,5 @@ export class Audit {
 export function writeRows(out: string | undefined, audit: Audit): void {
   if (!out) return;
   mkdirSync(join(out, "rows"), { recursive: true });
-  writeFileSync(join(out, "rows", `${audit.engine}-${audit.width}-${audit.scenario}.json`), JSON.stringify({ shots: audit.shots, rows: audit.rows, problems: audit.problems }, null, 1));
+  writeFileSync(join(out, "rows", `${audit.engine}-${audit.width}-${audit.scenario}.json`), JSON.stringify({ shots: audit.shots, rows: audit.rows, problems: audit.problems, smallTargets: audit.smallTargets }, null, 1));
 }

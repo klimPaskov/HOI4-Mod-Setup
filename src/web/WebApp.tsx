@@ -158,6 +158,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [assistantEndpoint, setAssistantEndpoint] = useState(BROWSER_PROVIDERS[0].endpoint);
   // The key lives only in this component's memory and is never stored.
   const [apiKey, setApiKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
   // OpenRouter sign-in: a pending popup can be cancelled; the returned key is
   // kept like a typed one.
   const [signInAbort, setSignInAbort] = useState<AbortController | null>(null);
@@ -1059,10 +1060,13 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                           <input className="text-input mono" value={assistantEndpoint} onChange={(event) => { setAssistantEndpoint(event.target.value); resetAnalysis(); }} />
                         </label>
                       ) : (
-                        <label className="field">
-                          <span className="field-label">API key</span>
-                          <input className="text-input mono" type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
-                        </label>
+                        <div className="field">
+                          <label className="field-label" htmlFor="web-api-key">API key</label>
+                          <div className="web-key-row">
+                            <input id="web-api-key" className="text-input mono" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
+                            <button type="button" className="text-button" aria-pressed={showKey} aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide" : "Show"}</button>
+                          </div>
+                        </div>
                       )}
                       {assistantProvider.free ? (
                         <p className="web-fixed-model"><span className="field-label">Model</span> <span className="mono">{assistantModel}</span></p>
@@ -1250,7 +1254,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
             {step === "review" && entries && (
               <Screen phase="Review" title={SCREEN_COPY.dryRun.title} sentence={splitConflicts(entries, keepOwnFiles, descriptorValid).decide.length > 0 ? "Your folder already has different versions of some of these files. Choose which to keep; your choice goes into the ZIP." : undefined} headingRef={headingRef}>
-                <ReviewStep summary={kind === "new" ? { name: identity.displayName.trim(), id: identity.projectId } : undefined} keepOwnFiles={keepOwnFiles} descriptorValid={descriptorValid} entries={entries} decisions={decisions} onDecision={(path, decision) => setDecisions((current) => ({ ...current, [path]: decision }))} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} onMerge={previewMerge} onCompare={compare} comparison={comparison} onCloseComparison={() => setComparison(null)} existing={kind === "existing"} removal={removal} layout={layout} onLayout={setLayout} busy={busy !== null} />
+                <ReviewStep summary={kind === "new" ? { name: identity.displayName.trim(), id: identity.projectId, componentNames: Object.fromEntries((preview?.components ?? []).map((component) => [component.id, component.display_name])) } : undefined} keepOwnFiles={keepOwnFiles} descriptorValid={descriptorValid} entries={entries} decisions={decisions} onDecision={(path, decision) => setDecisions((current) => ({ ...current, [path]: decision }))} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} onMerge={previewMerge} onCompare={compare} comparison={comparison} onCloseComparison={() => setComparison(null)} existing={kind === "existing"} removal={removal} layout={layout} onLayout={setLayout} busy={busy !== null} />
               </Screen>
             )}
 

@@ -940,7 +940,7 @@ describe("web edition, audit fixes", () => {
     const { client } = fakeCore({
       export: () => [
         { path: "AGENTS.md", component_id: "core", action: "create", incoming_sha256: "a".repeat(64), local_sha256: null, size: 2048 },
-        { path: "descriptor.mod", component_id: "project.descriptor", action: "create", incoming_sha256: "b".repeat(64), local_sha256: null, size: 100 },
+        { path: "events/super.txt", component_id: "workflow.super_events", action: "create", incoming_sha256: "b".repeat(64), local_sha256: null, size: 100 },
       ],
     });
     render(<WebApp client={client} />);
@@ -952,9 +952,29 @@ describe("web edition, audit fixes", () => {
     expect(summary).toHaveTextContent("Iron Dawn");
     expect(summary).toHaveTextContent("suggested_id");
     expect(summary).toHaveTextContent("2 files, 2.1 KB");
-    expect(summary).toHaveTextContent("Setup components2");
+    // The components are named, by their display names.
+    expect(summary).toHaveTextContent("Setup components2 components");
+    const named = within(summary).getAllByRole("listitem").map((item) => item.textContent);
+    expect(named).toEqual(["core", "Super Events workflow"]);
     expect(screen.getByText("Create")).toBeInTheDocument();
     for (const label of ["Update", "Skip", "Conflicts"]) expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it("shows and hides the API key on request", async () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    chooseAssistant("sk-ant-secret");
+    const field = screen.getByLabelText("API key");
+    expect(field).toHaveAttribute("type", "password");
+    const toggle = screen.getByRole("button", { name: "Show API key" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+    expect(field).toHaveAttribute("type", "text");
+    expect(field).toHaveValue("sk-ant-secret");
+    fireEvent.click(screen.getByRole("button", { name: "Hide API key" }));
+    expect(field).toHaveAttribute("type", "password");
   });
 
   it("shows the Linux command to put the tools on the PATH in a block with a Copy button", async () => {
