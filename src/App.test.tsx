@@ -2525,7 +2525,7 @@ describe("HOI4 Mod Setup wizard", () => {
     enableTauriRuntime();
     render(<App />);
 
-    fireEvent.click(screen.getByRole("link", { name: /HOI4 Mod Setup/i }));
+    fireEvent.click(screen.getByRole("link", { name: /Project on GitHub/i }));
 
     await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://github.com/klimPaskov/HOI4-Mod-Setup"));
   });
@@ -3007,7 +3007,7 @@ describe("HOI4 Mod Setup wizard", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
     const { unmount } = render(<App />);
     expect(await screen.findByText(/not installed at \/usr\/bin\/node/)).toBeInTheDocument();
-    expect(screen.getByText("Node.js for HOI4 Agent Tools is missing. Install it and choose Check again, or turn off HOI4 Agent Tools.")).toBeInTheDocument();
+    expect(screen.getByText("Node.js for HOI4 Agent Tools is missing. Install it and choose Check again, or go Back and turn off HOI4 Agent Tools.")).toBeInTheDocument();
     unmount();
 
     vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
