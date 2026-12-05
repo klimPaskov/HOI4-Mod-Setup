@@ -1,8 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App, { initialState } from "./App";
-import "./styles.css";
 import type { WizardState } from "./types";
+import "./styles.css";
 
 /** Development fixture only: merge a scene's patch over the scenario. Plain objects merge one level deep, so a scene can change one field of the plan, manifest or transaction. */
 function patchFixture(base: WizardState, patch: Partial<WizardState>): WizardState {
@@ -27,7 +27,14 @@ async function start() {
       fixture.selectedComponents = fixture.selectedComponents.filter((id) => !clientIds.has(id));
       fixture.components = fixture.components.map((component) => clientIds.has(component.id) ? { ...component, selected: false } : component);
     }
-    window.__HOI4_DOCUMENTATION_STATE__ = fixture && window.__HOI4_FIXTURE_PATCH__ ? patchFixture(fixture, window.__HOI4_FIXTURE_PATCH__) : fixture;
+    // Browser tests reach states no scene shows (an empty description, a path
+    // collision, a half-finished install) by patching the fixture before it renders.
+    // An object patch merges one level deep (maintenance scenes); a function patch
+    // returns fields that replace the state's own (install-flow scenes).
+    const patch = window.__HOI4_FIXTURE_PATCH__;
+    window.__HOI4_DOCUMENTATION_STATE__ = fixture && patch
+      ? typeof patch === "function" ? Object.assign(fixture, patch(fixture)) : patchFixture(fixture, patch)
+      : fixture;
   }
 
   createRoot(document.getElementById("root")!).render(

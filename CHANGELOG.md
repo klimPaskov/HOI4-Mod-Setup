@@ -4,6 +4,9 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- Install flow audit: a key field has a placeholder and a Show button; choosing "Push to an existing remote" shows its remote fields right there (and the footer says what is missing) instead of a hidden "Remote settings" section; a project folder that is taken or missing is shown inside the card and the footer says why Looks good is off; the file-conflict page and a missing Node.js say what to do while their button is off, and Start installation stays off until Node.js is found.
+- Install flow audit: the small label above each title matches the sidebar step, the sidebar link says "Project on GitHub" instead of repeating the app name, and the title bar statuses that repeated the page (Recommended, Before installation, Ready for agentic development) are gone.
+- Install flow audit: the running step stays in view on the install screen, the finished screen says the window can be closed, suggested identity values no longer repeat a confidence figure, the backend list has a disclosure arrow and no two-letter badges, and "Manage an existing project" is a button.
 - The 3D models workflow has the same steps on Windows, macOS and Linux, wherever the selected source version supports the system.
 - New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with the maintainer's invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
 - The Meshy runtime check works with a runtime installed by npm 11 or newer. It leaves out only what npm itself writes (`node_modules/.package-lock.json` and the `.bin` command shims), which is also not copied for the run. Every package file is still checked.
@@ -23,6 +26,11 @@ HOI4 Mod Setup follows semantic versioning.
 - Web edition: checkboxes sit beside their labels again.
 - Web edition: when the setup assistant cannot be reached or is rate limited, the message says what to do and a button leads back to the assistant choice.
 - Web edition: if the setup assistant fails, **Fill in myself** appears beside the error, so you can type the mod details and still get your ZIP.
+- Web edition: the retry message no longer says to go back to the first step when you are already on it.
+- Web edition: controls a browser cannot use now say so: desktop-only workflows give the reason, the free assistant's model is plain text, a browser that cannot open a folder is told what to do, and **Copy details** shows the text when copying is refused.
+- A parity check fails when the desktop app gains a screen, command or setup assistant that the web edition neither has nor explains.
+- Web edition: the start screen, headings and review counts now match the desktop app (**Create new mod**, **Import existing mod**, **Create / Update / Skip / Conflicts**), from shared code.
+- Web edition: finished steps are marked, the reason **Continue** is off is shown, progress and errors no longer cover the form, the review list uses the full width, and the step list stays on one line on tablets and phones.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 
 ## 0.9.7 - 2026-11-28

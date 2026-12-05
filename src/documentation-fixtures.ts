@@ -337,7 +337,8 @@ export function documentationFixture(base: WizardState): WizardState {
     projectPathStatus: "ready",
     projectPathMessage: "The project folder and launcher file were found automatically.",
     codexAccount: { available: true, authenticated: true, auth_mode: "chatgpt", usage_limited: false },
-    aiAccount: { available: true, authenticated: true, provider: "claude_account", model: "claude-haiku-5-5", auth_mode: "claude_account", usage_limited: false },
+    // The assistant the app starts with is ready, as in the real app, so Continue and Next are not disabled for a fixture-only reason.
+    aiAccount: { available: true, authenticated: true, provider: base.aiProvider, model: base.aiModel, auth_mode: base.aiProvider === "claude_account" ? "claude_account" : "api_key", usage_limited: false },
     manifestPreview: manifest,
     components: manifestComponents.map((item) => ({
       id: item.id,

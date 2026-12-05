@@ -652,3 +652,20 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .workflow-provider-panel[aria-label="3D models workflow steps"] { margin-left: 16px; border-left: 2px solid #2a3a58; }
 .callout.block { border-color: #8a3b3b; color: #f2b4b4; background: rgba(214, 84, 84, .08); }
 .callout.info { border-color: #34508f; color: #b9c9ee; background: rgba(91, 123, 208, .09); }
+/* WebKit paints a plain <select> with the system grey; draw it like the other fields. */
+select.text-input { appearance: none; -webkit-appearance: none; padding-right: 38px; background-color: #0a111c; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23aab8cc' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+
+
+/* 1.0.0 audit of the install flow */
+.identity-summary > p.callout { margin: 6px 18px 2px; padding: 10px 14px; }
+.image-backend-details > summary::before { content: "▸"; color: #7d91af; font-size: 12px; }
+.image-backend-details[open] > summary::before { content: "▾"; }
+.image-backend-details > summary::-webkit-details-marker { display: none; }
+.form-grid > details { grid-column: 1 / -1; }
+.proposal-editor { min-height: 44px; }
+textarea.proposal-editor { min-height: 96px; resize: vertical; }
+.proposal-low-confidence { color: #efc362 !important; }
+.form-panel > p.muted { font-size: 13px; line-height: 1.5; }
+.recent-list > .button { align-self: flex-start; width: fit-content; }
+.brief-input { min-height: 170px; }
+.provider-free-note { color: #b4c0d3; }

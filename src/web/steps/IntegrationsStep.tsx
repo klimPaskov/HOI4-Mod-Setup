@@ -61,7 +61,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
           {imagegen && legacy.length === 0 && (
             <label className="check-row web-top">
               <input type="checkbox" name="web-image-generation" checked={usingImagegen} onChange={(event) => onImage({ ...image, primary_provider: event.target.checked ? imagegen.id : NO_IMAGE_PROVIDER, additional_providers: [] })} />
-              <span><strong>Install hoi4-imagegen</strong>{imagegen.description && <small> {imagegen.description}</small>} Uncheck it to make the art yourself.</span>
+              <span><strong>Install hoi4-imagegen</strong><small> {imagegen.description} Uncheck it to make the art yourself.</small></span>
             </label>
           )}
           {imagegen && usingImagegen && legacy.length === 0 && backends.length > 0 && (
