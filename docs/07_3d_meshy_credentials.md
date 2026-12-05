@@ -82,8 +82,9 @@ binding.
 5. For normal Meshy MCP use, Codex invokes the absolute installed HOI4 Mod
    Setup executable with only `--run-verified-meshy-mcp`; no project wrapper,
    project Python file, or PATH Python process receives the key.
-6. The app-owned launcher no-follow captures the exact 3,956-file locked
-   runtime, materializes and re-hashes a private copy under a directory named
+6. The app-owned launcher no-follow captures the exact 3,946-file locked
+   runtime (without npm's own `node_modules/.package-lock.json` and `.bin`
+   shims, which npm versions write differently and which are not copied), materializes and re-hashes a private copy under a directory named
    `node_modules` so the entry package resolves its hoisted dependencies, such
    as `dotenv`, by bare specifier, copies Node beside that tree before
    verifying the exact `OpenJS Foundation` certificate simple name through the

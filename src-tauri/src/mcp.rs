@@ -414,20 +414,40 @@ impl PrivateTreeLayout {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn materialize_verified_package_tree(
     root: &Path,
     layout: PrivateTreeLayout,
 ) -> Result<VerifiedPackageTree, AppError> {
-    materialize_verified_package_tree_with_links(root, &BTreeMap::new(), layout)
+    materialize_verified_package_tree_with_links(root, &BTreeMap::new(), layout, &[])
+}
+
+/// As `materialize_verified_package_tree`, leaving the named root files, and
+/// folders (names ending in `/`), out of both the identity and the private copy,
+/// so their unverified bytes never reach the runtime. Such a file added to the
+/// copy later still changes the identity that
+/// `verify_materialized_package_tree` checks.
+pub(crate) fn materialize_verified_package_tree_without(
+    root: &Path,
+    layout: PrivateTreeLayout,
+    left_out: &[&str],
+) -> Result<VerifiedPackageTree, AppError> {
+    materialize_verified_package_tree_with_links(root, &BTreeMap::new(), layout, left_out)
 }
 
 fn materialize_verified_package_tree_with_links(
     root: &Path,
     symlinks: &BTreeMap<String, String>,
     layout: PrivateTreeLayout,
+    left_out: &[&str],
 ) -> Result<VerifiedPackageTree, AppError> {
     let started = std::time::Instant::now();
-    let files = read_installed_package_tree_with_links(root, symlinks)?;
+    let mut files = read_installed_package_tree_with_links(root, symlinks)?;
+    files.retain(|(relative, _)| {
+        !left_out
+            .iter()
+            .any(|name| relative == name || (name.ends_with('/') && relative.starts_with(name)))
+    });
     let (sha256, file_count) = package_tree_identity(&files);
     let read_seconds = started.elapsed().as_secs_f64();
     let started = std::time::Instant::now();
@@ -779,6 +799,7 @@ pub fn initialize_health(
             &package_root,
             &target.package_symlinks,
             PrivateTreeLayout::Package,
+            &[],
         );
         let node_identity = node_check.join().unwrap_or_else(|_| {
             Err(AppError::Process(
@@ -1343,6 +1364,7 @@ mod tests {
             directory.path(),
             &declared,
             PrivateTreeLayout::Package,
+            &[],
         )
         .unwrap();
         assert_eq!(tree.file_count, 2);
@@ -1526,6 +1548,7 @@ mod tests {
             &root,
             &BTreeMap::new(),
             PrivateTreeLayout::Package,
+            &[],
         )
         .unwrap();
         eprintln!(

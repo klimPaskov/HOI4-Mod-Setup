@@ -2,7 +2,7 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Identity, ImageGenerationSetup, LiveTestingSetup, liveTestingSelectionValid, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, liveTestingSelectionValid, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
@@ -160,41 +160,55 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(normalizeCodingEnvironmentSelection(undefined, ["windsurf"], declared)).toEqual({ primary: "codex", additional: ["windsurf"] });
   });
 
-  it("lets every supported environment be primary and keeps the primary out of additional choices", () => {
+  it("lists every client once and asks for the main client only when more than one is ticked", () => {
     for (const environment of ["codex", "claude_code", "cursor", "qoder", "opencode"] as const) {
       const update = vi.fn();
       const state = { ...initialState, primaryCodingEnvironment: environment, additionalCodingEnvironments: [] };
       render(<CodingEnvironments state={state} update={update} />);
-      expect(screen.getByRole("radio", { name: new RegExp(environment === "claude_code" ? "Claude Code" : environment, "i") })).toBeChecked();
-      expect(screen.queryByRole("checkbox", { name: new RegExp(environment === "claude_code" ? "Claude Code" : environment, "i") })).not.toBeInTheDocument();
+      const name = new RegExp(environment === "claude_code" ? "^Claude Code" : `^${environment}`, "i");
+      expect(screen.getByRole("checkbox", { name })).toBeChecked();
+      // The only ticked client cannot be unticked, and no main-client choice is needed.
+      expect(screen.getByRole("checkbox", { name })).toBeDisabled();
+      expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+      expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "Main client" })).not.toBeInTheDocument();
       cleanup();
     }
   });
 
-  it("updates a controlled selection when the primary changes and removes it from additions", () => {
+  it("moves the main client when it is unticked and lets the user choose another", () => {
     function ControlledEnvironmentStep() {
       const [state, setState] = useState<WizardState>({ ...initialState, primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["cursor", "qoder"] });
       return <CodingEnvironments state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
     }
 
     render(<ControlledEnvironmentStep />);
-    fireEvent.click(screen.getByRole("radio", { name: /^Cursor/ }));
-    expect(screen.getByRole("radio", { name: /^Cursor/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Codex/ })).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /Cursor/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /Qoder/ })).toBeChecked();
+    const main = screen.getByRole("combobox", { name: "Main client" });
+    expect(main).toHaveValue("codex");
+    expect(within(main).getAllByRole("option").map((option) => option.textContent)).toEqual(["Codex", "Cursor", "Qoder"]);
+    fireEvent.change(main, { target: { value: "cursor" } });
+    expect(screen.getByRole("combobox", { name: "Main client" })).toHaveValue("cursor");
+    expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Cursor/ }));
+    expect(screen.getByRole("checkbox", { name: /^Cursor/ })).not.toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Main client" })).toHaveValue("codex");
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Qoder/ }));
+    expect(screen.queryByRole("combobox", { name: "Main client" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
+    expect(screen.getByRole("combobox", { name: "Main client" })).toHaveValue("codex");
   });
 
-  it("keeps environment names, descriptions, and primary state in bounded layout cells", () => {
+  it("keeps client names and differing descriptions in bounded layout cells, and states the shared one once", () => {
     const { container } = render(<CodingEnvironments state={initialState} update={vi.fn()} />);
-    const group = screen.getByRole("radiogroup", { name: /primary coding environment/i });
+    const group = screen.getByRole("group", { name: "Coding clients" });
 
     expect(group).toHaveClass("coding-environment-options");
     expect(container.querySelectorAll(".coding-environment-option")).toHaveLength(5);
     expect(container.querySelectorAll(".coding-environment-copy")).toHaveLength(5);
-    expect(within(group).getByText("Codex").closest(".coding-environment-copy")).toHaveTextContent(/project instructions, skills, agents, and MCP/i);
+    expect(screen.getByText(/Each one gets: Project instructions, skills, agents, and MCP./)).toBeInTheDocument();
+    expect(within(group).queryByText("Project instructions, skills, agents, and MCP")).not.toBeInTheDocument();
     expect(container.querySelector(".coding-environment-option")).toHaveTextContent(/Claude Code/);
-    expect(screen.getByRole("group", { name: /additional coding environments/i })).toContainElement(screen.getByRole("checkbox", { name: /Cursor/ }));
   });
 
   const formatSixPreview = {
@@ -211,14 +225,13 @@ describe("HOI4 Mod Setup wizard", () => {
   it("labels manual and absent MCP routes and lists clients this version cannot install", () => {
     const state = { ...initialState, manifestPreview: formatSixPreview, primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] } as WizardState;
     render(<CodingEnvironments state={state} update={vi.fn()} />);
-    const primary = screen.getByRole("radiogroup", { name: /primary coding environment/i });
-    expect(within(primary).getAllByRole("radio")).toHaveLength(4);
-    expect(within(primary).getByText("Gemini CLI").closest(".coding-environment-copy")).toHaveTextContent(/\.gemini agents/);
-    expect(within(primary).getByText("Gemini CLI").closest(".coding-environment-copy")).not.toHaveTextContent(/set up in the client/);
-    expect(within(primary).getByText("Cline").closest(".coding-environment-copy")).toHaveTextContent("MCP is set up in the client");
-    expect(within(primary).getByText("Aider").closest(".coding-environment-copy")).toHaveTextContent("No MCP support");
+    const clients = screen.getByRole("group", { name: "Coding clients" });
+    expect(within(clients).getAllByRole("checkbox")).toHaveLength(4);
+    expect(within(clients).getByText("Gemini CLI").closest(".coding-environment-copy")).toHaveTextContent(/\.gemini agents/);
+    expect(within(clients).getByText("Gemini CLI").closest(".coding-environment-copy")).not.toHaveTextContent(/set up in the client/);
+    expect(within(clients).getByText("Cline").closest(".coding-environment-copy")).toHaveTextContent("MCP is set up in the client");
+    expect(within(clients).getByText("Aider").closest(".coding-environment-copy")).toHaveTextContent("No MCP support");
     // Unavailable clients are visible behind disclosure but never selectable.
-    expect(screen.queryByRole("radio", { name: /Augment/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Augment/ })).not.toBeInTheDocument();
     const unavailable = screen.getByText("Not available (1)").closest("details")!;
     expect(unavailable).toHaveTextContent(/Augment \(Auggie CLI\).*not supported on Windows/);
@@ -229,11 +242,11 @@ describe("HOI4 Mod Setup wizard", () => {
       const update = vi.fn();
       const state = { ...initialState, aiProvider, manifestPreview: formatSixPreview, primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] } as unknown as WizardState;
       render(<CodingEnvironments state={state} update={update} />);
-      expect(screen.getByRole("radio", { name: /^Claude Code/ })).toBeChecked();
-      expect(screen.getByRole("radio", { name: /^Gemini CLI/ })).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: /^Gemini CLI/ })).not.toBeChecked();
       expect(update).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("radio", { name: /^Gemini CLI/ }));
-      expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "gemini_cli", additionalCodingEnvironments: [] }));
+      fireEvent.click(screen.getByRole("checkbox", { name: /^Gemini CLI/ }));
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: ["gemini_cli"] }));
       expect(update.mock.calls[0][0]).not.toHaveProperty("aiProvider");
       cleanup();
     }
@@ -564,6 +577,37 @@ describe("HOI4 Mod Setup wizard", () => {
     await waitFor(() => expect(onConfirmAnalysis).toHaveBeenCalledTimes(1));
   });
 
+  it("shows Update and repair as three tasks, each on its own short page", () => {
+    const onStartMaintenance = vi.fn();
+    const onMaintenance = vi.fn();
+    render(<Update
+      state={{ ...readyState(), aiProvider: "codex", existingInstallationDetected: true, maintenanceEvidenceReady: false, findings: [] } as unknown as WizardState}
+      update={vi.fn()}
+      findings={[]}
+      setFindings={vi.fn()}
+      onMaintenance={onMaintenance}
+      onStartMaintenance={onStartMaintenance}
+      onReanalyze={vi.fn().mockResolvedValue(true)}
+    />);
+    expect(screen.getByRole("region", { name: "Installed state" })).toBeInTheDocument();
+    for (const task of ["Update everything", "Repair installation", "Add or remove parts"]) expect(screen.getByRole("button", { name: new RegExp(task) })).toBeInTheDocument();
+    // The picker holds no settings: those live on the task pages.
+    expect(screen.queryByRole("combobox", { name: "Target version" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Live testing")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Recover interrupted setup" }));
+    expect(onMaintenance).toHaveBeenCalledWith("recovery");
+
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    expect(screen.getByRole("combobox", { name: "Target version" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(onStartMaintenance).toHaveBeenCalledWith("update");
+    fireEvent.click(screen.getByRole("button", { name: /All tasks/ }));
+    expect(screen.queryByRole("combobox", { name: "Target version" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove components" }));
+    expect(onStartMaintenance).toHaveBeenCalledWith("remove");
+  });
+
   it("opens every prepared maintenance plan in a visible review step", () => {
     expect(maintenanceReviewScreen({ conflicts: [] })).toBe("dry-run");
     expect(maintenanceReviewScreen({ conflicts: [{ selected: undefined }] as never })).toBe("conflict");
@@ -583,6 +627,7 @@ describe("HOI4 Mod Setup wizard", () => {
     let finish: ((response: Awaited<ReturnType<typeof runCodexAnalysisResult>>) => void) | undefined;
     vi.mocked(runCodexAnalysisResult).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
     fireEvent.click(screen.getByRole("button", { name: "Scan the project" }));
     const run = await screen.findByRole("button", { name: "Run Codex reanalysis" });
     fireEvent.click(run);
@@ -701,6 +746,19 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry update" }));
     await waitFor(() => expect(installAppUpdate).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
+  });
+
+  it("lists only the steps a new mod will see, named like their pages", () => {
+    render(<App />);
+    const rail = () => within(screen.getByRole("navigation", { name: "Setup phases" }));
+    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    expect(rail().queryByText("Review")).not.toBeInTheDocument();
+    for (const label of ["Project", "Components", "Workflows", "Git", "Review and install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
+    expect(rail().getByText("6")).toBeInTheDocument();
+    expect(rail().queryByText("7")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    expect(rail().getByText("Review")).toBeInTheDocument();
+    expect(rail().getByText("7")).toBeInTheDocument();
   });
 
   it("starts in the Project phase and exposes the two supported entry routes", () => {
@@ -1076,10 +1134,9 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Project identity" });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
     await screen.findByRole("heading", { name: "Coding environments" });
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findByRole("heading", { name: "Image generation" });
+    expect(screen.getByRole("region", { name: "Image generation" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Choose what to install" });
     fireEvent.click(screen.getByText("Choose source version"));
@@ -1528,11 +1585,12 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={onStartMaintenance}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
 
-    expect(screen.getByRole("switch", { name: /^3D models workflow/ })).toBeInTheDocument();
-    expect(screen.getAllByText("Super Events workflow")).toHaveLength(2);
+    expect(screen.getByText("3D models workflow")).toBeInTheDocument();
+    expect(screen.getAllByText("Super Events workflow")).toHaveLength(1);
     expect(screen.getAllByText("Add it during the next update or repair")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: /Repair installation/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Review these changes" }));
     expect(onStartMaintenance).toHaveBeenCalledWith("repair");
 
     cleanup();
@@ -1556,6 +1614,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={vi.fn()}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
     expect(screen.getByLabelText("Meshy API key")).toBeInTheDocument();
   });
 
@@ -1589,6 +1648,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={vi.fn()}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
     expect(screen.getByText(/Installed but not in this source version: gemini_cli\..*will not remove its files implicitly/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /^Cursor/, hidden: true }));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: ["codex", "cursor", "gemini_cli"] }));
@@ -1598,7 +1658,6 @@ describe("HOI4 Mod Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -1670,6 +1729,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onStartMaintenance={vi.fn()}
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
+    fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
     expect(screen.getByText("Minimum recommended to run this workflow: 16 GB VRAM and 25 GB storage.")).toBeInTheDocument();
   });
 
@@ -1757,6 +1817,16 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(screen.getByRole("button", { name: /open in codex/i })).toBeDisabled();
   });
 
+  it("shows running readiness checks in a neutral colour, and red only for a blocked project", () => {
+    const { container, rerender } = render(<Ready state={{ ...readyState(), readiness: null }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Checking readiness" })).toBeInTheDocument();
+    expect(container.querySelector(".ready-banner")).toHaveClass("checking");
+    expect(container.querySelector(".ready-banner")).not.toHaveClass("block");
+
+    rerender(<Ready state={{ ...readyState(), readiness: { openInCodex: false, coreReady: false, blockingCheckIds: ["descriptor.project"], checks: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(container.querySelector(".ready-banner")).toHaveClass("block");
+  });
+
   it("shows selected portrait provider guidance only after core setup succeeds", () => {
     const { rerender } = render(<Ready state={{ ...readyState(), readiness: null }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.queryByRole("link", { name: /portrait workflow/i })).not.toBeInTheDocument();
@@ -1791,7 +1861,7 @@ describe("HOI4 Mod Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
-    expect(screen.getByRole("heading", { name: "Project identity" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Choose the mod folder" })).toHaveFocus();
     expect(screen.queryByText("Descriptors valid")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\temp\\hoi4-mod" } });
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -2251,14 +2321,28 @@ describe("HOI4 Mod Setup wizard", () => {
     await screen.findByText("10 suggested values");
     expect(vi.mocked(runCodexAnalysisResult).mock.calls[0][0].constraints).toMatchObject({ requested_mod_name: "Iron Dawn" });
 
+    // The summary card shows the suggestion, and the full editor waits behind "Edit details".
+    const summary = screen.getByRole("region", { name: "Project summary" });
+    expect(within(summary).getByRole("heading", { name: "Iron Dawn" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm Codex suggestions" })).not.toBeInTheDocument();
     const review = screen.getByRole("region", { name: "Codex proposal review" });
+    expect(review.closest("details")).not.toHaveAttribute("open");
     fireEvent.change(within(review).getAllByRole("textbox")[0], { target: { value: "Iron Dawn Reforged" } });
     expect(within(review).getByDisplayValue("Alternative History, Military")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Codex suggestions" }));
+    expect(within(summary).getByRole("heading", { name: "Iron Dawn Reforged" })).toBeInTheDocument();
+    // No mod folder was found in this test, so the user picks a location first.
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
+    expect(within(summary).getByText("C:/mods/iron_dawn")).toBeInTheDocument();
+    // One click confirms the edited suggestions and moves on.
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
 
     await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(1));
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][0]).toMatchObject({ analysis_id: "analysis-edit" });
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][2]).toMatchObject({ identity: expect.objectContaining({ displayName: "Iron Dawn Reforged" }) });
+    await screen.findByRole("heading", { name: "Coding environments" });
 
     const edits = [
       { label: "Project folder", field: "projectRoot", value: "C:/mods/iron_dawn_reforged" },
@@ -2266,15 +2350,13 @@ describe("HOI4 Mod Setup wizard", () => {
       { label: "Author", field: "author", value: "Mod team", disclosure: "Advanced project metadata" },
     ];
     for (const [index, edit] of edits.entries()) {
-      await waitFor(() => expect(screen.queryByRole("button", { name: "Confirm Codex suggestions" })).not.toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      await screen.findByRole("heading", { name: "Project identity" });
       if (edit.disclosure) fireEvent.click(screen.getByText(edit.disclosure));
       fireEvent.change(screen.getByLabelText(edit.label), { target: { value: edit.value } });
-      const confirm = screen.getByRole("button", { name: "Confirm Codex suggestions" });
-      expect(confirm).toBeEnabled();
       for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview).toBeDisabled();
-      fireEvent.click(screen.getByRole("button", { name: "Next" }));
-      expect(screen.getByRole("heading", { name: "Project identity" })).toBeInTheDocument();
-      fireEvent.click(confirm);
+      fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+      await screen.findByRole("heading", { name: "Coding environments" });
       await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(index + 2));
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][0]).toMatchObject({ analysis_id: "analysis-edit" });
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][2]).toMatchObject({ identity: expect.objectContaining({ [edit.field]: edit.value }) });
@@ -2361,6 +2443,31 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(screen.getByLabelText("selected components")).toHaveTextContent("");
   });
 
+  it("sums up the recommended parts on one line and keeps every part under Customize", async () => {
+    enableTauriRuntime();
+    const manifest = {
+      schema_version: "1.0.0", manifest_id: "summary", source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      components: [{ id: "core.claude.instructions", display_name: "Project instructions", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }, { id: "core.skills", display_name: "HOI4 Skills", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }, { id: "wiki", display_name: "HOI4 wiki", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }],
+      profiles: [],
+    } as unknown as SourceManifestPreview;
+    vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: manifest });
+    function ControlledComponents() {
+      const [state, setState] = useState({ ...initialState, sourceMode: "latest" as const, pinnedRef: "", selectedComponents: ["core.claude.instructions", "core.skills"] } as WizardState);
+      return <Components state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
+    }
+
+    render(<ControlledComponents />);
+    expect(await screen.findByText("2 of 3 parts")).toBeInTheDocument();
+    expect(screen.getByText("Project instructions (CLAUDE.md), HOI4 Skills")).toBeInTheDocument();
+    expect(screen.getByText("Components loaded.")).toHaveClass("visually-hidden");
+    const customize = screen.getByText("Customize parts").closest("details") as HTMLDetailsElement;
+    expect(customize.open).toBe(false);
+    fireEvent.click(within(customize).getByRole("button", { name: /HOI4 wiki/ }));
+    expect(await screen.findByText("3 of 3 parts")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Agentic HOI4 Modding/ }).closest("p")).toHaveTextContent("download size appears before installation");
+  });
+
   it("announces a live catalog that omits the selected model and recovers when a listed model is chosen", async () => {
     enableTauriRuntime();
     vi.mocked(readAiModels).mockResolvedValue([{ id: "listed-model", display_name: "Listed model", default_reasoning_effort: "high", supported_reasoning_efforts: ["high"] }]);
@@ -2423,10 +2530,20 @@ describe("HOI4 Mod Setup wizard", () => {
     await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://github.com/klimPaskov/HOI4-Mod-Setup"));
   });
 
+  it("offers no repository to preserve for a brand-new mod and folds branch details", () => {
+    render(<Git state={{ ...initialState, mode: "new", gitMode: "initialize" } as WizardState} update={vi.fn()} />);
+    expect(screen.queryByText("Preserve the existing repository")).not.toBeInTheDocument();
+    expect(screen.getByText("Initialize a Git repository")).toBeInTheDocument();
+    expect(screen.getByText("Branch and first commit").closest("details")).not.toHaveAttribute("open");
+    cleanup();
+    render(<Git state={{ ...initialState, mode: "existing", gitMode: "preserve" } as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("Preserve the existing repository")).toBeInTheDocument();
+  });
+
   it("keeps signed-out project management reachable from the welcome screen", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
-    expect(screen.getByRole("heading", { name: "Project identity" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Choose the mod folder" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\installed" } });
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     expect(screen.getByRole("heading", { name: "Scanning project" })).toBeInTheDocument();
@@ -2672,9 +2789,11 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\atlantis_rising" } });
 
-    expect(await screen.findByText("Stage 8 of 12")).toBeInTheDocument();
+    expect(await screen.findByText("Interrupted")).toBeInTheDocument();
+    expect(screen.queryByText(/^Stage d+ of d+$/)).not.toBeInTheDocument();
+    expect(screen.getByText("Step 8 of 12")).toBeInTheDocument();
     expect(screen.getByText(/Backup checked.*Project changes had not started.*3 files prepared/)).toBeInTheDocument();
-    expect(screen.getByText("Check the prepared files", { selector: "code" })).toBeInTheDocument();
+    expect(screen.getByText("Check the prepared files", { selector: ".recovery-checkpoint-name" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /continue setup/i }).find((button) => button.classList.contains("recovery-card"))).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /discard prepared files/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /undo changes/i })).not.toBeInTheDocument();
@@ -2686,7 +2805,8 @@ describe("HOI4 Mod Setup wizard", () => {
     // who never opens Details still learns why setup stopped.
     expect(screen.getByText("What stopped setup")).toBeInTheDocument();
     const failureMessages = screen.getAllByText(/Launcher descriptor path did not match the selected project root/);
-    expect(failureMessages).toHaveLength(2);
+    // Said once, in the callout, not again under Details.
+    expect(failureMessages).toHaveLength(1);
     const failureMessage = failureMessages[failureMessages.length - 1];
     expect(failureMessage).toHaveTextContent("[REDACTED]");
     expect(new TextEncoder().encode(failureMessage.textContent ?? "").length).toBeLessThanOrEqual(2048);
@@ -2749,7 +2869,7 @@ describe("HOI4 Mod Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
-    for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     expect(screen.getByText("Unresolved conflicts")).toBeInTheDocument();
     expect(screen.getByText("Plan unavailable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /start installation/i })).toBeDisabled();
@@ -2838,7 +2958,7 @@ describe("HOI4 Mod Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
-    for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
 
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     expect(screen.getByRole("button", { name: "Preparing changes…" })).toBeDisabled();
@@ -2908,7 +3028,7 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\cold_war_curtain" } });
-    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 5; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
 
@@ -2969,7 +3089,7 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\active" } });
-    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 5; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
 
@@ -3019,7 +3139,7 @@ describe("HOI4 Mod Setup wizard", () => {
       fireEvent.click(screen.getByRole("button", { name: /continue/i }));
       fireEvent.click(screen.getByRole("button", { name: /next/i }));
       fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\mods\tools" } });
-      for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+      for (let index = 0; index < 5; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
       fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
       await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
       fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
@@ -3046,7 +3166,7 @@ describe("HOI4 Mod Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\failing" } });
-    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 5; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
