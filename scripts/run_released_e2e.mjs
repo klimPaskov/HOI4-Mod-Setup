@@ -275,6 +275,7 @@ async function readLock() { return readProjectJson(".hoi4-mod-setup/install.lock
 async function openMaintenance(target, ref) {
   await page.getByRole("button", { name: "Manage installation", exact: true }).click();
   await at("Update and repair");
+  await showMaintenanceTask("Update everything");
   const version = page.getByRole("combobox", { name: "Target version", exact: true });
   await expect(version).toHaveValue("latest");
   if (target !== "latest") {
@@ -640,6 +641,7 @@ try {
       for (const target of scenario === "new" ? ["pinned_commit", "latest"] : ["latest"]) {
         await page.getByRole("button", { name: "Manage installation", exact: true }).click();
         await at("Update and repair");
+        await showMaintenanceTask("Update everything");
         const version = page.getByRole("combobox", { name: "Target version", exact: true });
         await expect(version).toHaveValue("latest");
         await version.selectOption(target);
