@@ -189,5 +189,7 @@
   .web-shell .button, .web-shell .text-button, .web-shell .web-pick { min-height: 44px; }
   .web-shell .text-button { display: inline-flex; align-items: center; }
   .web-shell .text-input, .web-shell select { min-height: 44px; }
-  .web-shell summary { padding-block: 12px; }
+  .web-shell summary { padding-block: 14px; }
+  .web-shell .web-tag, .web-shell label.web-inline { min-height: 44px; }
+  .web-shell .web-decision label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 }
