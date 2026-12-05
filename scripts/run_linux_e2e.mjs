@@ -179,6 +179,8 @@ try {
     });
     await record("welcome");
     await session.click("button", /^Create new mod/);
+    // Newer releases keep the free assistant's settings behind a closed disclosure.
+    await session.run("const assistant = document.querySelector('details.provider-choice'); if (assistant) assistant.open = true;");
     await session.selectOption("AI provider", "local");
     await session.fill("Model", "e2e-planner");
     await session.fill("Local model address", planner.endpoint);
@@ -188,23 +190,37 @@ try {
     await session.fill("Mod name", "Linux Acceptance Mod");
     await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
     await clock.measure("planning with the loopback model", async () => { await next(); await at("Project identity"); });
+    // Since 1.0 the identity step is a summary card with its fields behind "Edit details".
+    if (await session.has("button", "Looks good")) await session.clickText("Edit details");
     await session.fill("Project folder", project);
     await session.clickText("Launcher file location");
     await session.fill("Launcher descriptor path", launcherPath);
-    await approveSuggestions();
+    // Since 1.0 the identity summary's "Looks good" confirms and moves on in one click.
+    const oneClickIdentity = await session.has("button", "Looks good");
+    if (!oneClickIdentity) await approveSuggestions();
     assert.ok(!existsSync(project) && !existsSync(launcherPath), "Nothing may be written before the reviewed install.");
     assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
     assert.equal(planner.requests[1].correction, true);
-    await record("confirmed-identity"); await next();
+    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
 
     await at("Coding environments");
-    await session.check("radio", /^Claude Code/);
-    await session.check("checkbox", /^Codex /);
-    await record("coding-environments"); await next();
-    await at("Image generation");
+    if (await session.has("radiogroup", "Primary coding environment")) {
+      await session.check("radio", /^Claude Code/);
+      await session.check("checkbox", /^Codex /);
+    } else {
+      // Newer releases list every client once, with a Main client choice when more than one is ticked.
+      await session.check("checkbox", /^Claude Code/);
+      await session.check("checkbox", /^Codex\b/);
+      await session.selectOption("Main client", "claude_code");
+    }
+    await record("coding-environments");
+    // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+    if (!await session.run("return Boolean(document.querySelector('.environments-image-generation'));")) { await next(); await at("Image generation"); }
     assert.equal(await session.isChecked("checkbox", /Install hoi4-imagegen/, { timeout: 180_000 }), true);
     await record("image-provider"); await next();
     await at("Choose what to install");
+    // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+    await session.run("document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; });");
     assert.equal(await session.attribute("button", /Image provider MCP adapter/, "aria-pressed"), "false");
     assert.equal(await session.attribute("button", /hoi4-imagegen image server/, "aria-pressed"), "true");
     await record("selected-components"); await next();
@@ -252,6 +268,8 @@ try {
     await rm(repairPath);
     await session.click("button", "Manage installation");
     await at("Update and repair");
+    // Since 1.0 Update and repair is a task picker, and Repair is one of its tasks.
+    if (await session.has("button", /All tasks/)) await session.click("button", /All tasks/);
     await session.click("button", /^Repair installation/);
     await waitForReview(true);
     await applyAndReady(true);

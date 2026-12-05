@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ImagegenSignIn, defaultImageProvider, isRetiredImageProvider } from "./App";
+import { ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
 import { imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus } from "./lib/tauri";
 import type { ImageGenerationProviderDefinition } from "./types";
 
@@ -44,6 +44,36 @@ describe("hoi4-imagegen sign-in step", () => {
     expect(screen.queryByRole("button", { name: "I understand, continue" })).not.toBeInTheDocument();
     expect(await screen.findByText("Signed in")).toBeInTheDocument();
     expect(imagegenSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the terminal notice back into a title, whole points and paragraphs", () => {
+    const parsed = parseRiskNote("Sign-in notice: read this once before signing in.\n\n* This route uses your own plan. It can stop\n  working without notice.\n* Heavy use counts against your limits\nand wraps without an indent.\n\nChoose another backend if this does not suit you.");
+    expect(parsed.title).toBe("Sign-in notice: read this once before signing in.");
+    expect(parsed.blocks).toEqual([
+      { kind: "points", items: ["This route uses your own plan. It can stop working without notice.", "Heavy use counts against your limits and wraps without an indent."] },
+      { kind: "text", text: "Choose another backend if this does not suit you." },
+    ]);
+  });
+
+  it("shows the notice as a titled list inside the card, with no terminal asterisks", async () => {
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: false, detail: "" } });
+    vi.mocked(imagegenLoginRiskNote).mockResolvedValue({ value: "Sign-in notice: read this once before signing in.\n\n* This route uses your own plan. It can stop\n  working without notice.\n* Heavy use counts against your limits\nand wraps without an indent.\n\nChoose another backend if this does not suit you." });
+    vi.mocked(imagegenSignIn).mockReturnValue(new Promise(() => {}));
+    render(<ImagegenSignIn projectRoot="C:/mods/notice_list" autoStart />);
+    const notice = await screen.findByRole("note", { name: "Sign-in notice: read this once before signing in." });
+    expect(notice.querySelectorAll("li")).toHaveLength(2);
+    expect(notice.textContent).not.toMatch(/\*/);
+    expect(notice.querySelector(".imagegen-risk-body")).toHaveAttribute("tabindex", "0");
+    expect(screen.getByText(/accepts the notice above/)).toBeInTheDocument();
+  });
+
+  it("points at the notice only when there is one to read", async () => {
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: false, detail: "" } });
+    vi.mocked(imagegenLoginRiskNote).mockResolvedValue({ value: null });
+    vi.mocked(imagegenSignIn).mockReturnValue(new Promise(() => {}));
+    render(<ImagegenSignIn projectRoot="C:/mods/no_notice" autoStart />);
+    expect(await screen.findByText("Your browser opens the ChatGPT sign-in.")).toBeInTheDocument();
+    expect(screen.queryByText(/accepts the notice above/)).not.toBeInTheDocument();
   });
 
   it("starts the sign-in once per project, not on every visit", async () => {

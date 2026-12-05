@@ -6,12 +6,9 @@ States: **passed** (evidence linked), **failed** (with the fault), **not run** (
 
 Last update: 2026-12-04, candidate `main` at `4dc3d79` (0.9.7 plus fixes). The fix release 0.9.8 is cut from the same line. It is not 1.0.0.
 
-## A. Name and identity
+## A. Name
 
-| # | Criterion | Proof | State |
-|---|---|---|---|
-| A1 | The maintainer approved the user-facing name. Logo, icon, repository name, bundle identifiers and config folders are unchanged. | Maintainer decision recorded. `git diff` of `src-tauri/tauri.conf.json` shows only `productName` and window title changed | not run: shortlist with the maintainer |
-| A2 | The new name appears everywhere a user reads it (window title, installer, README, site, docs, release page), with "formerly HOI4 Mod Setup" once in README and release notes | `rg -n "HOI4 Mod Setup"` lists only the "formerly" lines and technical ids | not run: waits for A1 |
+The name stays HOI4 Mod Setup for 1.0.0, by the maintainer's decision. No rename is part of this release, so there is nothing to check here.
 
 ## B. Critical journeys (Windows, the tutorial platform)
 
