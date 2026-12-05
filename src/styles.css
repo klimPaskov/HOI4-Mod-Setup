@@ -103,7 +103,7 @@ html { scrollbar-color: #34445c transparent; }
 .online-git-panel .callout a { display: block; margin-top: 8px; width: fit-content; }
 .existing-setup-callout { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .existing-setup-callout p { margin: 4px 0 0; }
-.maintenance-key { display: grid; gap: 8px; max-width: 34rem; margin: 14px 0 4px 58px; }
+.maintenance-key { display: grid; gap: 8px; max-width: 34rem; margin: 0; padding: 14px 16px; border-top: 1px solid var(--line); }
 .maintenance-key p { margin: 0; }
 .maintenance-key .input-with-action { display: flex; gap: 8px; }
 .maintenance-key .text-input { flex: 1; }
@@ -644,3 +644,11 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .maintenance-content > .update-source-options { border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); padding: 18px; }
 .maintenance-content > .update-source-options > legend { float: left; width: 100%; margin-bottom: 12px; }
 .maintenance-content > .update-source-options > legend + * { clear: both; }
+
+/* Audit B: recovery picker buttons sit inside the panel, and a footer failure reads as one. */
+.recovery-picker-actions { justify-content: flex-start; padding: 0 18px 18px; }
+.footer-note[role="alert"] { color: #f0c27a; }
+.workflow-provider-summary > span:not(.status) { color: #aab7cb; font-size: 13px; }
+.workflow-provider-panel[aria-label="3D models workflow steps"] { margin-left: 16px; border-left: 2px solid #2a3a58; }
+.callout.block { border-color: #8a3b3b; color: #f2b4b4; background: rgba(214, 84, 84, .08); }
+.callout.info { border-color: #34508f; color: #b9c9ee; background: rgba(91, 123, 208, .09); }

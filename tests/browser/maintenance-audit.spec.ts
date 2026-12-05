@@ -196,9 +196,130 @@ test.describe("audit fixes", () => {
     await expect(page.getByText(/credential vault/).first()).toBeVisible();
   });
 
+  const scene = (id: string) => scenes.find((candidate) => candidate.id === id)!;
+
+  test("Store stays disabled until a Meshy key is typed", async ({ page }) => {
+    await openScene(page, scene("mesh-key-missing"));
+    const store = page.getByRole("button", { name: "Store", exact: true });
+    await expect(store).toBeDisabled();
+    await page.getByLabel("Meshy API key", { exact: true }).fill("msy_test_key_value");
+    await expect(store).toBeEnabled();
+  });
+
+  test("an optional missing key is not flagged as a problem", async ({ page }) => {
+    await openScene(page, scene("mesh-key-missing"));
+    await expect(page.locator(".status", { hasText: "Not stored" })).not.toHaveClass(/status-review/);
+  });
+
+  test("the manage rail never ticks steps the user did not take", async ({ page }) => {
+    await openScene(page, scene("recovery-resume"));
+    await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
+    await expect(page.locator(".phase-item.completed")).toHaveCount(0);
+    await expect(page.locator(".phase-item.active")).toHaveText(/Recovery/);
+    await openScene(page, scene("update-pick"));
+    await expect(page.locator(".phase-item.completed")).toHaveCount(0);
+    await expect(page.locator(".phase-item.active")).toHaveText(/Overview/);
+  });
+
+  test("reviewing an update keeps the manage rail instead of the setup rail", async ({ page }) => {
+    await openScene(page, scene("review-update"));
+    await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Setup phases" })).toHaveCount(0);
+  });
+
+  test("the eyebrow above a title repeats the sidebar step name", async ({ page }) => {
+    await openScene(page, scene("mesh-workflows-on"));
+    await expect(page.locator(".eyebrow")).toHaveText("WORKFLOWS");
+    await expect(page.locator(".phase-item.active")).toContainText("Workflows");
+    await openScene(page, scene("git-public"));
+    await expect(page.locator(".eyebrow")).toHaveText("GIT");
+  });
+
+  test("the recovery picker is titled for what it does and keeps its buttons inside the panel", async ({ page }) => {
+    await openScene(page, scene("recovery-picker"));
+    await expect(page.locator("#screen-title")).toHaveText("Recover or remove a setup");
+    await expect(page.locator(".footer-actions .button.primary")).toHaveCount(0);
+    const panel = await page.locator(".panel").first().boundingBox();
+    const last = await page.getByRole("button", { name: "Remove managed components" }).boundingBox();
+    expect(last!.x + last!.width).toBeLessThanOrEqual(panel!.x + panel!.width - 12);
+  });
+
+  test("a failure in the footer is coloured as a failure", async ({ page }) => {
+    await openScene(page, scene("update-pick-error"));
+    const note = page.locator(".footer-note");
+    await expect(note).toHaveAttribute("role", "alert");
+    expect(await note.evaluate((element) => getComputedStyle(element).color)).toBe("rgb(240, 194, 122)");
+  });
+
+  test("a conflict whose preview failed says so instead of loading forever", async ({ page }) => {
+    await openScene(page, scene("conflict-unresolved"));
+    await expect(page.getByText("The file preview is unavailable")).toBeVisible();
+    await expect(page.getByText("Loading preview…")).toHaveCount(0);
+    await expect(page.getByText("Preview unavailable.")).toHaveCount(3);
+  });
+
+  test("findings that cannot be edited say View, editable ones say Edit", async ({ page }) => {
+    await openScene(page, scene("import-findings"));
+    const row = (label: string) => page.locator(".finding-row").filter({ hasText: label });
+    await expect(row("Gameplay and folder structure")).toContainText("View");
+    await expect(row("Launcher file")).toContainText("Edit");
+    await expect(row("Localisation conventions")).toContainText("Review");
+  });
+
+  test("the review of a removal is not worded or laid out like a first install", async ({ page }) => {
+    await openScene(page, scene("review-remove"));
+    await expect(page.locator("#screen-title")).toHaveText("Review the removal");
+    await expect(page.getByRole("button", { name: "Remove components", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start installation" })).toHaveCount(0);
+    for (const text of ["Add development tools", "Git setup", "Online Git", "Files and folders to install"]) await expect(page.getByText(text)).toHaveCount(0);
+    await expect(page.getByText("Remove files")).toBeVisible();
+    await openScene(page, scene("review-update"));
+    await expect(page.locator("#screen-title")).toHaveText("Review the update");
+    await expect(page.getByRole("button", { name: "Apply update", exact: true })).toBeVisible();
+    await expect(page.locator(".footer-note")).toHaveText("The reviewed changes are ready to apply.");
+  });
+
+  test("an update with nothing to change says so", async ({ page }) => {
+    await openScene(page, scene("review-nothing-to-do"));
+    await expect(page.getByText("Nothing to change")).toBeVisible();
+  });
+
+  test("the Meshy key field sits with the 3D workflow, before the portrait settings", async ({ page }) => {
+    await openScene(page, scene("update-parts-opened"));
+    const key = await page.locator(".maintenance-key").boundingBox();
+    const portrait = await page.getByText("Portrait provider", { exact: true }).boundingBox();
+    const humanoid = await page.getByText("Humanoid motion library").boundingBox();
+    expect(key!.y).toBeGreaterThan(humanoid!.y);
+    expect(key!.y).toBeLessThan(portrait!.y);
+  });
+
+  test("installed parts do not flag installed things as warnings", async ({ page }) => {
+    await openScene(page, scene("update-pick-installed-parts"));
+    await expect(page.locator(".check-row .status-review")).toHaveCount(0);
+    await expect(page.getByText("No plan loaded")).toHaveCount(0);
+    await expect(page.getByText("Not evaluated")).toHaveCount(0);
+  });
+
+  test("a recorded client the new source lacks gets a notice", async ({ page }) => {
+    await openScene(page, scene("update-parts-unavailable-client"));
+    await expect(page.getByText(/Installed but not in this source version: Qoder/)).toBeVisible();
+  });
+
+  test("errors and notes use their own colours, not the default white border", async ({ page }) => {
+    await openScene(page, scene("import-scan-failed"));
+    const callout = page.locator(".callout.block");
+    await expect(callout).toContainText("Use Back to choose the folder again");
+    expect(await callout.evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(138, 59, 59)");
+    await expect(page.locator(".scan-percent")).toHaveText("Stopped");
+    await openScene(page, scene("import-findings"));
+    expect(await page.locator(".callout.info").evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(52, 80, 143)");
+  });
+
   test("the scan panel labels the mod, not the scan limits", async ({ page }) => {
     await openScene(page, scenes.find((scene) => scene.id === "import-scan-running")!);
     await expect(page.getByText("Existing mod", { exact: true })).toBeVisible();
+    await expect(page.getByText("Scanned so far")).toBeVisible();
+    await expect(page.getByText("Detected so far")).toHaveCount(0);
     await expect(page.getByText("bounded scan")).toHaveCount(0);
   });
 });
