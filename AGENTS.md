@@ -74,6 +74,9 @@ Examples are not allowed to override schemas or security rules. Current implemen
 
 The planned architecture is a Tauri desktop shell with a Rust core and a TypeScript React interface.
 
+Parity is a standard: whatever the desktop app gains, the web edition gets in the same change, or `src/ui/parity.ts` says why a browser cannot
+(`src/parity.test.ts` checks this). Wording and components both editions show live in `src/ui/`.
+
 Accepted 2026-10-18 (`docs/38_web_edition_and_improvement_plan.md`): a web
 edition served from this repository's GitHub Pages site at `/app/` shares the
 React interface and a portable Rust core compiled to WebAssembly. It imports a

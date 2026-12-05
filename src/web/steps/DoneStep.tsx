@@ -37,7 +37,15 @@ function StepText({ text }: { text: string }) {
   );
 }
 
+/** How many items the unpack list above the groups holds. */
+function unpackCount(kind: "new" | "existing", removal: boolean, layout: "overlay" | "full_copy"): number {
+  if (kind === "new") return 2;
+  if (removal) return 2;
+  return layout === "overlay" ? 2 : 1;
+}
+
 export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, steps, onBack, onDownloadAgain, onLauncher }: Props) {
+  let next = unpackCount(kind, removal, layout) + 1;
   return (
     <div className="stack">
       <section className="panel form-panel web-done">
@@ -61,14 +69,18 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
             <li>Unpack the ZIP next to your mod folder and compare before replacing it.</li>
           </ol>
         )}
-        {steps.map((group) => (
-          <section key={group.id} aria-labelledby={`next-${group.id}`}>
-            <h2 id={`next-${group.id}`} className="web-step-title">{group.title}</h2>
-            <ol>
-              {group.steps.map((step) => <li key={step}><StepText text={step} /></li>)}
-            </ol>
-          </section>
-        ))}
+        {steps.map((group) => {
+          const start = next;
+          next += group.steps.length;
+          return (
+            <section key={group.id} aria-labelledby={`next-${group.id}`}>
+              <h2 id={`next-${group.id}`} className="web-step-title">{group.title}</h2>
+              <ol start={start}>
+                {group.steps.map((step) => <li key={step}><StepText text={step} /></li>)}
+              </ol>
+            </section>
+          );
+        })}
         {!removal && <p className="muted">The installation lock in <span className="mono">.hoi4-mod-setup/</span> records the exact source commit and every file hash, so the web edition or the desktop app can update or repair this setup later.</p>}
         <div className="button-row">
           <button type="button" className="button" onClick={onBack}>Back to review</button>

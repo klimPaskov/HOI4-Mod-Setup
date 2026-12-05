@@ -9,6 +9,8 @@ import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
+import { SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
+import { ChoiceIcon, Metric } from "./ui/shared";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
 import tripoSignup from "./tripo-signup.json";
@@ -332,19 +334,6 @@ export function buildAnalysisConfirmationValues(state: WizardState): CodexAnalys
   };
 }
 
-function ChoiceIcon({ kind }: { kind: "plus" | "search" | "sparkle" | "circle" | "refresh" | "wrench" | "parts" }) {
-  const paths = {
-    refresh: <><path d="M19 12a7 7 0 1 1-2.05-4.95" /><path d="M19 5v4h-4" /></>,
-    wrench: <><path d="M14.5 5.5a4 4 0 0 0-5.2 5.2L4.5 15.5l4 4 4.8-4.8a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.8-.6-.6-2.8 2-3.2Z" /></>,
-    parts: <><rect x="4.5" y="4.5" width="6" height="6" rx="1.2" /><rect x="13.5" y="4.5" width="6" height="6" rx="1.2" /><rect x="4.5" y="13.5" width="6" height="6" rx="1.2" /><path d="M16.5 13.5v6M13.5 16.5h6" /></>,
-    plus: <><path d="M12 5v14M5 12h14" /></>,
-    search: <><circle cx="10.8" cy="10.8" r="5.6" /><path d="m15.1 15.1 4 4" /></>,
-    sparkle: <><path d="m12 3 1.6 6.4L20 11l-6.4 1.6L12 19l-1.6-6.4L4 11l6.4-1.6L12 3Z" /></>,
-    circle: <><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2" /></>,
-  };
-  return <span className="choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[kind]}</svg></span>;
-}
-
 export const initialState: WizardState = {
   screen: "welcome",
   mode: "new",
@@ -434,21 +423,21 @@ const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
   recovery: "install",
 };
 
-const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
-  welcome: { title: "Start a mod project", supporting: "Choose a starting point." },
-  description: { title: "Describe the mod", supporting: "A few sentences are enough." },
-  identity: { title: "Project identity", supporting: "Check the mod name and where the project is created." },
+export const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
+  welcome: SCREEN_COPY.welcome,
+  description: SCREEN_COPY.description,
+  identity: SCREEN_COPY.identity,
   scan: { title: "Scanning project", supporting: "Checking the mod's setup files.", status: { label: "Scanning", tone: "info" } },
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
   environments: { title: "Coding environments", supporting: "Tick the coding clients you use, then choose how they make mod artwork." },
   "live-testing": { title: "Live testing", supporting: "Choose how your coding clients can test the running game." },
   "image-generation": { title: "Image generation", supporting: "Choose how your coding clients can create or edit mod artwork." },
-  components: { title: "Choose what to install", supporting: "Recommended components are selected.", status: { label: "Recommended", tone: "info" } },
+  components: { ...SCREEN_COPY.components, status: { label: "Recommended", tone: "info" } },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
   mesh: { title: "3D models workflow", supporting: "A Meshy key is optional. Tripo models need none.", status: { label: "Key optional", tone: "info" } },
   mcp: { title: "MCP and credentials", supporting: "Review detected servers and required variables.", status: { label: "Review", tone: "info" } },
   git: { title: "Choose Git setup", supporting: "Keep your project local or connect it online." },
-  "dry-run": { title: "Review changes", supporting: "Review the files and folders to install.", status: { label: "Before installation", tone: "info" } },
+  "dry-run": { ...SCREEN_COPY.dryRun, supporting: "Review the files and folders to install.", status: { label: "Before installation", tone: "info" } },
   install: { title: "Installing components", supporting: "Installing the reviewed changes." },
   ready: { title: "Project ready", supporting: "Setup checks passed.", status: { label: "Ready for agentic development", tone: "pass" } },
   update: { title: "Update and repair", supporting: "Manage the installed workflow." },
@@ -2584,10 +2573,10 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
   };
   return <div className="stack wide welcome-screen"><div className="choice-grid">
     <button type="button" className={`choice-card ${state.mode === "new" ? "selected" : ""}`} aria-pressed={state.mode === "new"} onClick={() => chooseMode("new")}>
-      <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" /><h2>Create new mod</h2><p>Start from a short description.</p>
+      <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" /><h2>{WELCOME_CHOICES.new.title}</h2><p>{WELCOME_CHOICES.new.detail}</p>
     </button>
     <button type="button" className={`choice-card ${state.mode === "existing" ? "selected" : ""}`} aria-pressed={state.mode === "existing"} onClick={() => chooseMode("existing")}>
-      <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" /><h2>Import existing mod</h2><p>Scan the project without changing it.</p>
+      <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" /><h2>{WELCOME_CHOICES.existing.title}</h2><p>{WELCOME_CHOICES.existing.detail}</p>
     </button>
   </div><section><div className="section-label">Setup assistant</div><details className="panel provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary><span className="provider-choice-current"><strong>{selectedLabel}</strong><span>{state.aiProvider === "free" ? "No account or key needed" : "Used to analyze and prepare the mod"}</span></span><span className="provider-choice-action">{assistantOpen ? "Hide" : state.aiProvider === "free" ? "Use my own AI" : "Change"}</span></summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in to Claude.</p>}
@@ -4777,7 +4766,6 @@ function Progress({ value, label, valueText }: { value?: number; label: string; 
   return <div className={`progress ${bounded === undefined ? "indeterminate" : ""}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuetext={valueText ?? (bounded === undefined ? "In progress" : `${bounded}% complete`)} {...(bounded === undefined ? {} : { "aria-valuenow": bounded })}><span style={bounded === undefined ? undefined : { width: `${bounded}%` }} /></div>;
 }
 function ToggleRow({ label, detail, checked, disabled = false, onChange }: { label: string; detail: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) { return <button type="button" className="toggle-row" role="switch" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => onChange(!checked)}><span className="toggle-copy"><strong>{label}</strong><small>{detail}</small></span><span className={`toggle ${checked ? "on" : ""}`} aria-hidden="true"><i /></span></button>; }
-function Metric({ label, value, tone }: { label: string; value: string; tone: StatusTone }) { return <div className={`metric metric-${tone}`}><span>{label}</span><strong>{value}</strong></div>; }
 function ChangeRow({ title, detail, value, status }: { title: string; detail: string; value?: string; status?: string }) { return <div className="change-row"><span className="change-icon">◆</span><span><strong>{title}</strong><small>{detail}</small></span>{value && <span className="size">{value}</span>}{status && <Status label={status} tone={status === "Ready" ? "pass" : "review"} />}</div>; }
 /** The free assistant needs no model choice in the default path, so its model list stays behind a closed disclosure. */
 function ProviderModelDisclosure({ collapsed, children }: { collapsed: boolean; children: ReactNode }) { return collapsed ? <details className="provider-model-choice"><summary>Choose another free model</summary>{children}</details> : <>{children}</>; }
