@@ -589,6 +589,7 @@ export async function tripoMcpStatus(projectRoot: string, clientIds: string[]): 
 }
 
 export async function tripoMcpCheck(projectRoot: string, clientIds: string[]): Promise<CommandResult<TripoMcpCheck>> {
+  if (!isTauriRuntime()) return { value: null, error: "The Tripo check runs in the desktop app." };
   return invokeCommandResult("tripo_mcp_check", { projectRoot: projectRoot.trim() || null, clientIds });
 }
 

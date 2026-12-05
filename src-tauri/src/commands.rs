@@ -5624,6 +5624,34 @@ fn maintenance_tripo_route(
     }
 }
 
+#[cfg(test)]
+mod maintenance_tripo_route_tests {
+    use super::maintenance_tripo_route;
+
+    #[test]
+    fn the_choice_applies_only_while_the_3d_workflow_stays_installed() {
+        let with_3d = vec!["core.agents".to_string(), "workflow.3d".to_string()];
+        let without_3d = vec!["core.agents".to_string()];
+        assert_eq!(
+            maintenance_tripo_route("repair", &with_3d, Some("mcp")),
+            Some(true)
+        );
+        assert_eq!(
+            maintenance_tripo_route("update", &with_3d, Some("website")),
+            Some(false)
+        );
+        assert_eq!(maintenance_tripo_route("repair", &with_3d, None), None);
+        assert_eq!(
+            maintenance_tripo_route("repair", &without_3d, Some("mcp")),
+            None
+        );
+        assert_eq!(
+            maintenance_tripo_route("remove", &with_3d, Some("mcp")),
+            None
+        );
+    }
+}
+
 async fn run_maintenance_command<T, F>(work: F) -> Result<T, String>
 where
     T: Send + 'static,
@@ -11649,6 +11677,7 @@ developer_instructions = "Work on the named files."
             None,
             None,
             None,
+            None,
         ))
         .unwrap_err();
         assert!(error.contains("could not be prepared safely"));
@@ -12627,6 +12656,7 @@ developer_instructions = "Work on the named files."
                 mode: SourceMode::Latest,
                 selected_ref: None,
             }),
+            None,
             None,
         ))
         .unwrap_err();

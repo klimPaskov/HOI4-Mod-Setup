@@ -23,7 +23,7 @@ test("the Tripo MCP route is the default and shows each client's sign-in line", 
   await expect(group).toContainText("free only on the website");
 
   await group.getByRole("button", { name: "Check" }).click();
-  await expect(group.getByRole("alert")).toContainText("desktop bridge is unavailable");
+  await expect(group.getByRole("alert")).toHaveText("The Tripo check runs in the desktop app.");
 
   await group.getByRole("radio", { name: /Tripo website/ }).check();
   await expect(group.getByRole("radio", { name: /Tripo website/ })).toBeChecked();
