@@ -131,7 +131,7 @@ export default function ReviewStep(props: Props) {
           </details>
         ))}
         <details className="manifest-details">
-          <summary className="details">All files</summary>
+          <summary className="details">All files ({entries.length})</summary>
           <ul className="web-file-list">
             {entries.map((entry) => <li key={entry.path}><span className="mono">{entry.path}</span> <span className="muted">{entry.action} · {formatBytes(entry.size)}</span></li>)}
           </ul>

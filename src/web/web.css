@@ -34,7 +34,7 @@
 .web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 13px; }
 .web-done ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
 .web-step-title { margin: 6px 0 8px; font-size: 15px; }
-.web-command { padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: 13px; }
+.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: 13px; }
 /* Progress and errors stay between the content and the footer, never over the
  * form: a rejected folder shows even after a long scroll. */
 .web-status { max-height: 45vh; overflow: auto; padding: 10px clamp(16px, 5vw, 80px); border-top: 1px solid var(--line); background: var(--canvas); }
@@ -141,3 +141,15 @@
 .web-shell label.check-row > input { flex: 0 0 auto; margin: 0; }
 .web-shell label.check-row > input + span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .web-shell label.web-top > input { align-self: flex-start; margin-top: 2px; }
+
+/* The progress or error bar and the footer are one block. On a phone the page
+ * scrolls, so the block stays at the bottom of the screen and Back and
+ * Continue are always in reach. The source line leaves the phone footer: the
+ * revision is in "Copy details" and the network list. */
+.web-bottom { display: contents; }
+@media (max-width: 760px) {
+  .web-shell .web-bottom { display: block; position: sticky; bottom: 0; z-index: 3; background: #0a1019; }
+  .web-shell .web-bottom .web-status { position: static; max-height: 40vh; }
+  .web-shell .web-source-line { display: none; }
+  .web-shell .footer-bar { min-height: 0; }
+}

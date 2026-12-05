@@ -1220,6 +1220,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               </Screen>
             )}
           </div>
+          <div className="web-bottom">
           {(busy || error) && <div className="web-status">
             {busy && (
               <div className="web-progress" role="status" aria-live="polite">
@@ -1240,7 +1241,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <footer className="footer-bar">
             <span className="footer-note">
               <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
-              Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`}>{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span>
+              <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`}>{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
               {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={startContinue}>Continue</button>}
@@ -1254,6 +1255,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               {step === "done" && <button type="button" className="button" onClick={startOver}>Prepare another mod</button>}
             </div>
           </footer>
+          </div>
         </main>
       </div>
     </div>
@@ -1370,7 +1372,7 @@ function CopyDetails({ error, step, revision, network }: { error: string; step: 
 function NetworkPanel({ records }: { records: NetworkRecord[] }) {
   return (
     <details className="web-network">
-      <summary className="details">Network ({records.length})</summary>
+      <summary className="details">Network requests ({records.length})</summary>
       <p className="muted">Every request this page made. Your mod files are never sent.</p>
       <ul>
         {records.slice(-200).map((record, index) => {
