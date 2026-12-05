@@ -2,6 +2,18 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App, { initialState } from "./App";
 import "./styles.css";
+import type { WizardState } from "./types";
+
+/** Development fixture only: merge a scene's patch over the scenario. Plain objects merge one level deep, so a scene can change one field of the plan, manifest or transaction. */
+function patchFixture(base: WizardState, patch: Partial<WizardState>): WizardState {
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    const current = (base as unknown as Record<string, unknown>)[key];
+    merged[key] = isObject(value) && isObject(current) ? { ...current, ...value } : value;
+  }
+  return merged as unknown as WizardState;
+}
 
 async function start() {
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("screenshot")) {
@@ -15,7 +27,7 @@ async function start() {
       fixture.selectedComponents = fixture.selectedComponents.filter((id) => !clientIds.has(id));
       fixture.components = fixture.components.map((component) => clientIds.has(component.id) ? { ...component, selected: false } : component);
     }
-    window.__HOI4_DOCUMENTATION_STATE__ = fixture;
+    window.__HOI4_DOCUMENTATION_STATE__ = fixture && window.__HOI4_FIXTURE_PATCH__ ? patchFixture(fixture, window.__HOI4_FIXTURE_PATCH__) : fixture;
   }
 
   createRoot(document.getElementById("root")!).render(

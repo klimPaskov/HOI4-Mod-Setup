@@ -630,15 +630,16 @@ export default function App() {
   const maintenanceReviewKey = useRef("");
   maintenanceReviewKey.current = JSON.stringify([state.screen, state.sourceMode, state.pinnedRef, state.identity.projectRoot, state.scanContext?.scanId, state.aiProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint]);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [scanComplete, setScanComplete] = useState(false);
-  const [scanError, setScanError] = useState<string>();
-  const [scanProgress, setScanProgress] = useState<ScanProgress>(INITIAL_SCAN_PROGRESS);
-  const [scanRequestId, setScanRequestId] = useState<string>();
+  const fixtureScan = import.meta.env.DEV ? window.__HOI4_FIXTURE_SCAN__ : undefined;
+  const [scanComplete, setScanComplete] = useState(fixtureScan?.complete ?? false);
+  const [scanError, setScanError] = useState<string | undefined>(fixtureScan?.error);
+  const [scanProgress, setScanProgress] = useState<ScanProgress>(() => ({ ...INITIAL_SCAN_PROGRESS, ...fixtureScan?.progress }));
+  const [scanRequestId, setScanRequestId] = useState<string | undefined>(fixtureScan?.canCancel ? "fixture-scan" : undefined);
   const [scanCancellationRequested, setScanCancellationRequested] = useState(false);
-  const [scanPartial, setScanPartial] = useState(false);
-  const [scanLimitsHit, setScanLimitsHit] = useState<string[]>([]);
-  const [selectedFinding, setSelectedFinding] = useState("localisation");
-  const [findings, setFindings] = useState<ScanFinding[]>([]);
+  const [scanPartial, setScanPartial] = useState(fixtureScan?.partial ?? false);
+  const [scanLimitsHit, setScanLimitsHit] = useState<string[]>(fixtureScan?.limitsHit ?? []);
+  const [selectedFinding, setSelectedFinding] = useState(fixtureScan?.findings?.[0]?.id ?? "localisation");
+  const [findings, setFindings] = useState<ScanFinding[]>(fixtureScan?.findings ?? []);
   const [semanticAnalysisPending, setSemanticAnalysisPending] = useState(false);
   const [semanticProgressStage, setSemanticProgressStage] = useState<"preparing" | "analyzing" | "validating">("preparing");
   const [semanticProgressStartedAt, setSemanticProgressStartedAt] = useState<number>();
@@ -786,6 +787,8 @@ export default function App() {
   }, [state.mode, state.identity.projectId, state.projectPathsOverridden]);
 
   useEffect(() => {
+    // A development fixture supplies the scan screens' own state, so it is never rescanned.
+    if (import.meta.env.DEV && window.__HOI4_FIXTURE_SCAN__) return;
     if (state.screen === "scan" && state.mode === "existing") {
       setScanComplete(false);
       setScanError(undefined);

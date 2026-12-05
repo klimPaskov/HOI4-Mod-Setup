@@ -54,7 +54,7 @@ const manifestComponents = [
   component("mcp.hoi4_agent_tools", "HOI4 Agent Tools MCP", "HOI4 modding tools", "mcp", 0, true, ["windows"]),
   component("docs.mcp_integration", "HOI4 Agent Tools integration guide", "Capability, evidence, recovery, and troubleshooting contract", "documentation", 1),
   component("wiki.snapshot", "HOI4 wiki (kit)", "A local reference installed under hoi4_wiki/", "documentation", 586),
-  component("workflow.3d", "3D models workflow", "Optional Meshy and bounded Blender adapter workflow", "workflow", 10, true, ["windows"]),
+  component("workflow.3d", "3D models workflow", "Optional Meshy and bounded Blender adapter workflow", "workflow", 10, true),
   component("workflow.super_events", "Super Events workflow", "Reusable event popup, templates, examples, and assets", "workflow", 9, true),
   component("workflow.live_testing", "Live testing", "Choose a provider for testing the running game", "workflow", 2, true),
   component("workflow.portraits.core", "Complete portrait production contract", "Grounded source, generated portraits, processing, wiring, manifest, and handoff contract.", "skill", 1, true),
