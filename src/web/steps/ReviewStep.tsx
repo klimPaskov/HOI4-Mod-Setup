@@ -26,7 +26,7 @@ interface Props {
   keepOwnFiles?: boolean;
   descriptorValid?: boolean;
   /** The mod the ZIP is for, shown when a setup is made for a new mod. */
-  summary?: { name: string; id: string };
+  summary?: { name: string; id: string; componentNames?: Record<string, string> };
 }
 
 /** The mod's own files, which a setup generates a stand-in for. */
@@ -103,6 +103,8 @@ export default function ReviewStep(props: Props) {
   const updated = count("update") + count("restore");
   const skipped = count("unchanged") + count("modified") + count("release") + own.length;
   const writes = entries.filter((entry) => entry.action === "create" || entry.action === "update" || entry.action === "restore");
+  // The components whose files go into the ZIP, by their names.
+  const chosenComponents = [...new Set(writes.map((entry) => entry.component_id))].sort((left, right) => (summary?.componentNames?.[left] ?? left).localeCompare(summary?.componentNames?.[right] ?? right));
   const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} addsAgents={entries.some((item) => item.path === "AGENTS.md" && item.action === "create")} />;
   return (
     <div className="stack">
@@ -112,7 +114,15 @@ export default function ReviewStep(props: Props) {
           <dl className="identity-summary-facts">
             <div><dt>Mod</dt><dd>{summary.name} <span className="mono">({summary.id})</span></dd></div>
             <div><dt>Files in the ZIP</dt><dd>{writes.length.toLocaleString()} files, {formatBytes(writes.reduce((total, entry) => total + entry.size, 0))}</dd></div>
-            <div><dt>Setup components</dt><dd>{new Set(writes.map((entry) => entry.component_id)).size}</dd></div>
+            <div>
+              <dt>Setup components</dt>
+              <dd>
+                <details className="web-component-names">
+                  <summary className="details">{chosenComponents.length} components</summary>
+                  <ul>{chosenComponents.map((id) => <li key={id}>{summary.componentNames?.[id] ?? id}</li>)}</ul>
+                </details>
+              </dd>
+            </div>
           </dl>
         </section>
       )}
