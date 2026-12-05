@@ -91,8 +91,10 @@ export type TripoSignInWhen = "now" | "after";
 /** A client's full sign-in line. */
 export function tripoSignInLine(clientId: string, when: TripoSignInWhen): string {
   const how = TRIPO_SIGN_IN[clientId]?.how ?? "";
+  // Where the entry exists the section title already says "Sign in to
+  // Tripo", so the line starts with the verb.
   return when === "now"
-    ? `Now sign in to Tripo: ${how}, then press Check.`
+    ? `${how.charAt(0).toUpperCase()}${how.slice(1)}, then press Check.`
     : `After the install, sign in to Tripo: ${how}, then press Check on the last screen.`;
 }
 
@@ -120,9 +122,12 @@ export const TRIPO_SIGN_IN_WHEN: Record<TripoSignInWhen, string> = {
   after: "After the install you sign in once per client, and the agent checks the connection at its first 3D task.",
 };
 
-/** Check states that mean the user still has to sign in. */
-export function tripoNeedsSignIn(state: string): boolean {
-  return state === "needs_authentication" || state === "listed" || state === "failed";
+/** The colour of a client's check state: green when connected, amber when
+ * the user still has something to do, grey when Setup could not tell. */
+export function tripoCheckTone(state: string): "pass" | "review" | "muted" {
+  if (state === "connected") return "pass";
+  if (["needs_authentication", "pending_approval", "failed", "listed"].includes(state)) return "review";
+  return "muted";
 }
 
 /** What pressing Check does, said next to the button. */
@@ -188,7 +193,8 @@ export function tripoCheckLabel(state: string): string {
     case "failed": return "Not connected";
     case "listed": return "Listed";
     case "not_found": return "Not found";
-    case "manual": return "Check in the client";
+    case "manual":
+    case "unavailable": return "Could not ask this client";
     default: return "Could not check";
   }
 }

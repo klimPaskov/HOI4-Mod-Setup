@@ -164,8 +164,8 @@ project files for a ChatGPT project.
     **Check** first asks Tripo's server from this computer, without signing
     in. Then, for Claude Code, Codex and Gemini CLI, it runs the client's own
     read-only `mcp list` command in the mod folder and shows Connected, Not
-    signed in yet (with the sign-in line again), Pending approval or Not
-    found. It asks again on every press, so Check right after signing in
+    signed in yet, Pending approval or Not found next to the client's name.
+    It asks again on every press, so Check right after signing in
     shows Connected without restarting Setup. Listing its servers can
     start the mod's own tool servers for a moment. When the command fails,
     the step says Setup could not ask the client. Cursor, Antigravity and

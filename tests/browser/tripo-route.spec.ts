@@ -100,20 +100,27 @@ test("the Ready screen signs in now: Check says not signed in yet, then Connecte
   await fakeBridge(page, [beforeSignIn, afterSignIn]);
   // The 3D workflow is installed, so its readiness row passes.
   await openScene(page, "ready", `(f) => ({ meshSelected: true, selectedComponents: [...f.selectedComponents, "workflow.3d"], ${clients}, readiness: { ...f.readiness, checks: f.readiness.checks.map((check) => check.id === "workflow.3d" ? { ...check, status: "pass", message: "Ready" } : check) } })`);
-  const block = page.getByRole("group", { name: "Now sign in to Tripo" });
+  const block = page.getByRole("group", { name: "Sign in to Tripo" });
   await expect(block).toBeVisible();
+  // The title says it once. Each line starts with the verb.
+  await expect(block.getByText(/sign in to Tripo:/i)).toHaveCount(0);
   const claude = block.locator('li[data-client="claude_code"]');
-  await expect(claude.locator(".tripo-sign-in-line")).toHaveText("Now sign in to Tripo: open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
+  await expect(claude.locator(".tripo-sign-in-line")).toHaveText("Open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
+  // Only the client Setup cannot ask has a checkbox.
+  await expect(block.getByRole("checkbox")).toHaveCount(1);
+  await expect(block.locator('li[data-client="cursor"]').getByRole("checkbox")).toHaveCount(1);
+  await expect(block.getByRole("button", { name: "Check" })).toHaveCount(1);
   await block.getByRole("button", { name: "Check" }).click();
-  await expect(claude).toContainText("Not signed in yet");
-  // The same line again, right under the result.
-  await expect(claude.locator(".tripo-sign-in-line")).toHaveCount(2);
+  await expect(claude.locator(".tripo-client-head")).toContainText("Not signed in yet");
+  await expect(block.getByRole("status")).toContainText("Tripo server reachable");
+  // The instruction is not printed again.
+  await expect(claude.locator(".tripo-sign-in-line")).toHaveCount(1);
+  await expect(claude).not.toContainText("Do this, then press Check again");
   await capture(page, "new-ready-tripo.png");
   await block.getByRole("button", { name: "Check" }).click();
-  await expect(claude).toContainText("Connected");
+  await expect(claude.locator(".tripo-client-head")).toContainText("Connected");
   await expect(claude).not.toContainText("Not signed in yet");
-  await expect(claude.locator(".tripo-sign-in-line")).toHaveCount(1);
-  await expect(block.locator('li[data-client="codex"]')).toContainText("Connected");
+  await expect(block.locator('li[data-client="codex"] .tripo-client-head')).toContainText("Connected");
   await capture(page, "new-ready-connected.png");
 });
 
@@ -124,7 +131,7 @@ test("Update and repair shows the installed route and lets the user switch it", 
   const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
   await expect(group).toBeVisible();
   await expect(group.getByRole("radio", { name: /Tripo MCP \(recommended\)/ })).toBeChecked();
-  await expect(group.locator('li[data-client="claude_code"] .tripo-sign-in-line')).toHaveText(/^Now sign in to Tripo: /);
+  await expect(group.locator('li[data-client="claude_code"] .tripo-sign-in-line')).toHaveText(/^Open a terminal in the mod folder/);
   await expect(group.getByRole("button", { name: "Check" })).toBeVisible();
   await capture(page, "new-update-3d.png");
   await group.getByRole("radio", { name: /Tripo website/ }).check();
