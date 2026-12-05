@@ -171,18 +171,12 @@ for (const scene of scenes) {
   });
 }
 
-const UNDO_LABEL = "button: Undo changesReturn the project to the state it had before this setup b";
-const CONTINUE_LABEL = "button: Continue setupCheck the prepared files again and continue where setup ";
 // Controls that legitimately change nothing on screen in the fixture (they act
 // on the native side, which the browser fixture does not have).
 const expectedDead: Record<string, string[]> = {
-  "conflict-resolved": ["button: Keep current", "button: Use new", "button: Merge", "button: Keep both", "button: Skip"],
-  "recovery-no-error": [UNDO_LABEL],
-  "recovery-rollback": [UNDO_LABEL],
+  "conflict-resolved": ["button: Use new", "button: Merge", "button: Keep both", "button: Skip"],
   "recovery-picker": ["button: Choose another project"],
   "recovery-picker-chosen": ["button: Choose another project"],
-  "recovery-python": [CONTINUE_LABEL],
-  "recovery-resume": [CONTINUE_LABEL],
 };
 
 // Regression checks for faults the audit found and fixed.
