@@ -436,6 +436,8 @@ async function clientPackagesFlow() {
   const before = await readLock();
   await openMaintenance("pinned_commit", pins.candidate.sourceRevision);
   await reviewProject();
+  // Since 1.0 the coding clients live on the "Add or remove parts" task, which also has Check for updates.
+  await showMaintenanceTask("Add or remove parts");
   await expect(page.getByText(/Installed but not in this source version:/)).toBeVisible({ timeout: 180_000 });
   await record("clients-unavailable-in-latest");
   await page.getByRole("button", { name: /^Check for updates/ }).click();
