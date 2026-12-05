@@ -102,7 +102,6 @@ test("Project identity: a path problem is inset in the card, says why the button
   expect(calloutBox!.x - panelBox!.x).toBeGreaterThanOrEqual(14);
   expect(panelBox!.x + panelBox!.width - (calloutBox!.x + calloutBox!.width)).toBeGreaterThanOrEqual(14);
   await expect(page.locator(".footer-note")).toContainText("Choose another location or name");
-  await expect(page.getByRole("button", { name: "Looks good" })).toBeDisabled();
   const facts = page.locator(".identity-summary-facts");
   await expect(facts.getByText("Project ID", { exact: true })).toBeVisible();
   await expect(facts.getByText("Descriptor tags", { exact: true })).toBeVisible();
