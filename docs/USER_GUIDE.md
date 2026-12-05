@@ -236,7 +236,10 @@ export. See the [source-packaging guide](33_chatgpt_source_packaging.md).
 
 Open **Manage an existing project** to update or repair setup files, change
 coding clients or the portrait provider, add workflows, remove components, or
-recover an interrupted installation.
+recover an interrupted installation. The screen opens on three tasks:
+**Update everything**, **Repair installation** and **Add or remove parts**.
+**Recover interrupted setup** and **Remove components** are the two links
+below them, and **Installed parts** lists what the project has.
 
 **Update source** defaults to **Latest verified source**, including for projects
 installed from an older pin. Choose a commit or release to pin instead, then
