@@ -1174,6 +1174,8 @@ pub fn run() {
             meshy_credential_status,
             remove_meshy_credential,
             run_3d_health_check,
+            tripo_mcp_status,
+            tripo_mcp_check,
             inspect_local_portrait_provider,
             install_local_portrait_workflows,
             run_mcp_health_check,
@@ -4086,6 +4088,57 @@ fn mcp_client_launch(
     launch_with_node(target, platform, node.as_ref())
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TripoMcpCheck {
+    reachability: crate::tripo_check::Reachability,
+    clients: Vec<crate::tripo_check::ClientCheck>,
+}
+
+/// An existing project folder for the Tripo commands, or `None` for a mod
+/// folder Setup has not created yet.
+fn tripo_project_root(project_root: Option<String>) -> Result<Option<PathBuf>, String> {
+    let Some(project_root) = project_root.filter(|root| !root.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let (root, exists) =
+        validate_project_root_or_destination(Path::new(&project_root)).map_err(command_error)?;
+    Ok(exists.then_some(root))
+}
+
+/// The selected clients whose project MCP file already holds a `tripo`
+/// entry, so Update and repair shows the installed Tripo route.
+#[tauri::command(async)]
+async fn tripo_mcp_status(
+    project_root: Option<String>,
+    client_ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    run_blocking_command("tripo-mcp-status", move || {
+        Ok(match tripo_project_root(project_root)? {
+            Some(root) => crate::tripo_check::configured_clients(&root, &client_ids),
+            None => Vec::new(),
+        })
+    })
+    .await
+}
+
+/// The two-level Tripo MCP check: Setup's own reachability request, then
+/// each client's read-only list command where one exists.
+#[tauri::command(async)]
+async fn tripo_mcp_check(
+    project_root: Option<String>,
+    client_ids: Vec<String>,
+) -> Result<TripoMcpCheck, String> {
+    run_blocking_command("tripo-mcp-check", move || {
+        let root = tripo_project_root(project_root)?;
+        Ok(TripoMcpCheck {
+            reachability: crate::tripo_check::probe(hoi4_setup_core::tripo_mcp::SERVER_URL),
+            clients: crate::tripo_check::check_clients(root.as_deref(), &client_ids),
+        })
+    })
+    .await
+}
+
 #[tauri::command(async)]
 async fn run_mcp_health_check(project_root: String) -> Result<WorkflowHealthResult, String> {
     run_blocking_command("mcp-health-check", move || {
@@ -5531,6 +5584,7 @@ async fn build_maintenance_plan(
     live_testing: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
     mesh_motion_library: Option<bool>,
+    tripo_route: Option<String>,
 ) -> Result<InstallationPlan, String> {
     run_maintenance_command(move || {
         build_maintenance_plan_blocking(
@@ -5546,9 +5600,28 @@ async fn build_maintenance_plan(
             live_testing,
             update_source,
             mesh_motion_library,
+            tripo_route,
         )
     })
     .await
+}
+
+/// The Tripo route a maintenance plan applies to client MCP files: the user's
+/// choice while the 3D workflow stays installed, otherwise nothing (a full
+/// removal takes the entry out with the installer's other routes).
+fn maintenance_tripo_route(
+    mode: &str,
+    maintenance_components: &[String],
+    choice: Option<&str>,
+) -> Option<bool> {
+    if mode == "remove" || !maintenance_components.iter().any(|id| id == "workflow.3d") {
+        return None;
+    }
+    match choice {
+        Some("mcp") => Some(true),
+        Some("website") => Some(false),
+        _ => None,
+    }
 }
 
 async fn run_maintenance_command<T, F>(work: F) -> Result<T, String>
@@ -5576,10 +5649,19 @@ fn build_maintenance_plan_blocking(
     live_testing_value: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
     motion_library: Option<bool>,
+    tripo_route_choice: Option<String>,
 ) -> Result<InstallationPlan, AppError> {
     if update_source.is_some() && mode != "update" {
         return Err(AppError::InvalidInput(
             "Only Update can change the source policy".into(),
+        ));
+    }
+    if tripo_route_choice
+        .as_deref()
+        .is_some_and(|route| !matches!(route, "mcp" | "website"))
+    {
+        return Err(AppError::InvalidInput(
+            "the Tripo route must be mcp or website".into(),
         ));
     }
     let root =
@@ -6019,6 +6101,16 @@ fn build_maintenance_plan_blocking(
                     } else {
                         desired_bytes
                     };
+                let desired_bytes = hoi4_setup_core::tripo_mcp::adapt_client_config(
+                    &desired_bytes,
+                    &destination,
+                    &coding_environment_selection,
+                    maintenance_tripo_route(
+                        &mode,
+                        &maintenance_components,
+                        tripo_route_choice.as_deref(),
+                    ),
+                )?;
                 Ok(LockedFile {
                     path: destination,
                     location_scope: Some("project".into()),
@@ -6757,7 +6849,7 @@ fn build_maintenance_plan_blocking(
             } else {
                 bytes
             };
-            if let (Some(manifest), Some(selection)) = (
+            let bytes = if let (Some(manifest), Some(selection)) = (
                 image_generation_manifest.as_ref(),
                 selected_image_generation.as_ref(),
             ) {
@@ -6770,10 +6862,20 @@ fn build_maintenance_plan_blocking(
                     &coding_environment_selection,
                     &root,
                     selected_live_testing.as_ref().unwrap(),
-                )
+                )?
             } else {
-                Ok(bytes)
-            }
+                bytes
+            };
+            hoi4_setup_core::tripo_mcp::adapt_client_config(
+                &bytes,
+                &operation.destination,
+                &coding_environment_selection,
+                maintenance_tripo_route(
+                    &mode,
+                    &maintenance_components,
+                    tripo_route_choice.as_deref(),
+                ),
+            )
         };
         let mut bytes = adapt_for_operation(&source_bytes)?;
         // An instruction file the setup adapted: rebuild what the old source

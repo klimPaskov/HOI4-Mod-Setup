@@ -384,6 +384,15 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .workflow-provider-panel .radio-option small { line-height: 1.45; }
 .workflow-provider-fields, .workflow-provider-summary { min-width: 0; display: grid; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .workflow-provider-summary { line-height: 1.5; }
+.workflow-provider-panel .tripo-route .radio-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+.tripo-route .workflow-resource-note { padding: 0; }
+.tripo-route > .workflow-provider-summary { padding: 10px 0 0; }
+.tripo-route ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.tripo-route li { min-width: 0; display: grid; gap: 4px; line-height: 1.5; overflow-wrap: anywhere; }
+.tripo-route li small { color: #c3d2eb; }
+.tripo-client-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tripo-confirm { display: flex; align-items: center; gap: 8px; }
+.tripo-route > .button { justify-self: start; }
 .workflow-provider-summary .status { justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; }
 .workflow-provider-summary > :where(span, small, code) { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .radio-row > .status { margin-left: auto; }

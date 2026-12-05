@@ -133,8 +133,43 @@ project files for a ChatGPT project.
     humanoid animations, about 6 MB. Source versions without this feature skip
     it. Update and Repair keep your choice.
   - **Tripo** is recommended because it gives better, more reliable results and
-    is tested more. It works in your own browser and needs no key here. The
-    sign-up link in the app is the maintainer's invite link.
+    is tested more. The sign-up link in the app is the maintainer's invite
+    link. Choose how the agent reaches Tripo:
+    - **Tripo MCP** (the default): the agent makes the model, rig and
+      animations by direct tool calls. Setup adds one `tripo` entry with the
+      address `https://msapi.tripo3d.ai/mcp` to the project MCP file of each
+      selected client that supports it (Claude Code, Codex, Cursor,
+      Antigravity, Gemini CLI, Kiro, Qwen Code, OpenCode, Kilo Code and Grok
+      Build). Every other entry in the file stays. Setup stores no key: each
+      client signs in to Tripo once and keeps its own sign-in. The step shows
+      the sign-in line for each client, for example `claude mcp login tripo`
+      in a terminal in the mod folder. In Claude Code a project server reads
+      Pending approval until you approve it in an interactive session, and
+      `claude -p` cannot sign in. Codex reads project servers only in a
+      trusted project.
+    - **Tripo website**: cheaper, because preset animations, free trials and
+      free retries are free only on the website. It is slower and needs
+      Chrome. The agent drives your browser (Claude in Chrome) or guides
+      you. Setup writes no `tripo` entry, and the agent uses the website.
+
+    **Check** first asks Tripo's server from this computer, without signing
+    in. Then, for Claude Code, Codex and Gemini CLI, it runs the client's own
+    read-only `mcp list` command in the mod folder and shows Connected, Needs
+    authentication, Pending approval or Not found. Cursor, Antigravity and the
+    other clients have no such command: open their MCP page, press
+    Authenticate, then come back and tick the confirmation. At the first 3D
+    task the agent checks its own tool list again with one free, read-only
+    call.
+
+    Qoder, GitHub Copilot, Aider and the clients you set up by hand (Devin
+    Desktop, Augment, Cline and Continue) use the website route, and the step
+    says why. For a client you set up by hand you can add the address as a
+    Streamable HTTP server with OAuth on and no client id.
+
+    Update and repair shows the route that is installed (MCP when a client's
+    file holds a `tripo` entry) and can switch it. Removing the setup removes
+    the entry. To also drop a client's stored Tripo sign-in, use its own sign
+    out, for example `claude mcp logout tripo`.
   - **Meshy** is fully supported for every kind of model. Its key is optional
     and stays in your computer's credential vault.
 

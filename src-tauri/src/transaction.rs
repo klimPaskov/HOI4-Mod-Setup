@@ -9147,6 +9147,14 @@ pub fn installer_mcp_server_ids(lock: &InstallationLock) -> Vec<String> {
         "hoi4_live_tools" => ids.push("hoi4-live".into()),
         _ => {}
     }
+    // The 3D workflow's Tripo MCP route. The client keeps its own sign-in.
+    if lock
+        .components
+        .iter()
+        .any(|component| component.id == "workflow.3d")
+    {
+        ids.push(hoi4_setup_core::tripo_mcp::SERVER_ID.into());
+    }
     ids.sort();
     ids.dedup();
     ids
@@ -10922,7 +10930,8 @@ my tweak
                 "clausewitz_linux",
                 "hoi4_agent_tools",
                 "hoi4_image_fal_ai",
-                "hoi4_image_gptimage"
+                "hoi4_image_gptimage",
+                "tripo"
             ]
         );
         let revision = lock.source.revision.clone();
@@ -10933,6 +10942,7 @@ my tweak
                 "hoi4_image_gptimage": {"command": "node", "args": [], "cwd": "."},
                 "hoi4_image_fal_ai": {"command": "python", "args": [], "cwd": "."},
                 "clausewitz_linux": {"command": "wsl.exe", "args": [], "cwd": "."},
+                "tripo": {"httpUrl": "https://msapi.tripo3d.ai/mcp"},
                 "hoi4_image_custom": {"command": "user-tool"}
             }
         }))

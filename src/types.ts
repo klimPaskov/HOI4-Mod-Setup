@@ -457,6 +457,20 @@ export interface OpenInCodexResult {
   message: string;
 }
 
+/** How the agent reaches Tripo: its MCP server (default) or the website. */
+export type TripoRoute = "mcp" | "website";
+
+export interface TripoMcpClientCheck {
+  clientId: string;
+  state: "connected" | "needs_authentication" | "pending_approval" | "failed" | "listed" | "not_found" | "unavailable" | "manual" | string;
+  detail: string;
+}
+
+export interface TripoMcpCheck {
+  reachability: { reachable: boolean; detail: string };
+  clients: TripoMcpClientCheck[];
+}
+
 export interface WorkflowHealthResult {
   status: "ready" | "incomplete" | string;
   exit_code?: number | null;
@@ -847,6 +861,10 @@ export interface WizardState {
   selectedComponents: string[];
   components: ComponentRow[];
   meshSelected: boolean;
+  /** The Tripo route under the 3D toggle. Unset means the MCP route, the default. */
+  tripoRoute?: TripoRoute;
+  /** The project folder whose installed Tripo route was read, so a later read never overrides a choice. */
+  tripoRouteReadFor?: string;
   /** The 3D workflow's humanoid motion library sub-step; unset means ticked. */
   meshMotionLibrary?: boolean;
   superEventsSelected: boolean;

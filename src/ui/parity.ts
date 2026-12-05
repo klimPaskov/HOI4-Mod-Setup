@@ -65,6 +65,7 @@ export const DESKTOP_ONLY_COMMANDS: Record<string, string[]> = {
   "Installs or starts programs and servers on the computer.": ["imagegen_sign_in_status", "imagegen_sign_in", "imagegen_login_risk_note", "imagegen_doctor", "run_3d_health_check", "inspect_local_portrait_provider", "install_local_portrait_workflows", "run_mcp_health_check", "check_installation_requirements", "run_agent_setup", "open_in_codex", "open_in_coding_environment", "detect_coding_environments"],
   "Changes the project folder in place, or recovers that change.": ["suggest_project_paths", "apply_installation", "rollback_installation", "read_transaction_journal", "find_interrupted_transaction", "resume_installation", "discard_installation_staging"],
   "Runs Git on the computer.": ["git_online_prepare", "git_online_action"],
+  "Reads the mod folder's client MCP files and runs each client's own MCP list command for the 3D workflow's Tripo route.": ["tripo_mcp_status", "tripo_mcp_check"],
   "Updates the installed app. The web edition is always the deployed version.": ["app_info", "app_update_check", "app_update_install"],
 };
 
