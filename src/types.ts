@@ -847,6 +847,8 @@ export interface WizardState {
   selectedComponents: string[];
   components: ComponentRow[];
   meshSelected: boolean;
+  /** The 3D workflow's humanoid motion library sub-step; unset means ticked. */
+  meshMotionLibrary?: boolean;
   superEventsSelected: boolean;
   portraitPipeline: PortraitPipelineState;
   meshKeyDraft: string;

@@ -216,6 +216,35 @@ pub fn search(roots: &Roots, platform: Platform) -> Search {
     result
 }
 
+/// Interpreters the 3D bootstrap may run on macOS and Linux, newest first by
+/// name. Unlike [`search`] this follows links (Homebrew's `python3.13` is one)
+/// and returns the resolved file. The caller runs each to check its version.
+pub fn posix_three_d_candidates(roots: &Roots, platform: Platform) -> Vec<PathBuf> {
+    let mut directories = roots.path_dirs.clone();
+    // A desktop app starts with a short PATH, so name the usual folders too.
+    directories.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for name in ["python3.13", "python3.12", "python3.11", "python3"] {
+        paths.extend(
+            directories
+                .iter()
+                .filter(|directory| directory.is_absolute())
+                .map(|directory| directory.join(name)),
+        );
+    }
+    paths.extend(known_locations(roots, platform));
+    let mut found = Vec::new();
+    for path in paths {
+        let Ok(canonical) = fs::canonicalize(path) else {
+            continue;
+        };
+        if canonical.is_file() && !found.contains(&canonical) {
+            found.push(canonical);
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,6 +322,30 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(search(&roots, Platform::Windows).candidates.len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_3d_search_follows_links_and_prefers_versioned_names() {
+        let root = tempfile::tempdir().unwrap();
+        let cellar = root.path().join("cellar/python3.12");
+        touch(&cellar);
+        let plain = root.path().join("bin/python3");
+        touch(&plain);
+        std::os::unix::fs::symlink(&cellar, root.path().join("bin/python3.12")).unwrap();
+        let roots = Roots {
+            path_dirs: vec![root.path().join("bin")],
+            ..Default::default()
+        };
+        for platform in [Platform::Macos, Platform::Linux] {
+            let found = posix_three_d_candidates(&roots, platform);
+            let position = |path: &Path| {
+                let wanted = fs::canonicalize(path).unwrap();
+                found.iter().position(|candidate| *candidate == wanted)
+            };
+            assert!(position(&cellar) < position(&plain));
+            assert!(position(&cellar).is_some());
+        }
     }
 
     #[cfg(unix)]

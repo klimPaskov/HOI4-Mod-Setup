@@ -1027,6 +1027,11 @@ pub struct InstallationPlan {
     pub portrait_pipeline: Option<PortraitPipelineConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_generation: Option<ImageGenerationSelection>,
+    /// The 3D workflow's humanoid motion library sub-step. `None` when the 3D
+    /// workflow was never chosen, or for records written before the choice existed
+    /// (read as ticked).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub three_d_motion_library: Option<bool>,
     #[serde(default)]
     pub live_testing: Option<LiveTestingSelection>,
     pub operations: Vec<PlanOperation>,
@@ -1163,6 +1168,11 @@ pub struct InstallationLock {
     pub portrait_pipeline: Option<PortraitPipelineConfig>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_generation: Option<ImageGenerationSelection>,
+    /// The 3D workflow's humanoid motion library sub-step. `None` when the 3D
+    /// workflow was never chosen, or for records written before the choice existed
+    /// (read as ticked).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub three_d_motion_library: Option<bool>,
     #[serde(default)]
     pub live_testing: Option<LiveTestingSelection>,
     pub local_modifications: Vec<LocalModification>,

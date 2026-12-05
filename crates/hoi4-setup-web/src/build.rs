@@ -247,6 +247,7 @@ impl Pipeline {
                 bytes,
                 mcp_selected,
                 None,
+                self.chosen.platform,
                 super_events_selected,
                 &self.chosen.portrait,
             )
