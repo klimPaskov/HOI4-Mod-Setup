@@ -136,6 +136,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [scan, setScan] = useState<ScanSummary | null>(null);
   const [busy, setBusy] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The error came from the step's main button, so Try again can repeat it.
+  const [retryable, setRetryable] = useState(false);
+  const mainButton = useRef(false);
   const [sourceMode, setSourceMode] = useState<SourceMode>("latest");
   const [sourceRef, setSourceRef] = useState("");
   const [source, setSource] = useState<ResolvedSource | null>(null);
@@ -146,6 +149,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [identity, setIdentity] = useState<Identity>({ displayName: "", projectId: "", description: "", author: "", primaryNamespace: "", scriptPrefix: "", descriptorTags: [] });
   const [edited, setEdited] = useState<Set<keyof Identity>>(new Set());
   const [thumbnail, setThumbnail] = useState<string | null>(null);
+  // The added image the thumbnail was made from, so its row can say so.
+  const [thumbnailId, setThumbnailId] = useState<string | null>(null);
   const [assistantId, setAssistantId] = useState(BROWSER_PROVIDERS[0].id);
   const assistantProvider = BROWSER_PROVIDERS.find((item) => item.id === assistantId) ?? BROWSER_PROVIDERS[0];
   const [assistantModel, setAssistantModel] = useState(BROWSER_PROVIDERS[0].defaultModel);
@@ -224,10 +229,17 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     return () => window.removeEventListener("beforeunload", warn);
   }, [workInProgress]);
   useEffect(() => headingRef.current?.focus(), [step]);
+  // An error belongs to the step it happened on.
+  useEffect(() => {
+    setError(null);
+    setAssistantFailed(false);
+  }, [step]);
 
   const existingSetup = scan?.existing_setup?.valid ? scan.existing_setup : null;
 
   const run = useCallback(async (label: string, task: () => Promise<void>) => {
+    // Read before the first await: the footer sets it only while its handler runs.
+    const fromMainButton = mainButton.current;
     setError(null);
     setAssistantFailed(false);
     setBusy({ label, done: 0, total: 0 });
@@ -235,6 +247,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       await task();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      setRetryable(fromMainButton);
     } finally {
       setBusy(null);
     }
@@ -391,6 +404,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setImages([]);
     setRefused([]);
     setThumbnail(null);
+    setThumbnailId(null);
     setOptional(new Set());
     setAdditional(new Set());
     setImageChoice(null);
@@ -432,6 +446,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     if (!file) return;
     try {
       setThumbnail(await renderCoverPng(await readDataUrl(file), 512));
+      setThumbnailId(null);
     } catch (cause) {
       showError(cause);
     }
@@ -491,6 +506,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
   const takeThumbnail = (image: ContextImageEntry) => run("Making the thumbnail", async () => {
     setThumbnail(await renderCoverPng(image.dataUrl, 512));
+    setThumbnailId(image.id);
   });
 
   const assistantName = provenance ? (BROWSER_PROVIDERS.find((item) => item.id === provenance.provider)?.label ?? provenance.provider).replace(/ API key$/, "") : "";
@@ -556,7 +572,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     }
   };
   const usesAssistant = !(kind === "existing" && existingSetup && maintenance);
-  const startProblem = kind === null ? "Choose a new mod or an existing mod folder." : kind === "existing" && !scan ? "Choose the mod folder." : usesAssistant ? assistantProblem : null;
+  // A source version other than the latest needs its commit or release named.
+  const sourceProblem = sourceMode !== "latest" && !sourceRef.trim() && (usesAssistant || maintenance === "update")
+    ? sourceMode === "pinned_commit" ? "Enter the commit ID under Setup source, or choose the latest version." : "Enter the release tag under Setup source, or choose the latest version."
+    : null;
+  const startProblem = kind === null ? "Choose a new mod or an existing mod folder." : kind === "existing" && !scan ? "Choose the mod folder." : usesAssistant ? assistantProblem ?? sourceProblem : sourceProblem;
   const briefProblem = !identity.displayName.trim() ? "Enter the mod name." : !brief.trim() ? "Describe the mod in a sentence or two." : null;
 
   const contextEvidence = (): ApprovedEvidence[] => documents.filter((entry) => entry.include).map(({ document }) => ({
@@ -736,7 +756,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const effectiveImage = useMemo(() => normalizeImageChoice(imageChoice ?? defaultImageChoice(preview), imageProviders), [imageChoice, imageProviders, preview]);
   const portraitsAvailable = Boolean(preview?.components.some((component) => component.id === "workflow.portraits.core"));
   const liveProviders = preview?.live_testing?.providers ?? [];
-  const hasIntegrations = imageProviders.length > 0 || portraitsAvailable || liveProviders.some((provider) => provider.id === "clausewitz_mcp");
+  // Until the source is read the step list assumes the Integrations step, so the
+  // list does not grow by one while the user moves through it.
+  const hasIntegrations = preview ? imageProviders.length > 0 || portraitsAvailable || liveProviders.some((provider) => provider.id === "clausewitz_mcp") : true;
   const integrationsProblem = liveTestingProblem(live, platform) ?? portraitProblem(portrait) ?? imageChoiceProblem(effectiveImage, imageProviders);
 
   const conventionSuggestions = useMemo(() => {
@@ -908,6 +930,16 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const canPickFolder = "webkitdirectory" in HTMLInputElement.prototype;
   const canDropFolder = !touch && typeof DataTransferItem !== "undefined" && "webkitGetAsEntry" in DataTransferItem.prototype;
 
+  /** Run a footer action as the step's main button, so a failure can be retried. */
+  const asMain = (action: () => void) => () => {
+    mainButton.current = true;
+    try {
+      action();
+    } finally {
+      mainButton.current = false;
+    }
+  };
+
   const startContinue = () => {
     if (maintaining && maintenance) startMaintenance(maintenance);
     else if (kind === "existing") analyze();
@@ -917,17 +949,25 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     }
   };
 
+  const mainAction: (() => void) | null = step === "start" ? (startProblem === null ? startContinue : null)
+    : step === "describe" ? (briefProblem === null ? analyze : null)
+    : step === "details" ? (identityProblem === null ? goToComponents : null)
+    : step === "components" ? (hasIntegrations ? null : prepare)
+    : step === "integrations" ? (integrationsProblem === null ? prepare : null)
+    : step === "review" ? download : null;
+
   return (
     <div className="app-shell web-shell">
       <header className="titlebar">
         <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
         <span className="brand-name">HOI4 Mod Setup</span>
         <span className="web-badge">Web edition</span>
-        <a className="web-header-link external-link" href="https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest">Desktop app</a>
+        <a className="web-header-link external-link" href="https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest" target="_blank" rel="noreferrer noopener">Desktop app</a>
       </header>
       <div className="workspace">
         <nav className="phase-rail" aria-label="Setup steps">
           <div className="rail-label">Setup</div>
+          {stepIndex >= 0 && <p className="web-step-summary" aria-hidden="true">Step {stepIndex + 1} of {steps.length}: {STEP_LABELS[step]}</p>}
           <ol className="web-steps" ref={stepList}>
             {steps.map((item, index) => (
               <li key={item} className={`phase-item${index === stepIndex ? " active" : ""}${index < stepIndex ? " completed" : ""}`} aria-current={index === stepIndex ? "step" : undefined}>
@@ -1059,7 +1099,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     onImage={(id, change) => setImages((current) => current.map((image) => image.id === id ? { ...image, ...change } : image))}
                     onRemoveDocument={(id) => { setDocuments((current) => current.filter((entry) => entry.document.id !== id)); resetAnalysis(); }}
                     onRemoveImage={(id) => setImages((current) => current.filter((image) => image.id !== id))}
-                    onThumbnail={takeThumbnail} assistantName={assistantLabel} disabled={busy !== null} />
+                    onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantLabel} disabled={busy !== null} />
                 )}
                 {!maintaining && (
                   <details className="web-source">
@@ -1085,7 +1125,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   onImage={(id, change) => setImages((current) => current.map((image) => image.id === id ? { ...image, ...change } : image))}
                   onRemoveDocument={(id) => { setDocuments((current) => current.filter((entry) => entry.document.id !== id)); resetAnalysis(); }}
                   onRemoveImage={(id) => setImages((current) => current.filter((image) => image.id !== id))}
-                  onThumbnail={takeThumbnail} assistantName={assistantLabel} disabled={busy !== null} />
+                  onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantLabel} disabled={busy !== null} />
               </Screen>
             )}
 
@@ -1140,7 +1180,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       {thumbnail ? "Change image" : "Use an image as the thumbnail"}
                       <input type="file" accept="image/png,image/jpeg,image/webp" className="visually-hidden" onChange={chooseThumbnail} />
                     </label>
-                    {thumbnail && <button type="button" className="text-button" onClick={() => setThumbnail(null)}>Remove</button>}
+                    {thumbnail && <button type="button" className="text-button" onClick={() => { setThumbnail(null); setThumbnailId(null); }}>Remove</button>}
                   </div>
                 </div>
               </Screen>
@@ -1162,7 +1202,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       return (
                         <label key={component.id} className="check-row">
                           <input type="checkbox" disabled={desktopOnly} checked={optional.has(component.id)} onChange={(event) => setOptional((current) => { const next = new Set(current); if (event.target.checked) next.add(component.id); else next.delete(component.id); return next; })} />
-                          <span>{component.display_name}{desktopOnly && <span className="muted"> — {DESKTOP_ONLY_COMPONENTS[component.id]}</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info"> · Recommended by {assistantName}</span>}</span>
+                          <span>{component.display_name}{desktopOnly && <span className="web-desktop-only"> — {DESKTOP_ONLY_COMPONENTS[component.id]}</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info"> · Recommended by {assistantName}</span>}</span>
                         </label>
                       );
                     })}
@@ -1210,7 +1250,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
             {step === "review" && entries && (
               <Screen phase="Review" title={SCREEN_COPY.dryRun.title} sentence={splitConflicts(entries, keepOwnFiles, descriptorValid).decide.length > 0 ? "Your folder already has different versions of some of these files. Choose which to keep; your choice goes into the ZIP." : undefined} headingRef={headingRef}>
-                <ReviewStep keepOwnFiles={keepOwnFiles} descriptorValid={descriptorValid} entries={entries} decisions={decisions} onDecision={(path, decision) => setDecisions((current) => ({ ...current, [path]: decision }))} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} onMerge={previewMerge} onCompare={compare} comparison={comparison} onCloseComparison={() => setComparison(null)} existing={kind === "existing"} removal={removal} layout={layout} onLayout={setLayout} busy={busy !== null} />
+                <ReviewStep summary={kind === "new" ? { name: identity.displayName.trim(), id: identity.projectId } : undefined} keepOwnFiles={keepOwnFiles} descriptorValid={descriptorValid} entries={entries} decisions={decisions} onDecision={(path, decision) => setDecisions((current) => ({ ...current, [path]: decision }))} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} onMerge={previewMerge} onCompare={compare} comparison={comparison} onCloseComparison={() => setComparison(null)} existing={kind === "existing"} removal={removal} layout={layout} onLayout={setLayout} busy={busy !== null} />
               </Screen>
             )}
 
@@ -1225,12 +1265,13 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {busy && (
               <div className="web-progress" role="status" aria-live="polite">
                 <span>{busy.label}{busy.total > 0 ? ` (${busy.done} of ${busy.total})` : "…"}</span>
-                <progress max={busy.total || undefined} value={busy.total ? busy.done : undefined} />
+                <progress max={busy.total || undefined} ref={(element) => { if (element && busy.total) element.value = busy.done; }} />
               </div>
             )}
             {error && (
               <div className="web-error-row">
                 <p className="web-error status-block" role="alert"><span className="status-symbol" aria-hidden="true">!</span> {error}</p>
+                {retryable && mainAction && <button type="button" className="button" disabled={busy !== null} onClick={asMain(mainAction)}>Try again</button>}
                 {assistantFailed && (step === "describe" || step === "details") && <button type="button" className="button" disabled={busy !== null} onClick={() => { setError(null); setStep("start"); }}>Choose another assistant</button>}
                 {/* The only way to type the details: offered once the assistant has failed. */}
                 {assistantFailed && canFillInMyself && (step === "start" || step === "describe") && <button type="button" className="button" disabled={busy !== null} onClick={fillInMyself}>Fill in myself</button>}
@@ -1241,17 +1282,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <footer className="footer-bar">
             <span className="footer-note">
               <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
-              <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`}>{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
+              {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}
+              <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
-              {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={startContinue}>Continue</button>}
-              {step === "describe" && <button type="button" className="button primary" disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={analyze}>Continue</button>}
-              {step === "details" && <button type="button" className="button primary" disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={goToComponents}>Continue</button>}
+              {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
+              {step === "describe" && <button type="button" className="button primary" disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={asMain(analyze)}>Continue</button>}
+              {step === "details" && <button type="button" className="button primary" disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={asMain(goToComponents)}>Continue</button>}
               {step === "components" && (hasIntegrations
                 ? <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={() => setStep("integrations")}>Continue</button>
-                : <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={prepare}>Download and review</button>)}
-              {step === "integrations" && <button type="button" className="button primary" disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={prepare}>Download and review</button>}
-              {step === "review" && <button type="button" className="button primary" disabled={busy !== null} onClick={download}>Download ZIP</button>}
+                : <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={asMain(prepare)}>Download and review</button>)}
+              {step === "integrations" && <button type="button" className="button primary" disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={asMain(prepare)}>Download and review</button>}
+              {step === "review" && <button type="button" className="button primary" disabled={busy !== null} onClick={asMain(download)}>Download ZIP</button>}
               {step === "done" && <button type="button" className="button" onClick={startOver}>Prepare another mod</button>}
             </div>
           </footer>

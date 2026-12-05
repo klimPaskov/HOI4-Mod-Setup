@@ -864,3 +864,127 @@ describe("web edition", () => {
     expect(screen.queryByRole("textbox", { name: "Model" })).toBeNull();
   });
 });
+
+describe("web edition, audit fixes", () => {
+  const steps = () => screen.getAllByRole("listitem").filter((item) => item.classList.contains("phase-item"));
+
+  it("offers Try again after the step's main button failed, and repeats that action", async () => {
+    stubGitHub();
+    let attempts = 0;
+    const { client } = fakeCore({ download: () => { attempts += 1; if (attempts === 1) throw new Error("GitHub stopped answering."); return 1; } });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitHub stopped answering.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    expect(attempts).toBe(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers Try again after the GitHub rate limit, which has no other way forward", async () => {
+    let limited = true;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/Agentic-HOI4-Modding") || url.includes("/commits/")) {
+        if (limited) return new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } });
+        return new Response(JSON.stringify(url.includes("/commits/") ? { sha: COMMIT } : { default_branch: "main" }), { status: 200 });
+      }
+      if (url.includes("raw.githubusercontent.com")) return new Response("{}", { status: 200 });
+      return new Response("{}", { status: 200 });
+    }));
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitHub has stopped answering");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeInTheDocument();
+  });
+
+  it("drops an error when the user leaves the step it belongs to", async () => {
+    stubGitHub();
+    const { client } = fakeCore({ download: () => { throw new Error("SHA-256 mismatch for AGENTS.md"); } });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps the step list at seven steps from the first screen to the Integrations step", async () => {
+    stubGitHub();
+    const { client } = fakeCore({ preview: () => integrationsPreview });
+    render(<WebApp client={client} />);
+    expect(steps()).toHaveLength(7);
+    await describeNewMod();
+    expect(steps()).toHaveLength(7);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
+    expect(steps()).toHaveLength(7);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
+    expect(steps()).toHaveLength(7);
+    expect(screen.getByText("Step 5 of 7: Integrations")).toBeInTheDocument();
+  });
+
+  it("summarises the ZIP of a new mod and leaves out counters that mean nothing for it", async () => {
+    stubGitHub();
+    const { client } = fakeCore({
+      export: () => [
+        { path: "AGENTS.md", component_id: "core", action: "create", incoming_sha256: "a".repeat(64), local_sha256: null, size: 2048 },
+        { path: "descriptor.mod", component_id: "project.descriptor", action: "create", incoming_sha256: "b".repeat(64), local_sha256: null, size: 100 },
+      ],
+    });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    const summary = screen.getByLabelText("What the ZIP holds");
+    expect(summary).toHaveTextContent("Iron Dawn");
+    expect(summary).toHaveTextContent("suggested_id");
+    expect(summary).toHaveTextContent("2 files, 2.1 KB");
+    expect(summary).toHaveTextContent("Setup components2");
+    expect(screen.getByText("Create")).toBeInTheDocument();
+    for (const label of ["Update", "Skip", "Conflicts"]) expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it("shows the Linux command to put the tools on the PATH in a block with a Copy button", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
+    const { default: DoneStep } = await import("./steps/DoneStep");
+    const { nextSteps } = await import("./next-steps");
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} />);
+    const copyButtons = screen.getAllByRole("button", { name: "Copy" });
+    expect(copyButtons.length).toBeGreaterThan(0);
+    const block = copyButtons[copyButtons.length - 1].parentElement!;
+    fireEvent.click(copyButtons[copyButtons.length - 1]);
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]).toBe(block.querySelector("code")!.textContent);
+    expect(written[0]).toContain("export PATH");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("keeps Continue off, and says why, when a source version is chosen without its commit or release", () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    chooseAssistant();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    fireEvent.click(screen.getByText("Setup source"));
+    fireEvent.click(screen.getByRole("radio", { name: "A release" }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute("title", expect.stringContaining("release tag"));
+    fireEvent.change(screen.getByLabelText("Release tag"), { target: { value: "v1.0.0" } });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+});
