@@ -4,6 +4,7 @@ HOI4 Mod Setup follows semantic versioning.
 
 ## Unreleased
 
+- A project folder typed for a new mod is checked at the identity step: a folder that already exists, a missing parent folder and a launcher file in the wrong place are reported there, with what to do. Before, the plan step refused it at the very end with a generic path message. The launcher field now says it is a file named `<id>.mod` beside the project folder.
 - The Meshy runtime check works with a runtime installed by npm 11 or newer. It leaves out only what npm itself writes (`node_modules/.package-lock.json` and the `.bin` command shims), which is also not copied for the run. Every package file is still checked.
 - A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
 

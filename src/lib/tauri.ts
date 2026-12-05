@@ -1,6 +1,6 @@
 import { findingDisplayValue, findingLabel } from "../findings";
 import type { AgentSetupResult, SetupRequirement } from "../types";
-import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult } from "../types";
+import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult } from "../types";
 
 interface RawScanFinding {
   id: string;
@@ -107,6 +107,7 @@ interface TauriCommandMap {
   pick_project_folder: { args: Record<string, never>; result: FolderSelection };
   pick_launcher_folder: { args: Record<string, never>; result: FolderSelection };
   suggest_project_paths: { args: { projectId: string }; result: SuggestedProjectPaths };
+  check_project_location: { args: { projectRoot: string; launcherDescriptorPath: string }; result: ProjectLocationCheck };
   detect_coding_environments: { args: Record<string, never>; result: string[] };
   pick_context_documents: { args: Record<string, never>; result: ContextPick<ContextDocument> };
   pick_context_images: { args: Record<string, never>; result: ContextPick<ContextImage> };
@@ -439,6 +440,11 @@ export async function detectCodingEnvironments(): Promise<string[] | null> {
 
 export async function suggestProjectPaths(projectId: string): Promise<SuggestedProjectPaths | null> {
   return invokeCommand("suggest_project_paths", { projectId });
+}
+
+/** What exists at a typed project folder, so a bad folder is reported at the identity step. */
+export async function checkProjectLocation(projectRoot: string, launcherDescriptorPath: string): Promise<CommandResult<ProjectLocationCheck>> {
+  return invokeCommandResult("check_project_location", { projectRoot, launcherDescriptorPath });
 }
 
 export async function previewSourceManifest(sourceMode: WizardState["sourceMode"], pinnedRef: string): Promise<SourceManifestPreview | null> {

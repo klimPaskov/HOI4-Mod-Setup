@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, liveTestingSelectionValid, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
-import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, checkProjectLocation, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
@@ -13,7 +13,7 @@ vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvi
 
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn() };
+  return { ...actual, applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), checkProjectLocation: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn() };
 });
 
 // jsdom has no canvas; the context image rendering is exercised in images.test.ts.
@@ -55,6 +55,7 @@ beforeEach(() => {
   vi.mocked(buildMaintenancePlanResult).mockResolvedValue({ value: null, error: "Plan fixture stopped." });
   vi.mocked(startCodexLogin).mockResolvedValue(null);
   vi.mocked(suggestProjectPaths).mockResolvedValue(null);
+  vi.mocked(checkProjectLocation).mockResolvedValue({ value: { project_exists: false, launcher_descriptor_exists: false, parent_exists: true, parent: "C:/mods" } });
   vi.mocked(waitForCodexLoginResult).mockResolvedValue({ value: null });
   vi.mocked(checkForAppUpdate).mockResolvedValue({ value: null });
   vi.mocked(installAppUpdate).mockResolvedValue({ value: undefined });
@@ -2333,8 +2334,25 @@ describe("HOI4 Mod Setup wizard", () => {
     // No mod folder was found in this test, so the user picks a location first.
     expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
-    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
+    const modId = within(summary).getByText("Mod ID").parentElement!.querySelector("code")!.textContent;
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
     expect(within(summary).getByText("C:/mods/iron_dawn")).toBeInTheDocument();
+    // A typed folder that already exists is reported here, not at the last step.
+    vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: true, launcher_descriptor_exists: false, parent_exists: true, parent: "C:/mods" } });
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/taken" } });
+    expect((await screen.findAllByText(/A folder already exists there/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    // A folder whose parent is missing says which folder is missing.
+    vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: false, launcher_descriptor_exists: false, parent_exists: false, parent: "C:/missing" } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/missing/${modId}.mod` } });
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/missing/iron_dawn" } });
+    expect((await screen.findAllByText(/The folder C:\/missing does not exist/)).length).toBeGreaterThan(0);
+    // A launcher file named for another mod is refused as you type.
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/other.mod" } });
+    expect((await screen.findAllByText(/The launcher file must be named/)).length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled());
     // One click confirms the edited suggestions and moves on.
     expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
@@ -2346,7 +2364,6 @@ describe("HOI4 Mod Setup wizard", () => {
 
     const edits = [
       { label: "Project folder", field: "projectRoot", value: "C:/mods/iron_dawn_reforged" },
-      { label: "Launcher descriptor path", field: "launcherDescriptorPath", value: "C:/mods/iron_dawn_reforged.mod", disclosure: "Launcher file location" },
       { label: "Author", field: "author", value: "Mod team", disclosure: "Advanced project metadata" },
     ];
     for (const [index, edit] of edits.entries()) {
@@ -2354,7 +2371,7 @@ describe("HOI4 Mod Setup wizard", () => {
       await screen.findByRole("heading", { name: "Project identity" });
       if (edit.disclosure) fireEvent.click(screen.getByText(edit.disclosure));
       fireEvent.change(screen.getByLabelText(edit.label), { target: { value: edit.value } });
-      for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview).toBeDisabled();
+      for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview, `edit ${index} ${edit.label}`).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
       await screen.findByRole("heading", { name: "Coding environments" });
       await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(index + 2));

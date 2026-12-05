@@ -126,6 +126,18 @@ struct SuggestedProjectPaths {
     launcher_descriptor_exists: bool,
 }
 
+/// What is already at the folder a user typed for a new mod, so the identity
+/// step can say so before every other choice is made.
+#[derive(Debug, serde::Serialize)]
+struct ProjectLocationCheck {
+    project_exists: bool,
+    launcher_descriptor_exists: bool,
+    /// The folder the project would be created in exists.
+    parent_exists: bool,
+    /// The parent folder as the user would read it.
+    parent: String,
+}
+
 #[derive(Debug, serde::Serialize)]
 struct SourceManifestPreview {
     schema_version: String,
@@ -966,6 +978,10 @@ fn planning_user_message(error: AppError) -> String {
         AppError::Transaction(_) | AppError::Io(_) | AppError::Merge(_) => {
             "The changes could not be prepared safely. Nothing was changed; try again.".into()
         }
+        AppError::PathSecurity(message) if message.contains("not bound to the latest scan") => {
+            "That project folder already exists and was not scanned for this setup. Go back to Project and choose Import existing mod to change it, or give the new mod a folder that does not exist yet."
+                .into()
+        }
         AppError::PathSecurity(_) => {
             "A project path changed or is not safe to use. Check the project folder and try again."
                 .into()
@@ -1164,6 +1180,7 @@ pub fn run() {
             pick_project_folder,
             pick_launcher_folder,
             suggest_project_paths,
+            check_project_location,
             read_diagnostics,
             pick_context_documents,
             pick_context_images,
@@ -2529,6 +2546,41 @@ fn suggest_project_paths(project_id: String) -> Result<SuggestedProjectPaths, St
         project_root: crate::paths::user_facing_path(&project_root),
         launcher_descriptor_path: crate::paths::user_facing_path(&launcher_descriptor_path),
     })
+}
+
+/// Report what exists at a typed project folder and launcher file. Nothing is
+/// created or read beyond whether the paths exist.
+fn check_project_location_paths(
+    project_root: &str,
+    launcher_descriptor_path: &str,
+) -> Result<ProjectLocationCheck, String> {
+    let root = Path::new(project_root.trim());
+    let launcher = Path::new(launcher_descriptor_path.trim());
+    if project_root.trim().is_empty() || !root.is_absolute() {
+        return Err("Type the full path of the project folder.".into());
+    }
+    if path_has_link_component(root)
+        || (!launcher.as_os_str().is_empty() && path_has_link_component(launcher))
+    {
+        return Err("The folder contains a symlink or junction, which Setup does not follow.".into());
+    }
+    let parent = root
+        .parent()
+        .ok_or_else(|| "The project folder needs a parent folder.".to_string())?;
+    Ok(ProjectLocationCheck {
+        project_exists: root.exists(),
+        launcher_descriptor_exists: !launcher.as_os_str().is_empty() && launcher.exists(),
+        parent_exists: parent.is_dir(),
+        parent: crate::paths::user_facing_path(parent),
+    })
+}
+
+#[tauri::command(async)]
+fn check_project_location(
+    project_root: String,
+    launcher_descriptor_path: String,
+) -> Result<ProjectLocationCheck, String> {
+    check_project_location_paths(&project_root, &launcher_descriptor_path)
 }
 
 #[tauri::command(async)]
@@ -11191,6 +11243,29 @@ developer_instructions = "Work on the named files."
             );
         }
         assert!(requested.iter().any(|id| id == "mcp.hoi4_agent_tools"));
+    }
+
+    #[test]
+    fn project_location_check_reports_existing_and_missing_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("mod_one");
+        std::fs::create_dir(&existing).unwrap();
+        let found = check_project_location_paths(existing.to_str().unwrap(), dir.path().join("mod_one.mod").to_str().unwrap()).unwrap();
+        assert!(found.project_exists && found.parent_exists && !found.launcher_descriptor_exists);
+        let fresh = dir.path().join("mod_two");
+        let fresh_check = check_project_location_paths(fresh.to_str().unwrap(), dir.path().join("mod_two.mod").to_str().unwrap()).unwrap();
+        assert!(!fresh_check.project_exists && fresh_check.parent_exists);
+        let orphan = dir.path().join("missing_parent").join("mod_three");
+        let orphan_check = check_project_location_paths(orphan.to_str().unwrap(), "").unwrap();
+        assert!(!orphan_check.parent_exists);
+        assert!(check_project_location_paths("relative/folder", "").is_err());
+    }
+
+    #[test]
+    fn a_scan_mismatch_tells_the_user_to_import_or_pick_a_new_folder() {
+        let message = planning_user_message(AppError::PathSecurity("project plan is not bound to the latest scan of this root".into()));
+        assert!(message.contains("Import existing mod"));
+        assert!(!message.contains("changed or is not safe"));
     }
 
     #[test]

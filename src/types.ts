@@ -624,6 +624,13 @@ export interface SuggestedProjectPaths {
   launcher_descriptor_exists: boolean;
 }
 
+export interface ProjectLocationCheck {
+  project_exists: boolean;
+  launcher_descriptor_exists: boolean;
+  parent_exists: boolean;
+  parent: string;
+}
+
 export interface InstallationPlanOperation {
   id: string;
   component_id: string;
