@@ -132,8 +132,13 @@ for (const scene of scenes) {
         await page.waitForTimeout(120);
         await page.screenshot({ path: join(out, "shots", `${scene.id}--${size.name}.png`) });
       }
+      // The page scrolls inside .content-scroll, so grow the window to show all of it.
       await page.setViewportSize({ width: 1280, height: 820 });
-      await page.screenshot({ path: join(out, "shots", `${scene.id}--full.png`), fullPage: true });
+      const extra = await page.evaluate(() => { const scroller = document.querySelector<HTMLElement>(".content-scroll"); return scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : 0; });
+      await page.setViewportSize({ width: 1280, height: 820 + Math.min(extra, 3000) });
+      await page.waitForTimeout(120);
+      await page.screenshot({ path: join(out, "shots", `${scene.id}--full.png`) });
+      await page.setViewportSize({ width: 1280, height: 820 });
     }
 
     const controls = await listControls(page);
@@ -168,3 +173,32 @@ for (const scene of scenes) {
 // Controls that legitimately change nothing on screen in the fixture (they act
 // on the native side, which the browser fixture does not have).
 const expectedDead: Record<string, string[]> = {};
+
+// Regression checks for faults the audit found and fixed.
+test.describe("audit fixes", () => {
+  test("the findings review shows readable names and no developer wording", async ({ page }) => {
+    await openScene(page, scenes.find((scene) => scene.id === "import-findings")!);
+    await page.locator("details > summary").filter({ hasText: "input preview" }).click();
+    const text = await page.locator("#root").innerText();
+    expect(text).not.toMatch(/profile\.structure|descriptor\.metadata|progressive disclosure|in this runtime|bounded scan/);
+    await expect(page.getByText("Gameplay and folder structure").first()).toBeVisible();
+  });
+
+  test("an empty findings list tells the user what to do", async ({ page }) => {
+    await openScene(page, scenes.find((scene) => scene.id === "import-findings-empty")!);
+    await expect(page.getByText("The scan found nothing to review yet")).toBeVisible();
+    await expect(page.getByText("desktop scanner")).toHaveCount(0);
+  });
+
+  test("the Meshy key page names the key, not an environment variable", async ({ page }) => {
+    await openScene(page, scenes.find((scene) => scene.id === "mesh-key-missing")!);
+    await expect(page.getByText("MESHY_API_KEY")).toHaveCount(0);
+    await expect(page.getByText(/credential vault/).first()).toBeVisible();
+  });
+
+  test("the scan panel labels the mod, not the scan limits", async ({ page }) => {
+    await openScene(page, scenes.find((scene) => scene.id === "import-scan-running")!);
+    await expect(page.getByText("Existing mod", { exact: true })).toBeVisible();
+    await expect(page.getByText("bounded scan")).toHaveCount(0);
+  });
+});
