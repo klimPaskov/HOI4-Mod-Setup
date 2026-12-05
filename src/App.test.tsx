@@ -3543,3 +3543,29 @@ describe("recovery guidance", () => {
     expect(recoveryNextStep("something else", false)).toMatch(/Copy diagnostics/);
   });
 });
+
+describe("3D workflow sub-steps", () => {
+  const meshManifest = { components: [{ id: "workflow.3d", platforms: ["windows", "macos", "linux"], dependencies: [], optional: true }] } as unknown as SourceManifestPreview;
+  const wizardState = { aiProvider: "codex", meshSelected: true, superEventsSelected: false, selectedComponents: ["workflow.3d"], manifestPreview: meshManifest } as unknown as WizardState;
+
+  it("ticks the motion library by default and records unticking it", () => {
+    const update = vi.fn();
+    render(<Workflows state={wizardState} update={update} />);
+    const toggle = screen.getByRole("switch", { name: /humanoid motion library/i });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(update).toHaveBeenCalledWith({ meshMotionLibrary: false });
+  });
+
+  it("recommends Tripo with the shared invite link and keeps Meshy fully supported", () => {
+    render(<Workflows state={wizardState} update={vi.fn()} />);
+    expect(screen.getByRole("link", { name: /maintainer's invite link/i })).toHaveAttribute("href", expect.stringContaining("invite_code=WZ7AIS"));
+    expect(screen.getByText(/Meshy is fully supported for every kind of model/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/old Meshy|deprecated/i);
+  });
+
+  it("hides the sub-steps while the workflow is off", () => {
+    render(<Workflows state={{ ...wizardState, meshSelected: false }} update={vi.fn()} />);
+    expect(screen.queryByRole("switch", { name: /humanoid motion library/i })).not.toBeInTheDocument();
+  });
+});

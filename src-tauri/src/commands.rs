@@ -1900,6 +1900,7 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://klimpaskov.github.io/Agentic-HOI4-Modding/",
     ];
     ALLOWED_URLS.contains(&url)
+        || url == tripo_signup_url()
         || coding_environment::NATIVE_CLIENTS
             .iter()
             .filter_map(|client| client.documentation_url)
@@ -1908,6 +1909,17 @@ fn is_allowed_external_url(url: &str) -> bool {
             .iter()
             .filter_map(|profile| profile.account_url.as_deref())
             .any(|account_url| account_url == url)
+}
+
+/// The one copy of the Tripo invite link, shared with the renderer.
+fn tripo_signup_url() -> &'static str {
+    static URL: OnceLock<String> = OnceLock::new();
+    URL.get_or_init(|| {
+        serde_json::from_str::<Value>(include_str!("../../src/tripo-signup.json"))
+            .ok()
+            .and_then(|value| value["url"].as_str().map(str::to_owned))
+            .unwrap_or_default()
+    })
 }
 
 fn open_url_in_system_browser(url: String) -> Result<(), String> {
@@ -2864,13 +2876,7 @@ fn run_reviewed_post_install_actions(
             "unknown reviewed post-install component: {component_id}"
         )));
     }
-    if Platform::current() != Platform::Windows {
-        return Ok(PostInstallActionOutcome {
-            component_id: "workflow.3d".into(),
-            state: "unsupported_platform".into(),
-            evidence: "the verified source declares no non-Windows 3D bootstrap route".into(),
-        });
-    }
+    let platform = Platform::current();
     let actions = plan
         .external_actions
         .iter()
@@ -2882,6 +2888,14 @@ fn run_reviewed_post_install_actions(
         ));
     }
     let action = actions[0];
+    // An older manifest declares only Windows, so its action carries that platform elsewhere.
+    if action.platform != platform {
+        return Ok(PostInstallActionOutcome {
+            component_id: "workflow.3d".into(),
+            state: "unsupported_platform".into(),
+            evidence: "the verified source declares no 3D bootstrap route for this computer".into(),
+        });
+    }
     let expected_arguments = [
         ".tools/3d_pipeline/bootstrap_3d_workflow.py",
         "--project-root",
@@ -2890,7 +2904,6 @@ fn run_reviewed_post_install_actions(
         "--quiet",
     ];
     if action.command_source != "repository_script"
-        || action.platform != Platform::Windows
         || action.arguments
             != expected_arguments
                 .into_iter()
@@ -2968,38 +2981,28 @@ fn run_reviewed_post_install_actions(
     } else {
         Vec::new()
     };
-    let python = match crate::process::find_path_executable(&["python.exe", "python"]) {
+    let python = match three_d_python() {
         Ok(python) => python,
-        Err(_) => {
+        Err(evidence) => {
             return Ok(PostInstallActionOutcome {
                 component_id: "workflow.3d".into(),
                 state: "incomplete".into(),
-                evidence: "Python is unavailable for the source-declared 3D bootstrap".into(),
+                evidence: evidence.into(),
             });
         }
     };
-    if crate::process::validate_executable_publisher(&python, "Python Software Foundation").is_err()
-    {
-        return Ok(PostInstallActionOutcome {
-            component_id: "workflow.3d".into(),
-            state: "incomplete".into(),
-            evidence: "Python publisher validation did not pass".into(),
-        });
-    }
     let private_script = create_private_verified_script(&script_bytes)?;
     let spec = crate::process::ProcessSpec {
         executable: python.clone(),
         executable_sha256: Some(sha256_file(&python)?),
-        args: vec![
-            "-I".into(),
-            private_script.display().to_string(),
-            "--project-root".into(),
-            root.display().to_string(),
-            "--verify-reviewed-config".into(),
-            "--quiet".into(),
-        ],
+        args: three_d_bootstrap_arguments(
+            &private_script,
+            root,
+            &script_bytes,
+            plan.three_d_motion_library.unwrap_or(true),
+        ),
         cwd: Some(root.to_path_buf()),
-        platform: Platform::Windows,
+        platform,
         environment_names,
         timeout_seconds: 30 * 60,
         max_output_bytes: 2 * 1024 * 1024,
@@ -3034,6 +3037,79 @@ fn run_reviewed_post_install_actions(
             result.timed_out
         ),
     })
+}
+
+/// The interpreter the 3D bootstrap and health check run with. Windows keeps the
+/// publisher check. macOS and Linux take the first Python 3.11 to 3.13 found.
+fn three_d_python() -> Result<PathBuf, &'static str> {
+    if Platform::current() == Platform::Windows {
+        let python = crate::process::find_path_executable(&["python.exe", "python"])
+            .map_err(|_| "Python is unavailable for the source-declared 3D bootstrap")?;
+        crate::process::validate_executable_publisher(&python, "Python Software Foundation")
+            .map_err(|_| "Python publisher validation did not pass")?;
+        return Ok(python);
+    }
+    crate::python_lookup::posix_three_d_candidates(
+        &crate::python_lookup::Roots::from_environment(),
+        Platform::current(),
+    )
+    .into_iter()
+    .find(|candidate| python_in_three_d_range(candidate))
+    .ok_or("Python 3.11, 3.12 or 3.13 was not found for the 3D bootstrap")
+}
+
+fn python_in_three_d_range(python: &Path) -> bool {
+    let Ok(hash) = sha256_file(python) else {
+        return false;
+    };
+    let spec = crate::process::ProcessSpec {
+        executable: python.to_path_buf(),
+        executable_sha256: Some(hash),
+        args: vec![
+            "-I".into(),
+            "-c".into(),
+            "import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 3)".into(),
+        ],
+        cwd: None,
+        platform: Platform::current(),
+        environment_names: vec![],
+        timeout_seconds: 20,
+        max_output_bytes: 4096,
+    };
+    spec.run(&[python.to_path_buf()], None)
+        .is_ok_and(|result| result.status_code == Some(0) && !result.timed_out)
+}
+
+/// The reviewed bootstrap arguments. The choice adds `--motion-library` when
+/// ticked and `--without-motion-library` when not (the kit fetches by default),
+/// each only when these exact script bytes know the flag, so older kit
+/// revisions keep working. The manifest's declared list is never changed.
+fn three_d_bootstrap_arguments(
+    private_script: &Path,
+    root: &Path,
+    script_bytes: &[u8],
+    motion_library: bool,
+) -> Vec<String> {
+    let flag = if motion_library {
+        "--motion-library"
+    } else {
+        "--without-motion-library"
+    };
+    let mut arguments = vec![
+        "-I".into(),
+        private_script.display().to_string(),
+        "--project-root".into(),
+        root.display().to_string(),
+        "--verify-reviewed-config".into(),
+        "--quiet".into(),
+    ];
+    if script_bytes
+        .windows(flag.len())
+        .any(|window| window == flag.as_bytes())
+    {
+        arguments.push(flag.into());
+    }
+    arguments
 }
 
 /// The retired GPTImage route. Setup no longer installs it; these names stay
@@ -3723,15 +3799,7 @@ fn bootstrap_failure_details(
 }
 
 fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthResult, String> {
-    if Platform::current() != Platform::Windows {
-        return Ok(WorkflowHealthResult {
-            status: "unsupported_platform".into(),
-            exit_code: None,
-            timed_out: false,
-            stdout: String::new(),
-            stderr: "the verified 3D workflow is currently supported only on Windows".into(),
-        });
-    }
+    let platform = Platform::current();
     let root = validate_project_root_or_destination(Path::new(&project_root))
         .map(|(root, _)| root)
         .map_err(command_error)?;
@@ -3752,9 +3820,15 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
     if !component
         .platforms
         .iter()
-        .any(|platform| platform.supports(Platform::Windows))
+        .any(|declared| declared.supports(platform))
     {
-        return Err("the resolved 3D component has no verified Windows route".into());
+        return Ok(WorkflowHealthResult {
+            status: "unsupported_platform".into(),
+            exit_code: None,
+            timed_out: false,
+            stdout: String::new(),
+            stderr: "the installed 3D workflow has no verified route for this computer".into(),
+        });
     }
     let command_rules = component
         .validation
@@ -3808,7 +3882,7 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
         Some(credential_reference) => {
             let reference = CredentialReference {
                 name: MESHY_ENVIRONMENT_NAME.into(),
-                provider: provider_name(Platform::Windows).into(),
+                provider: provider_name(platform).into(),
                 reference: credential_reference.into(),
                 provider_id: None,
             };
@@ -3827,10 +3901,7 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
     } else {
         Vec::new()
     };
-    let python =
-        crate::process::find_path_executable(&["python.exe", "python"]).map_err(command_error)?;
-    crate::process::validate_executable_publisher(&python, "Python Software Foundation")
-        .map_err(command_error)?;
+    let python = three_d_python().map_err(str::to_string)?;
     let private_script = create_private_verified_script(&script_bytes).map_err(command_error)?;
     let spec = crate::process::ProcessSpec {
         executable: python.clone(),
@@ -3844,7 +3915,7 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
             "--quiet".into(),
         ],
         cwd: Some(root.clone()),
-        platform: Platform::Windows,
+        platform,
         environment_names,
         timeout_seconds: 10 * 60,
         max_output_bytes: 2 * 1024 * 1024,
@@ -4449,6 +4520,25 @@ fn validate_optional_component_ids(
     Ok(())
 }
 
+/// The program a coding client starts for the Meshy route.
+fn app_launcher_path() -> Result<String, AppError> {
+    if Platform::current() == Platform::Linux {
+        if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from) {
+            if image.is_absolute() && image.is_file() {
+                return Ok(image.display().to_string());
+            }
+        }
+    }
+    Ok(std::env::current_exe()
+        .map_err(|error| {
+            AppError::Process(format!(
+                "the app-owned Meshy launcher path is unavailable: {error}"
+            ))
+        })?
+        .display()
+        .to_string())
+}
+
 fn adapt_codex_config_for_selection(
     bytes: &[u8],
     mcp_selected: bool,
@@ -4457,16 +4547,7 @@ fn adapt_codex_config_for_selection(
     portrait: &PortraitPipelineConfig,
 ) -> Result<Vec<u8>, AppError> {
     let launcher = if three_d_selected {
-        Some(
-            std::env::current_exe()
-                .map_err(|error| {
-                    AppError::Process(format!(
-                        "the app-owned Meshy launcher path is unavailable: {error}"
-                    ))
-                })?
-                .display()
-                .to_string(),
-        )
+        Some(app_launcher_path()?)
     } else {
         None
     };
@@ -4474,6 +4555,7 @@ fn adapt_codex_config_for_selection(
         bytes,
         mcp_selected,
         launcher.as_deref(),
+        Platform::current(),
         super_events_selected,
         portrait,
     )
@@ -4887,14 +4969,7 @@ impl PlanHost for DesktopHost {
     }
 
     fn three_d_launcher(&self) -> Result<String, AppError> {
-        Ok(std::env::current_exe()
-            .map_err(|error| {
-                AppError::Process(format!(
-                    "the app-owned Meshy launcher path is unavailable: {error}"
-                ))
-            })?
-            .display()
-            .to_string())
+        app_launcher_path()
     }
 
     fn meshy_credential_reference(&self) -> Result<Option<CredentialReference>, AppError> {
@@ -5455,6 +5530,7 @@ async fn build_maintenance_plan(
     image_generation: Option<Value>,
     live_testing: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
+    mesh_motion_library: Option<bool>,
 ) -> Result<InstallationPlan, String> {
     run_maintenance_command(move || {
         build_maintenance_plan_blocking(
@@ -5469,6 +5545,7 @@ async fn build_maintenance_plan(
             image_generation,
             live_testing,
             update_source,
+            mesh_motion_library,
         )
     })
     .await
@@ -5498,6 +5575,7 @@ fn build_maintenance_plan_blocking(
     image_generation_value: Option<Value>,
     live_testing_value: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
+    motion_library: Option<bool>,
 ) -> Result<InstallationPlan, AppError> {
     if update_source.is_some() && mode != "update" {
         return Err(AppError::InvalidInput(
@@ -7269,6 +7347,16 @@ fn build_maintenance_plan_blocking(
             .flatten();
         validate_approved_project_root_identity(&root, &approved, expected_scan)?
     };
+    // A new choice (adding 3D now) wins; otherwise the installed one stands.
+    let three_d_motion_library = (optional_workflows.contains_key("workflow.3d")
+        && optional_workflows
+            .get("workflow.3d")
+            .is_some_and(|state| state != "not_selected"))
+    .then(|| {
+        motion_library
+            .or(lock.three_d_motion_library)
+            .unwrap_or(true)
+    });
     let mut plan = InstallationPlan {
         schema_version: crate::migrations::CURRENT_PLAN_SCHEMA.into(),
         plan_id: Uuid::new_v4(),
@@ -7297,6 +7385,7 @@ fn build_maintenance_plan_blocking(
         optional_workflows,
         portrait_pipeline: Some(portrait_pipeline),
         image_generation: selected_image_generation,
+        three_d_motion_library,
         live_testing: selected_live_testing,
         operations,
         conflicts,
@@ -10725,6 +10814,31 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
     }
 
     #[test]
+    fn motion_library_flag_needs_the_choice_and_a_script_that_knows_it() {
+        let arguments = |script: &[u8], choice| {
+            three_d_bootstrap_arguments(Path::new("s.py"), Path::new("mod"), script, choice)
+        };
+        let new_kit =
+            b"add_argument(\"--motion-library\"); add_argument(\"--without-motion-library\")";
+        let old_kit = b"parser.add_argument(\"--quiet\")";
+        assert_eq!(arguments(new_kit, true).last().unwrap(), "--motion-library");
+        assert_eq!(
+            arguments(new_kit, false).last().unwrap(),
+            "--without-motion-library"
+        );
+        for choice in [true, false] {
+            assert_eq!(arguments(old_kit, choice).last().unwrap(), "--quiet");
+        }
+    }
+
+    #[test]
+    fn the_tripo_invite_link_is_an_allowed_external_link() {
+        assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
+        assert!(is_allowed_external_url(tripo_signup_url()));
+        assert!(!is_allowed_external_url("https://studio.tripo3d.ai/"));
+    }
+
+    #[test]
     fn selected_3d_workflow_materializes_the_reviewed_mcp_routes() {
         let config = b"[mcp_servers.hoi4_agent_tools]\ncommand = \"hoi4-agent-tools.cmd\"\n";
         let adapted = String::from_utf8(
@@ -10739,10 +10853,16 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         )
         .unwrap();
 
-        for route in ["meshy", "blender_hoi4", "blender_lab"] {
+        let windows = Platform::current() == Platform::Windows;
+        for route in ["meshy", "blender_hoi4"] {
             assert!(adapted.contains(&format!("[mcp_servers.{route}]")));
         }
-        assert!(adapted.contains("run_blender_hoi4_adapter.cmd"));
+        assert_eq!(adapted.contains("[mcp_servers.blender_lab]"), windows);
+        assert!(adapted.contains(if windows {
+            "run_blender_hoi4_adapter.cmd"
+        } else {
+            "run_blender_hoi4_adapter.sh"
+        }));
         assert!(adapted.contains("MESHY_API_KEY"));
         assert!(adapted.contains("--run-verified-meshy-mcp"));
         assert!(!adapted.contains("run_meshy_mcp.cmd"));
@@ -11417,6 +11537,7 @@ developer_instructions = "Work on the named files."
         let error = tauri::async_runtime::block_on(build_maintenance_plan(
             "repair".into(),
             root.display().to_string(),
+            None,
             None,
             None,
             None,
@@ -12404,6 +12525,7 @@ developer_instructions = "Work on the named files."
                 mode: SourceMode::Latest,
                 selected_ref: None,
             }),
+            None,
         ))
         .unwrap_err();
         assert!(!error.contains("unopened-project"));
@@ -13196,6 +13318,7 @@ developer_instructions = "Work on the named files."
                 download_ledger: Vec::new(),
                 git_setup: None,
                 credential_references: Vec::new(),
+                three_d_motion_library: None,
                 optional_workflows: BTreeMap::new(),
                 portrait_pipeline: None,
                 image_generation: None,

@@ -126,12 +126,20 @@ project files for a ChatGPT project.
 
 ![Choose the optional workflows](screenshots/05-integrations.png)
 
-- **3D models workflow** prepares Blender and the HOI4 mesh tools on Windows.
-  Models are made in Tripo's web app in your own browser, so you need a Tripo
-  account but no key. A Meshy key is optional: choose **Configure later**
-  unless you continue old Meshy jobs, and a stored key stays in Windows
-  Credential Manager. Missing tools leave this workflow incomplete while the
-  rest of setup remains usable.
+- **3D models workflow** prepares Blender and the HOI4 mesh tools, with the same
+  steps on Windows, macOS and Linux when the selected source version supports
+  your system. macOS and Linux need Python 3.11, 3.12 or 3.13. Under the switch:
+  - **Humanoid motion library** (ticked by default) downloads ready-made
+    humanoid animations, about 6 MB. Source versions without this feature skip
+    it. Update and Repair keep your choice.
+  - **Tripo** is recommended because it gives better, more reliable results and
+    is tested more. It works in your own browser and needs no key here. The
+    sign-up link in the app is the maintainer's invite link.
+  - **Meshy** is fully supported for every kind of model. Its key is optional
+    and stays in your computer's credential vault.
+
+  Missing tools leave this workflow incomplete while the rest of setup remains
+  usable.
 - **Super Events workflow** adds the popup, templates, example, assets, and
   guidance for building Super Events with your mod's script prefix.
 - **ComfyUI portrait production** supports Comfy Cloud, Local ComfyUI, or RunPod.

@@ -6529,6 +6529,9 @@ fn build_lock(
             .live_testing
             .clone()
             .or_else(|| previous_lock.and_then(|lock| lock.live_testing.clone())),
+        three_d_motion_library: plan
+            .three_d_motion_library
+            .or_else(|| previous_lock.and_then(|lock| lock.three_d_motion_library)),
         image_generation: plan
             .image_generation
             .clone()
@@ -9817,6 +9820,7 @@ mod tests {
             download_ledger: vec![],
             git_setup: None,
             credential_references: vec![],
+            three_d_motion_library: None,
             optional_workflows: Default::default(),
             portrait_pipeline: None,
             image_generation: None,
@@ -15784,6 +15788,7 @@ description: Example skill.
                 installer_created: false,
             }],
             merge_choices: vec![],
+            three_d_motion_library: None,
             optional_workflows: std::collections::BTreeMap::new(),
             portrait_pipeline: None,
             image_generation: None,
@@ -15853,6 +15858,7 @@ description: Example skill.
                 installer_created: false,
             }],
             merge_choices: vec![],
+            three_d_motion_library: None,
             optional_workflows: Default::default(),
             portrait_pipeline: None,
             image_generation: None,

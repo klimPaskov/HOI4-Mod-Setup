@@ -141,6 +141,8 @@ Use reverse dependencies. Default to deleting unmodified managed files, removing
 
 Configure key, rerun preflight, rerun MCP health, reinstall repository files, rerun bootstrap, inspect dependency evidence, or remove the workflow.
 
+The humanoid motion library choice is stored as `three_d_motion_library` in the plan and lock. Update and Repair keep it. A lock without it reads as ticked.
+
 ### Super Events
 
 Inspect the manifest-bound skill tree, restore missing or corrupted unmodified
