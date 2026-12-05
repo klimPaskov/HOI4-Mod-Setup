@@ -207,7 +207,7 @@ test.describe("audit fixes", () => {
     await openScene(page, scene("mesh-key-missing"));
     const store = page.getByRole("button", { name: "Store", exact: true });
     await expect(store).toBeDisabled();
-    await page.getByLabel("Meshy API key", { exact: true }).fill("msy_test_key_value");
+    await page.getByLabel("Meshy API key", { exact: true }).fill("placeholder-not-a-key");
     await expect(store).toBeEnabled();
   });
 
