@@ -38,11 +38,11 @@ Cursor, and [many more coding clients](docs/36_coding_environment_catalog.md).
 
 ## Desktop app (recommended)
 
-Writes into your mod after you review every change, with a backup and **Undo changes**, and can
+Writes into your mod after you review every change, keeps a backup, offers **Undo changes** when a setup stops part way, and can
 update, repair, or remove its setup later.
 
 - Windows: [`.exe` installer](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-windows-x64-setup.exe)
-- Mac: [Apple silicon `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-arm64.dmg) · [Intel `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-x64.dmg)
+- Mac: [Apple silicon `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-arm64.dmg) · [Intel `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-x64.dmg) (Intel Mac: the agent tools arrive with Agent Tools 4.22.1)
 - Linux: [AppImage](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb) ([Linux guide](docs/LINUX.md))
 
 Open it, choose **Create new mod** or **Import existing mod**, and follow the steps. The app
@@ -84,7 +84,7 @@ the desktop app for the fuller install.
 
 Your `descriptor.mod`, `thumbnail.png`, `README.md`, and mod content are never overwritten. Importing
 only reads the folder. Updating again shows only the files you edited, and an interrupted install can
-be undone. Details in the [user guide](docs/USER_GUIDE.md#existing-mods-import-reimport-update).
+be undone. To [undo a finished setup or update](docs/USER_GUIDE.md#undo-a-finished-setup-or-update), use Git or remove the components. Details in the [user guide](docs/USER_GUIDE.md#existing-mods-import-reimport-update).
 
 ## What it installs
 
@@ -105,10 +105,11 @@ with your coding client.
 - **[ComfyUI portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on Comfy Cloud, your own ComfyUI, or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
-  [Blender](https://www.blender.org/) and the HOI4 mesh tools on Windows. Models are made in
-  [Tripo](https://www.tripo3d.ai/)'s web app in your own browser, which needs no API key. The
-  workflow can also prepare [Meshy](https://www.meshy.ai/) for old Meshy jobs when you add a Meshy key; no key
-  is needed otherwise, and a missing key never leaves the workflow incomplete.
+  [Blender](https://www.blender.org/) and the HOI4 mesh tools, with the same steps on Windows, macOS and
+  Linux when the selected source version supports your system. It includes a humanoid motion library
+  (ticked by default). [Tripo](https://www.tripo3d.ai/) is recommended: it gives better, more reliable
+  results and is tested more. [Meshy](https://www.meshy.ai/) is fully supported for every kind of model
+  with an optional key.
 - **[Coding clients](docs/36_coding_environment_catalog.md)**: Claude Code, Codex, Cursor, and many
   more each get their own native package. You pick one primary client and any others.
 

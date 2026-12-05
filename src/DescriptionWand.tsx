@@ -59,7 +59,7 @@ export default function DescriptionWand({ description, assistantName, onApply, d
   return (
     <div className="description-wand">
       <div className="description-wand-row">
-        <button type="button" className="button secondary wand-button" onClick={() => void expand()} disabled={disabled || pending || !note || tooLong} aria-busy={pending}>
+        <button type="button" className="button secondary wand-button" onClick={() => void expand()} disabled={disabled || pending || !note || tooLong} aria-busy={pending} title={!note ? "Type a rough idea first." : tooLong ? `Shorten the note to ${MAX_NOTE_CHARS} characters.` : undefined}>
           <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" className="wand-icon"><path d="M3 17 13 7m1-4v2m0 4v2m-3-5h2m4 0h2M16.5 3.5l-1 1m-3 3-1 1m4.5 0 1 1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
           {pending ? "Writing…" : "Expand description"}
         </button>

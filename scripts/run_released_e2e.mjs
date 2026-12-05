@@ -157,10 +157,19 @@ async function approveSuggestions() {
 let imageRoute = "hoi4_imagegen";
 async function commonSetup() {
   await at("Coding environments");
-  await page.getByRole("radiogroup", { name: "Primary coding environment" }).getByRole("radio", { name: /^Claude Code/ }).check();
-  await page.getByRole("checkbox", { name: /^Codex / }).check();
-  await record("coding-environments"); await next();
-  await at("Image generation");
+  if (await page.getByRole("radiogroup", { name: "Primary coding environment" }).count()) {
+    await page.getByRole("radiogroup", { name: "Primary coding environment" }).getByRole("radio", { name: /^Claude Code/ }).check();
+    await page.getByRole("checkbox", { name: /^Codex / }).check();
+  } else {
+    // Newer releases list every client once, with a Main client choice when more than one is ticked.
+    const clients = page.getByRole("group", { name: "Coding clients" });
+    await clients.getByRole("checkbox", { name: /^Claude Code/ }).check();
+    await clients.getByRole("checkbox", { name: /^Codex\b/ }).check();
+    await page.getByRole("combobox", { name: "Main client" }).selectOption("claude_code");
+  }
+  await record("coding-environments");
+  // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+  if (!await page.getByRole("region", { name: "Image generation" }).count()) { await next(); await at("Image generation"); }
   // the default image route follows the published kit manifest: hoi4-imagegen once the kit offers it, GPTImage before
   const imagegenRadio = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
   const gptimageRadio = page.getByRole("radio", { name: /^ChatGPT subscription \(GPTImage\)/ });
@@ -178,6 +187,8 @@ async function commonSetup() {
   await at("Choose what to install");
   // The image route is always hoi4-imagegen now; a backend choice does not swap the component.
   const imagegenInstalled = imageRoute === "hoi4_imagegen" || fresh;
+  // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+  await page.evaluate(() => { document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; }); });
   await expect(page.getByRole("button", { name: /Image provider MCP adapter/ })).toHaveAttribute("aria-pressed", "false");
   const imageComponent = imageRoute === "hoi4_imagegen" ? /hoi4-imagegen image server/ : /GPTImage MCP source/;
   await expect(page.getByRole("button", { name: imageComponent })).toHaveAttribute("aria-pressed", imagegenInstalled ? "true" : "false");
@@ -264,6 +275,7 @@ async function readLock() { return readProjectJson(".hoi4-mod-setup/install.lock
 async function openMaintenance(target, ref) {
   await page.getByRole("button", { name: "Manage installation", exact: true }).click();
   await at("Update and repair");
+  await showMaintenanceTask("Update everything");
   const version = page.getByRole("combobox", { name: "Target version", exact: true });
   await expect(version).toHaveValue("latest");
   if (target !== "latest") {
@@ -271,7 +283,17 @@ async function openMaintenance(target, ref) {
     await page.getByLabel("Commit", { exact: true }).fill(ref);
   }
 }
+// Since 1.0 Update and repair is a task picker. Open a task page when the build has one,
+// so the same steps also drive older releases.
+async function showMaintenanceTask(tile) {
+  const back = page.getByRole("button", { name: /All tasks/ });
+  if (await back.count()) await back.first().click();
+  if (!tile) return;
+  const task = page.getByRole("button", { name: new RegExp(`^${tile}`) });
+  if (await task.count()) await task.first().click();
+}
 async function reviewProject() {
+  await showMaintenanceTask("Update everything");
   await page.getByRole("button", { name: "Scan the project", exact: true }).click();
   await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
   await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
@@ -281,6 +303,7 @@ function clientCheckbox(label) {
   return page.locator(".maintenance-environment-panel").getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(label)}(?:\\s|$)`) });
 }
 async function openAdditionalClients() {
+  await showMaintenanceTask("Add or remove parts");
   const details = page.locator(".maintenance-environment-panel details");
   if (!await details.evaluate((element) => element.open)) await details.locator("summary").click();
 }
@@ -402,6 +425,7 @@ async function clientPackagesFlow() {
   await rm(join(project, repaired.path));
   await page.getByRole("button", { name: "Manage installation", exact: true }).click();
   await at("Update and repair");
+  await showMaintenanceTask();
   await page.getByRole("button", { name: /^Repair installation/ }).click();
   await waitForReview(true); await applyAndReady(true);
   assert.equal(await fileHash(join(project, repaired.path)), repaired.installed_sha256);
@@ -412,6 +436,8 @@ async function clientPackagesFlow() {
   const before = await readLock();
   await openMaintenance("pinned_commit", pins.candidate.sourceRevision);
   await reviewProject();
+  // Since 1.0 the coding clients live on the "Add or remove parts" task, which also has Check for updates.
+  await showMaintenanceTask("Add or remove parts");
   await expect(page.getByText(/Installed but not in this source version:/)).toBeVisible({ timeout: 180_000 });
   await record("clients-unavailable-in-latest");
   await page.getByRole("button", { name: /^Check for updates/ }).click();
@@ -477,6 +503,9 @@ try {
   planner = await startPlannerFixture({ malformedFirst: scenario === "new", projectName: fresh ? "Remote Acceptance Mod" : "Kaiserreich" });
   await launch("webview-initial"); await record("welcome");
   await page.getByRole("button", { name: fresh ? /^Create new mod/ : /^Import existing mod/ }).click();
+  // Newer releases keep the free assistant's settings behind a closed disclosure.
+  const assistant = page.locator("details.provider-choice");
+  if (await assistant.count() && !(await assistant.evaluate((element) => element.open))) await page.locator("details.provider-choice > summary").click();
   await page.getByRole("combobox", { name: "AI provider", exact: true }).selectOption("local");
   await page.getByLabel("Model", { exact: true }).fill("e2e-planner");
   await page.getByLabel("Local model address", { exact: true }).fill(planner.endpoint);
@@ -487,19 +516,23 @@ try {
     await page.getByLabel("Mod name", { exact: true }).fill("Remote Acceptance Mod");
     await page.getByLabel("Mod description", { exact: true }).fill("An alternative-history mod focused on diplomacy in Europe.");
     await next(); await at("Project identity");
+    // Since 1.0 the identity step is a summary card: the fields sit behind "Edit details",
+    // and "Looks good" confirms the suggestions and moves on in one click.
+    const oneClickIdentity = await page.getByRole("button", { name: "Looks good", exact: true }).count() > 0;
+    if (oneClickIdentity) await page.getByText("Edit details", { exact: true }).click();
     await page.getByLabel("Project folder", { exact: true }).fill(project);
     await page.getByText("Launcher file location", { exact: true }).click();
     await page.getByLabel("Launcher descriptor path", { exact: true }).fill(join(mods, "remote_acceptance_mod.mod"));
-    await approveSuggestions();
+    if (!oneClickIdentity) await approveSuggestions();
     assert.ok(!existsSync(project));
     assert.ok(!existsSync(join(mods, "remote_acceptance_mod.mod")));
     if (scenario === "new") {
       assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
       assert.equal(planner.requests[1].correction, true);
     }
-    await record("confirmed-identity"); await next();
+    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
   } else {
-    await at("Project identity"); await page.getByLabel("Project folder", { exact: true }).fill(project);
+    await at(/^(Project identity|Choose the mod folder)$/); await page.getByLabel("Project folder", { exact: true }).fill(project);
     await next(); await at("Scanning project"); await next(); await at("Confirm scan findings");
     await assertOriginals(project, original, { exact: true });
     await next("Review with Local model");
@@ -586,6 +619,7 @@ try {
     await rm(repairPath);
     await page.getByRole("button", { name: "Manage installation", exact: true }).click();
     await at("Update and repair");
+    await showMaintenanceTask();
     await page.getByRole("button", { name: /^Repair installation/ }).click();
     await waitForReview(true); await applyAndReady(true);
     assert.equal(await fileHash(repairPath), repairFile.installed_sha256);
@@ -609,11 +643,13 @@ try {
       for (const target of scenario === "new" ? ["pinned_commit", "latest"] : ["latest"]) {
         await page.getByRole("button", { name: "Manage installation", exact: true }).click();
         await at("Update and repair");
+        await showMaintenanceTask("Update everything");
         const version = page.getByRole("combobox", { name: "Target version", exact: true });
         await expect(version).toHaveValue("latest");
         await version.selectOption(target);
         if (target === "pinned_commit") await page.getByLabel("Commit", { exact: true }).fill(expectedSourceRevision);
         await record(`update-${target}-target`);
+        await showMaintenanceTask("Update everything");
         await page.getByRole("button", { name: "Scan the project", exact: true }).click();
         await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
         await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
@@ -649,6 +685,7 @@ try {
           await rm(repairPath);
           await page.getByRole("button", { name: "Manage installation", exact: true }).click();
           await at("Update and repair");
+          await showMaintenanceTask();
           await page.getByRole("button", { name: /^Repair installation/ }).click();
           await waitForReview(true); await applyAndReady(true);
           const pinnedRepair = JSON.parse(await readFile(join(project, ".hoi4-mod-setup/install.lock.json"), "utf8"));

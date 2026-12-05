@@ -14,8 +14,9 @@ Setup installs most tools for you. Install these yourself before the first run:
 - **Windows:** Python 3.9 or newer from
   [python.org](https://www.python.org/downloads/windows/). The package scripts
   need it, and Setup accepts only the python.org build (it checks the
-  signature). Node.js is optional: when it is missing, Setup installs the LTS
-  release with winget.
+  signature). Node.js is optional: when it is missing, Setup installs the
+  official Node.js 24 for your user, with no administrator rights. If another
+  version is installed (such as Node.js 26), install Node.js 24 LTS first.
 - **macOS:** Python 3.9 or newer, from python.org or Apple's Command Line Tools
   (`xcode-select --install`). Node.js is not needed. HOI4 Agent Tools needs an
   Apple silicon Mac.
@@ -125,12 +126,20 @@ project files for a ChatGPT project.
 
 ![Choose the optional workflows](screenshots/05-integrations.png)
 
-- **3D models workflow** prepares Blender and the HOI4 mesh tools on Windows.
-  Models are made in Tripo's web app in your own browser, so you need a Tripo
-  account but no key. A Meshy key is optional: choose **Configure later**
-  unless you continue old Meshy jobs, and a stored key stays in Windows
-  Credential Manager. Missing tools leave this workflow incomplete while the
-  rest of setup remains usable.
+- **3D models workflow** prepares Blender and the HOI4 mesh tools, with the same
+  steps on Windows, macOS and Linux when the selected source version supports
+  your system. macOS and Linux need Python 3.11, 3.12 or 3.13. Under the switch:
+  - **Humanoid motion library** (ticked by default) downloads ready-made
+    humanoid animations, about 6 MB. Source versions without this feature skip
+    it. Update and Repair keep your choice.
+  - **Tripo** is recommended because it gives better, more reliable results and
+    is tested more. It works in your own browser and needs no key here. The
+    sign-up link in the app is the maintainer's invite link.
+  - **Meshy** is fully supported for every kind of model. Its key is optional
+    and stays in your computer's credential vault.
+
+  Missing tools leave this workflow incomplete while the rest of setup remains
+  usable.
 - **Super Events workflow** adds the popup, templates, example, assets, and
   guidance for building Super Events with your mod's script prefix.
 - **ComfyUI portrait production** supports Comfy Cloud, Local ComfyUI, or RunPod.
@@ -175,6 +184,24 @@ both, or skip when available. Installation shows file counts, progress, and an
 estimated time. When it finishes, choose **Continue**.
 
 Changes are written to your mod folder; use Git to review or undo them.
+
+#### Undo a finished setup or update
+
+**Undo changes** is offered only while a setup or update is unfinished. After it
+has finished, you have two ways back:
+
+- **Git.** Commit your mod before you set it up or update it (choose to
+  initialize Git if the mod has none). `git status` and `git diff` show what
+  changed, and `git restore` returns a changed file to your last commit. New
+  files show as untracked, so delete the ones you do not want.
+- **Remove components.** On the Ready screen choose **Update and repair**, then
+  **Remove components**, and review the list. It deletes the files setup added
+  that you have not edited and keeps your edited files and your mod content. It
+  does not bring back an earlier version of a file that an update changed, so use
+  Git for that.
+
+Programs installed outside the mod folder, such as Node.js or HOI4 Agent Tools,
+stay on your computer.
 
 If setup stops, reopen the project to continue, undo changes, or discard
 prepared files. The app offers the actions available for that installation.
@@ -265,7 +292,13 @@ install. Choose a setup assistant: the free model, which needs no account
 when it is offered, **Sign in with OpenRouter** (free models included), or
 Claude, Gemini, Grok, DeepSeek, or GLM with your API key. Then start a new mod
 from a short description or drop your mod folder on the page. The assistant fills in the mod's details and recommends
-components; you review everything and download a ZIP to unpack yourself. Your
+components; you review everything and download a ZIP to unpack yourself. If the
+assistant fails, **Fill in myself** appears beside the error and you can type
+the details instead (the web edition only). The download page then lists the
+steps for your system: where to unpack, how to install HOI4 Agent Tools and
+hoi4-imagegen, and how to approve their MCP servers. If your mod keeps its own
+`CLAUDE.md`, the setup's instructions are not merged into it; the page says how
+to get them. Your
 files stay in the browser tab: any key stays in the tab's memory, the
 provider sees only your description or a scan summary, and the page downloads
 only the selected modding files from GitHub at one exact commit and checks each

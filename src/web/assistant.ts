@@ -1,4 +1,5 @@
-// The browser setup assistant. Every web setup uses one: it sends a
+// The browser setup assistant. It fills in the project details; only when it
+// fails may the user type them instead. It sends a
 // structured-output request to a reviewed hosted route that allows browser
 // requests, with the API key the user typed or got from OpenRouter sign-in
 // for this tab only. The free route needs no key: the maintainer's relay holds
@@ -63,6 +64,8 @@ export function isLoopbackEndpoint(value: string): boolean {
 }
 
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+/** What to do when an assistant cannot answer. */
+const RECOVER = "Try again later, or choose another assistant on the first step, such as OpenRouter (it has free models) or your own API key.";
 const REQUEST_TIMEOUT_MS = 120_000;
 export const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
@@ -136,10 +139,10 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
   } catch {
     recordRequest(route.endpoint, "failed");
     throw new AssistantError(route.provider === "local"
-      ? "The local model could not be reached. Start its server and allow this page's address (for Ollama, set OLLAMA_ORIGINS); your browser may also ask to allow local network access."
+      ? "The local model could not be reached. Start its server and allow this page's address (for Ollama, set OLLAMA_ORIGINS); your browser may also ask to allow local network access. Or choose another assistant."
       : route.provider === "free"
-        ? "The free assistant could not be reached. Try again later, or choose another assistant."
-        : "The provider could not be reached. Check your connection and try again.");
+        ? `The free assistant could not be reached. ${RECOVER}`
+        : `The provider could not be reached. Check your connection. ${RECOVER}`);
   } finally {
     clearTimeout(timer);
   }
@@ -147,11 +150,11 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
   const text = await response.text();
   if (text.length > MAX_RESPONSE_BYTES) throw new AssistantError("The provider's reply was too large.");
   if (route.provider === "free" && !response.ok) throw new AssistantError(response.status === 429
-    ? "The free assistant is busy or has reached its limit for now. Try again later, or choose another assistant."
-    : "The free assistant is not available right now. Try again later, or choose another assistant.");
-  if (response.status === 429) throw new AssistantError("Provider usage is limited right now. Try again later.");
+    ? `The free assistant is busy or has reached its limit for now. ${RECOVER}`
+    : `The free assistant is not available right now. ${RECOVER}`);
+  if (response.status === 429) throw new AssistantError(`Provider usage is limited right now. ${RECOVER}`);
   if (response.status === 401 || response.status === 403) throw new AssistantError("The provider did not accept the API key.");
-  if (!response.ok) throw new AssistantError(`The provider returned HTTP ${response.status}.`);
+  if (!response.ok) throw new AssistantError(`The provider returned HTTP ${response.status}. ${RECOVER}`);
   return text;
 }
 

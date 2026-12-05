@@ -79,6 +79,9 @@ pub(crate) struct ExportOptions {
     /// The browser assistant that made suggestions.
     #[serde(default)]
     assistant: Option<AssistantProvenance>,
+    /// The user typed the details; no assistant analyzed the project.
+    #[serde(default)]
+    filled_by_hand: bool,
     /// Documents to keep under `docs/reference/`.
     #[serde(default)]
     context_documents: Vec<ContextCopyInput>,
@@ -122,8 +125,8 @@ const WEB_ASSISTANT_PROVIDERS: &[&str] = &[
 pub(crate) fn assistant_provenance(
     assistant: Option<AssistantProvenance>,
 ) -> Result<AssistantProvenance, AppError> {
-    // Every web setup is prepared with a setup assistant, so an export always
-    // names the reviewed route that filled in the details.
+    // The installation lock names a reviewed assistant route, also when the
+    // user typed the details and the route is only their recorded choice.
     let Some(assistant) = assistant else {
         return Err(AppError::InvalidInput(
             "ask the setup assistant for the project details before exporting".into(),
@@ -244,6 +247,7 @@ impl Pipeline {
                 bytes,
                 mcp_selected,
                 None,
+                self.chosen.platform,
                 super_events_selected,
                 &self.chosen.portrait,
             )
@@ -267,6 +271,54 @@ impl Pipeline {
             self.chosen.platform == Platform::Windows,
             &portable_client_launch,
         )
+    }
+
+    /// A browser cannot put the hoi4-imagegen programs into the project. Unless
+    /// the folder already holds them, a client runs the one the user installs
+    /// on PATH, as the tool's instructions for installing it by hand say.
+    pub(crate) fn path_image_command(
+        &self,
+        bytes: Vec<u8>,
+        destination: &str,
+        local: Option<&MemoryFs>,
+    ) -> Result<Vec<u8>, AppError> {
+        if !is_native_mcp_config_path(destination) {
+            return Ok(bytes);
+        }
+        let windows = self.chosen.platform == Platform::Windows;
+        let installed = image_generation_provider_rows(&self.manifest, &self.chosen.image)?
+            .into_iter()
+            .filter(|row| release_binary::is_release_binary_provider(row))
+            .find_map(|row| release_binary::client_route(row, windows))
+            .and_then(|route| route["command"].as_str().map(str::to_owned));
+        match installed {
+            Some(installed) if read_local(local, &installed).is_none() => {
+                Ok(replace_text(bytes, &installed, release_binary::MCP_BINARY))
+            }
+            _ => Ok(bytes),
+        }
+    }
+}
+
+/// The default Steam library, which the desktop app also assumes when it finds
+/// no other. The next steps tell the user to change it for another library.
+fn default_game_folders(platform: Platform) -> GameFolders {
+    let steam = match platform {
+        Platform::Linux => "~/.local/share/Steam",
+        Platform::Macos => "~/Library/Application Support/Steam",
+        _ => "C:/Program Files (x86)/Steam",
+    };
+    GameFolders {
+        game_dir: format!("{steam}/steamapps/common/Hearts of Iron IV"),
+        workshop_dir: format!("{steam}/steamapps/workshop/content/394360"),
+    }
+}
+
+/// Replace `from` in a text file; other bytes stay as they are.
+fn replace_text(bytes: Vec<u8>, from: &str, to: &str) -> Vec<u8> {
+    match String::from_utf8(bytes) {
+        Ok(text) => text.replace(from, to).into_bytes(),
+        Err(error) => error.into_bytes(),
     }
 }
 
@@ -413,7 +465,13 @@ fn state_document(
     chosen: &Chosen,
     conventions: &ProjectConventions,
     assistant: &AssistantProvenance,
+    filled_by_hand: bool,
 ) -> Result<Vec<u8>, AppError> {
+    let (auth_status, analysis_status) = if filled_by_hand {
+        ("signed_out", "pending")
+    } else {
+        ("configured", "confirmed")
+    };
     let reasoning_effort = if assistant.reasoning_effort == "none" {
         "high"
     } else {
@@ -442,9 +500,9 @@ fn state_document(
                 FREE_PROVIDER_ID => FREE_AUTH_MODE,
                 _ => "api_key",
             },
-            "auth_status": "configured",
+            "auth_status": auth_status,
             "analysis_required": true,
-            "analysis_status": "confirmed",
+            "analysis_status": analysis_status,
             "account_values_persisted": false
         },
         "coding_environments": {
@@ -589,10 +647,7 @@ pub(crate) fn prepare(
     let pipeline = Pipeline {
         identity,
         conventions,
-        folders: GameFolders {
-            game_dir: "[HOI4_GAME_DIR]".into(),
-            workshop_dir: "[STEAM_WORKSHOP_DIR]".into(),
-        },
+        folders: default_game_folders(chosen.platform),
         chosen: chosen.clone(),
         manifest: source.manifest.clone(),
     };
@@ -616,6 +671,7 @@ pub(crate) fn prepare(
             raw,
             local_bytes.as_deref(),
         )?;
+        let bytes = pipeline.path_image_command(bytes, &destination, local)?;
         incoming.push(IncomingFile {
             path: destination,
             component_id: file.component_id.clone(),
@@ -689,7 +745,13 @@ pub(crate) fn prepare(
                 incoming.push(generated(
                     STATE_PATH,
                     "project.state",
-                    state_document(identity, &chosen, &pipeline.conventions, provenance)?,
+                    state_document(
+                        identity,
+                        &chosen,
+                        &pipeline.conventions,
+                        provenance,
+                        options.filled_by_hand,
+                    )?,
                     Ownership::Generated,
                 ));
             }
@@ -817,6 +879,7 @@ pub(crate) fn prepare(
             chosen.platform == Platform::Windows,
             &portable_client_launch,
         )? {
+            let bytes = pipeline.path_image_command(bytes, destination, local)?;
             incoming.push(generated(
                 destination,
                 &format!("image_generation.client_config.{environment}"),
@@ -878,6 +941,7 @@ pub(crate) fn prepare(
         &source.manifest,
         &chosen,
         lock.is_none() && local.is_none(),
+        options.filled_by_hand && maintenance.is_none(),
     );
     let components = chosen
         .components
@@ -1139,6 +1203,7 @@ fn readiness_checks(
     manifest: &RemoteManifest,
     chosen: &Chosen,
     new_mod: bool,
+    filled_by_hand: bool,
 ) -> Vec<Check> {
     let file = |path: &str| -> Option<Vec<u8>> {
         incoming
@@ -1185,6 +1250,13 @@ fn readiness_checks(
             "If the launcher does not list the mod yet, download its launcher file and put it in the Hearts of Iron IV mod folder.".into(),
         )
     });
+    if filled_by_hand {
+        checks.push(Check::info(
+            "details",
+            "Project details",
+            "You filled these in yourself; no setup assistant analyzed the project.".into(),
+        ));
+    }
     if file("CLAUDE.md").is_some() || file("AGENTS.md").is_some() {
         checks.push(Check::pass(
             "instructions",
@@ -1233,7 +1305,7 @@ fn readiness_checks(
             "mcp.hoi4_agent_tools",
             "HOI4 Agent Tools",
             match bootstrap {
-                Some(path) => format!("Install the tools once by running `{path}` from the mod folder; the desktop app does this for you and checks it."),
+                Some(path) => format!("Install the tools once by running `{path}` from the mod folder, as the setup steps above say. The desktop app does this for you and checks it."),
                 None => "Install HOI4 Agent Tools once; the desktop app does this for you and checks it.".into(),
             },
         ));
@@ -1257,7 +1329,7 @@ fn readiness_checks(
                     "{name} reads its key from the operating-system credential store. A browser cannot save it there; add it with the desktop app's image settings."
                 ),
                 "chatgpt_subscription" => format!("{name} needs your ChatGPT sign-in in the provider's own tool."),
-                "chatgpt_login" => format!("{name} is a program the desktop app installs and signs in for you. Open this mod there to install it."),
+                "chatgpt_login" => format!("{name} is a separate program. Install it as the setup steps above say, or open this mod in the desktop app, which installs it and signs in for you."),
                 "local" => format!("{name} needs its server running on this computer."),
                 "none" | "manual" => continue,
                 _ => format!("Finish {name}'s own setup before generating images."),
@@ -1306,7 +1378,9 @@ fn readiness_checks(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hoi4_setup_core::export::LOCK_PATH;
+    use crate::export::append_next_steps;
+    use hoi4_setup_core::export::{Decision, ExportAction, LOCK_PATH};
+    use hoi4_setup_core::test_support::{manifest_value_with_hoi4_imagegen, synthetic_targets};
     use hoi4_setup_core::zip::read_zip;
 
     const MANIFEST: &[u8] =
@@ -1319,6 +1393,11 @@ mod tests {
         let mut source =
             Source::new(MANIFEST, REVISION, "pinned_commit", Some(REVISION.into())).unwrap();
         source.select(&request.to_string()).unwrap();
+        verify_placeholders(&mut source);
+        source
+    }
+
+    fn verify_placeholders(source: &mut Source) {
         for file in source.files.clone() {
             // Configuration files must parse; other files are plain text.
             let bytes: &[u8] = if file.destination.ends_with(".json") {
@@ -1332,7 +1411,6 @@ mod tests {
                 .verified
                 .insert(file.source_path.clone(), bytes.to_vec());
         }
-        source
     }
 
     fn setup_request() -> Value {
@@ -1420,6 +1498,160 @@ mod tests {
             .readiness
             .iter()
             .any(|check| check.id == "image.openai_api" && check.state == "action"));
+    }
+
+    #[test]
+    fn details_filled_in_by_hand_are_recorded_as_not_analyzed() {
+        let source = source_with(selection());
+        let mut request = setup_request();
+        request["filledByHand"] = json!(true);
+        let export = prepare(&source, &request.to_string(), None).unwrap();
+        let state: Value = serde_json::from_slice(
+            &export
+                .incoming
+                .iter()
+                .find(|file| file.path == STATE_PATH)
+                .unwrap()
+                .bytes,
+        )
+        .unwrap();
+        assert_eq!(state["codex"]["analysis_status"], "pending");
+        assert_eq!(state["codex"]["auth_status"], "signed_out");
+        assert!(export.readiness.iter().any(|check| check.id == "details"));
+    }
+
+    #[test]
+    fn instructions_name_default_game_folders_instead_of_placeholders() {
+        for (platform, steam) in [
+            (Platform::Windows, "C:/Program Files (x86)/Steam"),
+            (Platform::Linux, "~/.local/share/Steam"),
+            (Platform::Macos, "~/Library/Application Support/Steam"),
+        ] {
+            let folders = default_game_folders(platform);
+            assert!(folders.game_dir.starts_with(steam));
+            assert!(folders.workshop_dir.starts_with(steam));
+            assert!(!folders.workshop_dir.contains('['));
+        }
+    }
+
+    #[test]
+    fn an_image_program_the_folder_lacks_is_run_from_the_path() {
+        let manifest = serde_json::to_vec(&manifest_value_with_hoi4_imagegen(
+            "0.4.3",
+            synthetic_targets("0.4.3"),
+        ))
+        .unwrap();
+        let mut source =
+            Source::new(&manifest, REVISION, "pinned_commit", Some(REVISION.into())).unwrap();
+        let request = json!({
+            "selectedComponents": [],
+            "primaryCodingEnvironment": "claude_code",
+            "platform": "linux",
+            "imageGeneration": {"primary_provider": "hoi4_imagegen"},
+        });
+        source.select(&request.to_string()).unwrap();
+        verify_placeholders(&mut source);
+        let client_config = |project: Option<Project>| {
+            let export = prepare(&source, &setup_request().to_string(), project).unwrap();
+            let file = export
+                .incoming
+                .iter()
+                .find(|file| file.path == ".mcp.json")
+                .expect("the Claude Code MCP file");
+            String::from_utf8(file.bytes.clone()).unwrap()
+        };
+        let installed = ".tools/image_generation/hoi4-imagegen/0.4.3/hoi4-imagegen-mcp";
+        let text = client_config(None);
+        assert!(text.contains("\"hoi4-imagegen-mcp\""));
+        assert!(!text.contains(installed));
+        // A folder the desktop app set up already holds the program.
+        let mut project = Project::new();
+        project.add_file(installed, b"program").unwrap();
+        assert!(client_config(Some(project)).contains(installed));
+    }
+
+    #[test]
+    fn a_kept_claude_file_gets_no_agents_file_and_no_ready_claim() {
+        let source = source_with(selection());
+        let mut project = Project::new();
+        project
+            .add_file(
+                "descriptor.mod",
+                b"name=\"Mine\"\nsupported_version=\"1.12.*\"\n",
+            )
+            .unwrap();
+        project.add_file("CLAUDE.md", b"# My own rules").unwrap();
+        let export = prepare(&source, &setup_request().to_string(), Some(project)).unwrap();
+        let conflicts = export
+            .entries
+            .iter()
+            .filter(|entry| entry.action == ExportAction::Conflict)
+            .map(|entry| entry.path.clone())
+            .collect::<Vec<_>>();
+        assert!(conflicts.iter().any(|path| path == "CLAUDE.md"));
+        let decide = |claude: Decision| {
+            conflicts
+                .iter()
+                .map(|path| {
+                    let choice = if path == "CLAUDE.md" {
+                        claude
+                    } else {
+                        Decision::Keep
+                    };
+                    (path.clone(), choice)
+                })
+                .collect::<BTreeMap<_, _>>()
+        };
+        let has_agents = |decisions: &BTreeMap<String, Decision>| {
+            read_zip(&export.build_zip(decisions).unwrap())
+                .unwrap()
+                .iter()
+                .any(|entry| entry.path == "AGENTS.md")
+        };
+        let kept = decide(Decision::Keep);
+        assert!(!has_agents(&kept));
+        let check = export
+            .readiness_for(Some(&kept))
+            .into_iter()
+            .find(|check| check.id == "instructions")
+            .unwrap();
+        assert_eq!(check.state, "action");
+        assert!(check.detail.contains("CLAUDE.incoming.md"));
+        let replaced = decide(Decision::Replace);
+        assert!(has_agents(&replaced));
+        assert!(export
+            .readiness_for(Some(&replaced))
+            .iter()
+            .any(|check| check.id == "instructions" && check.state == "pass"));
+    }
+
+    #[test]
+    fn next_steps_are_added_to_the_list_of_changes() {
+        let source = source_with(selection());
+        let mut project = Project::new();
+        project
+            .add_file(
+                "descriptor.mod",
+                b"name=\"Mine\"\nsupported_version=\"1.12.*\"\n",
+            )
+            .unwrap();
+        let export = prepare(&source, &setup_request().to_string(), Some(project)).unwrap();
+        let decisions = export
+            .entries
+            .iter()
+            .filter(|entry| entry.action == ExportAction::Conflict)
+            .map(|entry| (entry.path.clone(), Decision::Keep))
+            .collect::<BTreeMap<_, _>>();
+        let archive = export.build_zip(&decisions).unwrap();
+        let archive = append_next_steps(&archive, "## Next steps\n\n1. Do this.\n").unwrap();
+        let changes = read_zip(&archive)
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.path == "HOI4_MOD_SETUP_CHANGES.md")
+            .unwrap();
+        assert!(String::from_utf8(changes.bytes)
+            .unwrap()
+            .ends_with("## Next steps\n\n1. Do this.\n"));
     }
 
     #[test]

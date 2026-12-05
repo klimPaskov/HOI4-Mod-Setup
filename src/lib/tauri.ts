@@ -107,6 +107,7 @@ interface TauriCommandMap {
   pick_project_folder: { args: Record<string, never>; result: FolderSelection };
   pick_launcher_folder: { args: Record<string, never>; result: FolderSelection };
   suggest_project_paths: { args: { projectId: string }; result: SuggestedProjectPaths };
+  detect_coding_environments: { args: Record<string, never>; result: string[] };
   pick_context_documents: { args: Record<string, never>; result: ContextPick<ContextDocument> };
   pick_context_images: { args: Record<string, never>; result: ContextPick<ContextImage> };
   forget_context_attachment: { args: { id: string }; result: void };
@@ -125,7 +126,7 @@ interface TauriCommandMap {
   preview_descriptors: { args: { state: WizardState }; result: GeneratedArtifactPreview[] };
   preview_installation_conflict: { args: { planId: string; path: string }; result: ConflictPreview };
   build_installation_plan: { args: { state: WizardState }; result: InstallationPlan };
-  build_maintenance_plan: { args: { mode: "update" | "repair" | "reinstall" | "remove"; projectRoot: string; analysisOverride?: CodexAnalysisRecord | null; addOptionalComponents?: string[]; portraitPipeline?: WizardState["portraitPipeline"]; imageGeneration?: ImageGenerationSelection; liveTesting?: LiveTestingSelection; primaryCodingEnvironment?: CodingEnvironmentId; additionalCodingEnvironments?: CodingEnvironmentId[]; analysisConfirmationValues?: CodexAnalysisConfirmationValues; updateSource?: UpdateSourceSelection }; result: InstallationPlan };
+  build_maintenance_plan: { args: { mode: "update" | "repair" | "reinstall" | "remove"; projectRoot: string; analysisOverride?: CodexAnalysisRecord | null; addOptionalComponents?: string[]; portraitPipeline?: WizardState["portraitPipeline"]; imageGeneration?: ImageGenerationSelection; liveTesting?: LiveTestingSelection; primaryCodingEnvironment?: CodingEnvironmentId; additionalCodingEnvironments?: CodingEnvironmentId[]; analysisConfirmationValues?: CodexAnalysisConfirmationValues; updateSource?: UpdateSourceSelection; meshMotionLibrary?: boolean }; result: InstallationPlan };
   approve_installation: { args: { planId: string }; result: void };
   check_installation_requirements: { args: { planId: string }; result: SetupRequirement[] };
   run_agent_setup: { args: { planId: string; projectRoot: string }; result: AgentSetupResult };
@@ -431,6 +432,11 @@ export async function readDiagnostics(): Promise<string | null> {
   return invokeCommand("read_diagnostics", {});
 }
 
+/** Coding clients on this computer's PATH (existence only, nothing is run). */
+export async function detectCodingEnvironments(): Promise<string[] | null> {
+  return invokeCommand("detect_coding_environments", {});
+}
+
 export async function suggestProjectPaths(projectId: string): Promise<SuggestedProjectPaths | null> {
   return invokeCommand("suggest_project_paths", { projectId });
 }
@@ -626,12 +632,13 @@ export async function resolveInstallationConflict(planId: string, path: string, 
   return invokeCommand("resolve_installation_conflict", { planId, path, choice });
 }
 
-export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstall" | "remove", projectRoot: string, codexAnalysis?: CodexAnalysisRecord, addOptionalComponents: string[] = [], portraitPipeline?: WizardState["portraitPipeline"], primaryCodingEnvironment?: CodingEnvironmentId, additionalCodingEnvironments?: CodingEnvironmentId[], analysisConfirmationValues?: CodexAnalysisConfirmationValues, imageGeneration?: ImageGenerationSelection, liveTesting?: LiveTestingSelection, updateSource?: UpdateSourceSelection): Promise<InstallationPlan | null> {
+export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstall" | "remove", projectRoot: string, codexAnalysis?: CodexAnalysisRecord, addOptionalComponents: string[] = [], portraitPipeline?: WizardState["portraitPipeline"], primaryCodingEnvironment?: CodingEnvironmentId, additionalCodingEnvironments?: CodingEnvironmentId[], analysisConfirmationValues?: CodexAnalysisConfirmationValues, imageGeneration?: ImageGenerationSelection, liveTesting?: LiveTestingSelection, updateSource?: UpdateSourceSelection, meshMotionLibrary?: boolean): Promise<InstallationPlan | null> {
   const args: TauriCommandMap["build_maintenance_plan"]["args"] = { mode, projectRoot, analysisOverride: codexAnalysis ?? null, addOptionalComponents };
   if (portraitPipeline) args.portraitPipeline = portraitPipeline;
   if (imageGeneration) args.imageGeneration = imageGeneration;
   if (liveTesting) args.liveTesting = liveTesting;
   if (updateSource) args.updateSource = updateSource;
+  if (meshMotionLibrary !== undefined) args.meshMotionLibrary = meshMotionLibrary;
   if (primaryCodingEnvironment) args.primaryCodingEnvironment = primaryCodingEnvironment;
   if (analysisConfirmationValues) args.analysisConfirmationValues = analysisConfirmationValues;
   // An empty array is meaningful: it explicitly deselects every additional
@@ -642,12 +649,13 @@ export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstal
 }
 
 export async function buildMaintenancePlanResult(...parameters: Parameters<typeof buildMaintenancePlan>): Promise<CommandResult<InstallationPlan>> {
-  const [mode, projectRoot, codexAnalysis, addOptionalComponents = [], portraitPipeline, primaryCodingEnvironment, additionalCodingEnvironments, analysisConfirmationValues, imageGeneration, liveTesting, updateSource] = parameters;
+  const [mode, projectRoot, codexAnalysis, addOptionalComponents = [], portraitPipeline, primaryCodingEnvironment, additionalCodingEnvironments, analysisConfirmationValues, imageGeneration, liveTesting, updateSource, meshMotionLibrary] = parameters;
   const args: TauriCommandMap["build_maintenance_plan"]["args"] = { mode, projectRoot, analysisOverride: codexAnalysis ?? null, addOptionalComponents };
   if (portraitPipeline) args.portraitPipeline = portraitPipeline;
   if (imageGeneration) args.imageGeneration = imageGeneration;
   if (liveTesting) args.liveTesting = liveTesting;
   if (updateSource) args.updateSource = updateSource;
+  if (meshMotionLibrary !== undefined) args.meshMotionLibrary = meshMotionLibrary;
   if (primaryCodingEnvironment) args.primaryCodingEnvironment = primaryCodingEnvironment;
   if (analysisConfirmationValues) args.analysisConfirmationValues = analysisConfirmationValues;
   if (additionalCodingEnvironments !== undefined) args.additionalCodingEnvironments = additionalCodingEnvironments;

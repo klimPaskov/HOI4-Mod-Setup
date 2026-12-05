@@ -840,9 +840,15 @@ export interface WizardState {
   liveTestingVisited?: boolean;
   imageGenerationCredentialDrafts: Record<string, string>;
   installedCodingEnvironments?: CodingEnvironmentId[];
+  /** Coding clients found on this computer's PATH, once checked. */
+  clientsOnComputer?: CodingEnvironmentId[];
+  /** True once the user picks clients, so detection never overrides a choice. */
+  codingEnvironmentsChosen?: boolean;
   selectedComponents: string[];
   components: ComponentRow[];
   meshSelected: boolean;
+  /** The 3D workflow's humanoid motion library sub-step; unset means ticked. */
+  meshMotionLibrary?: boolean;
   superEventsSelected: boolean;
   portraitPipeline: PortraitPipelineState;
   meshKeyDraft: string;

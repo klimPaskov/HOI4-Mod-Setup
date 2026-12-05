@@ -31,6 +31,11 @@ export function inside(root, path) {
 
 export function reviewedApplyLabel(title, maintenance) {
   if (title === "Review changes") return "Start installation";
+  // Since 1.0 the review of an Update and repair run names its task. Earlier builds called it "Review changes".
+  if (maintenance) {
+    const task = { "Review the update": "Apply update", "Review the repair": "Apply repair", "Review the reinstall": "Reinstall", "Review the removal": "Remove components" }[title];
+    if (task) return task;
+  }
   if (maintenance && title === "Resolve file conflicts") return "Apply";
   if (maintenance && title === "Update and repair") return "Apply reviewed plan";
   return undefined;

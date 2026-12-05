@@ -367,6 +367,9 @@
         "$ref": "#/$defs/download_ledger_entry"
       }
     },
+    "three_d_motion_library": {
+      "type": "boolean"
+    },
     "optional_workflows": {
       "type": "object",
       "additionalProperties": {

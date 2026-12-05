@@ -40,6 +40,13 @@ describe("web source resolution", () => {
     await expect(resolveSource("latest", "")).rejects.toBeInstanceOf(RateLimitError);
   });
 
+  it("words a GitHub server error in plain language, without the request address", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ message: "oops" }, 500)));
+    await expect(resolveSource("latest", "")).rejects.toThrow("GitHub had a problem answering (status 500). Wait a minute and try again.");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ message: "nope" }, 404)));
+    await expect(resolveSource("latest", "")).rejects.toThrow("GitHub did not accept the request (status 404).");
+  });
+
   it("reports an unreachable network without leaking details", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     await expect(fetchRaw(COMMIT, "README.md")).rejects.toThrow(/Downloading README.md failed/);

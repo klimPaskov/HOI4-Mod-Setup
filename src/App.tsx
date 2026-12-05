@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
@@ -9,16 +9,19 @@ import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
+import { SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
+import { ChoiceIcon, Metric } from "./ui/shared";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
+import tripoSignup from "./tripo-signup.json";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
   { id: "project", label: "Project" },
   { id: "review", label: "Review" },
   { id: "components", label: "Components" },
-  { id: "integrations", label: "Integrations" },
+  { id: "integrations", label: "Workflows" },
   { id: "git", label: "Git" },
-  { id: "install", label: "Install" },
+  { id: "install", label: "Review and install" },
   { id: "ready", label: "Ready" },
 ];
 
@@ -331,16 +334,6 @@ export function buildAnalysisConfirmationValues(state: WizardState): CodexAnalys
   };
 }
 
-function ChoiceIcon({ kind }: { kind: "plus" | "search" | "sparkle" | "circle" }) {
-  const paths = {
-    plus: <><path d="M12 5v14M5 12h14" /></>,
-    search: <><circle cx="10.8" cy="10.8" r="5.6" /><path d="m15.1 15.1 4 4" /></>,
-    sparkle: <><path d="m12 3 1.6 6.4L20 11l-6.4 1.6L12 19l-1.6-6.4L4 11l6.4-1.6L12 3Z" /></>,
-    circle: <><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2" /></>,
-  };
-  return <span className="choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[kind]}</svg></span>;
-}
-
 export const initialState: WizardState = {
   screen: "welcome",
   mode: "new",
@@ -369,6 +362,7 @@ export const initialState: WizardState = {
   components: DEFAULT_COMPONENTS,
   folderProfile: DEFAULT_GENERATED_IDENTITY.folderProfile,
   meshSelected: false,
+  meshMotionLibrary: true,
   superEventsSelected: false,
   portraitPipeline: DEFAULT_PORTRAIT_PIPELINE,
   meshKeyDraft: "",
@@ -429,31 +423,35 @@ const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
   recovery: "install",
 };
 
-const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
-  welcome: { title: "Start a mod project", supporting: "Choose a starting point." },
-  description: { title: "Describe the mod", supporting: "A few sentences are enough." },
-  identity: { title: "Project identity", supporting: "Confirm the names and paths used by HOI4 and the generated project." },
+export const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
+  welcome: SCREEN_COPY.welcome,
+  description: SCREEN_COPY.description,
+  identity: SCREEN_COPY.identity,
   scan: { title: "Scanning project", supporting: "Checking the mod's setup files.", status: { label: "Scanning", tone: "info" } },
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
-  environments: { title: "Coding environments", supporting: "Choose the client that should be primary, then add any other clients you use." },
+  environments: { title: "Coding environments", supporting: "Tick the coding clients you use, then choose how they make mod artwork." },
   "live-testing": { title: "Live testing", supporting: "Choose how your coding clients can test the running game." },
   "image-generation": { title: "Image generation", supporting: "Choose how your coding clients can create or edit mod artwork." },
-  components: { title: "Choose what to install", supporting: "Recommended components are selected.", status: { label: "Recommended", tone: "info" } },
+  components: { ...SCREEN_COPY.components },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
-  mesh: { title: "3D model workflow", supporting: "Tripo models need no key. Add a Meshy key only for old Meshy jobs.", status: { label: "Key optional", tone: "info" } },
+  mesh: { title: "3D models workflow", supporting: "A Meshy key is optional. Tripo models need none.", status: { label: "Key optional", tone: "info" } },
   mcp: { title: "MCP and credentials", supporting: "Review detected servers and required variables.", status: { label: "Review", tone: "info" } },
   git: { title: "Choose Git setup", supporting: "Keep your project local or connect it online." },
-  "dry-run": { title: "Review changes", supporting: "Review the files and folders to install.", status: { label: "Before installation", tone: "info" } },
+  "dry-run": { ...SCREEN_COPY.dryRun, supporting: "Review the files and folders to install." },
   install: { title: "Installing components", supporting: "Installing the reviewed changes." },
   ready: { title: "Project ready", supporting: "Setup checks passed.", status: { label: "Ready for agentic development", tone: "pass" } },
   update: { title: "Update and repair", supporting: "Manage the installed workflow." },
   conflict: { title: "Resolve file conflicts", supporting: "Choose the result for each changed file before continuing." },
-  recovery: { title: "Installation was interrupted", supporting: "Choose how to continue." },
+  recovery: { title: "Recover or remove a setup", supporting: "Choose the project to continue an interrupted setup, or to remove its managed files." },
 };
 
-function phaseIndex(screen: ScreenId): number {
-  return PHASES.findIndex((phase) => phase.id === SCREEN_PHASE[screen]);
-}
+/** What the review and install screens call themselves when they run for Update and repair instead of a new setup. */
+export const MAINTENANCE_REVIEW: Record<NonNullable<WizardState["maintenanceMode"]>, { title: string; supporting: string; action: string; working: string }> = {
+  update: { title: "Review the update", supporting: "These files change to bring the setup up to date. Your own edits are kept or shown to you first.", action: "Apply update", working: "Updating your setup" },
+  repair: { title: "Review the repair", supporting: "These files are restored or replaced. Your own edits are kept or shown to you first.", action: "Apply repair", working: "Repairing your setup" },
+  reinstall: { title: "Review the reinstall", supporting: "These files are replaced with the selected source. Your own edits are kept or shown to you first.", action: "Reinstall", working: "Reinstalling your setup" },
+  remove: { title: "Review the removal", supporting: "Only files this app installed and you have not changed are removed. Your own mod files are not touched.", action: "Remove components", working: "Removing components" },
+};
 
 const GENERATED_IDENTITY_FIELDS = ["projectId", "scriptPrefix", "primaryNamespace", "descriptorTags", "folderProfile"] as const;
 
@@ -564,6 +562,15 @@ function beforeIntegrationReview(state: WizardState): ScreenId {
   return meshScreenShown(state) ? "mesh" : liveTestingSelected(state) || state.liveTestingVisited ? "live-testing" : "workflows";
 }
 
+/** The image-generation choice is complete and usable on this computer. */
+function imageGenerationReady(state: WizardState): boolean {
+  return Boolean(state.imageGeneration?.primary_provider)
+    && [...new Set([state.imageGeneration.primary_provider, ...state.imageGeneration.additional_providers])]
+      .every((id) => providerAvailableForSelection(id, state))
+    && (state.imageGeneration.primary_provider !== IMAGEGEN_PROVIDER_ID
+      || !backendSettingsProblem(state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [], state.imageGeneration.route_settings[IMAGEGEN_PROVIDER_ID]));
+}
+
 export function nextScreen(state: WizardState): ScreenId {
   switch (state.screen) {
     case "welcome": return state.recoveryEntry ? "identity" : state.mode === "new" ? "description" : "identity";
@@ -571,7 +578,7 @@ export function nextScreen(state: WizardState): ScreenId {
     case "identity": return state.recoveryEntry ? "recovery" : state.mode === "existing" ? "scan" : "environments";
     case "scan": return "findings";
     case "findings": return "environments";
-    case "environments": return "image-generation";
+    case "environments": return "components";
     case "image-generation": return "components";
     case "components": return "workflows";
     case "workflows": return liveTestingSelected(state) ? "live-testing" : meshScreenShown(state) ? "mesh" : afterOptionalWorkflows(state);
@@ -594,7 +601,7 @@ export function previousScreen(state: WizardState): ScreenId {
     case "identity": return state.recoveryEntry ? "welcome" : state.mode === "existing" ? "welcome" : "description";
     case "scan": return "identity";
     case "findings": return "scan";
-    case "components": return "image-generation";
+    case "components": return "environments";
     case "image-generation": return "environments";
     case "environments": return state.mode === "existing" ? "findings" : "identity";
     case "workflows": return "components";
@@ -620,15 +627,16 @@ export default function App() {
   const maintenanceReviewKey = useRef("");
   maintenanceReviewKey.current = JSON.stringify([state.screen, state.sourceMode, state.pinnedRef, state.identity.projectRoot, state.scanContext?.scanId, state.aiProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint]);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [scanComplete, setScanComplete] = useState(false);
-  const [scanError, setScanError] = useState<string>();
-  const [scanProgress, setScanProgress] = useState<ScanProgress>(INITIAL_SCAN_PROGRESS);
-  const [scanRequestId, setScanRequestId] = useState<string>();
+  const fixtureScan = import.meta.env.DEV ? window.__HOI4_FIXTURE_SCAN__ : undefined;
+  const [scanComplete, setScanComplete] = useState(fixtureScan?.complete ?? false);
+  const [scanError, setScanError] = useState<string | undefined>(fixtureScan?.error);
+  const [scanProgress, setScanProgress] = useState<ScanProgress>(() => ({ ...INITIAL_SCAN_PROGRESS, ...fixtureScan?.progress }));
+  const [scanRequestId, setScanRequestId] = useState<string | undefined>(fixtureScan?.canCancel ? "fixture-scan" : undefined);
   const [scanCancellationRequested, setScanCancellationRequested] = useState(false);
-  const [scanPartial, setScanPartial] = useState(false);
-  const [scanLimitsHit, setScanLimitsHit] = useState<string[]>([]);
-  const [selectedFinding, setSelectedFinding] = useState("localisation");
-  const [findings, setFindings] = useState<ScanFinding[]>([]);
+  const [scanPartial, setScanPartial] = useState(fixtureScan?.partial ?? false);
+  const [scanLimitsHit, setScanLimitsHit] = useState<string[]>(fixtureScan?.limitsHit ?? []);
+  const [selectedFinding, setSelectedFinding] = useState(fixtureScan?.findings?.[0]?.id ?? "localisation");
+  const [findings, setFindings] = useState<ScanFinding[]>(fixtureScan?.findings ?? []);
   const [semanticAnalysisPending, setSemanticAnalysisPending] = useState(false);
   const [semanticProgressStage, setSemanticProgressStage] = useState<"preparing" | "analyzing" | "validating">("preparing");
   const [semanticProgressStartedAt, setSemanticProgressStartedAt] = useState<number>();
@@ -776,6 +784,8 @@ export default function App() {
   }, [state.mode, state.identity.projectId, state.projectPathsOverridden]);
 
   useEffect(() => {
+    // A development fixture supplies the scan screens' own state, so it is never rescanned.
+    if (import.meta.env.DEV && window.__HOI4_FIXTURE_SCAN__) return;
     if (state.screen === "scan" && state.mode === "existing") {
       setScanComplete(false);
       setScanError(undefined);
@@ -1381,22 +1391,23 @@ export default function App() {
       setMaintenancePending(false);
     }
   };
-  const confirmAnalysis = async () => {
+  const confirmAnalysis = async (): Promise<boolean> => {
     if (!state.codexAnalysis || !state.codexAnalysisRecord) {
       update({ transactionError: `The ${aiProviderLabel(state.aiProvider, state.aiProfiles)} suggestions are no longer available. Go back and run the analysis again; your entries are kept.` });
-      return;
+      return false;
     }
     const confirmedFields = state.codexAnalysis.proposals.map((proposal) => proposal.key);
     const record = await confirmCodexAnalysis(state.codexAnalysisRecord, confirmedFields, buildAnalysisConfirmationValues(state));
     if (!record) {
       update({ transactionError: `${aiProviderLabel(state.aiProvider, state.aiProfiles)} suggestions could not be confirmed.` });
-      return;
+      return false;
     }
     update({
       codexAnalysisRecord: record,
       maintenanceCodexAnalysisRecord: state.maintenanceCodexAnalysisRecord ? record : state.maintenanceCodexAnalysisRecord,
       transactionError: undefined,
     });
+    return true;
   };
   const applyReviewedPlan = async (plan: InstallationPlan) => {
     const pendingTransaction = state.identity.projectRoot.trim()
@@ -1573,7 +1584,7 @@ export default function App() {
           : []),
       ]
       : [];
-    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined);
+    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined);
     const plan = planResult.value;
     if (!plan) {
       update({ transactionError: planResult.error ? `The maintenance plan is unavailable: ${planResult.error}` : "The maintenance plan is unavailable. Nothing was changed." });
@@ -1737,6 +1748,12 @@ export default function App() {
       }
       if (isTauriRuntime()) return;
     }
+    if (state.screen === "identity" && state.mode === "new" && !state.recoveryEntry
+      && isTauriRuntime() && state.codexAnalysis && !analysisConfirmed(state)) {
+      if (!await confirmAnalysis()) return;
+      update({ screen: nextScreen(state), installProgress: state.installProgress });
+      return;
+    }
     if ((state.screen === "identity" && state.mode === "new")
       || (state.screen === "findings" && state.mode === "existing")) {
       if (isTauriRuntime() && !state.codexAnalysisRecord?.confirmed_fields.length) {
@@ -1837,7 +1854,6 @@ export default function App() {
     ? {
       title: "Project ready",
       supporting: state.readiness ? state.readiness.coreReady ? "Core requirements passed for agentic development." : "Resolve blocking checks before continuing." : "Checking core requirements.",
-      status: state.readiness ? state.readiness.coreReady ? { label: "Ready for agentic development", tone: "pass" as const } : { label: "Needs review", tone: "block" as const } : { label: "Checking readiness", tone: "info" as const },
     }
     : state.screen === "recovery" && state.transaction
       ? {
@@ -1849,16 +1865,24 @@ export default function App() {
             : "Clear the prepared files before installing again.",
         status: recoveryStage
           ? {
-            label: `Stage ${recoveryStage.index + 1} of ${recoveryStage.total}`,
+            label: "Interrupted",
             tone: "review" as const,
           }
           : undefined,
       }
-      : screenCopy[state.screen];
+      : state.maintenanceMode && state.screen === "dry-run"
+        ? { title: MAINTENANCE_REVIEW[state.maintenanceMode].title, supporting: MAINTENANCE_REVIEW[state.maintenanceMode].supporting, status: { label: "Before changes", tone: "info" as const } }
+        : state.maintenanceMode && state.screen === "install"
+          ? { title: MAINTENANCE_REVIEW[state.maintenanceMode].working, supporting: "Applying the reviewed changes." }
+      : state.screen === "identity" && state.mode === "existing" && !state.recoveryEntry
+        ? { title: "Choose the mod folder", supporting: "Pick the mod to set up. Nothing in it changes until you review the plan." }
+        : state.screen === "identity" && state.recoveryEntry
+          ? { title: "Choose an installed project", supporting: "Pick a mod this app has set up to check, repair or update it." }
+          : screenCopy[state.screen];
   const appUpdateMessage = appUpdateState === "error"
     ? "Update failed. Try again."
     : appUpdateState === "installing"
-      ? `Installing version ${appUpdate?.availableVersion}...`
+      ? `Installing version ${appUpdate?.availableVersion}…`
       : `Version ${appUpdate?.availableVersion} is available`;
   return (
     <div className="app-shell">
@@ -1873,11 +1897,11 @@ export default function App() {
         </div>}
       </header>
       <div className="workspace">
-        <PhaseRail screen={state.screen} maintenanceMode={state.maintenanceMode} />
+        <PhaseRail screen={state.screen} maintenanceMode={state.maintenanceMode} mode={state.recoveryEntry ? undefined : state.mode} />
         <main className="main-viewport" aria-labelledby="screen-title" aria-describedby="screen-supporting" onKeyDown={closeDisclosureOnEscape}>
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
           <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan}>
-            {renderScreen(state, update, updateIdentity, updateDescription, findings, selectedFinding, setSelectedFinding, setFindings, scanComplete, scanError, scanProgress, scanPartial, scanLimitsHit, scanRequestId, scanCancellationRequested, cancelActiveScan, openMaintenance, startMaintenance, runMaintenanceReanalysis, chooseConflict, chooseProjectFolder, chooseLauncherFolder, confirmAnalysis, recoveryPending, maintenancePending)}
+            {renderScreen(state, update, updateIdentity, updateDescription, findings, selectedFinding, setSelectedFinding, setFindings, scanComplete, scanError, scanProgress, scanPartial, scanLimitsHit, scanRequestId, scanCancellationRequested, cancelActiveScan, openMaintenance, startMaintenance, runMaintenanceReanalysis, chooseConflict, chooseProjectFolder, chooseLauncherFolder, async () => { await confirmAnalysis(); }, recoveryPending, maintenancePending)}
           </ScreenFrame>
         </main>
       </div>
@@ -1885,21 +1909,25 @@ export default function App() {
   );
 }
 
-function PhaseRail({ screen, maintenanceMode }: { screen: ScreenId; maintenanceMode?: WizardState["maintenanceMode"] }) {
-  const maintenance = screen === "update" || screen === "recovery" || (screen === "conflict" && maintenanceMode !== undefined);
-  const currentMaintenance = maintenance ? screen === "update" ? 1 : screen === "conflict" ? 2 : 3 : -1;
-  const current = phaseIndex(screen);
-  const phases = maintenance ? MAINTENANCE_PHASES : PHASES;
+function PhaseRail({ screen, maintenanceMode, mode }: { screen: ScreenId; maintenanceMode?: WizardState["maintenanceMode"]; mode?: WizardState["mode"] }) {
+  // The manage rail covers the whole maintenance run: the task page, the review and install of its plan, the conflicts and recovery.
+  const maintenance = screen === "update" || screen === "recovery" || (["conflict", "dry-run", "install", "ready"].includes(screen) && maintenanceMode !== undefined);
+  const currentMaintenance = maintenance ? screen === "update" ? 0 : screen === "conflict" ? 2 : screen === "recovery" ? 3 : 1 : -1;
+  // A new mod has no scan to review, so its rail lists only the steps it will see.
+  const setupPhases = mode === "new" ? PHASES.filter((phase) => phase.id !== "review") : PHASES;
+  const current = setupPhases.findIndex((phase) => phase.id === SCREEN_PHASE[screen]);
+  const phases = maintenance ? MAINTENANCE_PHASES : setupPhases;
   return <nav className="phase-rail" aria-label={maintenance ? "Maintenance phases" : "Setup phases"}>
     <div className="rail-label">{maintenance ? "MANAGE" : "SETUP"}</div>
     {phases.map((phase, index) => {
       const active = maintenance ? index === currentMaintenance : phase.id === SCREEN_PHASE[screen];
-      const completed = maintenance ? index < currentMaintenance : index < current;
+      // Recovery is a branch of its own, so reaching it never counts the other steps as done.
+      const completed = maintenance ? screen !== "recovery" && index < currentMaintenance : index < current;
       return <div key={phase.id} className={`phase-item ${active ? "active" : ""} ${completed ? "completed" : ""}`} aria-current={active ? "step" : undefined}>
         <span className="phase-number">{completed ? "✓" : index + 1}</span><span>{phase.label}</span>
       </div>;
     })}
-    <ExternalLink className="rail-repo" href="https://github.com/klimPaskov/HOI4-Mod-Setup">HOI4 Mod Setup <span aria-hidden="true">↗</span></ExternalLink>
+    <ExternalLink className="rail-repo" href="https://github.com/klimPaskov/HOI4-Mod-Setup">Project on GitHub <span aria-hidden="true">↗</span></ExternalLink>
   </nav>;
 }
 
@@ -1919,12 +1947,13 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
   const installDone = screen === "install" && state.installProgress >= 100;
   const unresolvedConflicts = state.plan?.conflicts.some((conflict) => !conflict.selected) === true;
   const recoveryLabel = state.recoveryChoice === "rollback" ? "Undo changes" : state.recoveryChoice === "discard" ? "Discard prepared files" : "Continue setup";
-  const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "findings" && !state.codexAnalysis ? `Review with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}` : screen === "dry-run" ? "Start installation" : screen === "install" ? (installDone ? "Continue" : "") : screen === "ready" ? state.finished ? "" : "Finish" : screen === "recovery" ? recoveryLabel : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (state.plan ? "Apply reviewed plan" : "") : "Next";
-  const showBack = !["welcome", "install"].includes(screen) && !(screen === "ready" && state.finished);
+  const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "identity" && state.mode === "new" && !state.recoveryEntry && state.codexAnalysis ? "Looks good" : screen === "findings" && !state.codexAnalysis ? `Review with ${aiProviderLabel(state.aiProvider, state.aiProfiles)}` : screen === "dry-run" ? (state.maintenanceMode ? MAINTENANCE_REVIEW[state.maintenanceMode].action : "Start installation") : screen === "install" ? (installDone ? "Continue" : "") : screen === "ready" ? state.finished ? "" : "Finish" : screen === "recovery" ? (state.transaction ? recoveryLabel : "") : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (state.plan ? "Apply reviewed plan" : "") : "Next";
+  // After an install there is nothing to go back to: Ready offers Update and repair instead.
+  const showBack = !["welcome", "install", "ready"].includes(screen);
   return <>
     <div className="content-scroll">
       <div className="screen-heading">
-        <div><div className="eyebrow">{(screen === "update" ? "Update" : screen === "conflict" ? "Conflicts" : screen === "recovery" ? "Recovery" : SCREEN_PHASE[screen]).toUpperCase()}</div><h1 id="screen-title" ref={headingRef} tabIndex={-1}>{copy.title}</h1>{copy.supporting && <p id="screen-supporting">{copy.supporting}</p>}</div>
+        <div><div className="eyebrow">{(screen === "update" ? "Update" : screen === "conflict" ? "Conflicts" : screen === "recovery" ? "Recovery" : PHASES.find((phase) => phase.id === SCREEN_PHASE[screen])?.label ?? SCREEN_PHASE[screen]).toUpperCase()}</div><h1 id="screen-title" ref={headingRef} tabIndex={-1}>{copy.title}</h1>{copy.supporting && <p id="screen-supporting">{copy.supporting}</p>}</div>
         {copy.status && <Status label={copy.status.label} tone={copy.status.tone} />}
       </div>
       {pending && screen === "description" && <SemanticPlanningProgress stage={semanticProgressStage} startedAt={semanticProgressStartedAt} now={semanticProgressNow} />}
@@ -1934,10 +1963,9 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
     <footer className="footer-bar">
       <span className="footer-note" role={state.transactionError ? "alert" : undefined}>{footerNote(screen, state)}{showDiagnosticsCopy(state) && <CopyDiagnosticsButton />}</span>
       <div className="footer-actions">
-        {screen === "ready" && !state.finished && !state.removalSummary && <button className="button secondary" onClick={() => onMaintenance("update")}>Update and repair</button>}
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
         {showBack && <button className="button secondary" onClick={onBack}>Back</button>}
-        {primaryLabel && <button className="button primary" onClick={onNext} disabled={!canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
+        {primaryLabel && <button className={screen === "ready" ? "button secondary" : "button primary"} onClick={onNext} disabled={!canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
       </div>
     </footer>
   </>;
@@ -2023,28 +2051,41 @@ function footerNote(screen: ScreenId, state: WizardState): string {
   if (state.transactionError) return state.transactionError;
   if (screen === "welcome") return state.aiModelCatalogStatus === "live-missing"
     ? "Choose an available model to continue."
-    : providerReady(state) ? "Choose a project to begin." : `${providerConnectAction(state)} to continue.`;
+    : providerReady(state) ? "Choose Continue to begin." : `${providerConnectAction(state)} to continue.`;
+  if (screen === "identity" && state.mode === "new" && !state.recoveryEntry) {
+    if (state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable") return "Choose another location or name to continue.";
+    if (state.projectPathStatus === "resolving") return "Finding the HOI4 mod folder…";
+  }
   if (screen === "scan") return state.transactionError ?? "Reading project setup files.";
-  if (screen === "workflows") return "Optional workflows can be changed from Update and Repair.";
+  if (screen === "workflows") return "Optional workflows can be changed from Update and repair.";
   if (screen === "mesh") return "The key is never written into the project or lock file.";
   if (screen === "mcp") return "Only variable names appear in configuration.";
-  if (screen === "git") return "Online actions always ask for separate approval.";
+  if (screen === "git") {
+    if (state.gitMode !== "skip" && !state.gitBranch.trim()) return "Enter a branch name to continue.";
+    if (state.gitMode !== "skip" && state.gitOnlineAction === "push_remote" && !(state.gitRemoteName.trim() && state.gitRemoteUrl.trim())) return "Enter the remote name and URL to continue, or keep the project local.";
+    if (state.gitMode !== "skip" && state.gitOnlineAction === "create_public_github" && !state.gitHubRepository?.trim()) return "Enter a repository name to continue.";
+    return "Online actions always ask for separate approval.";
+  }
   if (screen === "dry-run") {
     if (!state.plan) return "Prepare the changes before installation.";
     if (state.plan.conflicts.some((conflict) => !conflict.selected)) return "Resolve blocking conflicts before installation.";
     const missing = missingSetupRequirements(state);
+    // Install refuses before any change while Node.js is missing or unsupported, so Repair cannot finish it later.
+    const node = missing.find((item) => item.id === "node.hoi4_agent_tools");
+    if (node) return `${node.label} is missing. Install it and choose Check again, or go Back and turn off HOI4 Agent Tools.`;
     if (missing.length) return `${missing[0].label} is missing. You can install now and finish it later with Repair.`;
-    return "The reviewed changes are ready to install.";
+    if (state.maintenanceMode && state.plan.operations.length === 0) return "Nothing needs to change.";
+    return state.maintenanceMode ? "The reviewed changes are ready to apply." : "The reviewed changes are ready to install.";
   }
   if (screen === "install") {
-    if (state.installProgress >= 100) return "Setup saved. Readiness is next.";
+    if (state.installProgress >= 100) return "Setup saved. Choose Continue to check readiness.";
     const active = state.transaction?.stages.find((stage) => stage.status === "active");
     return `${active && INSTALL_CHECK_PROGRESS[active.id] ? `${installStageLabel(active.id)}…` : "Installing selected files…"} Keep this window open until setup finishes.`;
   }
   if (screen === "ready") return state.transactionError ?? (state.removalSummary ? "Managed setup files were removed." : "Readiness checks saved.");
   if (screen === "update") return state.transactionError ?? "User-modified files are never overwritten silently.";
-  if (screen === "conflict") return "Preview the result of your choice.";
-  if (screen === "recovery") return "Your original files stay in the backup until recovery finishes.";
+  if (screen === "conflict") return state.plan?.conflicts.some((conflict) => !conflict.selected) ? "Choose what to do with each changed file to continue." : "Preview the result of your choice.";
+  if (screen === "recovery") return state.transaction ? "Your original files stay in the backup until recovery finishes." : "";
   return state.draftSaved ? "Draft saved locally." : "";
 }
 
@@ -2143,7 +2184,7 @@ function analysisConfirmed(state: WizardState): boolean {
 export function missingSetupRequirements(state: WizardState): SetupRequirement[] {
   const checked = state.setupRequirements;
   if (!checked || !state.plan || checked.planId !== state.plan.plan_id) return [];
-  return checked.items.filter((item) => item.status !== "ready");
+  return checked.items.filter((item) => item.status === "missing");
 }
 
 function canAdvanceFromScreen(
@@ -2173,7 +2214,7 @@ function canAdvanceFromScreen(
       }
       return planningReady
         && (state.projectPathStatus === "ready" || state.projectPathStatus === "manual")
-        && analysisConfirmed(state)
+        && (analysisConfirmed(state) || Boolean(state.codexAnalysis && state.codexAnalysisRecord))
         && [
           state.identity.displayName,
           state.identity.projectId,
@@ -2193,15 +2234,12 @@ function canAdvanceFromScreen(
       const selection = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments);
       return selection.primary === (state.primaryCodingEnvironment ?? "codex")
         && selection.additional.length === (state.additionalCodingEnvironments ?? []).length
-        && !selection.additional.includes(selection.primary);
+        && !selection.additional.includes(selection.primary)
+        && imageGenerationReady(state);
     }
     case "live-testing": return liveTestingSelectionValid(state);
     case "image-generation":
-      return Boolean(state.imageGeneration?.primary_provider)
-        && [...new Set([state.imageGeneration.primary_provider, ...state.imageGeneration.additional_providers])]
-          .every((id) => providerAvailableForSelection(id, state))
-        && (state.imageGeneration.primary_provider !== IMAGEGEN_PROVIDER_ID
-          || !backendSettingsProblem(state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [], state.imageGeneration.route_settings[IMAGEGEN_PROVIDER_ID]));
+      return imageGenerationReady(state);
     case "components":
       return planningReady
         && Boolean(state.manifestPreview || !isTauriRuntime())
@@ -2213,7 +2251,8 @@ function canAdvanceFromScreen(
       if (state.gitOnlineAction === "create_public_github") return Boolean(state.gitHubRepository?.trim());
       return true;
     case "dry-run":
-      return Boolean(state.plan) && !state.plan?.conflicts.some((conflict) => !conflict.selected);
+      // Install refuses before any change while Node.js is missing, so the button says so by staying off.
+      return Boolean(state.plan) && !state.plan?.conflicts.some((conflict) => !conflict.selected) && !missingSetupRequirements(state).some((item) => item.id === "node.hoi4_agent_tools");
     case "install":
       return state.installProgress >= 100;
     case "recovery":
@@ -2234,7 +2273,7 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
     case "identity": return <Identity state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onPickProjectFolder={onPickProjectFolder} onPickLauncherFolder={onPickLauncherFolder} onConfirmAnalysis={onConfirmAnalysis} />;
     case "scan": return <Scan state={state} complete={scanComplete} error={scanError} progress={scanProgress} partial={scanPartial} limitsHit={scanLimitsHit} canCancel={Boolean(scanRequestId)} cancellationRequested={scanCancellationRequested} onCancel={onCancelScan} />;
     case "findings": return <Findings state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} findings={findings} selected={selectedFinding} setSelected={setSelectedFinding} setFindings={setFindings} onConfirmAnalysis={onConfirmAnalysis} onManageExisting={() => onMaintenance("update")} />;
-    case "environments": return <CodingEnvironments state={state} update={update} />;
+    case "environments": return <div className="stack environments-page"><CodingEnvironments state={state} update={update} /><section className="environments-image-generation" aria-label="Image generation"><div className="section-label">Image generation</div><ImageGenerationSetup state={state} update={update} /></section></div>;
     case "live-testing": return <LiveTestingSetup state={state} update={update} />;
     case "image-generation": return <ImageGenerationSetup state={state} update={update} />;
     case "components": return <Components state={state} update={update} />;
@@ -2253,6 +2292,9 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
 
 export function Welcome({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const [aiKeyDraft, setAiKeyDraft] = useState("");
+  // The free assistant needs no choice, so its settings start closed. Any other provider shows them.
+  const [assistantOpen, setAssistantOpen] = useState(state.aiProvider !== "free");
+  useEffect(() => { if (state.aiProvider !== "free") setAssistantOpen(true); }, [state.aiProvider]);
   const [liveAiModels, setLiveAiModels] = useState<AiModelOption[]>([]);
   const [modelListStatus, setModelListStatus] = useState<AiModelCatalogStatus>(state.aiModelCatalogStatus ?? "idle");
   const activeCodexLoginId = useRef<string | undefined>(undefined);
@@ -2366,6 +2408,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
       codexAnalysisRecord: undefined,
       semanticComponentRecommendations: undefined,
       meshSelected: state.meshSelected,
+      meshMotionLibrary: state.meshMotionLibrary !== false,
       transactionError: undefined,
     });
     setAiKeyDraft("");
@@ -2557,12 +2600,12 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
   };
   return <div className="stack wide welcome-screen"><div className="choice-grid">
     <button type="button" className={`choice-card ${state.mode === "new" ? "selected" : ""}`} aria-pressed={state.mode === "new"} onClick={() => chooseMode("new")}>
-      <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" /><h2>Create new mod</h2><p>Start from a short description.</p>
+      <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" /><h2>{WELCOME_CHOICES.new.title}</h2><p>{WELCOME_CHOICES.new.detail}</p>
     </button>
     <button type="button" className={`choice-card ${state.mode === "existing" ? "selected" : ""}`} aria-pressed={state.mode === "existing"} onClick={() => chooseMode("existing")}>
-      <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" /><h2>Import existing mod</h2><p>Scan the project without changing it.</p>
+      <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" /><h2>{WELCOME_CHOICES.existing.title}</h2><p>{WELCOME_CHOICES.existing.detail}</p>
     </button>
-  </div><section><div className="section-label">Setup assistant</div><div className="panel recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
+  </div><section><div className="section-label">Setup assistant</div><details className="panel provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary><span className="provider-choice-current"><strong>{selectedLabel}</strong><span>{state.aiProvider === "free" ? "No account or key needed" : "Your own account or key"}</span></span><span className="provider-choice-action">{assistantOpen ? "Hide" : state.aiProvider === "free" ? "Use my own AI" : "Change"}</span></summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in to Claude.</p>}
     {desktopRuntime && !claudeAccount && <p className="muted" role="status">Checking Claude Code…</p>}
     {desktopRuntime && claudeAccount?.authenticated && <><p><strong>Signed in to Claude</strong></p><p className="muted">Setup analysis uses your Claude plan through Claude Code.</p>{claudeAccount.usage_limited && <p className="callout review" role="status">Claude usage is currently limited. Planning is paused until usage is available again; recovery remains available.</p>}<div className="button-row"><button type="button" className="text-button" onClick={() => void refreshClaude()}>Check again</button><button type="button" className="text-button" onClick={() => void signOutClaude()}>Sign out</button></div></>}
@@ -2574,16 +2617,16 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
     {desktopRuntime && !account && <p className="muted" role="status">Checking Codex…</p>}
     {desktopRuntime && account && account.available && account.authenticated && account.auth_mode === "chatgpt" && <><p><strong>Signed in with ChatGPT</strong>{account.email ? ` · ${account.email}` : ""}</p>{account.usage_limited && <p className="callout review" role="status">Codex usage is currently limited. Planning is paused until usage is available again; recovery remains available.</p>}<button type="button" className="text-button" onClick={() => void refresh()}>Refresh account status</button><button type="button" className="text-button" onClick={() => void signOut()}>Sign out</button></>}
     {desktopRuntime && account && (!account.available || !account.authenticated || account.auth_mode !== "chatgpt") && <><p className="muted">Create, Import, Update, and Repair use your ChatGPT Codex access. No API key is requested.</p>{account.error && <p className="callout review" role="status">{account.error}</p>}<div className="button-row"><button type="button" className="button secondary" onClick={() => void signIn("browser")} disabled={state.codexLoginPending}>{state.codexLoginPending ? "Opening sign-in…" : "Sign in with ChatGPT"}</button><button type="button" className="text-button" onClick={() => void signIn("device")} disabled={state.codexLoginPending}>Use device code</button>{state.codexLoginPending && <button type="button" className="text-button" onClick={() => void cancel()}>Cancel sign-in</button>}</div>{state.codexLogin?.auth_url && <p><button type="button" className="text-button" onClick={() => void openLoginUrl(state.codexLogin?.auth_url ?? "")}>Open the ChatGPT sign-in page</button></p>}{state.codexLogin?.verification_url && <p className="muted"><button type="button" className="text-button" onClick={() => void openLoginUrl(state.codexLogin?.verification_url ?? "")}>Open the device-code page</button> and enter <strong>{state.codexLogin.user_code}</strong>.</p>}<button type="button" className="text-button" onClick={() => void refresh()}>Check again</button></>}
-  </div>}<p className="muted provider-help">Used only to analyze and prepare the mod. It does not choose the AI you use for later development.</p><div className="provider-manual-details"><label className="field"><span className="field-label">Model</span>{providerNeedsManualDetails ? <><input aria-label="Model" className="text-input mono" list="provider-model-options" value={state.aiModel} onChange={(event) => selectModel(event.target.value)} placeholder={modelListStatus === "loading" ? "Loading models…" : "Model name"} /><datalist id="provider-model-options">{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</datalist></> : <select className="text-input" value={state.aiModel} onChange={(event) => selectModel(event.target.value)}>{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</select>}</label>{showReasoningEffort && <label className="field"><span className="field-label">Reasoning effort</span><select className="text-input" value={state.aiReasoningEffort} onChange={(event) => update({ aiReasoningEffort: event.target.value as WizardState["aiReasoningEffort"], aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })}>{reasoningEfforts.map((effort) => <option key={effort} value={effort}>{effortLabel(effort)}</option>)}</select></label>}</div>{(selectedProvider === "claude_account" || isAccountCli(selectedProvider)) && <details><summary>Advanced</summary><div className="provider-advanced"><label className="field"><span className="field-label">{selectedProvider === "claude_account" ? "Claude model ID" : "Model ID"}</span><input aria-label={selectedProvider === "claude_account" ? "Claude model ID" : "Model ID"} className="text-input mono" list="provider-model-options" value={state.aiModel} onChange={(event) => selectModel(event.target.value)} placeholder={selectedProvider === "claude_account" ? "claude-…" : "Model ID"} maxLength={128} /><span className="muted">Enter another model ID supported by your provider.</span></label></div></details>}{selectedProvider === "claude_account" && <p className="muted provider-help" role="status">Built-in Claude model choices are available; Claude Code does not provide a live model catalog.</p>}{modelListStatus === "fallback-empty" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "No live model suggestions were returned. Enter the model name used by this provider." : "No live models were returned. The built-in model remains available."}</p>}{modelListStatus === "fallback-error" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "Live model suggestions could not be refreshed. Enter the model name used by this provider." : "Using the built-in model while live choices refresh."}</p>}{modelListStatus === "live-missing" && selectedProvider !== "claude_account" && !isAccountCli(selectedProvider) && <p className="callout review" role="alert">The selected model is not in the live catalog. Choose a listed model before continuing.</p>}{state.aiProvider === "free" && <p className="muted provider-help">No account or key needed. HOI4 Mod Setup sends the request through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit.</p>}{state.aiProvider !== "codex" && state.aiProvider !== "claude_account" && state.aiProvider !== "free" && !isAccountCli(state.aiProvider) && <>
+  </div>}<p className="muted provider-help">Used only to analyze and prepare the mod. It does not choose the AI you use for later development.</p><ProviderModelDisclosure collapsed={selectedProvider === "free"}><div className="provider-manual-details"><label className="field"><span className="field-label">Model</span>{providerNeedsManualDetails ? <><input aria-label="Model" className="text-input mono" list="provider-model-options" value={state.aiModel} onChange={(event) => selectModel(event.target.value)} placeholder={modelListStatus === "loading" ? "Loading models…" : "Model name"} /><datalist id="provider-model-options">{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</datalist></> : <select className="text-input" value={state.aiModel} onChange={(event) => selectModel(event.target.value)}>{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</select>}</label>{showReasoningEffort && <label className="field"><span className="field-label">Reasoning effort</span><select className="text-input" value={state.aiReasoningEffort} onChange={(event) => update({ aiReasoningEffort: event.target.value as WizardState["aiReasoningEffort"], aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })}>{reasoningEfforts.map((effort) => <option key={effort} value={effort}>{effortLabel(effort)}</option>)}</select></label>}</div></ProviderModelDisclosure>{(selectedProvider === "claude_account" || isAccountCli(selectedProvider)) && <details><summary>Advanced</summary><div className="provider-advanced"><label className="field"><span className="field-label">{selectedProvider === "claude_account" ? "Claude model ID" : "Model ID"}</span><input aria-label={selectedProvider === "claude_account" ? "Claude model ID" : "Model ID"} className="text-input mono" list="provider-model-options" value={state.aiModel} onChange={(event) => selectModel(event.target.value)} placeholder={selectedProvider === "claude_account" ? "claude-…" : "Model ID"} maxLength={128} /><span className="muted">Enter another model ID supported by your provider.</span></label></div></details>}{selectedProvider === "claude_account" && <p className="muted provider-help" role="status">Built-in Claude model choices are available; Claude Code does not provide a live model catalog.</p>}{modelListStatus === "fallback-empty" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "No live model suggestions were returned. Enter the model name used by this provider." : "No live models were returned. The built-in model remains available."}</p>}{modelListStatus === "fallback-error" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "Live model suggestions could not be refreshed. Enter the model name used by this provider." : "Using the built-in model while live choices refresh."}</p>}{modelListStatus === "live-missing" && selectedProvider !== "claude_account" && !isAccountCli(selectedProvider) && <p className="callout review" role="alert">The selected model is not in the live catalog. Choose a listed model before continuing.</p>}{state.aiProvider !== "codex" && state.aiProvider !== "claude_account" && state.aiProvider !== "free" && !isAccountCli(state.aiProvider) && <>
     {selectedProvider === "openrouter" && desktopRuntime && <div className="button-row"><button type="button" className="button secondary" onClick={() => void signInWithOpenRouter()} disabled={openRouterPending}>{openRouterPending ? "Waiting for OpenRouter…" : "Sign in with OpenRouter"}</button>{openRouterPending && <button type="button" className="text-button" onClick={() => void cancelOpenRouterSignIn()}>Cancel</button>}</div>}
     {profile?.account_url && <div className="provider-connect-intro"><span>Use an API key from your {keyOwnerLabel} account.</span>{desktopRuntime ? <button type="button" className="text-button" onClick={() => void openProviderAccount()}>Get {keyOwnerLabel} API key</button> : <a href={profile.account_url} target="_blank" rel="noreferrer">Get {keyOwnerLabel} API key</a>}</div>}
-    {profile?.requires_credential && <label className="field"><span className="field-label">{keyOwnerLabel} API key</span><input className="text-input" type="password" value={aiKeyDraft} onChange={(event) => setAiKeyDraft(event.target.value)} autoComplete="off" /></label>}
+    {profile?.requires_credential && <div className="field"><label className="field-label" htmlFor="ai-provider-key">{keyOwnerLabel} API key</label><span className="input-with-action"><SecretInput id="ai-provider-key" value={aiKeyDraft} onChange={setAiKeyDraft} placeholder="Paste your key here" /></span></div>}
     {providerNeedsManualDetails ? <div className="provider-manual-details"><Field label={state.aiProvider === "local" ? "Local model address" : "Provider address"} value={state.aiEndpoint} onChange={(value) => update({ aiEndpoint: value, aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })} placeholder={state.aiProvider === "local" ? "http://127.0.0.1:…" : "https://…"} mono /></div> : <details><summary>Advanced</summary><div className="provider-advanced"><Field label="Provider address" value={state.aiEndpoint} onChange={(value) => update({ aiEndpoint: value, aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })} placeholder="Filled automatically" mono /></div></details>}
     {state.aiProvider === "local" && <p className="muted provider-help">Enter the address shown by your local model app. No online account is needed.</p>}
     <div className="button-row"><button type="button" className="button secondary" onClick={() => void connectProvider()} disabled={!state.aiModel.trim() || !state.aiEndpoint.trim() || (profile?.requires_credential === true && !aiKeyDraft.trim() && !state.aiAccount?.authenticated)}>{state.aiAccount?.authenticated ? `Check ${selectedLabel}` : `Connect ${selectedLabel}`}</button>{state.aiAccount?.authenticated && profile?.requires_credential && <button type="button" className="text-button" onClick={() => void removeProviderCredential()}>Disconnect</button>}</div>
     {state.aiAccount && <p className="callout" role="status">{providerStatus}</p>}
-  </>}</div></section>
-  <section><div className="section-label">Already have a project?</div><div className="panel recent-list"><p className="muted">Inspect its files or manage setup if this app has installed it.</p><button type="button" className="text-button" onClick={() => update({ ...clearedContext(state), screen: "identity", mode: "existing", recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined })}>Manage an existing project</button></div></section></div>;
+  </>}</div></details>{state.aiProvider === "free" && <p className="muted provider-help provider-free-note">HOI4 Mod Setup sends the request through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit.</p>}</section>
+  <section><div className="section-label">Already set up with this app?</div><div className="panel recent-list"><p className="muted">Update, repair or recover a project this app installed. No AI needed.</p><button type="button" className="button secondary" onClick={() => update({ ...clearedContext(state), screen: "identity", mode: "existing", recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined })}>Manage an existing project</button></div></section></div>;
 }
 
 function SemanticInputManifest({ state, analysis }: { state: WizardState; analysis?: WizardState["codexAnalysis"] }) {
@@ -2601,7 +2644,7 @@ function SemanticInputManifest({ state, analysis }: { state: WizardState; analys
 }
 
 function Description({ state, update, updateDescription, updateIdentity }: { state: WizardState; update: (patch: Partial<WizardState>) => void; updateDescription: (description: string) => void; updateIdentity: (patch: Partial<ProjectIdentity>) => void }) {
-  return <div className="stack narrow"><section className="panel form-panel"><Field label="Mod name" value={state.identity.displayName} onChange={(value) => updateIdentity({ displayName: value })} /><label className="field"><span className="field-label">Description</span><textarea className="brief-input" aria-label="Mod description" value={state.description} onChange={(event) => updateDescription(event.target.value)} /></label><DescriptionWand description={state.description} assistantName={aiProviderLabel(state.aiProvider, state.aiProfiles)} onApply={updateDescription} draft={(note) => draftModDescription(state.aiProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint, note)} /><p className="muted">The project ID, script prefix, namespace, tags, and initial folders are filled from these two fields. You can edit any generated value on the next screen.</p></section><ContextAttachments state={state} update={update} resetAnalysisOnChange /><SemanticInputManifest state={state} analysis={state.codexAnalysis} /><div className="chips"><span>Natural-language brief</span><span>Generated identity</span><span>Editable structure</span></div></div>;
+  return <div className="stack narrow"><section className="panel form-panel"><Field label="Mod name" value={state.identity.displayName} onChange={(value) => updateIdentity({ displayName: value })} placeholder="For example, Atlantis Rising" /><label className="field"><span className="field-label">Description</span><textarea className="brief-input" aria-label="Mod description" placeholder="A few sentences: the setting, the main features, what makes it different."  value={state.description} onChange={(event) => updateDescription(event.target.value)} /></label><DescriptionWand description={state.description} assistantName={aiProviderLabel(state.aiProvider, state.aiProfiles)} onApply={updateDescription} draft={(note) => draftModDescription(state.aiProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint, note)} /><p className="muted">The project ID, script prefix, namespace, tags, and initial folders are filled from these two fields. You can edit any generated value on the next screen.</p></section><ContextAttachments state={state} update={update} resetAnalysisOnChange /><SemanticInputManifest state={state} analysis={state.codexAnalysis} /></div>;
 }
 
 const CONTEXT_THUMBNAIL_SIZE = 600;
@@ -2848,10 +2891,12 @@ interface CodexReviewProps {
   update?: (patch: Partial<WizardState>) => void;
   updateIdentity?: (patch: Partial<ProjectIdentity>) => void;
   updateDescription?: (description: string, preserveAnalysis?: boolean) => void;
-  onConfirmAnalysis: () => Promise<void>;
+  onConfirmAnalysis: () => Promise<unknown>;
+  /** The identity summary's "Looks good" confirms instead of a second button. */
+  hideConfirm?: boolean;
 }
 
-function CodexReview({ state, update, updateIdentity, updateDescription, onConfirmAnalysis }: CodexReviewProps) {
+function CodexReview({ state, update, updateIdentity, updateDescription, onConfirmAnalysis, hideConfirm }: CodexReviewProps) {
   const analysis = state.codexAnalysis;
   const [draftValues, setDraftValues] = useState<Record<string, string | string[]>>({});
   const [confirmPending, setConfirmPending] = useState(false);
@@ -2892,7 +2937,7 @@ function CodexReview({ state, update, updateIdentity, updateDescription, onConfi
     }
   };
   return <section className="panel proposal-review" aria-label={`${providerLabel} proposal review`}>
-    <div className="list-row"><div><strong>{confirmed ? `${providerLabel} suggestions confirmed` : `Suggested by ${providerLabel}`}</strong><span>{analysis.project_summary}</span></div><Status label={confirmed ? "Confirmed" : "Review required"} tone={confirmed ? "pass" : "review"} /></div>
+    <div className="list-row"><div><strong>{confirmed ? `${providerLabel} suggestions confirmed` : `Suggested by ${providerLabel}`}</strong><span>{analysis.project_summary}</span></div><Status label={confirmed ? "Confirmed" : hideConfirm ? "Not confirmed yet" : "Review required"} tone={confirmed ? "pass" : hideConfirm ? "info" : "review"} /></div>
     {analysis.mode === "new_project_identity" && <SemanticInputManifest state={state} analysis={analysis} />}
     <details open={!confirmed}><summary>{analysis.proposals.length} suggested values</summary><div className="manifest-details proposal-list">{analysis.proposals.map((proposal) => {
       const label = PROPOSAL_LABELS[proposal.key] ?? proposal.key.replaceAll("_", " ");
@@ -2901,14 +2946,14 @@ function CodexReview({ state, update, updateIdentity, updateDescription, onConfi
       const inputId = `proposal-${proposal.key}`;
       const inputValue = Array.isArray(value) ? value.join(", ") : value;
       return <div className="proposal-row" key={proposal.key}>
-        <div className="proposal-heading"><label className="proposal-label" htmlFor={inputId}>{label}</label><span className="proposal-state">{confirmedFields.has(proposal.key) ? "Confirmed" : "Suggested"}</span><span>{Math.round(proposal.confidence * 100)}% confidence</span></div>
+        <div className="proposal-heading"><label className="proposal-label" htmlFor={inputId}>{label}</label><span className="proposal-state">{confirmedFields.has(proposal.key) ? "Confirmed" : "Suggested"}</span>{proposal.confidence < 0.8 && <span className="proposal-low-confidence">Low confidence ({Math.round(proposal.confidence * 100)}%)</span>}</div>
         {proposal.key === "project_description" ? <textarea id={inputId} className="text-input proposal-editor" value={inputValue} aria-describedby={reasonId} onChange={(event) => setProposalValue(proposal, event.target.value)} /> : <input id={inputId} className="text-input proposal-editor" value={inputValue} aria-describedby={reasonId} onChange={(event) => setProposalValue(proposal, event.target.value)} />}
         <output className="visually-hidden" aria-label={`Current ${label}`}>{inputValue}</output>
         <details className="proposal-evidence"><summary>Why this was suggested</summary><div id={reasonId}><p>{proposal.reason}</p>{proposal.evidence_refs.length > 0 && <p>Evidence references: {proposal.evidence_refs.join(", ")}</p>}</div></details>
       </div>;
     })}</div></details>
     {analysis.warnings.length > 0 && <details className="analysis-notes"><summary>Before you continue</summary><ul>{analysis.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details>}
-    {!confirmed && <div className="proposal-actions"><button type="button" className="button primary" onClick={() => void confirm()} disabled={confirmPending} aria-busy={confirmPending || undefined}>{confirmPending ? "Confirming suggestions…" : `Confirm ${providerLabel} suggestions`}</button></div>}
+    {!confirmed && !hideConfirm && <div className="proposal-actions"><button type="button" className="button primary" onClick={() => void confirm()} disabled={confirmPending} aria-busy={confirmPending || undefined}>{confirmPending ? "Confirming suggestions…" : `Confirm ${providerLabel} suggestions`}</button></div>}
   </section>;
 }
 
@@ -2929,7 +2974,7 @@ function RecoveryProjectPicker({ state, updateIdentity, onPickProjectFolder }: {
     else if (selected?.error) setMessage(`The selected folder could not be used: ${selected.error}`);
     else setMessage("No folder selected.");
   };
-  return <div className="stack narrow"><section className="panel form-panel"><PanelTitle title="Choose an installed project" /><p className="muted">Check an existing setup, repair missing files, add workflows, or remove managed files without connecting an AI provider.</p><Field label="Project folder" value={state.identity.projectRoot} placeholder="Choose an installed project folder" onChange={(value) => { setPendingSelection(undefined); updateIdentity({ projectRoot: value, launcherDescriptorPath: undefined }); }} action="Browse" onAction={() => void choose()} />{pendingSelection?.path && <button type="button" className="button secondary" onClick={() => { updateIdentity({ projectRoot: pendingSelection.path ?? "", launcherDescriptorPath: undefined }); setPendingSelection(undefined); setMessage("Maintenance will continue without an external launcher file."); }}>Continue without launcher file</button>}{state.identity.launcherDescriptorPath && <div className="path-preview" role="status"><p className="muted"><strong>Launcher candidate:</strong> <code>{state.identity.launcherDescriptorPath}</code></p><p className="muted">Its declared path matches the selected project. Continue to use it, or exclude it from maintenance scans.</p><button type="button" className="button secondary" onClick={() => { updateIdentity({ launcherDescriptorPath: undefined }); setMessage("Maintenance will continue without an external launcher file."); }}>Continue without launcher file</button></div>}{message && <p className="muted" role="status">{message}</p>}</section></div>;
+  return <div className="stack narrow"><section className="panel form-panel"><p className="muted">Check an existing setup, repair missing files, add workflows, or remove managed files without connecting an AI provider.</p><Field label="Project folder" value={state.identity.projectRoot} placeholder="Choose an installed project folder" onChange={(value) => { setPendingSelection(undefined); updateIdentity({ projectRoot: value, launcherDescriptorPath: undefined }); }} action="Browse" onAction={() => void choose()} />{pendingSelection?.path && <button type="button" className="button secondary" onClick={() => { updateIdentity({ projectRoot: pendingSelection.path ?? "", launcherDescriptorPath: undefined }); setPendingSelection(undefined); setMessage("Maintenance will continue without an external launcher file."); }}>Scan without launcher file</button>}{state.identity.launcherDescriptorPath && <div className="path-preview" role="status"><p className="muted"><strong>Launcher candidate:</strong> <code>{state.identity.launcherDescriptorPath}</code></p><p className="muted">Its path points to this project, so maintenance uses it. Leave it out only if it belongs to another mod.</p><button type="button" className="button secondary" onClick={() => { updateIdentity({ launcherDescriptorPath: undefined }); setMessage("Maintenance will continue without an external launcher file."); }}>Scan without launcher file</button></div>}{message && <p className="muted" role="status">{message}</p>}</section></div>;
 }
 
 function ExistingProjectPicker({ state, updateIdentity, onPickProjectFolder }: { state: WizardState; updateIdentity: (patch: Partial<ProjectIdentity>) => void; onPickProjectFolder: () => Promise<FolderSelection | null> }) {
@@ -2951,7 +2996,7 @@ function ExistingProjectPicker({ state, updateIdentity, onPickProjectFolder }: {
     else if (selected?.error) setMessage(`The selected folder could not be used: ${selected.error}`);
     else setMessage("No folder selected.");
   };
-  return <div className="stack narrow"><section className="panel form-panel"><p className="muted">Choose the mod folder to check its descriptors and installed development setup.</p><Field label="Project folder" value={state.identity.projectRoot} placeholder="Choose an existing mod project" onChange={(value) => { setPendingSelection(undefined); updateIdentity({ projectRoot: value, launcherDescriptorPath: undefined }); }} action="Browse" onAction={() => void choose()} />{pendingSelection?.path && <button type="button" className="button secondary" onClick={() => { updateIdentity({ projectRoot: pendingSelection.path ?? "", launcherDescriptorPath: undefined }); setPendingSelection(undefined); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button>}{state.identity.launcherDescriptorPath && <div className="path-preview" role="status"><p className="muted"><strong>Launcher candidate:</strong> <code>{state.identity.launcherDescriptorPath}</code></p><p className="muted">Its declared path matches the selected project. Continue to use it, or exclude it from the scan.</p><button type="button" className="button secondary" onClick={() => { updateIdentity({ launcherDescriptorPath: undefined }); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button></div>}{message && <p className="muted" role="status">{message}</p>}</section></div>;
+  return <div className="stack narrow"><section className="panel form-panel"><p className="muted">Choose the mod folder to check its descriptors and installed development setup.</p><Field label="Project folder" value={state.identity.projectRoot} placeholder="Choose an existing mod project" onChange={(value) => { setPendingSelection(undefined); updateIdentity({ projectRoot: value, launcherDescriptorPath: undefined }); }} action="Browse" onAction={() => void choose()} />{pendingSelection?.path && <button type="button" className="button secondary" onClick={() => { updateIdentity({ projectRoot: pendingSelection.path ?? "", launcherDescriptorPath: undefined }); setPendingSelection(undefined); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button>}{state.identity.launcherDescriptorPath && <div className="path-preview" role="status"><p className="muted"><strong>Launcher candidate:</strong> <code>{state.identity.launcherDescriptorPath}</code></p><p className="muted">Its path points to this mod, so the scan uses it. Leave it out only if it belongs to another mod.</p><button type="button" className="button secondary" onClick={() => { updateIdentity({ launcherDescriptorPath: undefined }); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button></div>}{message && <p className="muted" role="status">{message}</p>}</section></div>;
 }
 
 export function Identity({ state, update, updateIdentity, updateDescription, onPickProjectFolder, onPickLauncherFolder, onConfirmAnalysis }: { state: WizardState; update: (patch: Partial<WizardState>) => void; updateIdentity: (patch: Partial<ProjectIdentity>) => void; updateDescription?: (description: string, preserveAnalysis?: boolean) => void; onPickProjectFolder: () => Promise<FolderSelection | null>; onPickLauncherFolder: () => Promise<FolderSelection | null>; onConfirmAnalysis: () => Promise<void> }) {
@@ -3031,7 +3076,8 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
   // With a setup-assistant review on screen, identity values are edited in
   // that review only; repeating the same fields here would double the task.
   const reviewedIdentity = Boolean(state.codexAnalysis) && state.mode === "new";
-  return <div className="stack">{state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}<div className="two-column"><section className="panel form-panel"><p className="muted">{reviewedIdentity ? "The suggested values above are edited there. Choose where the project is created and adjust advanced details here." : "Generated from the mod name and description. Edit any value when you want a different convention."}</p><div className="form-grid">
+  const review = state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} hideConfirm={reviewedIdentity} />;
+  const editor = <div className="two-column"><section className="panel form-panel"><p className="muted">{reviewedIdentity ? "Edit the suggested values above. Choose where the project is created and adjust advanced details here." : "Generated from the mod name and description. Edit any value when you want a different convention."}</p><div className="form-grid">
     {!reviewedIdentity && <>
     <Field label="Mod name" value={state.identity.displayName} onChange={(value) => updateIdentity({ displayName: value })} />
     <Field label="Project ID" value={state.identity.projectId} onChange={(value) => updateIdentity({ projectId: value })} mono />
@@ -3046,7 +3092,32 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
     <Field label="Supported game version" value={state.identity.supportedGameVersion} onChange={(value) => updateIdentity({ supportedGameVersion: value })} />
     <Field label="Default branch" value={state.identity.defaultBranch} onChange={(value) => updateIdentity({ defaultBranch: value })} />
     </details>
-  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}<details><summary>Launcher file location</summary><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div></div>;
+  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}<details><summary>Launcher file location</summary><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div>;
+  if (reviewedIdentity) {
+    return <div className="stack"><IdentitySummary state={state} onChangeLocation={() => void chooseFolder()} folderMessage={folderMessage} /><details className="panel identity-edit"><summary>Edit details</summary><div className="stack">{review}{editor}</div></details></div>;
+  }
+  return <div className="stack">{review}{editor}</div>;
+}
+
+/** One card that says what will be created, so the usual answer is one click. */
+export function IdentitySummary({ state, onChangeLocation, folderMessage }: { state: WizardState; onChangeLocation: () => void; folderMessage?: string }) {
+  const identity = state.identity;
+  const tags = identity.descriptorTags ?? [];
+  const folders = state.folderProfile ?? [];
+  const pathProblem = state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable";
+  return <section className="panel identity-summary" aria-label="Project summary">
+    <div className="identity-summary-head"><h2 className="panel-title">{identity.displayName || "Your mod"}</h2>{state.codexAnalysis?.project_summary && <p>{state.codexAnalysis.project_summary}</p>}</div>
+    <dl className="identity-summary-facts">
+      <div><dt>Project folder</dt><dd><code className="identity-summary-path">{identity.projectRoot || "Finding the HOI4 mod folder…"}</code><button type="button" className="text-button" onClick={onChangeLocation}>Change location</button></dd></div>
+      <div><dt>Project ID</dt><dd><code>{identity.projectId}</code></dd></div>
+      <div><dt>Script prefix and namespace</dt><dd><code>{identity.scriptPrefix}</code>{identity.primaryNamespace !== identity.scriptPrefix && <> and <code>{identity.primaryNamespace}</code></>}</dd></div>
+      <div><dt>Descriptor tags</dt><dd>{tags.length ? tags.join(", ") : "None"}</dd></div>
+      <div><dt>What will be created</dt><dd><ul className="identity-summary-files"><li><code>descriptor.mod</code> and the launcher file <code>{identity.projectId || "project"}.mod</code></li><li><code>thumbnail.png</code>, {state.contextThumbnail ? "from your chosen image" : "a placeholder you can replace"}</li>{folders.length > 0 && <li>Folders: {folders.join(", ")}</li>}</ul></dd></div>
+    </dl>
+    {state.projectPathMessage && <p className={pathProblem ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}
+    {folderMessage && <p className="muted" role="status">{folderMessage}</p>}
+    {(state.codexAnalysis?.warnings ?? []).map((warning) => <p className="muted identity-summary-note" key={warning}>{warning}</p>)}
+  </section>;
 }
 
 function GeneratedFilesPreview({ state, ready, pending, selected, message, onPreview }: { state: WizardState; ready: boolean; pending: boolean; selected?: GeneratedArtifactPreview; message?: string; onPreview: (componentId: string) => Promise<void> }) {
@@ -3099,13 +3170,13 @@ export function Scan({ state, complete, error, progress, partial, limitsHit, can
   const statusText = complete ? partial ? "Partial scan complete" : "100% complete" : cancellationRequested ? "Stopping scan" : "Scan in progress";
   return (
     <div className="scan-wrap"><section className="panel scan-panel">
-      <div className="scan-top"><div aria-live="polite"><span className="muted">Current check</span><strong>{currentCheck}</strong></div><strong className="scan-percent">{complete ? "100%" : "Working"}</strong></div>
+      <div className="scan-top"><div aria-live="polite"><span className="muted">Current check</span><strong>{currentCheck}</strong></div><strong className="scan-percent">{complete ? "100%" : error ? "Stopped" : "Working"}</strong></div>
       <Progress value={complete ? 100 : undefined} valueText={statusText} label="Project scan progress" />
-      {error && <p className="callout block" role="alert">{error}</p>}
+      {error && <p className="callout block" role="alert">{error} Use Back to choose the folder again.</p>}
       {partial && !error && <p className="callout review" role="status">Some files were not checked. Review the partial results.</p>}
       {partial && limitsHit.length > 0 && <details><summary>Show scan limits</summary><p className="muted">{limitsHit.join(", ")}</p></details>}
-      <div className="list-row no-border"><div><strong>{complete ? partial ? "Partial scan evidence saved for review" : "Scan evidence saved for review" : "Detected so far"}</strong><span>Current path: <code className="scan-path">{progress.currentPath || "."}</code></span><span>{progress.profileStats ? `${progress.profileStats.files_indexed.toLocaleString()} files indexed, ${progress.profileStats.samples_read} content samples, ${progress.filesScanned.toLocaleString()} setup files` : `${progress.filesScanned.toLocaleString()} setup files, ${progress.directoriesScanned.toLocaleString()} setup directories`}, {formatScanBytes(progress.bytesRead)} read</span></div><span className="muted">{state.mode === "existing" ? "bounded scan" : "new project"}</span></div>
-      {canCancel && !complete && <button type="button" className="text-button scan-cancel" onClick={() => void onCancel()} disabled={cancellationRequested}>{cancellationRequested ? "Cancelling scan..." : "Cancel scan"}</button>}
+      {!(error && progress.filesScanned === 0) && <div className="list-row no-border"><div><strong>{complete ? partial ? "Partial scan evidence saved for review" : "Scan evidence saved for review" : "Scanned so far"}</strong><span>Current path: <code className="scan-path">{progress.currentPath || "."}</code></span><span>{progress.profileStats ? `${progress.profileStats.files_indexed.toLocaleString()} files indexed, ${progress.profileStats.samples_read} content samples, ${progress.filesScanned.toLocaleString()} setup files` : `${progress.filesScanned.toLocaleString()} setup files, ${progress.directoriesScanned.toLocaleString()} setup directories`}, {formatScanBytes(progress.bytesRead)} read</span></div><span className="muted">{state.mode === "existing" ? "Existing mod" : "New mod"}</span></div>}
+      {canCancel && !complete && <button type="button" className="text-button scan-cancel" onClick={() => void onCancel()} disabled={cancellationRequested}>{cancellationRequested ? "Cancelling scan…" : "Cancel scan"}</button>}
     </section></div>
   );
 }
@@ -3113,7 +3184,7 @@ export function Scan({ state, complete, error, progress, partial, limitsHit, can
 export function Findings({ state, update, updateIdentity, updateDescription, findings, selected, setSelected, setFindings, onConfirmAnalysis, onManageExisting }: { state: WizardState; update?: (patch: Partial<WizardState>) => void; updateIdentity?: (patch: Partial<ProjectIdentity>) => void; updateDescription?: (description: string, preserveAnalysis?: boolean) => void; findings: ScanFinding[]; selected: string; setSelected: (id: string) => void; setFindings: Dispatch<SetStateAction<ScanFinding[]>>; onConfirmAnalysis: () => Promise<void>; onManageExisting: () => void }) {
   const active = findings.find((finding) => finding.id === selected) ?? findings[0];
   const managed = managedInstallationDetails(findings);
-  return <div className="stack"><details><summary>{aiProviderLabel(state.aiProvider, state.aiProfiles)} input preview</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.id}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small></div>)}</div></details>{managed.present && managed.valid && <section className="callout info existing-setup-callout"><div><strong>Existing setup found</strong><p>This project already has a managed setup. You can repair it now or add the 3D workflow later without starting over.</p></div><button type="button" className="button secondary" onClick={onManageExisting}>Repair or add workflows</button></section>}{state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}{update && <ContextAttachments state={state} update={update} />}<div className="two-column"><section className="panel"><PanelTitle title="Project facts" />{findings.length ? <div>{findings.map((finding) => <button type="button" key={finding.id} className={`finding-row ${finding.status === "needs_review" ? "review" : ""}`} aria-pressed={finding.id === active?.id} onClick={() => setSelected(finding.id)}><span className={`state-icon ${finding.status === "needs_review" ? "review" : "pass"}`}>{finding.status === "needs_review" ? "!" : "✓"}</span><span><strong>{finding.label}</strong><small>{finding.status === "edited" ? finding.value : finding.displayValue ?? finding.value}</small></span><span className="text-button">{finding.status === "needs_review" ? "Review" : "Edit"}</span></button>)}</div> : <p className="muted">No scan findings are available in this runtime. The desktop scanner must return evidence before values can be accepted.</p>}</section><section className="panel selected-finding"><PanelTitle title="Selected finding" />{active ? <div className="selected-body">{active.id.startsWith("profile.") || active.id === "descriptor.metadata" ? <><strong>{active.label}</strong><p>{active.displayValue}</p><details><summary>Observed facts and sample evidence</summary><pre className="profile-evidence">{formatFindingDetails(active.value)}</pre></details></> : <><label className="field-label" htmlFor="finding-value">Editable project value: {active.label}</label><input id="finding-value" className="text-input focused" value={active.value} onChange={(event) => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, value: event.target.value, status: "edited" } : finding))} /></>}<span className="confidence">{Math.round(active.confidence * 100)}% confidence</span><button type="button" className="text-button" aria-pressed={active.status !== "rejected"} onClick={() => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, status: finding.status === "rejected" ? "accepted" : "rejected" } : finding))}>{active.status === "rejected" ? `Include in ${aiProviderLabel(state.aiProvider, state.aiProfiles)} input` : `Exclude from ${aiProviderLabel(state.aiProvider, state.aiProfiles) } input`}</button><div className="evidence-block"><span>Evidence</span><p>{active.evidence}</p></div><details><summary>Show matching files</summary><p className="muted">Full evidence and hashes stay behind progressive disclosure.</p></details></div> : <p className="muted">Select a finding after the bounded scan returns.</p>}</section></div></div>;
+  return <div className="stack"><details><summary>{aiProviderLabel(state.aiProvider, state.aiProfiles)} input preview</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small></div>)}</div></details>{managed.present && managed.valid && <section className="callout info existing-setup-callout"><div><strong>Existing setup found</strong><p>This project already has a managed setup. You can repair it now or add the 3D workflow later without starting over.</p></div><button type="button" className="button secondary" onClick={onManageExisting}>Repair or add workflows</button></section>}{state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}{update && <ContextAttachments state={state} update={update} />}<div className="two-column"><section className="panel"><PanelTitle title="Project facts" />{findings.length ? <div>{findings.map((finding) => <button type="button" key={finding.id} className={`finding-row ${finding.status === "needs_review" ? "review" : ""}`} aria-pressed={finding.id === active?.id} onClick={() => setSelected(finding.id)}><span className={`state-icon ${finding.status === "needs_review" ? "review" : "pass"}`}>{finding.status === "needs_review" ? "!" : "✓"}</span><span><strong>{finding.label}</strong><small>{finding.status === "edited" ? finding.value : finding.displayValue ?? finding.value}</small></span><span className="text-button">{finding.status === "needs_review" ? "Review" : finding.id.startsWith("profile.") || finding.id === "descriptor.metadata" ? "View" : "Edit"}</span></button>)}</div> : <p className="muted" role="status">The scan found nothing to review yet. Go back and scan the project folder again.</p>}</section><section className="panel selected-finding"><PanelTitle title="Selected finding" />{active ? <div className="selected-body">{active.id.startsWith("profile.") || active.id === "descriptor.metadata" ? <><strong>{active.label}</strong><p>{active.displayValue}</p><details><summary>Observed facts and sample evidence</summary><pre className="profile-evidence">{formatFindingDetails(active.value)}</pre></details></> : <><label className="field-label" htmlFor="finding-value">Editable project value: {active.label}</label><input id="finding-value" className="text-input focused" value={active.value} onChange={(event) => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, value: event.target.value, status: "edited" } : finding))} /></>}<span className="confidence">{Math.round(active.confidence * 100)}% confidence</span><button type="button" className="text-button" aria-pressed={active.status !== "rejected"} onClick={() => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, status: finding.status === "rejected" ? "accepted" : "rejected" } : finding))}>{active.status === "rejected" ? `Include in ${aiProviderLabel(state.aiProvider, state.aiProfiles)} input` : `Exclude from ${aiProviderLabel(state.aiProvider, state.aiProfiles) } input`}</button><div className="evidence-block"><span>Evidence</span><p>{active.evidence}</p></div>{active.evidencePath && <details><summary>Show matching files</summary><p className="muted">Found in <code>{active.evidencePath}</code>.</p></details>}</div> : <p className="muted">Choose a finding on the left to see its details.</p>}</section></div></div>;
 }
 
 function formatFindingDetails(raw: string): string {
@@ -3153,7 +3224,7 @@ function manifestRow(component: ManifestComponentPreview, selected: boolean, pro
   const platformBlocked = !manifestComponentSupportsPlatform(component);
   return {
     id: component.id,
-    title: component.display_name,
+    title: component.id === "core.claude.instructions" && component.display_name === "Project instructions" ? "Project instructions (CLAUDE.md)" : component.display_name,
     detail: platformBlocked
       ? `${manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`} Not available on this computer.`
       : manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`,
@@ -3187,43 +3258,75 @@ function superEventsComponentUnavailableOnComputer(state: WizardState): boolean 
   return Boolean(component && !manifestComponentSupportsPlatform(component));
 }
 
+/**
+ * What detection changes: it always records the clients found, and for a new
+ * mod whose clients the user has not chosen it selects them, the first found
+ * (in the order Claude Code, Codex, Cursor, OpenCode, Qoder) as primary.
+ */
+export function codingEnvironmentDetectionPatch(
+  state: Pick<WizardState, "mode" | "codingEnvironmentsChosen">,
+  found: string[],
+  options: CodingEnvironmentOption[],
+): Partial<WizardState> {
+  const ids = found.filter((id) => options.some((option) => option.id === id));
+  if (state.mode !== "new" || state.codingEnvironmentsChosen || ids.length === 0) return { clientsOnComputer: ids };
+  const next = normalizeCodingEnvironmentSelection(ids[0], ids.slice(1), options);
+  return { clientsOnComputer: ids, primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined };
+}
+
 export function CodingEnvironments({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const options = codingEnvironmentOptions(state.manifestPreview);
   const unavailable = state.manifestPreview?.unavailable_coding_environments ?? [];
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
-  const choosePrimary = (primary: CodingEnvironmentId) => {
-    const next = normalizeCodingEnvironmentSelection(primary, selection.additional, options);
-    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined, transactionError: undefined });
+  const onComputer = new Set(state.clientsOnComputer ?? []);
+  // Find the clients this computer already has and, for a new mod the user has
+  // not configured yet, select them instead of asking.
+  useEffect(() => {
+    if (state.clientsOnComputer !== undefined || !isTauriRuntime()) return;
+    let active = true;
+    void detectCodingEnvironments().then((found) => {
+      if (!active || !found) return;
+      update(codingEnvironmentDetectionPatch(state, found, options));
+    });
+    return () => { active = false; };
+    // Detection runs once per visit; later choices never re-trigger it.
+  }, []);
+  // One list: every ticked client gets its project files. The main client,
+  // which Ready opens, is asked only when more than one is ticked.
+  const ticked = [selection.primary, ...selection.additional].filter((id): id is CodingEnvironmentId => Boolean(id));
+  const tickedSet = new Set<CodingEnvironmentId>(ticked);
+  const detailCounts = new Map<string, number>();
+  for (const environment of options) detailCounts.set(environment.detail, (detailCounts.get(environment.detail) ?? 0) + 1);
+  const commonDetail = [...detailCounts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0];
+  const sharedDetail = commonDetail && (detailCounts.get(commonDetail) ?? 0) > 1 ? commonDetail : undefined;
+  const choose = (primary: CodingEnvironmentId | undefined, additional: CodingEnvironmentId[]) => {
+    const next = normalizeCodingEnvironmentSelection(primary, additional, options);
+    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, codingEnvironmentsChosen: true, plan: undefined, transactionError: undefined });
   };
-  const toggleAdditional = (environment: CodingEnvironmentId, checked: boolean) => {
-    const additional = checked
-      ? [...selection.additional, environment]
-      : selection.additional.filter((candidate) => candidate !== environment);
-    const next = normalizeCodingEnvironmentSelection(selection.primary, additional, options);
-    update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined, transactionError: undefined });
+  const toggleClient = (environment: CodingEnvironmentId, checked: boolean) => {
+    if (checked) {
+      choose(selection.primary || environment, [...selection.additional, environment]);
+      return;
+    }
+    const remaining = ticked.filter((candidate) => candidate !== environment);
+    if (!remaining.length) return;
+    const primary = environment === selection.primary ? remaining[0] : selection.primary;
+    choose(primary, remaining.filter((candidate) => candidate !== primary));
   };
+  const chooseMain = (primary: CodingEnvironmentId) => choose(primary, ticked.filter((candidate) => candidate !== primary));
   return <div className="stack narrow">
-    <section className="panel">
-      <PanelTitle title="Primary environment" />
-      <p className="muted">Choose any supported coding client as primary; setup creates matching project files for the clients you select.</p>
-      <div className="coding-environment-options" role="radiogroup" aria-label="Primary coding environment">
+    <section className="panel coding-clients">
+      <PanelTitle title="Coding clients" />
+      <p className="muted">{sharedDetail ? `Each one gets: ${sharedDetail}.` : "Each client gets the project files it reads."}</p>
+      <div className="coding-environment-options" role="group" aria-label="Coding clients">
         {options.map((environment) => <label className="coding-environment-option" key={environment.id}>
-          <input type="radio" name="primary-coding-environment" value={environment.id} checked={selection.primary === environment.id} onChange={() => choosePrimary(environment.id)} />
-          <span className="coding-environment-copy"><strong>{environment.label}</strong><small>{environment.detail}</small>{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
-          {selection.primary === environment.id && <Status label="Primary" tone="info" />}
+          <input type="checkbox" checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} onChange={(event) => toggleClient(environment.id, event.target.checked)} />
+          <span className="coding-environment-copy"><strong>{environment.label}</strong>{environment.detail !== sharedDetail && <small>{environment.detail}</small>}{onComputer.has(environment.id) && <small className="coding-environment-found">On this computer</small>}{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
+          {ticked.length > 1 && selection.primary === environment.id && <Status label="Main" tone="info" />}
         </label>)}
       </div>
-    </section>
-    <section className="panel">
-      <PanelTitle title="Additional environments" />
-      <p className="muted">Install any other native client packages alongside the primary. The primary environment is excluded automatically.</p>
-      <div className="stack" role="group" aria-label="Additional coding environments">
-        {options.filter((environment) => environment.id !== selection.primary).map((environment) => <label className="radio-row" key={environment.id}>
-          <input type="checkbox" checked={selection.additional.includes(environment.id)} onChange={(event) => toggleAdditional(environment.id, event.target.checked)} />
-          <span><strong>{environment.label}</strong><small>{environment.detail}</small>{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
-          {selection.additional.includes(environment.id) && <Status label="Selected" tone="pass" />}
-        </label>)}
-      </div>
+      {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
+      {ticked.length > 1 && <div className="field coding-main-client"><label className="field-label" htmlFor="main-coding-client">Main client</label><select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={selection.primary} onChange={(event) => chooseMain(event.target.value as CodingEnvironmentId)}>{ticked.map((id) => <option key={id} value={id}>{options.find((environment) => environment.id === id)?.label ?? id}</option>)}</select><span id="main-coding-client-help" className="muted">Setup opens the project in it when it finishes.</span></div>}
       {unavailable.length > 0 && <details className="coding-environment-unavailable">
         <summary>{`Not available (${unavailable.length})`}</summary>
         <ul>{unavailable.map((environment) => <li key={environment.id}><strong>{environment.display_name}</strong> <span className="muted">{environment.reason}</span></li>)}</ul>
@@ -3490,7 +3593,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
         ? <ul className="image-facts" aria-label="How hoi4-imagegen runs">
           <li>Runs on this computer</li>
           <li>Keys stay in the OS credential store</li>
-          {backend?.default ? <li>Sign in with ChatGPT after setup</li> : <li>Checked against its SHA-256 before install</li>}
+          {backend?.default ? <li>Sign in with ChatGPT after setup</li> : <li>The download is verified before install</li>}
         </ul>
         : <p className="muted image-off">No image tool is installed. You add artwork yourself.</p>)}
       {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <details className="image-backend-details" open={Boolean(backend && !backend.default)}>
@@ -3499,11 +3602,11 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
           <span className="visually-hidden" id="image-backend-label">Generate with</span>
           <div className="image-backend-grid" role="radiogroup" aria-labelledby="image-backend-label">{backends.map((option) => <div className="image-backend-option" key={option.id}>
             <input id={`image-backend-${option.id}`} type="radio" name="image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} aria-describedby={`image-backend-hint-${option.id}`} />
-            <span className="image-backend-mark" aria-hidden="true">{option.display_name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).replace(/^./, (first) => first.toUpperCase()) || "?"}</span>
+            
             {/* Only the name labels the radio; the whole tile is clickable through the label's overlay. */}
             <span className="image-backend-copy"><span className="image-backend-title"><label className="image-backend-name" htmlFor={`image-backend-${option.id}`}>{option.display_name}</label>{option.default && <span className="image-backend-pill">Default</span>}</span><small id={`image-backend-hint-${option.id}`}>{backendHint(option)}</small>{option.live_verified === false && <small className="image-backend-untested">Untested with the real service.</small>}</span>
           </div>)}</div>
-          {backendField && <div className="image-provider-secret" key={backendField.id}><label className="field-label" htmlFor={`image-secret-${backendKey}`}>{backendField.display_name}</label><div className="input-with-action"><input id={`image-secret-${backendKey}`} className="text-input" type="password" autoComplete="off" value={drafts[backendKey] ?? ""} onChange={(event) => update({ imageGenerationCredentialDrafts: { ...drafts, [backendKey]: event.target.value } })} /><button type="button" className="input-action" disabled={!drafts[backendKey]?.trim() || savingKey === backendKey} onClick={() => imagegen && void saveCredential(imagegen, backendField.id)}>{savingKey === backendKey ? "Saving…" : "Store"}</button>{backendKeySaved && <button type="button" className="text-button" onClick={() => imagegen && void deleteCredential(imagegen, backendField.id)}>Delete</button>}</div><small className="muted">{backendKeySaved ? "Stored in the operating-system credential vault." : "Needed only for this backend. The key is not added to project files."}</small></div>}
+          {backendField && <div className="image-provider-secret" key={backendField.id}><label className="field-label" htmlFor={`image-secret-${backendKey}`}>{backendField.display_name}</label><div className="input-with-action"><SecretInput id={`image-secret-${backendKey}`} value={drafts[backendKey] ?? ""} onChange={(next) => update({ imageGenerationCredentialDrafts: { ...drafts, [backendKey]: next } })} placeholder="Paste your key here" /><button type="button" className="input-action" disabled={!drafts[backendKey]?.trim() || savingKey === backendKey} onClick={() => imagegen && void saveCredential(imagegen, backendField.id)}>{savingKey === backendKey ? "Saving…" : "Store"}</button>{backendKeySaved && <button type="button" className="text-button" onClick={() => imagegen && void deleteCredential(imagegen, backendField.id)}>Delete</button>}</div><small className="muted">{backendKeySaved ? "Stored in the operating-system credential vault." : "Needed only for this backend. The key is not added to project files."}</small></div>}
           {backend?.settings.map((setting) => { const value = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.[setting.key] ?? ""; const problem = imageSettingProblem(setting.kind, value); return <div className="image-provider-secret" key={setting.key}><Field label={`${imageSettingLabel(setting.key)}${setting.required ? "" : " (optional)"}`} value={value} onChange={(next) => setRouteSetting(IMAGEGEN_PROVIDER_ID, setting.key, next.trim())} placeholder={setting.default ?? undefined} />{problem && <small className="status-review" role="alert">{problem}</small>}</div>; })}
           {capabilities}
         </div>
@@ -3628,7 +3731,9 @@ export function Components({ state, update }: { state: WizardState; update: (pat
     setManifestRequest((request) => request + 1);
   };
   const recommendations = componentRecommendationsFromAnalysis(state.codexAnalysis, state.semanticComponentRecommendations);
-  return <div className="stack narrow"><section className="panel">{recommendations.length > 0 && manifest && <section className="component-recommendation-summary" aria-labelledby="component-recommendation-title"><h2 id="component-recommendation-title" className="panel-title">Setup assistant recommendations</h2><p className="muted">Review the suggestions below; they do not change the selected components.</p><div className="manifest-details">{recommendations.map((recommendation) => { const component = manifest.components.find((candidate) => candidate.id === recommendation.component_id); return <div className="component-recommendation-row" key={recommendation.component_id}><div className="proposal-heading"><strong>{component?.display_name ?? recommendation.component_id}</strong><Status label={componentRecommendationLabel(recommendation.recommendation)} tone={recommendation.recommendation === "not_recommended" ? "muted" : recommendation.recommendation === "required" ? "review" : "info"} /></div><span>{recommendation.reason}</span></div>; })}</div></section>}{manifest ? visibleRows.map((component) => <button type="button" key={component.id} className="component-row" onClick={() => toggle(component.id)} aria-pressed={component.selected} aria-disabled={component.required || component.state === "blocked" || undefined} disabled={component.required || component.state === "blocked"}><span className={`checkbox ${component.selected ? "checked" : ""}`}>{component.selected ? "✓" : ""}</span><span><strong>{component.title}</strong><small>{component.detail}</small></span><span className="size">{component.size}</span></button>) : null}{manifestFailed || manifestRetrying ? <div className="callout block" role={manifestRetrying ? "status" : "alert"}><span>{manifestMessage}</span><button type="button" className="button secondary" aria-disabled={manifestRetrying || undefined} aria-busy={manifestRetrying || undefined} onClick={retryManifest}>{manifestRetrying ? "Loading components…" : "Retry loading components"}</button></div> : <p className="muted" role="status" tabIndex={-1} ref={manifestStatusRef}>{manifestMessage}</p>}<p className="muted">Source: <ExternalLink href="https://github.com/klimPaskov/Agentic-HOI4-Modding">Agentic HOI4 Modding <span aria-hidden="true">↗</span></ExternalLink></p><details><summary>Dependencies and file list</summary>{manifest ? <div className="manifest-details">{manifest.components.map((component) => <div key={component.id}><strong>{component.display_name}</strong><span>{component.dependencies.length ? `Requires ${component.dependencies.join(", ")}` : "No additional components required"}</span><small>Platforms: {component.platforms.join(", ")}</small><small>{component.expected_files.length === 1 ? "1 file" : `${component.expected_files.length} files`} · destination: {component.destination.path}</small>{component.expected_files.map((file) => <small className="manifest-file-path" key={`${component.id}-${file.path}`}>{file.path}</small>)}</div>)}</div> : <p className="muted">Dependencies appear after the components load.</p>}</details><details><summary>Choose source version</summary><label className="field"><span className="field-label">Version</span><select className="text-input" value={state.sourceMode} onChange={(event) => update({ sourceMode: event.target.value as WizardState["sourceMode"], pinnedRef: "", manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })}><option value="latest">Latest</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option></select></label>{state.sourceMode !== "latest" && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => update({ pinnedRef: value, manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })} mono placeholder={state.sourceMode === "pinned_commit" ? "40-character commit" : "v1.0.0"} />}</details></section><div className="disclosure-note">Download size appears before installation.</div></div>;
+  const selectedVisible = visibleRows.filter((component) => component.selected);
+  const customizeOpen = Boolean(state.existingInstallationDetected || visibleRows.some((component) => component.state === "blocked"));
+  return <div className="stack narrow"><section className="panel component-summary"><div className="component-summary-head"><h2 className="panel-title">Recommended setup</h2>{manifest && <Status label={`${selectedVisible.length} of ${visibleRows.length} parts`} tone="info" />}</div>{manifest && <p className="component-summary-list">{selectedVisible.map((component) => component.title).join(", ")}</p>}{recommendations.length > 0 && manifest && <section className="component-recommendation-summary" aria-labelledby="component-recommendation-title"><h3 id="component-recommendation-title" className="component-recommendation-title">Setup assistant recommendations</h3><p className="muted">Suggestions only. They do not change the parts above.</p><div className="manifest-details">{recommendations.map((recommendation) => { const component = manifest.components.find((candidate) => candidate.id === recommendation.component_id); return <div className="component-recommendation-row" key={recommendation.component_id}><div className="proposal-heading"><strong>{component?.display_name ?? recommendation.component_id}</strong><Status label={componentRecommendationLabel(recommendation.recommendation)} tone={recommendation.recommendation === "not_recommended" ? "muted" : recommendation.recommendation === "required" ? "review" : "info"} /></div><span>{recommendation.reason}</span></div>; })}</div></section>}{manifest ? <details className="component-customize" open={customizeOpen || undefined}><summary>Customize parts</summary>{visibleRows.map((component) => <button type="button" key={component.id} className="component-row" onClick={() => toggle(component.id)} aria-pressed={component.selected} aria-disabled={component.required || component.state === "blocked" || undefined} disabled={component.required || component.state === "blocked"}><span className={`checkbox ${component.selected ? "checked" : ""}`}>{component.selected ? "✓" : ""}</span><span><strong>{component.title}</strong><small>{component.detail}</small></span><span className="size">{component.size}</span></button>)}</details> : null}{manifestFailed || manifestRetrying ? <div className="callout block" role={manifestRetrying ? "status" : "alert"}><span>{manifestMessage}</span><button type="button" className="button secondary" aria-disabled={manifestRetrying || undefined} aria-busy={manifestRetrying || undefined} onClick={retryManifest}>{manifestRetrying ? "Loading components…" : "Retry loading components"}</button></div> : <p className={manifest ? "visually-hidden" : "muted component-loading"} role="status" tabIndex={-1} ref={manifestStatusRef}>{manifestMessage}</p>}<details><summary>Dependencies and file list</summary>{manifest ? <div className="manifest-details">{manifest.components.map((component) => <div key={component.id}><strong>{component.display_name}</strong><span>{component.dependencies.length ? `Requires ${component.dependencies.join(", ")}` : "No additional components required"}</span><small>Platforms: {component.platforms.join(", ")}</small><small>{component.expected_files.length === 1 ? "1 file" : `${component.expected_files.length} files`} · destination: {component.destination.path}</small>{component.expected_files.map((file) => <small className="manifest-file-path" key={`${component.id}-${file.path}`}>{file.path}</small>)}</div>)}</div> : <p className="muted">Dependencies appear after the components load.</p>}</details><details><summary>Choose source version</summary><label className="field"><span className="field-label">Version</span><select className="text-input" value={state.sourceMode} onChange={(event) => update({ sourceMode: event.target.value as WizardState["sourceMode"], pinnedRef: "", manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })}><option value="latest">Latest</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option></select></label>{state.sourceMode !== "latest" && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => update({ pinnedRef: value, manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })} mono placeholder={state.sourceMode === "pinned_commit" ? "40-character commit" : "v1.0.0"} />}</details><p className="component-source">From <ExternalLink href="https://github.com/klimPaskov/Agentic-HOI4-Modding">Agentic HOI4 Modding <span aria-hidden="true">↗</span></ExternalLink>. The download size appears before installation.</p></section></div>;
 }
 
 export function Workflows({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
@@ -3743,10 +3848,23 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
       update({ portraitPipeline: { ...portrait, localComfyuiRoot: root, providerStatus: "needs_models" }, transactionError: undefined });
     }
   };
-  /*
-  return <div className="stack narrow"><section className="panel"><ToggleRow label="3D models workflow" detail={meshUnavailable ? "This workflow currently requires Codex" : "Adds the available 3D workflow files and checks"} checked={state.meshSelected} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} /><ToggleRow label="Super Events workflow" detail={superEventsUnavailable ? "Unavailable in the selected source version" : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} /><ToggleRow label="ComfyUI portrait production" detail={!portraitAvailable ? "Unavailable in the selected source version" : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />{portraitAvailable && portrait.enabled && <div className="workflow-provider-panel"><span className="field-label" id="portrait-provider-label">Portrait provider</span><div className="radio-row" role="radiogroup" aria-labelledby="portrait-provider-label">{(["cloud", "local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}><input type="radio" name="portrait-provider" checked={portrait.provider === provider} onChange={() => choosePortraitProvider(provider)} /><span><strong>{provider === "cloud" ? "Comfy Cloud" : provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "cloud" ? "MCP registration and provider-owned authorization" : provider === "local" ? "Configured loopback server and local models" : "Existing pod, URL, and browser guidance"}</small></span></label>)}</div>}{portrait.enabled && portrait.provider === "local" && <div className="workflow-provider-fields"><Field label="Local ComfyUI folder" value={portrait.localComfyuiRoot} onChange={(value) => update({ portraitPipeline: { ...portrait, localComfyuiRoot: value } })} placeholder="Optional configured folder" mono /><Field label="Local server" value={portrait.localServerUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, localServerUrl: value } })} mono /><button type="button" className="button secondary" disabled={localDiscoveryPending} onClick={() => void inspectLocal()}>{localDiscoveryPending ? "Checking local setup…" : "Check local setup"}</button>{localDiscovery && <div className="workflow-provider-summary"><Status label={localDiscovery.status === "ready" ? "Local provider ready" : "Local setup needs review"} tone={localDiscovery.status === "ready" ? "pass" : "review"} /><span>{localDiscovery.detectedRoot ? `Detected root: ${localDiscovery.detectedRoot}` : "No ComfyUI root detected"}</span><span>GPU: {localDiscovery.gpuName ? `${localDiscovery.gpuName}${localDiscovery.vramGb ? ` (${localDiscovery.vramGb.toFixed(1)} GiB)` : ""}` : "Not detected"}</span><span>Workflows: {localDiscovery.workflowStatus}; models: {localDiscovery.modelStatus}; server: {localDiscovery.serverStatus}</span><small>{localDiscovery.message}</small><small>Workflow install: <code>{localDiscovery.installCommand}</code></small></div>}</div>}{portrait.enabled && portrait.provider === "runpod" && <div className="workflow-provider-fields"><Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono /><div className="workflow-provider-summary"><Status label="RunPod setup deferred" tone="review" /><span>Open the pod URL only after the current workflow package is installed and the ComfyUI workflow is visible.</span><small>Canonical install: <code>export HF_TOKEN="hf_…"; P=/workspace/comfyui-hoi4-portraits; COMFY_ROOT=/workspace/runpod-slim/ComfyUI; test -f "$COMFY_ROOT/main.py"; test -d "$P/.git" || git clone --depth 1 {PORTRAIT_REPOSITORY} "$P"; "$P/scripts/install_runpod.sh" "$COMFY_ROOT"</code></small></div></div>}{portrait.enabled && portrait.provider === "cloud" && <div className="workflow-provider-summary"><Status label="Cloud MCP registered" tone="pass" /><span>{providerName} uses the official Comfy Cloud MCP endpoint; authorization and Builder subscription remain provider-owned setup.</span><code>https://cloud.comfy.org/mcp</code></div>}<div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Provider ready" : portrait.providerStatus === "not_selected" ? "Disabled" : "Setup deferred"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Current portrait workflow commit: <code>{portrait.workflowCommit.slice(0, 12)}</code></span></div></div>}</section></div>;
-  */
   return <PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} />;
+}
+
+/** The steps under the "3D models workflow" toggle, identical on every platform. */
+function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
+  return <div className="workflow-provider-panel" role="group" aria-label="3D models workflow steps">
+    <ToggleRow label="Humanoid motion library" detail="Ready-made animations for humanoid units, about 6 MB" checked={state.meshMotionLibrary !== false} onChange={(checked) => update({ meshMotionLibrary: checked })} />
+    <div className="workflow-provider-summary">
+      <Status label="Tripo: recommended" tone="info" />
+      <span>Tripo gives better, more reliable results and is tested more. No account yet, or want to subscribe?</span>
+      <ExternalLink href={tripoSignup.url}>Sign up for Tripo (the maintainer's invite link)</ExternalLink>
+    </div>
+    <div className="workflow-provider-summary">
+      <Status label="Meshy key: optional" tone="info" />
+      <span>Meshy is fully supported for every kind of model. Store its key here or later; Setup keeps it in your computer's credential vault.</span>
+    </div>
+  </div>;
 }
 
 function PortraitProviderSetup({
@@ -3797,7 +3915,8 @@ function PortraitProviderSetup({
       : "Unavailable in the selected source version";
   return <div className="stack narrow">
     <section className="panel">
-      <ToggleRow label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools. Models are made in Tripo, which needs no key"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
+      <ToggleRow label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
+      {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
       <ToggleRow label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
       {portraitAvailable && portrait.enabled && <div className="workflow-provider-panel">
@@ -3806,7 +3925,7 @@ function PortraitProviderSetup({
         <div className="radio-row" role="radiogroup" aria-labelledby="portrait-provider-label">
           {(["cloud", "local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}>
             <input type="radio" name="portrait-provider" checked={portrait.provider === provider} onChange={() => choosePortraitProvider(provider)} />
-            <span><strong>{provider === "cloud" ? "Comfy Cloud" : provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "cloud" ? "MCP registration and provider-owned authorization" : provider === "local" ? "Configured loopback server and local models" : "Existing pod, URL, and browser guidance"}</small></span>
+            <span><strong>{provider === "cloud" ? "Comfy Cloud" : provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "cloud" ? "Runs in Comfy's cloud. You sign in with Comfy yourself." : provider === "local" ? "Runs on this computer with your own ComfyUI and models" : "Runs on a RunPod server you rent. Setup gives the install steps"}</small></span>
           </label>)}
         </div>
         {portrait.provider === "local" && <div className="workflow-provider-fields">
@@ -3828,7 +3947,7 @@ function PortraitProviderSetup({
           <Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono />
           <div className="workflow-provider-summary"><Status label="RunPod setup deferred" tone="review" /><span>Open the pod URL after the pinned workflow package is installed and visible.</span><small>Run the pinned install script: <code>{runpodInstall}</code></small></div>
         </div>}
-        {portrait.provider === "cloud" && <div className="workflow-provider-summary"><Status label="Cloud MCP registered" tone="pass" /><span>Authorization and Builder subscription remain provider-owned setup.</span><code>https://cloud.comfy.org/mcp</code></div>}
+        {portrait.provider === "cloud" && <div className="workflow-provider-summary"><Status label="Cloud MCP registered" tone="pass" /><span>You sign in with Comfy and subscribe to its Builder plan there.</span><code>https://cloud.comfy.org/mcp</code></div>}
         {portrait.provider !== "runpod" && <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Provider ready" : "Setup deferred"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Current portrait workflow commit: <code>{portrait.workflowCommit.slice(0, 12)}</code></span></div>}
       </div>}
       {genericWorkflowComponents.map((component) => {
@@ -3873,7 +3992,7 @@ export function Mesh({ state, update }: { state: WizardState; update: (patch: Pa
       update({ transactionError: "The operating-system credential was not removed; no project files were changed." });
     }
   };
-  return <div className="stack narrow"><section className="panel form-panel"><label className="field-label" htmlFor="meshy-key">Meshy API key</label><p className="muted">A Meshy key is optional. Models made in Tripo need no key, so choose Configure later unless you have old Meshy jobs to continue. Meshy.ai may charge for provider usage: review its current pricing and account limits before using a key.</p><input id="meshy-key" className="text-input focused" type="password" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} autoComplete="off" /><div className="button-row mesh-actions"><button type="button" className="button primary" onClick={save}>Store in vault</button><button type="button" className="button secondary" onClick={() => update({ meshKeyDraft: "", meshKeyStatus: state.meshCredentialReference ? "present" : "missing", screen: "mcp" })}>Configure later</button>{state.meshCredentialReference && <button type="button" className="text-button" onClick={() => void remove()}>Delete stored key</button>}</div></section><section className="panel"><div className="list-row"><div><strong>MESHY_API_KEY</strong><span>Process-only environment variable</span></div><Status label={credentialLabel} tone={state.meshKeyStatus === "verified" ? "pass" : "review"} /></div><WorkflowDeclaration state={state} /></section></div>;
+  return <div className="stack narrow"><section className="panel form-panel"><label className="field-label" htmlFor="meshy-key">Meshy API key</label><p className="muted">A Meshy key is optional. Meshy is fully supported for every kind of model. Tripo is recommended because it gives better, more reliable results and is tested more, and it needs no key here. Meshy.ai may charge for provider usage: review its current pricing and account limits before using a key.</p><input id="meshy-key" className="text-input focused" type="password" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} autoComplete="off" /><div className="button-row mesh-actions"><button type="button" className="button primary" onClick={save} disabled={!state.meshKeyDraft.trim()}>Store</button><button type="button" className="button secondary" onClick={() => update({ meshKeyDraft: "", meshKeyStatus: state.meshCredentialReference ? "present" : "missing", screen: "mcp" })}>Configure later</button>{state.meshCredentialReference && <button type="button" className="text-button" onClick={() => void remove()}>Delete stored key</button>}</div></section><section className="panel"><div className="list-row"><div><strong>Meshy API key</strong><span>Kept in your computer's credential vault and passed to the 3D tools only while they run</span></div><Status label={credentialLabel} tone={state.meshKeyStatus === "verified" ? "pass" : state.meshKeyStatus === "present" ? "info" : "muted"} /></div><WorkflowDeclaration state={state} /></section></div>;
 }
 
 export function Mcp({ state }: { state: WizardState }) {
@@ -3900,7 +4019,8 @@ export function Git({ state, update }: { state: WizardState; update: (patch: Par
   const repository = state.gitHubRepository || state.identity?.projectId || "my-mod";
   const chooseGitMode = (mode: WizardState["gitMode"]) => update({ gitMode: mode, ...(mode === "skip" ? { gitOnlineAction: "none" as const } : {}) });
   const chooseOnlineAction = (action: GitOnlineAction) => update({ gitOnlineAction: action });
-  return <div className="stack narrow"><section className="panel">{(["initialize", "preserve", "skip"] as const).map((mode) => <label key={mode} className="radio-row"><input type="radio" name="git-mode" checked={state.gitMode === mode} onChange={() => chooseGitMode(mode)} /><span><strong>{mode === "initialize" ? "Initialize a Git repository" : mode === "preserve" ? "Preserve the existing repository" : "Skip Git setup"}</strong><small>{mode === "initialize" ? "Create .git, merge .gitignore, and prepare an initial commit" : mode === "preserve" ? "Keep remotes, history, and branch state" : "Continue without creating a Git repository"}</small></span>{mode === "initialize" && <Status label="Recommended" tone="info" />}</label>)}</section><section className="panel form-panel"><div className="form-grid"><Field label="Default branch" value={state.gitBranch} onChange={(value) => update({ gitBranch: value })} /><label className="field"><span className="field-label">Initial commit</span><select className="text-input" value={state.initialCommit ? "after-validation" : "none"} onChange={(event) => update({ initialCommit: event.target.value === "after-validation" })}><option value="after-validation">Create after setup checks</option><option value="none">Do not create</option></select></label></div><details><summary>Remote settings</summary><div className="form-grid"><Field label="Remote name" value={state.gitRemoteName} onChange={(value) => update({ gitRemoteName: value })} placeholder="origin" /><Field label="Remote URL" value={state.gitRemoteUrl} onChange={(value) => update({ gitRemoteUrl: value })} placeholder="https://github.com/owner/repo.git" mono /></div></details></section>{state.gitMode !== "skip" && <section className="panel form-panel"><div className="section-label">Online Git</div>{(["none", "push_remote", "create_public_github"] as const).map((action) => <label key={action} className="radio-row"><input type="radio" name="git-online-action" checked={onlineAction === action} onChange={() => chooseOnlineAction(action)} /><span><strong>{action === "none" ? "Keep this project local" : action === "push_remote" ? "Push to an existing remote" : "Create a public GitHub repository"}</strong><small>{action === "none" ? "No online action will run." : action === "push_remote" ? "Push this branch after setup." : "Create the repository as public, then push this project."}</small></span>{action === "create_public_github" && <Status label="Separate approval" tone="review" />}</label>)}{onlineAction === "push_remote" && <p className="muted">The remote must already be configured and signed in through your Git credential helper.</p>}{onlineAction === "create_public_github" && <><Field label="GitHub repository" value={repository} onChange={(value) => update({ gitHubRepository: value })} placeholder="my-hoi4-mod" /><p className="muted">The app uses the GitHub sign-in already set up on this computer. It asks you to approve publication after setup.</p></>}</section>}</div>;
+  const gitModes = state.mode === "new" && state.gitMode !== "preserve" ? (["initialize", "skip"] as const) : (["initialize", "preserve", "skip"] as const);
+  return <div className="stack narrow"><section className="panel">{gitModes.map((mode) => <label key={mode} className="radio-row"><input type="radio" name="git-mode" checked={state.gitMode === mode} onChange={() => chooseGitMode(mode)} /><span><strong>{mode === "initialize" ? "Initialize a Git repository" : mode === "preserve" ? "Preserve the existing repository" : "Skip Git setup"}</strong><small>{mode === "initialize" ? "Tracks your changes: creates the repository, a .gitignore and a first commit" : mode === "preserve" ? "Keep remotes, history, and branch state" : "Continue without creating a Git repository"}</small></span>{mode === "initialize" && <Status label="Recommended" tone="info" />}</label>)}</section><section className="panel form-panel git-details"><details><summary>Branch and first commit</summary><div className="form-grid"><Field label="Default branch" value={state.gitBranch} onChange={(value) => update({ gitBranch: value })} /><label className="field"><span className="field-label">Initial commit</span><select className="text-input" value={state.initialCommit ? "after-validation" : "none"} onChange={(event) => update({ initialCommit: event.target.value === "after-validation" })}><option value="after-validation">Create after setup checks</option><option value="none">Do not create</option></select></label></div></details></section>{state.gitMode !== "skip" && <section className="panel online-git-choices"><PanelTitle title="Online Git" />{(["none", "push_remote", "create_public_github"] as const).map((action) => <label key={action} className="radio-row"><input type="radio" name="git-online-action" checked={onlineAction === action} onChange={() => chooseOnlineAction(action)} /><span><strong>{action === "none" ? "Keep this project local" : action === "push_remote" ? "Push to an existing remote" : "Create a public GitHub repository"}</strong><small>{action === "none" ? "No online action will run." : action === "push_remote" ? "Push this branch after setup." : "Create the repository as public, then push this project."}</small></span>{action === "create_public_github" && <Status label="Asks you first" tone="info" />}</label>)}{onlineAction === "push_remote" && <><div className="form-grid"><Field label="Remote name" value={state.gitRemoteName} onChange={(value) => update({ gitRemoteName: value })} placeholder="origin" /><Field label="Remote URL" value={state.gitRemoteUrl} onChange={(value) => update({ gitRemoteUrl: value })} placeholder="https://github.com/owner/repo.git" mono /></div><p className="muted">The remote must already be configured and signed in through your Git credential helper.</p></>}{onlineAction === "create_public_github" && <><Field label="GitHub repository" value={repository} onChange={(value) => update({ gitHubRepository: value })} placeholder="my-hoi4-mod" /><p className="muted">The app uses the GitHub sign-in already set up on this computer. It asks you to approve publication after setup.</p></>}</section>}</div>;
 }
 
 export function DryRun({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
@@ -3910,9 +4030,11 @@ export function DryRun({ state, update }: { state: WizardState; update: (patch: 
     if (operation.action === "create" || operation.action === "generate") summary.create += 1;
     else if (operation.action === "replace" || operation.action === "merge" || operation.action === "rename") summary.update += 1;
     else if (operation.action === "skip") summary.skip += 1;
+    else if (operation.action === "delete_managed") summary.remove += 1;
     return summary;
-  }, { create: 0, update: 0, skip: 0 }) ?? { create: 0, update: 0, skip: 0 };
-  const profileDirectories = (plan?.transaction?.directories ?? []).filter((directory) => directory !== ".tmp");
+  }, { create: 0, update: 0, skip: 0, remove: 0 }) ?? { create: 0, update: 0, skip: 0, remove: 0 };
+  // A maintenance run changes files in a project that already exists, so it creates no folders and has no Git step.
+  const profileDirectories = state.maintenanceMode ? [] : (plan?.transaction?.directories ?? []).filter((directory) => directory !== ".tmp");
   counts.create += profileDirectories.length;
   const unresolved = plan?.conflicts.filter((conflict) => !conflict.selected).length;
   const planStatus = plan ? `${plan.operations.length} files · ${profileDirectories.length} folders` : "Plan unavailable";
@@ -3925,7 +4047,7 @@ export function DryRun({ state, update }: { state: WizardState; update: (patch: 
       : componentId === "runtime.agent_sync"
         ? "Prepare the development tools"
         : "Check an installed integration";
-  return <div className="stack"><div className="metric-grid"><Metric label="Create" value={plan ? String(counts.create) : "—"} tone={plan ? "pass" : "info"} /><Metric label="Update" value={plan ? String(counts.update) : "—"} tone={plan ? "info" : "muted"} /><Metric label="Skip" value={plan ? String(counts.skip) : "—"} tone={plan ? "review" : "muted"} /><Metric label="Conflicts" value={plan ? String(unresolved) : "—"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></div><div className="two-column"><section className="panel"><PanelTitle title="Plan summary" /><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" value={plan ? "Ready" : "Pending"} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} value={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} />{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>Files and folders to install · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list">{profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>)}{plan.operations.map((operation) => <div key={operation.id}><strong>{operation.destination}</strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? "Keep current" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)}</div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small>Command: {action.display_command ?? action.command_source}</small><small>Folder: {action.working_directory ?? "Project folder"}</small><small>Environment: {action.environment_names?.join(", ") || "None"}</small><small>Expected changes: {action.expected_writes?.join(", ") || "None"}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title="Before setup" /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={plan ? setupChecks.length ? `${setupChecks.length} included` : "None needed" : "Pending"} tone={plan ? "pass" : "info"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{requirement.status === "installs" && <p className="muted">{requirement.detail}</p>}{requirement.status === "missing" && <><p className="muted" role="status">{requirement.detail}</p><button type="button" className="button secondary" onClick={() => update({ setupRequirements: undefined })}>Check again</button></>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? String(unresolved) : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div></div>;
+  return <div className="stack">{(!plan || counts.update > 0 || counts.skip > 0 || counts.remove > 0 || (unresolved ?? 0) > 0) && <div className="metric-grid">{(!state.maintenanceMode || !plan || counts.create > 0) && <Metric label={state.maintenanceMode ? "Add" : "Create"} value={plan ? String(counts.create) : "—"} tone={plan ? "pass" : "info"} />}{counts.remove > 0 && <Metric label="Remove" value={String(counts.remove)} tone="review" />}{(!plan || counts.update > 0) && <Metric label="Update" value={plan ? String(counts.update) : "—"} tone={plan ? "info" : "muted"} />}{(!plan || counts.skip > 0) && <Metric label="Keep current" value={plan ? String(counts.skip) : "—"} tone="muted" />}{(!plan || (unresolved ?? 0) > 0) && <Metric label="Conflicts" value={plan ? String(unresolved) : "—"} tone={plan ? "block" : "info"} />}</div>}<div className="two-column"><section className="panel"><PanelTitle title="Plan summary" />{state.maintenanceMode ? <>{counts.create > 0 && <ChangeRow title="Add files" detail="New files from the selected source" value={String(counts.create)} />}{counts.update > 0 && <ChangeRow title="Update files" detail="Replaced or merged. Files you changed are shown to you first" value={String(counts.update)} />}{counts.skip > 0 && <ChangeRow title="Keep your versions" detail="Left as they are because you changed them" value={String(counts.skip)} />}{counts.remove > 0 && <ChangeRow title="Remove files" detail="Only unchanged files this app installed" value={String(counts.remove)} />}{plan && plan.operations.length === 0 && <ChangeRow title="Nothing to change" detail="The installed setup already matches the selected source" />}{!plan && <ChangeRow title="Changes" detail="Prepared when you choose Check for updates" value="Pending" />}</> : <><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" status={plan ? "Ready" : "Pending"} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} status={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} /></>}{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>{state.maintenanceMode ? "Files to change" : "Files and folders to install"} · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list">{profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>)}{plan.operations.map((operation) => <div key={operation.id}><strong>{operation.destination}</strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? "Keep current" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)}</div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small>Command: {action.display_command ?? action.command_source}</small><small>Folder: {action.working_directory ?? "Project folder"}</small><small>Environment: {action.environment_names?.join(", ") || "None"}</small><small>Expected changes: {action.expected_writes?.join(", ") || "None"}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title={state.maintenanceMode ? "Before the changes" : "Before setup"} /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={plan ? setupChecks.length ? `${setupChecks.length} included` : "None needed" : "Pending"} tone={plan ? "pass" : "info"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{requirement.status === "installs" && <p className="muted">{requirement.detail}</p>}{requirement.status === "missing" && <><p className="muted" role="status">{requirement.detail}</p><button type="button" className="button secondary" onClick={() => update({ setupRequirements: undefined })}>Check again</button></>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? String(unresolved) : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div></div>;
 }
 
 function Install({ state }: { state: WizardState }) {
@@ -3940,6 +4062,9 @@ function Install({ state }: { state: WizardState }) {
   const isDone = (status: string) => status === "complete" || status === "completed";
   const completed = stages.filter((stage) => isDone(stage.status)).length;
   const activeStage = stages.find((stage) => stage.status === "active");
+  // The list is longer than the window, so the running step is kept in view.
+  const activeRowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { activeRowRef.current?.scrollIntoView?.({ block: "nearest" }); }, [activeStage?.id]);
   const operations = state.transaction?.operations ?? [];
   const stagingOperations = operations.filter((operation) => !operation.external && !["skip", "external", "delete_managed"].includes(operation.action ?? ""));
   const applyingOperations = operations.filter((operation) => !operation.external && operation.action !== "external");
@@ -3977,7 +4102,7 @@ function Install({ state }: { state: WizardState }) {
     : applyingOperations.length
       ? `${applyingOperations.filter((operation) => ["applied", "verified"].includes(operation.status)).length.toLocaleString()} of ${applyingOperations.length.toLocaleString()} files`
       : progressLabel;
-  return <div className="center-column"><section className="panel install-panel"><div className="install-progress"><div className="install-progress-track"><Progress value={progress} label="Installation progress" valueText={`${fileProgressLabel}. ${progress}% complete. ${remainingTime}`} /><div className="install-progress-meta"><span className="install-progress-label">{fileProgressLabel}</span><span className="install-eta">{remainingTime}</span></div></div><span className="install-percent" aria-hidden="true">{progress}%</span></div><div className="timeline" aria-live="polite">{stages.map((stage) => { const done = isDone(stage.status); const active = !done && stage.status === "active"; const measurement = active ? stageMeasurement(stage.id) : undefined; const stagePercent = done ? 100 : measurement ? Math.round((measurement.complete / measurement.total) * 100) : 0; const valueText = done ? `${stageLabel(stage.id)} complete` : active && measurement ? `${stageLabel(stage.id)} ${stagePercent}% complete` : active ? `${stageLabel(stage.id)} in progress` : `${stageLabel(stage.id)} not started`; return <div key={stage.id} className={`timeline-row ${done ? "done" : active ? "active" : ""}`}><span className="timeline-icon" aria-hidden="true">{done ? "✓" : active ? "●" : ""}</span><div className="timeline-copy"><strong>{stageLabel(stage.id)}</strong>{active && measurement?.current && <small title={measurement.current}>{measurement.current}</small>}</div><span className="timeline-percent">{done ? "100%" : active && measurement ? `${stagePercent}%` : active ? "Working…" : "0%"}</span>{active && <div className="stage-progress"><Progress value={measurement ? stagePercent : undefined} label={`${stageLabel(stage.id)} progress`} valueText={valueText} /></div>}</div>; })}</div><details><summary>Show setup details</summary><p className="muted">The app keeps a protected record of each step so an interrupted setup can continue safely.</p></details></section></div>;
+  return <div className="center-column"><section className="panel install-panel"><div className="install-progress"><div className="install-progress-track"><Progress value={progress} label="Installation progress" valueText={`${fileProgressLabel}. ${progress}% complete. ${remainingTime}`} /><div className="install-progress-meta"><span className="install-progress-label">{fileProgressLabel}</span><span className="install-eta">{remainingTime}</span></div></div><span className="install-percent" aria-hidden="true">{progress}%</span></div><div className="timeline" aria-live="polite">{stages.map((stage) => { const done = isDone(stage.status); const active = !done && stage.status === "active"; const measurement = active ? stageMeasurement(stage.id) : undefined; const stagePercent = done ? 100 : measurement ? Math.round((measurement.complete / measurement.total) * 100) : 0; const valueText = done ? `${stageLabel(stage.id)} complete` : active && measurement ? `${stageLabel(stage.id)} ${stagePercent}% complete` : active ? `${stageLabel(stage.id)} in progress` : `${stageLabel(stage.id)} not started`; return <div key={stage.id} ref={active ? activeRowRef : undefined} className={`timeline-row ${done ? "done" : active ? "active" : ""}`}><span className="timeline-icon" aria-hidden="true">{done ? "✓" : active ? "●" : ""}</span><div className="timeline-copy"><strong>{stageLabel(stage.id)}</strong>{active && measurement?.current && <small title={measurement.current}>{measurement.current}</small>}</div><span className="timeline-percent">{done ? "100%" : active && measurement ? `${stagePercent}%` : active ? "Working…" : "0%"}</span>{active && <div className="stage-progress"><Progress value={measurement ? stagePercent : undefined} label={`${stageLabel(stage.id)} progress`} valueText={valueText} /></div>}</div>; })}</div><details><summary>Show setup details</summary><p className="muted">The app keeps a protected record of each step so an interrupted setup can continue safely.</p></details></section></div>;
 }
 
 export function estimateRemainingTime(progress: number, startedAt?: string, now = Date.now()): string {
@@ -4061,7 +4186,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   if (state.finished) {
     return <section className="panel completion-panel" role="status">
       <span className="ready-icon" aria-hidden="true">✓</span>
-      <div><h2>Setup complete</h2><p>Your project files and selected workflows are ready.</p></div>
+      <div><h2>Setup complete</h2><p>Your project files and selected workflows are ready.</p><p className="muted">You can close this window now.</p></div>
     </section>;
   }
   const report = state.readiness;
@@ -4124,7 +4249,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   };
   return (
     <div className="stack">
-      <section className={`ready-banner ${coreReady ? "pass" : "block"}`} aria-live="polite">
+      <section className={`ready-banner ${readinessPending ? "checking" : coreReady ? "pass" : "block"}`} aria-live="polite" aria-busy={readinessPending || undefined}>
         <span className="ready-icon">{readinessPending ? "…" : coreReady ? "✓" : "!"}</span>
         <div>
           <h2>{readinessPending ? "Checking readiness" : `${state.identity.displayName || "Project"} ${coreReady ? "is ready" : "needs review"}`}</h2>
@@ -4139,7 +4264,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           {readinessPending ? "Readiness checks are still running." : open ? nativeTerminal ? `Opens a project terminal where you can run ${primaryLabel}.` : `Opens the project in ${primaryLabel}, or shows how to open it manually.` : coreReady && opensCodex ? "Install the Codex configuration component before opening in Codex." : `Resolve blocking checks before opening in ${primaryLabel}.`}
         </span>
       </section>
-      <div className="two-column">
+      <div className="two-column ready-columns">
         <section className="panel ready-options-panel">
           <div className="ready-check-list">
             <CheckRow label="Project and descriptors" status={project.status} tone={project.tone} />
@@ -4153,9 +4278,9 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
         </section>
         <section className="panel ready-options-panel">
           <div className="ready-check-list">
-            <CheckRow label="3D model workflow" status={mesh.status} tone={mesh.tone} />
+            <CheckRow label="3D models workflow" status={mesh.status} tone={mesh.tone} />
             <CheckRow label="Super Events workflow" status={superEvents.status} tone={superEvents.tone} /><CheckRow label="Live testing" status={liveStatus} tone={!liveSelected ? "muted" : liveStatus === "To-do" ? "review" : "info"} />
-            <CheckRow label="Portrait production" status={portraitPipeline.enabled ? `${portraitProviderLabel}: ${portraits.status}` : "Disabled"} tone={portraitPipeline.enabled ? portraits.tone : "muted"} />
+            <CheckRow label="Portrait production" status={!portraitPipeline.enabled ? "Disabled" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "RunPod: set up later" : `${portraitProviderLabel}: ${portraits.status}`} tone={!portraitPipeline.enabled ? "muted" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "info" : portraits.tone} />
           </div>
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
@@ -4167,7 +4292,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
         </section>
       </div>
       <OnlineGitAction state={state} update={update} />
-      <div className="button-row end">
+      <div className="button-row">
         <button type="button" className="text-button" onClick={() => onMaintenance("update")}>Manage installation</button>
         <button type="button" className="text-button" onClick={() => update({ readiness: null })}>Refresh checks</button>
       </div>
@@ -4180,6 +4305,51 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
  * `hoi4-imagegen login` and reads `login-status`; the program opens the browser
  * and keeps its tokens in the operating-system keychain.
  */
+/** hoi4-imagegen prints its sign-in notice as plain text: a first line, then "* " points whose lines are
+ * wrapped for a terminal. This reads it back into a title, whole points and any plain paragraphs, so the
+ * Ready page can show real list items instead of the terminal's asterisks and wrap indents. */
+export function parseRiskNote(text: string): { title?: string; blocks: Array<{ kind: "points"; items: string[] } | { kind: "text"; text: string }> } {
+  const blocks: Array<{ kind: "points"; items: string[] } | { kind: "text"; text: string }> = [];
+  let title: string | undefined;
+  let current: { kind: "points"; items: string[] } | { kind: "text"; text: string } | undefined;
+  const join = (left: string, right: string) => (left ? `${left} ${right}` : right);
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line) { current = undefined; continue; }
+    const point = /^[*\u2022-]\s+(.*)$/.exec(line);
+    if (point) {
+      if (current?.kind !== "points") { current = { kind: "points", items: [] }; blocks.push(current); }
+      current.items.push(point[1]);
+    } else if (current?.kind === "points") {
+      current.items[current.items.length - 1] = join(current.items[current.items.length - 1], line);
+    } else if (current?.kind === "text") {
+      current.text = join(current.text, line);
+    } else if (title === undefined && !blocks.length) {
+      title = line;
+      current = undefined;
+    } else {
+      current = { kind: "text", text: line };
+      blocks.push(current);
+    }
+  }
+  return { title, blocks };
+}
+
+// Backticks in the notice mark a command, shown as code rather than as raw backticks.
+const noticeInline = (text: string) => text.split(/`([^`]+)`/).map((part, index) => index % 2 ? <code key={index}>{part}</code> : part);
+
+function RiskNote({ text }: { text: string }) {
+  const { title, blocks } = parseRiskNote(text);
+  return <section className="imagegen-risk" role="note" aria-label={title ?? "Sign-in notice"}>
+    {title && <p className="imagegen-risk-title"><span className="status-symbol" aria-hidden="true">!</span> {title}</p>}
+    <div className="imagegen-risk-body" tabIndex={0}>
+      {blocks.map((block, index) => block.kind === "points"
+        ? <ul key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{noticeInline(item)}</li>)}</ul>
+        : <p key={index}>{noticeInline(block.text)}</p>)}
+    </div>
+  </section>;
+}
+
 // A project's sign-in is started automatically once per app session; a later visit to the Ready
 // screen only shows the status and the button.
 const autoSignInAttempted = new Set<string>();
@@ -4226,9 +4396,9 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   if (!isTauriRuntime() || !projectRoot) return null;
   return <div className="ready-check-list imagegen-sign-in">
     <CheckRow label="Image sign-in" status={busy ? "Waiting for the browser" : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking"} tone={status?.signed_in ? "pass" : "muted"} />
-    {riskNote && !status?.signed_in && <p className="ready-panel-note muted" role="note" style={{ whiteSpace: "pre-wrap" }}>{riskNote}</p>}
+    {riskNote && !status?.signed_in && <RiskNote text={riskNote} />}
     {!status?.signed_in && !busy && status && <button type="button" className="button secondary ready-panel-action" onClick={() => void signIn()}>{error ? "Try again" : "Sign in with ChatGPT"}</button>}
-    <p className="ready-panel-note muted">{status?.signed_in ? "hoi4-imagegen can make images with your ChatGPT plan." : busy ? "Your browser opens the ChatGPT sign-in. Finishing it accepts the notice above." : "Signing in to ChatGPT is optional. You can pick another backend later in Update and repair."}</p>
+    <p className="ready-panel-note muted">{status?.signed_in ? "hoi4-imagegen can make images with your ChatGPT plan." : busy ? riskNote ? "Your browser opens the ChatGPT sign-in. Finishing it accepts the notice above." : "Your browser opens the ChatGPT sign-in." : "Signing in to ChatGPT is optional. You can pick another backend later in Update and repair."}</p>
     {status && !status.signed_in && !busy && status.detail && <p className="ready-panel-note muted" role="status">{status.detail}</p>}
     {error && <p className="ready-panel-note" role="alert">{error}</p>}
   </div>;
@@ -4315,6 +4485,8 @@ function PortraitMaintenanceSetup({
   return <section className="panel maintenance-workflow-panel">
     <PanelTitle title="Optional workflows" />
     <ToggleRow label="3D models workflow" detail={meshInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={meshInstalled || state.meshSelected} disabled={meshInstalled} onChange={(checked) => update({ meshSelected: checked })} />
+    {state.meshSelected && !meshInstalled && <ThreeDSubSteps state={state} update={update} />}
+    {state.meshSelected && (!meshInstalled || keyNeedsConfiguration) && <div className="maintenance-key"><p className="muted">A Meshy key is optional for the file repair. Store it now if you want the workflow ready to run.</p><label className="field-label" htmlFor="maintenance-meshy-key">Meshy API key</label><div className="input-with-action"><input id="maintenance-meshy-key" className="text-input" type="password" autoComplete="off" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} /><button type="button" className="input-action" onClick={() => void storeKey()} disabled={!state.meshKeyDraft}>Store</button></div><span className="muted">Stored in the operating-system credential vault.</span></div>}
     <ToggleRow label="Super Events workflow" detail={superEventsInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={superEventsInstalled || state.superEventsSelected} disabled={superEventsInstalled} onChange={(checked) => update({ superEventsSelected: checked })} />
     <ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={portrait.enabled} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
     {portrait.enabled && <div className="workflow-provider-panel">
@@ -4333,7 +4505,6 @@ function PortraitMaintenanceSetup({
       {portrait.provider === "runpod" && <div className="workflow-provider-fields"><Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono /></div>}
       <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Provider ready" : "Setup deferred"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Changes are persisted by the next reviewed update or repair plan.</span></div>
     </div>}
-    {state.meshSelected && (!meshInstalled || keyNeedsConfiguration) && <div className="maintenance-key"><p className="muted">A Meshy key is optional for the file repair. Store it now if you want the workflow ready to run.</p><label className="field-label" htmlFor="maintenance-meshy-key">Meshy API key</label><div className="input-with-action"><input id="maintenance-meshy-key" className="text-input" type="password" autoComplete="off" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} /><button type="button" className="input-action" onClick={() => void storeKey()} disabled={!state.meshKeyDraft}>Store</button></div><span className="muted">Stored in the operating-system credential vault.</span></div>}
   </section>;
 }
 
@@ -4375,13 +4546,29 @@ function MaintenanceCodingEnvironmentOptions({ state, update }: { state: WizardS
 
 export function Update({ state, update, updateIdentity, updateDescription, findings, setFindings, onMaintenance, onStartMaintenance, onReanalyze, onConfirmAnalysis, pending = false }: { state: WizardState; update: (patch: Partial<WizardState>) => void; updateIdentity?: (patch: Partial<ProjectIdentity>) => void; updateDescription?: (description: string, preserveAnalysis?: boolean) => void; onConfirmAnalysis?: () => Promise<void>; findings: ScanFinding[]; setFindings: Dispatch<SetStateAction<ScanFinding[]>>; onMaintenance: (screen: "update" | "conflict" | "recovery") => void; onStartMaintenance: (mode: "update" | "repair" | "reinstall" | "remove") => void; onReanalyze: () => Promise<boolean>; pending?: boolean }) {
   const plan = state.plan;
-  const optional3d = state.meshSelected ? state.meshKeyStatus === "present" ? "Stored; health check pending" : "Selected; key not stored" : "Not selected";
-  const superEvents = state.superEventsSelected ? state.installedSuperEventsState === "not_selected" ? "Selected for the next change" : "Installed" : "Not selected";
+  const optional3d = state.meshSelected ? state.meshKeyStatus === "present" ? "Key stored" : "Installed, no Meshy key" : "Not installed";
+  const superEvents = state.superEventsSelected ? state.installedSuperEventsState === "not_selected" ? "Selected for the next change" : "Installed" : "Not installed";
   const portraitPipeline = state.portraitPipeline ?? DEFAULT_PORTRAIT_PIPELINE;
-  const portraits = portraitPipeline.enabled ? `${portraitPipeline.provider} · ${portraitPipeline.providerStatus}` : "Disabled";
+  const portraits = portraitPipeline.enabled ? `${portraitPipeline.provider} · ${portraitPipeline.providerStatus}` : "Not installed";
   const providerLabel = aiProviderLabel(state.aiProvider, state.aiProfiles);
-  const reanalysisLabel = pending ? "Review in progress..." : state.maintenanceEvidenceReady ? state.maintenanceCodexAnalysisRecord ? "Run again" : `Run ${providerLabel} reanalysis` : "Scan the project";
-  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><UpdateSourceOptions state={state} update={update} disabled={pending} /><div className="action-grid"><ActionTile title="Check for updates" detail="Compare this project with a newer setup." onClick={() => onStartMaintenance("update")} /><ActionTile title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile title="Remove components" detail="Review the files before removing app-managed setup." onClick={() => onStartMaintenance("remove")} /><ActionTile title="Recover interrupted setup" detail="Continue or undo an interrupted change." onClick={() => onMaintenance("recovery")} /></div><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="Choose a live-game testing provider" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? [...state.selectedComponents, "workflow.live_testing"] : state.selectedComponents.filter((id) => id !== "workflow.live_testing"), maintenanceOptionalSelections: checked ? [...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing"] : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing"), liveTesting: { ...state.liveTesting, provider: checked ? "clausewitz_mcp" : "none", linux_ready: false }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}<section className="panel"><PanelTitle title="Project review" /><p className="muted">Review the project before updating its setup.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.id}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section><section className="panel"><PanelTitle title="Installed state" /><CheckRow label="Core setup" status={plan ? `${plan.operations.length} planned changes` : "No plan loaded"} tone={plan ? "info" : "muted"} /><CheckRow label="Optional 3D workflow" status={optional3d} tone={state.meshSelected ? "review" : "muted"} /><CheckRow label="Super Events workflow" status={superEvents} tone={state.superEventsSelected ? "review" : "muted"} /><CheckRow label="Portrait production" status={portraits} tone={portraitPipeline.enabled ? "review" : "muted"} /><CheckRow label="Modified files" status={plan ? String(plan.conflicts.length) : "Not evaluated"} tone={plan?.conflicts.length ? "review" : "muted"} />{plan && <details open><summary>Reviewed changes</summary><p className="muted">Modified files remain visible until resolved.</p></details>}</section></fieldset>;
+  const reanalysisLabel = pending ? "Review in progress…" : state.maintenanceEvidenceReady ? state.maintenanceCodexAnalysisRecord ? "Run again" : `Run ${providerLabel} reanalysis` : "Scan the project";
+  const [task, setTask] = useState<"pick" | "update" | "parts">(() => state.maintenanceEvidenceReady || state.maintenanceCodexAnalysisRecord ? "update" : "pick");
+  const modified = plan?.conflicts.length ?? 0;
+  const optionalOn = [state.meshSelected && "3D", state.superEventsSelected && "Super Events", portraitPipeline.enabled && "portraits"].filter(Boolean) as string[];
+  const statusLine = [
+    plan ? `${plan.operations.length} planned changes` : "Setup installed",
+    optionalOn.length ? `optional: ${optionalOn.join(", ")}` : "no optional workflows",
+    plan ? `${modified} modified ${modified === 1 ? "file" : "files"}` : undefined,
+  ].filter(Boolean).join(" · ");
+  const installedState = <section className="panel maintenance-status" aria-label="Installed state"><div className="maintenance-status-line"><strong>{state.identity.displayName || "This project"}</strong><span>{statusLine}</span></div><details><summary>Installed parts</summary><CheckRow label="Core setup" status={plan ? `${plan.operations.length} planned changes` : "Installed"} tone={plan ? "info" : "pass"} /><CheckRow label="3D models workflow" status={optional3d} tone={state.meshSelected ? "pass" : "muted"} /><CheckRow label="Super Events workflow" status={superEvents} tone={state.superEventsSelected ? state.installedSuperEventsState === "not_selected" ? "info" : "pass" : "muted"} /><CheckRow label="Portrait production" status={portraits} tone={portraitPipeline.enabled ? "info" : "muted"} /><CheckRow label="Modified files" status={plan ? String(plan.conflicts.length) : "Checked during the next update"} tone={plan?.conflicts.length ? "review" : "muted"} />{plan && <p className="muted">Modified files remain visible until resolved.</p>}</details></section>;
+  const backToTasks = <button type="button" className="text-button maintenance-back" onClick={() => setTask("pick")}>← All tasks</button>;
+  if (task === "update") {
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section><div className="button-row maintenance-task-actions"><button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button></div></fieldset>;
+  }
+  if (task === "parts") {
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}<MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="Choose a live-game testing provider" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? [...state.selectedComponents, "workflow.live_testing"] : state.selectedComponents.filter((id) => id !== "workflow.live_testing"), maintenanceOptionalSelections: checked ? [...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing"] : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing"), liveTesting: { ...state.liveTesting, provider: checked ? "clausewitz_mcp" : "none", linux_ready: false }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}<div className="button-row maintenance-task-actions">{state.maintenanceCodexAnalysisRecord?.confirmed_fields.length ? <button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button> : <button type="button" className="button primary" onClick={() => onStartMaintenance("repair")}>Review these changes</button>}</div></fieldset>;
+  }
+  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more"><button type="button" className="text-button" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="text-button" onClick={() => onStartMaintenance("remove")}>Remove components</button></div></fieldset>;
 }
 
 export function Conflict({ state, update, onChoice }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onChoice: (choice: ConflictChoice) => void | Promise<void> }) {
@@ -4394,11 +4581,13 @@ export function Conflict({ state, update, onChoice }: { state: WizardState; upda
   const operation = conflict && state.plan?.operations.find((candidate) => candidate.destination === conflict.path);
   const [preview, setPreview] = useState<ConflictPreview>();
   const [previewMessage, setPreviewMessage] = useState<string>();
+  const [previewFailed, setPreviewFailed] = useState(false);
   const planId = state.plan?.plan_id;
   const conflictPath = conflict?.path;
   useEffect(() => {
     let active = true;
     setPreview(undefined);
+    setPreviewFailed(false);
     if (!planId || !conflictPath) {
       setPreviewMessage(undefined);
       return () => { active = false; };
@@ -4407,6 +4596,7 @@ export function Conflict({ state, update, onChoice }: { state: WizardState; upda
     void previewInstallationConflict(planId, conflictPath).then((result) => {
       if (!active) return;
       if (!result) {
+        setPreviewFailed(true);
         setPreviewMessage("The file preview is unavailable. You can keep the current file or skip this change.");
         return;
       }
@@ -4426,9 +4616,9 @@ export function Conflict({ state, update, onChoice }: { state: WizardState; upda
     if (hash) return `Binary/non-text content preview unavailable.\nSHA-256: ${hash}`;
     return fallback;
   };
-  const baseText = content(preview?.base, preview?.base_sha256, preview ? "No original content is available." : "Loading preview…");
-  const localText = content(preview?.local, preview?.local_sha256 ?? operation?.local_sha256, preview ? "No current content is present." : "Loading preview…");
-  const incomingText = content(preview?.incoming, preview?.incoming_sha256, preview ? "No new text preview is available." : "Loading preview…");
+  const baseText = content(preview?.base, preview?.base_sha256, preview ? "No original content is available." : previewFailed ? "Preview unavailable." : "Loading preview…");
+  const localText = content(preview?.local, preview?.local_sha256 ?? operation?.local_sha256, preview ? "No current content is present." : previewFailed ? "Preview unavailable." : "Loading preview…");
+  const incomingText = content(preview?.incoming, preview?.incoming_sha256, preview ? "No new text preview is available." : previewFailed ? "Preview unavailable." : "Loading preview…");
   const actionMessage = allConflictsResolved
     ? "All conflicts are resolved. You can review or change an earlier choice below."
     : conflict
@@ -4564,7 +4754,7 @@ function Recovery({ state, update, onPickProjectFolder, onStartMaintenance, pend
       if (selected?.path) update({ identity: { ...state.identity, projectRoot: selected.path }, transactionError: undefined });
       else if (selected?.error) update({ transactionError: `The selected folder could not be used: ${selected.error}` });
     };
-    return <div className="stack narrow"><section className="panel"><PanelTitle title="Recover setup" /><p className="muted">Choose an installed project to continue an interrupted setup or remove files added by the app.</p><div className="button-row"><button type="button" className="button secondary" onClick={() => void choose()}>Choose another project</button><button type="button" className="button secondary" disabled={!state.identity.projectRoot.trim()} onClick={() => void onStartMaintenance("remove")}>Remove managed components</button></div></section></div>;
+    return <div className="stack narrow"><section className="panel"><PanelTitle title="Recover setup" /><p className="muted">Choose an installed project to continue an interrupted setup or remove files added by the app.</p><div className="button-row recovery-picker-actions"><button type="button" className="button secondary" onClick={() => void choose()}>{state.identity.projectRoot.trim() ? "Choose another project" : "Choose a project"}</button><button type="button" className="button secondary" disabled={!state.identity.projectRoot.trim()} onClick={() => void onStartMaintenance("remove")}>Remove managed components</button></div></section></div>;
   }
   if (pending) {
     const progress = recoveryProgress(progressJournal);
@@ -4592,14 +4782,19 @@ function Recovery({ state, update, onPickProjectFolder, onStartMaintenance, pend
     stagedFiles > 0 ? `${stagedFiles.toLocaleString("en-US")} ${stagedFiles === 1 ? "file" : "files"} prepared` : undefined,
   ].filter((fact): fact is string => Boolean(fact));
   const stage = recoveryStagePosition(transaction);
-  return <div className="stack"><section className="panel recovery-overview" aria-labelledby="recovery-checkpoint-title"><div className="recovery-state" role="status"><strong>{checkpoint}</strong><span>{checkpointFacts.join(" \u00b7 ")}</span></div><div className="recovery-checkpoint"><div><strong id="recovery-checkpoint-title">Last checkpoint</strong><code>{readableRecoveryStage(transaction.last_checkpoint || "")}</code></div><details><summary>Details</summary><div className="recovery-checkpoint-details"><span><small>Current stage</small><strong>{readableRecoveryStage(stage?.id ?? transaction.error?.stage ?? transaction.state)}</strong></span><span><small>Recommended action</small><strong>{readableRecoveryAction(transaction.recovery.recommended_action)}</strong></span>{transaction.error?.message && <span><small>Why setup stopped</small><strong>{safeRecoveryFailureMessage(transaction.error.message)}</strong></span>}</div></details></div></section>{transaction.error?.message
-      ? <div className="callout review recovery-cause" role="note"><strong>What stopped setup</strong><p>{safeRecoveryFailureMessage(transaction.error.message).slice(0, 400)}</p><p>{recoveryNextStep(transaction.error.message, transaction.recovery.rollback_allowed)}</p></div>
+  return <div className="stack"><section className="panel recovery-overview" aria-labelledby="recovery-checkpoint-title"><div className="recovery-state" role="status"><strong>{checkpoint}</strong><span>{checkpointFacts.join(" \u00b7 ")}</span></div><div className="recovery-checkpoint"><div><strong id="recovery-checkpoint-title">Last checkpoint</strong><span className="recovery-checkpoint-name">{readableRecoveryStage(transaction.last_checkpoint || "")}</span></div><details><summary>Details</summary><div className="recovery-checkpoint-details"><span><small>Current stage</small><strong>{readableRecoveryStage(stage?.id ?? transaction.error?.stage ?? transaction.state)}</strong></span>{stage && <span><small>Progress</small><strong>{`Step ${stage.index + 1} of ${stage.total}`}</strong></span>}<span><small>Recommended action</small><strong>{readableRecoveryAction(transaction.recovery.recommended_action)}</strong></span></div></details></div></section>{transaction.error?.message
+      ? <div className="callout review recovery-cause" role="note"><strong>What stopped setup</strong><p>{safeRecoveryFailureMessage(transaction.error.message).slice(0, 400)}</p><p>{recoveryNextStep(transaction.error.message, transaction.recovery.rollback_allowed)}</p>{isTauriRuntime() && <p><CopyDiagnosticsButton /></p>}</div>
       : transaction.recovery.project_apply_started && <div className="callout review recovery-cause" role="note"><strong>What happened</strong><p>Setup stopped before it finished, usually because the app was closed or the computer went to sleep while files were being installed. Installing everything takes several minutes.</p><p>{transaction.recovery.rollback_allowed ? "Choose Undo changes to return your mod to how it was before this setup began, then run setup again and keep the app open until it says it is done." : "Choose an option below, then run setup again and keep the app open until it says it is done."}</p></div>}<div className={`recovery-grid recovery-grid-${availableOptions.length}`}>{availableOptions.map((item) => <button type="button" key={item.id} className={`recovery-card ${state.recoveryChoice === item.id ? "selected" : ""}`} aria-pressed={state.recoveryChoice === item.id} onClick={() => update({ recoveryChoice: item.id })}><span className="choice-radio" aria-hidden="true" /><strong>{item.title}</strong><p>{item.detail}</p></button>)}</div></div>;
 }
 
 function Field({ label, value, onChange, placeholder, action, onAction, mono }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; action?: string; onAction?: () => void; mono?: boolean }) {
   const id = `field-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return <div className="field"><label className="field-label" htmlFor={id}>{label}</label><span className="input-with-action"><input id={id} className={`text-input ${mono ? "mono" : ""}`} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{action && onAction && <button type="button" className="input-action" aria-label={`${action} ${label.toLowerCase()}`} onClick={onAction}>{action}</button>}</span></div>;
+}
+/** A key field that stays hidden until the user asks to see it, so a pasted key can be checked. */
+function SecretInput({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  const [shown, setShown] = useState(false);
+  return <><input id={id} className="text-input" type={shown ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /><button type="button" className="input-action" aria-pressed={shown} aria-label={shown ? "Hide key" : "Show key"} onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</button></>;
 }
 function PanelTitle({ title }: { title: string }) { return <h2 className="panel-title">{title}</h2>; }
 function Status({ label, tone }: { label: string; tone: StatusTone }) { const symbol = tone === "pass" ? "✓" : tone === "block" || tone === "review" ? "!" : tone === "muted" ? "–" : ""; return <span className={`status status-${tone}`}>{symbol && <span className="status-symbol" aria-hidden="true">{symbol}</span>}{label}</span>; }
@@ -4608,10 +4803,11 @@ function Progress({ value, label, valueText }: { value?: number; label: string; 
   return <div className={`progress ${bounded === undefined ? "indeterminate" : ""}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuetext={valueText ?? (bounded === undefined ? "In progress" : `${bounded}% complete`)} {...(bounded === undefined ? {} : { "aria-valuenow": bounded })}><span style={bounded === undefined ? undefined : { width: `${bounded}%` }} /></div>;
 }
 function ToggleRow({ label, detail, checked, disabled = false, onChange }: { label: string; detail: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) { return <button type="button" className="toggle-row" role="switch" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => onChange(!checked)}><span className="toggle-copy"><strong>{label}</strong><small>{detail}</small></span><span className={`toggle ${checked ? "on" : ""}`} aria-hidden="true"><i /></span></button>; }
-function Metric({ label, value, tone }: { label: string; value: string; tone: StatusTone }) { return <div className={`metric metric-${tone}`}><span>{label}</span><strong>{value}</strong></div>; }
-function ChangeRow({ title, detail, value, status }: { title: string; detail: string; value?: string; status?: string }) { return <div className="change-row"><span className="change-icon">◆</span><span><strong>{title}</strong><small className="mono">{detail}</small></span>{value && <span className="size">{value}</span>}{status && <Status label={status} tone="review" />}</div>; }
+function ChangeRow({ title, detail, value, status }: { title: string; detail: string; value?: string; status?: string }) { return <div className="change-row"><span className="change-icon">◆</span><span><strong>{title}</strong><small>{detail}</small></span>{value && <span className="size">{value}</span>}{status && <Status label={status} tone={status === "Ready" ? "pass" : status === "Pending" ? "muted" : "review"} />}</div>; }
+/** The free assistant needs no model choice in the default path, so its model list stays behind a closed disclosure. */
+function ProviderModelDisclosure({ collapsed, children }: { collapsed: boolean; children: ReactNode }) { return collapsed ? <details className="provider-model-choice"><summary>Choose another free model</summary>{children}</details> : <>{children}</>; }
 function CheckRow({ label, status, tone }: { label: string; status: string; tone: StatusTone }) { return <div className="check-row"><strong>{label}</strong><Status label={status} tone={tone} /></div>; }
-function ActionTile({ title, detail, onClick }: { title: string; detail: string; onClick: () => void }) { return <button className="action-tile" onClick={onClick}><ChoiceIcon kind="sparkle" /><strong>{title}</strong><p>{detail}</p></button>; }
+function ActionTile({ title, detail, onClick, icon = "sparkle" }: { title: string; detail: string; onClick: () => void; icon?: "sparkle" | "refresh" | "wrench" | "parts" }) { return <button type="button" className="action-tile" onClick={onClick}><ChoiceIcon kind={icon} /><strong>{title}</strong><p>{detail}</p></button>; }
 function DiffPane({ title, badge, text, tone }: { title: string; badge: string; text: string; tone: "plus" | "minus" | "neutral" }) {
   const titleId = `diff-${tone}-${title.toLowerCase()}`;
   return <section className="diff-pane" aria-labelledby={titleId}><h2 className="diff-title"><strong id={titleId}>{title}</strong><span>{badge}</span></h2><pre className={`diff-code ${tone}`} aria-label={`${title} code preview, ${badge}`}>{text}</pre></section>;

@@ -22,7 +22,7 @@ Windows remembers your choice for that file. You only do this again when you dow
 
 macOS blocks the first launch because the app carries an ad-hoc signature and is not notarized by Apple ([signing details](../RELEASING.md#signing-configuration)).
 
-1. Open the downloaded `.dmg`. Its window shows only **HOI4 Mod Setup**, with no Applications shortcut, so open a second Finder window, choose **Go**, then **Applications**, and drag **HOI4 Mod Setup** into it. Use the **Apple silicon** disk image on a Mac with an M-series chip and the **Intel** one on an older Mac.
+1. Open the downloaded `.dmg` and drag **HOI4 Mod Setup** onto the **Applications** shortcut beside it. Disk images from 0.9.7 and earlier have no shortcut: open a second Finder window, choose **Go**, then **Applications**, and drag the app there. Use the **Apple silicon** disk image on a Mac with an M-series chip and the **Intel** one on an older Mac.
 2. Eject the disk image, then open **HOI4 Mod Setup** from **Applications**. macOS shows a dialog that says it cannot verify the app. Click **Done**. Do not click **Move to Trash**.
 3. Open the Apple menu, then **System Settings**, then **Privacy & Security**.
 4. Scroll down to **Security**. A line says the app was blocked. Click **Open Anyway**.

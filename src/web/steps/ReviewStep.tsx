@@ -3,6 +3,7 @@
 // they can be chosen.
 
 import type { Comparison, Decision, ExportEntry } from "../protocol";
+import { Metric } from "../../ui/shared";
 
 interface Props {
   entries: ExportEntry[];
@@ -24,6 +25,8 @@ interface Props {
    * without a decision, like the desktop's import. */
   keepOwnFiles?: boolean;
   descriptorValid?: boolean;
+  /** The mod the ZIP is for, shown when a setup is made for a new mod. */
+  summary?: { name: string; id: string };
 }
 
 /** The mod's own files, which a setup generates a stand-in for. */
@@ -55,7 +58,7 @@ const CHOICES: Array<{ value: Decision; label: string }> = [
   { value: "skip", label: "Skip" },
 ];
 
-function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, onDecision, onMerge, onCompare }: { entry: ExportEntry; decision: Decision | undefined; merged: Record<string, string>; mergeErrors: Record<string, string>; basesReady: boolean; busy: boolean; onDecision: (path: string, decision: Decision) => void; onMerge: (path: string) => void; onCompare: (path: string) => void }) {
+function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, onDecision, onMerge, onCompare, addsAgents }: { addsAgents: boolean; entry: ExportEntry; decision: Decision | undefined; merged: Record<string, string>; mergeErrors: Record<string, string>; basesReady: boolean; busy: boolean; onDecision: (path: string, decision: Decision) => void; onMerge: (path: string) => void; onCompare: (path: string) => void }) {
   const choices = CHOICES.filter((choice) => choice.value !== "merge" || entry.mergeable);
   return (
     <div className="change-row web-conflict">
@@ -69,6 +72,7 @@ function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, o
               name={`decision-${entry.path}`}
               checked={decision === choice.value}
               disabled={choice.value === "merge" && !merged[entry.path]}
+              title={choice.value === "merge" && !merged[entry.path] ? "Choose Preview merge first to see the merged file." : undefined}
               onChange={() => onDecision(entry.path, choice.value)}
             /> {choice.label}
           </label>
@@ -79,26 +83,53 @@ function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, o
         )}
       </fieldset>
       {entry.path === "descriptor.mod" && <p className="muted web-group-note">The setup's version is a new descriptor. It leaves out fields such as remote_file_id and replace_path.</p>}
+      {(entry.path === "CLAUDE.md" || entry.path === "AGENTS.md") && decision !== "replace" && (
+        <p className="muted web-group-note">
+          The setup's version holds the modding instructions for your coding client. Keep mine and Skip leave them out; Keep both adds them as {entry.path.replace(".md", ".incoming.md")}.
+          {entry.path === "CLAUDE.md" && addsAgents && " AGENTS.md repeats CLAUDE.md, so it is added only with the setup's version."}
+        </p>
+      )}
       {mergeErrors[entry.path] && <p className="web-merge-error status-review"><span className="status-symbol" aria-hidden="true">!</span> {mergeErrors[entry.path]}</p>}
     </div>
   );
 }
 
 export default function ReviewStep(props: Props) {
-  const { entries, decisions, onDecision, merged, mergeErrors, basesReady, onMerge, onCompare, comparison, onCloseComparison, existing, removal, layout, onLayout, busy, keepOwnFiles = false, descriptorValid = false } = props;
+  const { entries, decisions, onDecision, merged, mergeErrors, basesReady, onMerge, onCompare, comparison, onCloseComparison, existing, removal, layout, onLayout, busy, keepOwnFiles = false, descriptorValid = false, summary } = props;
   const { decide, own } = splitConflicts(entries, keepOwnFiles, descriptorValid);
   const count = (action: ExportEntry["action"]) => entries.filter((entry) => entry.action === action).length;
-  const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} />;
+  // A new mod has nothing to update, skip, or decide, so those tiles stay out.
+  const fresh = !existing && !removal;
+  const updated = count("update") + count("restore");
+  const skipped = count("unchanged") + count("modified") + count("release") + own.length;
+  const writes = entries.filter((entry) => entry.action === "create" || entry.action === "update" || entry.action === "restore");
+  const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} addsAgents={entries.some((item) => item.path === "AGENTS.md" && item.action === "create")} />;
   return (
     <div className="stack">
+      {/* The desktop's change review tiles, from the same component. */}
+      {summary && (
+        <section className="panel identity-summary web-review-summary" aria-label="What the ZIP holds">
+          <dl className="identity-summary-facts">
+            <div><dt>Mod</dt><dd>{summary.name} <span className="mono">({summary.id})</span></dd></div>
+            <div><dt>Files in the ZIP</dt><dd>{writes.length.toLocaleString()} files, {formatBytes(writes.reduce((total, entry) => total + entry.size, 0))}</dd></div>
+            <div><dt>Setup components</dt><dd>{new Set(writes.map((entry) => entry.component_id)).size}</dd></div>
+          </dl>
+        </section>
+      )}
+      <div className="metric-grid web-metrics">
+        <Metric label="Create" value={String(count("create"))} tone="pass" />
+        {(updated > 0 || !fresh) && <Metric label="Update" value={String(updated)} tone="info" />}
+        {count("remove") > 0 && <Metric label="Delete" value={String(count("remove"))} tone="review" />}
+        {(skipped > 0 || !fresh) && <Metric label="Skip" value={String(skipped)} tone="review" />}
+        {(decide.length > 0 || !fresh) && <Metric label="Conflicts" value={String(decide.length)} tone={decide.length > 0 ? "block" : "pass"} />}
+      </div>
       <section className="panel">
-        <ul className="web-counts">
-          {GROUPS.filter((group) => count(group.action) > 0 && (existing || group.action !== "unchanged")).map((group) => (
-            <li key={group.action}><strong>{count(group.action)}</strong> {group.title.toLowerCase()}</li>
-          ))}
-          {own.length > 0 && <li><strong>{own.length}</strong> of your own files kept</li>}
-          {decide.length > 0 && <li><strong>{decide.length}</strong> need a decision</li>}
-        </ul>
+        {(own.length > 0 || decide.length > 0) && (
+          <ul className="web-counts">
+            {own.length > 0 && <li><strong>{own.length}</strong> of your own files kept</li>}
+            {decide.length > 0 && <li><strong>{decide.length}</strong> need a decision</li>}
+          </ul>
+        )}
         {decide.map(row)}
         {own.length > 0 && (
           <details className="manifest-details">
@@ -117,7 +148,7 @@ export default function ReviewStep(props: Props) {
           </details>
         ))}
         <details className="manifest-details">
-          <summary className="details">All files</summary>
+          <summary className="details">All files ({entries.length})</summary>
           <ul className="web-file-list">
             {entries.map((entry) => <li key={entry.path}><span className="mono">{entry.path}</span> <span className="muted">{entry.action} · {formatBytes(entry.size)}</span></li>)}
           </ul>

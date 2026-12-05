@@ -43,7 +43,7 @@ export function recordRequest(url: string, status: number | "failed"): void {
 
 export class RateLimitError extends Error {
   constructor() {
-    super("GitHub's limit for anonymous requests from this network is used up. Wait up to an hour and try again.");
+    super("The mod files come from GitHub, and GitHub has stopped answering this network for now. Wait up to an hour and try again.");
   }
 }
 
@@ -75,7 +75,8 @@ async function getJson(url: string, token?: string): Promise<unknown> {
   if ((response.status === 403 || response.status === 429) && response.headers.get("x-ratelimit-remaining") === "0") {
     throw new RateLimitError();
   }
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${url}.`);
+  if (response.status >= 500) throw new Error(`GitHub had a problem answering (status ${response.status}). Wait a minute and try again.`);
+  if (!response.ok) throw new Error(`GitHub did not accept the request (status ${response.status}).`);
   return response.json();
 }
 

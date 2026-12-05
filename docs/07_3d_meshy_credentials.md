@@ -21,7 +21,7 @@ The inspected route includes:
 environments, downloaded dependencies, and Blender extensions are bootstrap
 outputs. They are not immutable source payload files.
 
-The workflow requires a non-empty `MESHY_API_KEY` before provider work. It specifies one final Meshy reference image, provider lineage, Blender processing, PDX materials, `io_pdx_mesh`, skeletal actions, export, reimport evidence, and parent-owned runtime wiring.
+Meshy provider work requires a non-empty `MESHY_API_KEY`. The key is optional for the workflow. It specifies one final Meshy reference image, provider lineage, Blender processing, PDX materials, `io_pdx_mesh`, skeletal actions, export, reimport evidence, and parent-owned runtime wiring.
 
 HOI4 Mod Setup installs and verifies this route. It does not replace the production pipeline.
 
@@ -82,8 +82,9 @@ binding.
 5. For normal Meshy MCP use, Codex invokes the absolute installed HOI4 Mod
    Setup executable with only `--run-verified-meshy-mcp`; no project wrapper,
    project Python file, or PATH Python process receives the key.
-6. The app-owned launcher no-follow captures the exact 3,956-file locked
-   runtime, materializes and re-hashes a private copy under a directory named
+6. The app-owned launcher no-follow captures the exact 3,946-file locked
+   runtime (without npm's own `node_modules/.package-lock.json` and `.bin`
+   shims, which npm versions write differently and which are not copied), materializes and re-hashes a private copy under a directory named
    `node_modules` so the entry package resolves its hoisted dependencies, such
    as `dotenv`, by bare specifier, copies Node beside that tree before
    verifying the exact `OpenJS Foundation` certificate simple name through the
@@ -146,7 +147,21 @@ Never substitute another Meshy package, Blender MCP, exporter, adapter, version,
 
 ## Platform behavior
 
-The inspected route is Windows-oriented. The manifest example marks it Windows-only. On macOS, show the workflow, explain the limitation, keep core setup usable, and do not translate commands by guesswork.
+The steps are the same on Windows, macOS and Linux. The manifest component's `platforms` list decides where the workflow is offered, so an older Windows-only manifest stays Windows-only.
+
+| Step | Windows | macOS and Linux |
+| --- | --- | --- |
+| Python | `python.exe` on PATH, publisher verified | first Python 3.11 to 3.13 found, no publisher check |
+| Blender route | `cmd.exe` with the `.cmd` wrapper | `/bin/sh` with the `.sh` wrapper, no Blender Lab route |
+| Meshy runtime folder | `%LOCALAPPDATA%/HOI4 Mod Setup/runtimes` | macOS `~/Library/Application Support/HOI4 Mod Setup/runtimes`, Linux `$XDG_DATA_HOME` or `~/.local/share` plus `/HOI4 Mod Setup/runtimes` |
+| Meshy runtime tree | one pinned hash, npm's own files left out | the same pinned hash |
+| Meshy Node | verified private copy | macOS verified private copy, Linux the distribution's `/usr/bin/node` |
+
+An AppImage registers the image file as the Meshy launcher.
+
+## Sub-steps
+
+The **Humanoid motion library** choice is ticked by default. Setup appends `--motion-library` when it is ticked and `--without-motion-library` when it is not (the kit fetches the library by default), each only when the verified script bytes contain that flag. The manifest's declared arguments never change. Tripo is recommended and informational. Its invite link has one copy, `src/tripo-signup.json`, whose source of truth is the kit's `docs/3d-resources.md#tripo-sign-up`. The Meshy key is optional.
 
 ## Health matrix
 

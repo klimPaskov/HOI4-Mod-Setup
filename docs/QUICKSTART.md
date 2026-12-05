@@ -14,7 +14,7 @@ Set up a new or existing Hearts of Iron IV mod for AI-assisted development in ab
 
 5. **Review and install.** Choose a Git option (**Skip Git setup** is fine if you do not use Git; Git is what lets you undo the changes later), review the planned files, then choose **Start installation**. Nothing is written until then, and your own files are never overwritten without asking. Keep the app open until it says installation is complete, then choose **Continue**. [Screenshot](screenshots/09-dry-run.png) · [Details](USER_GUIDE.md#review-and-install)
 
-6. **Open the ready mod.** On **Project ready**, choose **Open in your primary client** and approve the project's tools when the client asks. Then follow the kit's [first-run guide](https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/docs/first-run.md) to check that your agent works, and choose **Finish** in the app. [Screenshot](screenshots/08-ready.png) · [Details](USER_GUIDE.md#open-the-prepared-project)
+6. **Open the ready mod.** On **Project ready**, choose **Open in** with your primary client's name (for example **Open in Claude Code**, or **Open project terminal** on Linux) and approve the project's tools when the client asks. Then follow the kit's [first-run guide](https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/docs/first-run.md) to check that your agent works, and choose **Finish** in the app. [Screenshot](screenshots/08-ready.png) · [Details](USER_GUIDE.md#open-the-prepared-project)
 
 ## Later
 

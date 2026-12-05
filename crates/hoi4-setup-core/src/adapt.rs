@@ -3,6 +3,7 @@
 //! subagent spawn rules, and confirmed conventions. Shared by the desktop plan
 //! and the web edition's export.
 
+use crate::models::Platform;
 use crate::models::{PortraitPipelineConfig, ProjectIdentity};
 use crate::AppError;
 use regex::Regex;
@@ -600,6 +601,7 @@ pub fn adapt_codex_config(
     bytes: &[u8],
     mcp_selected: bool,
     meshy_launcher: Option<&str>,
+    platform: Platform,
     super_events_selected: bool,
     portrait: &PortraitPipelineConfig,
 ) -> Result<Vec<u8>, AppError> {
@@ -610,10 +612,12 @@ pub fn adapt_codex_config(
         AppError::Source(format!("Codex configuration is not valid TOML: {error}"))
     })?;
     if let Some(table) = config.as_table_mut() {
-        if !super_events_selected {
-            if let Some(agents) = table.get_mut("agents").and_then(toml::Value::as_table_mut) {
-                agents.retain(|id, _| !id.starts_with("hoi4_super_event_"));
-            }
+        // An agent entry whose file is not installed makes Codex warn on every start.
+        if let Some(agents) = table.get_mut("agents").and_then(toml::Value::as_table_mut) {
+            agents.retain(|id, _| {
+                (super_events_selected || !id.starts_with("hoi4_super_event_"))
+                    && (portrait.enabled || id != "hoi4_portrait_creator")
+            });
         }
         if let Some(meshy_launcher) = meshy_launcher {
             let mcp_servers = table
@@ -638,6 +642,12 @@ pub fn adapt_codex_config(
                     "prompt",
                 ),
             ] {
+                let windows = platform == Platform::Windows;
+                // The disabled development route has only a Windows wrapper.
+                if id == "blender_lab" && !windows {
+                    mcp_servers.remove(id);
+                    continue;
+                }
                 let mut route = toml::map::Map::new();
                 route.insert("enabled".into(), toml::Value::Boolean(enabled));
                 route.insert("required".into(), toml::Value::Boolean(required));
@@ -651,6 +661,16 @@ pub fn adapt_codex_config(
                         toml::Value::Array(vec![toml::Value::String(
                             "--run-verified-meshy-mcp".into(),
                         )]),
+                    );
+                } else if !windows {
+                    // The kit's `.sh` wrapper, exactly as its bootstrap verifies it.
+                    route.insert("command".into(), toml::Value::String("/bin/sh".into()));
+                    route.insert(
+                        "args".into(),
+                        toml::Value::Array(vec![toml::Value::String(format!(
+                            ".tools/3d_pipeline/wrappers/{}",
+                            wrapper.replace(".cmd", ".sh")
+                        ))]),
                     );
                 } else {
                     route.insert("command".into(), toml::Value::String("cmd.exe".into()));
@@ -815,5 +835,85 @@ mod project_settings_tests {
             adapt_gfx_settings(b"not json", &identity("Mod", Some("atl"))),
             b"not json"
         );
+    }
+
+    #[test]
+    fn the_portrait_agent_is_registered_only_with_a_portrait_route() {
+        // The kit marks this entry with TOML comments, so the marker pass keeps it.
+        let source = b"[agents]
+max_depth = 2
+
+[agents.hoi4_icon_artist]
+config_file = \"agents/hoi4_icon_artist.toml\"
+
+# HOI4_MOD_SETUP_PORTRAITS_START
+[agents.hoi4_portrait_creator]
+config_file = \"agents/hoi4_portrait_creator.toml\"
+# HOI4_MOD_SETUP_PORTRAITS_END
+";
+        for enabled in [false, true] {
+            let portrait = PortraitPipelineConfig {
+                enabled,
+                provider: if enabled { "local" } else { "disabled" }.into(),
+                provider_status: String::new(),
+                workflow_repository: String::new(),
+                workflow_branch: String::new(),
+                workflow_commit: String::new(),
+                preferred_workflow: "source".into(),
+                local_comfyui_root: String::new(),
+                local_server_url: String::new(),
+                runpod_url: String::new(),
+                runpod_workspace: String::new(),
+                mcp_registered: false,
+            };
+            let adapted =
+                adapt_codex_config(source, true, None, Platform::Windows, false, &portrait)
+                    .unwrap();
+            let text = String::from_utf8(adapted).unwrap();
+            assert!(text.contains("hoi4_icon_artist"));
+            assert_eq!(text.contains("hoi4_portrait_creator"), enabled);
+        }
+    }
+}
+
+#[cfg(test)]
+mod three_d_route_tests {
+    use super::*;
+
+    fn routes(platform: Platform) -> toml::Value {
+        let portrait = serde_json::from_value(serde_json::json!({
+            "enabled": false,
+            "provider": "disabled",
+            "provider_status": "not_selected",
+            "workflow_repository": "https://github.com/klimPaskov/comfyui-hoi4-portraits",
+            "workflow_branch": "main",
+            "workflow_commit": "0000000000000000000000000000000000000000",
+            "preferred_workflow": "source",
+            "local_comfyui_root": "",
+            "local_server_url": "http://127.0.0.1:8188",
+            "runpod_url": ""
+        }))
+        .unwrap();
+        let bytes =
+            adapt_codex_config(b"", true, Some("/app"), platform, false, &portrait).unwrap();
+        toml::from_str(std::str::from_utf8(&bytes).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_blender_route_uses_each_platforms_wrapper() {
+        let windows = routes(Platform::Windows);
+        let windows = &windows["mcp_servers"]["blender_hoi4"];
+        assert_eq!(windows["command"].as_str(), Some("cmd.exe"));
+        for platform in [Platform::Macos, Platform::Linux] {
+            let config = routes(platform);
+            let servers = &config["mcp_servers"];
+            assert_eq!(servers["blender_hoi4"]["command"].as_str(), Some("/bin/sh"));
+            assert_eq!(
+                servers["blender_hoi4"]["args"].as_array().unwrap()[0].as_str(),
+                Some(".tools/3d_pipeline/wrappers/run_blender_hoi4_adapter.sh")
+            );
+            assert_eq!(servers["meshy"]["command"].as_str(), Some("/app"));
+            assert!(servers.get("blender_lab").is_none());
+        }
     }
 }

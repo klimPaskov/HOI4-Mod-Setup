@@ -245,6 +245,9 @@ Each phase ships on its own and keeps desktop parity.
    on the web. Every setup uses the chosen AI provider, which fills in the
    details for the user to review; there is no deterministic-only path, and a
    web export without assistant provenance is refused.
+   *Amended by the owner on 2026-12-04 for the web edition:* when the assistant
+   returns an error, the page offers "Fill in myself" beside that error. It is
+   never offered before a failure.
 2. Default export for an existing mod: overlay ZIP (recommended) or full copy.
 3. API keys in the browser: memory-only with a visible warning (recommended),
    or no assistant on the web.

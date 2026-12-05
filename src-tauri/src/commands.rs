@@ -567,6 +567,15 @@ fn command_error(error: AppError) -> String {
     error.to_string()
 }
 
+/// Like `command_error`, for a step that changes files: the cause is also kept
+/// in the diagnostics log that "Copy diagnostics" reads.
+fn recorded_command_error(context: &'static str) -> impl Fn(AppError) -> String {
+    move |error| {
+        crate::paths::record_diagnostic(context, &error.to_string());
+        command_error(error)
+    }
+}
+
 fn provider_analysis_user_error(error: AppError) -> String {
     match error {
         AppError::UnsafeProviderOutput(_) => {
@@ -706,7 +715,11 @@ fn mcp_node_candidates() -> Vec<PathBuf> {
 /// accepts; any other build is described without being started.
 fn probe_mcp_node(node: &Path) -> Result<(String, String), String> {
     let Ok(sha256) = crate::process::verified_executable_sha256(node, "OpenJS Foundation") else {
-        return Err("a Node.js that is not the official nodejs.org build".into());
+        return Err(if Platform::current() == Platform::Linux {
+            "a Node.js at /usr/bin/node that the package manager did not install".into()
+        } else {
+            "a Node.js that is not the official nodejs.org build".into()
+        });
     };
     let spec = crate::process::ProcessSpec {
         executable: node.to_path_buf(),
@@ -762,15 +775,30 @@ fn classify_mcp_node(
     first_unsupported.map_or(McpNode::Absent, McpNode::Unsupported)
 }
 
-fn mcp_unsupported_node_message(found: &str) -> String {
+/// The next step on Linux, where the bootstrap never installs Node.js and
+/// Setup's health check runs only the package-managed `/usr/bin/node`.
+const LINUX_NODE_NEXT_STEP: &str = "Install Node.js 24 (or 22.19 or later) with your package manager so it is /usr/bin/node. Ubuntu and Debian ship an older Node.js, so add the NodeSource Node.js 24 repository first (https://github.com/nodesource/distributions). A Node.js from nvm, a tarball or a snap is not used.";
+
+fn mcp_unsupported_node_message(found: &str, platform: Platform) -> String {
+    if platform == Platform::Linux {
+        return format!(
+            "HOI4 Agent Tools needs Node.js 24, or Node.js 22.19 or later (64-bit), at /usr/bin/node, but this PC has {found}. {LINUX_NODE_NEXT_STEP}"
+        );
+    }
     format!(
         "HOI4 Agent Tools needs Node.js 24 LTS, or Node.js 22.19 or later (64-bit), but this PC has {found}. Install Node.js 24 LTS from {NODE_DOWNLOAD_PAGE} (pick version 24 there; the newest LTS, 26, is not supported yet), or uninstall the current Node.js so Setup installs Node.js 24 for you."
     )
 }
 
-fn node_requirement(node: &McpNode) -> SetupRequirement {
+fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
     let (status, detail) = match node {
         McpNode::Supported(version) => ("ready", format!("Node.js {version} was found.")),
+        McpNode::Absent if platform == Platform::Linux => (
+            "missing",
+            format!(
+                "Node.js is not installed at /usr/bin/node. {LINUX_NODE_NEXT_STEP} Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices."
+            ),
+        ),
         McpNode::Absent => (
             "installs",
             "Node.js is not installed. Setup installs the official Node.js 24 LTS for your Windows user, with no administrator rights.".to_string(),
@@ -779,7 +807,7 @@ fn node_requirement(node: &McpNode) -> SetupRequirement {
             "missing",
             format!(
                 "{} Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices.",
-                mcp_unsupported_node_message(found)
+                mcp_unsupported_node_message(found, platform)
             ),
         ),
     };
@@ -806,19 +834,48 @@ fn mcp_bootstrap_runs(plan: &InstallationPlan) -> bool {
             })
 }
 
-fn windows_mcp_node(plan: &InstallationPlan) -> Option<McpNode> {
-    (Platform::current() == Platform::Windows && mcp_bootstrap_runs(plan))
-        .then(|| classify_mcp_node(&mcp_node_candidates(), probe_mcp_node))
+/// The Node.js the MCP setup will use, when it runs on this platform. On
+/// Windows it is the bootstrap's own search. On Linux the bootstrap needs a
+/// system Node.js and Setup's health check runs only the package-managed
+/// `/usr/bin/node`, so that is the one checked. macOS installs a private
+/// pinned Node.js and needs no check.
+fn mcp_node(plan: &InstallationPlan) -> Option<McpNode> {
+    if !mcp_bootstrap_runs(plan) {
+        return None;
+    }
+    match Platform::current() {
+        Platform::Windows => Some(classify_mcp_node(&mcp_node_candidates(), probe_mcp_node)),
+        Platform::Linux => Some(classify_mcp_node(
+            &linux_mcp_node_candidates(),
+            probe_mcp_node,
+        )),
+        _ => None,
+    }
 }
 
-/// Refuse an installation whose MCP setup cannot succeed because only an
-/// unsupported Node.js is installed. Its bootstrap would fail at readiness,
-/// after every project file was applied, and leave the project in Recovery.
-fn ensure_mcp_node_supported(node: Option<McpNode>) -> Result<(), AppError> {
+fn linux_mcp_node_candidates() -> Vec<PathBuf> {
+    let node = PathBuf::from("/usr/bin/node");
+    if std::fs::symlink_metadata(&node).is_ok() {
+        vec![node]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Refuse an installation whose MCP setup cannot succeed: only an
+/// unsupported Node.js is installed, or, on Linux, none at all (the bootstrap
+/// installs Node.js only on Windows and macOS). Its bootstrap would fail at
+/// readiness, after every project file was applied, and leave the project in
+/// Recovery.
+fn ensure_mcp_node_supported(node: Option<McpNode>, platform: Platform) -> Result<(), AppError> {
+    const AFTER: &str = "Then prepare the changes again, or turn off HOI4 Agent Tools in the setup choices. Nothing was changed.";
     match node {
         Some(McpNode::Unsupported(found)) => Err(AppError::InvalidInput(format!(
-            "{} Then prepare the changes again, or turn off HOI4 Agent Tools in the setup choices. Nothing was changed.",
-            mcp_unsupported_node_message(&found)
+            "{} {AFTER}",
+            mcp_unsupported_node_message(&found, platform)
+        ))),
+        Some(McpNode::Absent) if platform == Platform::Linux => Err(AppError::InvalidInput(format!(
+            "HOI4 Agent Tools needs Node.js, and none is installed at /usr/bin/node. {LINUX_NODE_NEXT_STEP} {AFTER}"
         ))),
         _ => Ok(()),
     }
@@ -1066,6 +1123,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            detect_coding_environments,
             app_update_check,
             app_update_install,
             ai_provider_profiles,
@@ -1152,6 +1210,16 @@ fn app_info() -> Value {
         "manifest": crate::source::MANIFEST_PATH,
         "supported_platforms": ["windows", "macos", "linux"],
     })
+}
+
+/// Coding clients whose command is on this computer's PATH. Only existence is
+/// checked, nothing is run, so setup can pre-select them without asking.
+#[tauri::command(async)]
+fn detect_coding_environments() -> Vec<String> {
+    crate::client_detection::detect_installed()
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
 #[tauri::command(async)]
@@ -1832,6 +1900,7 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://klimpaskov.github.io/Agentic-HOI4-Modding/",
     ];
     ALLOWED_URLS.contains(&url)
+        || url == tripo_signup_url()
         || coding_environment::NATIVE_CLIENTS
             .iter()
             .filter_map(|client| client.documentation_url)
@@ -1840,6 +1909,17 @@ fn is_allowed_external_url(url: &str) -> bool {
             .iter()
             .filter_map(|profile| profile.account_url.as_deref())
             .any(|account_url| account_url == url)
+}
+
+/// The one copy of the Tripo invite link, shared with the renderer.
+fn tripo_signup_url() -> &'static str {
+    static URL: OnceLock<String> = OnceLock::new();
+    URL.get_or_init(|| {
+        serde_json::from_str::<Value>(include_str!("../../src/tripo-signup.json"))
+            .ok()
+            .and_then(|value| value["url"].as_str().map(str::to_owned))
+            .unwrap_or_default()
+    })
 }
 
 fn open_url_in_system_browser(url: String) -> Result<(), String> {
@@ -2424,19 +2504,18 @@ async fn pick_context_images(
     .await
 }
 
-/// The recent diagnostics log, with the app version, for the user to copy.
+/// The recent diagnostics log and the last failed setup run, with the app
+/// version, for the user to copy.
 #[tauri::command(async)]
 fn read_diagnostics(app: tauri::AppHandle) -> Result<String, String> {
     let recent = crate::paths::recent_diagnostics(32 * 1024);
-    Ok(format!(
-        "HOI4 Mod Setup {} on {}\n{}",
-        app.package_info().version,
-        Platform::current().display_name(),
-        if recent.trim().is_empty() {
-            "No diagnostics have been recorded."
-        } else {
-            recent.as_str()
-        }
+    let failed = application_data_root()
+        .ok()
+        .and_then(|root| crate::transaction::latest_failed_transaction(&root));
+    Ok(crate::transaction::diagnostics_report(
+        &app.package_info().version.to_string(),
+        &recent,
+        failed.as_ref(),
     ))
 }
 
@@ -2797,13 +2876,7 @@ fn run_reviewed_post_install_actions(
             "unknown reviewed post-install component: {component_id}"
         )));
     }
-    if Platform::current() != Platform::Windows {
-        return Ok(PostInstallActionOutcome {
-            component_id: "workflow.3d".into(),
-            state: "unsupported_platform".into(),
-            evidence: "the verified source declares no non-Windows 3D bootstrap route".into(),
-        });
-    }
+    let platform = Platform::current();
     let actions = plan
         .external_actions
         .iter()
@@ -2815,6 +2888,14 @@ fn run_reviewed_post_install_actions(
         ));
     }
     let action = actions[0];
+    // An older manifest declares only Windows, so its action carries that platform elsewhere.
+    if action.platform != platform {
+        return Ok(PostInstallActionOutcome {
+            component_id: "workflow.3d".into(),
+            state: "unsupported_platform".into(),
+            evidence: "the verified source declares no 3D bootstrap route for this computer".into(),
+        });
+    }
     let expected_arguments = [
         ".tools/3d_pipeline/bootstrap_3d_workflow.py",
         "--project-root",
@@ -2823,7 +2904,6 @@ fn run_reviewed_post_install_actions(
         "--quiet",
     ];
     if action.command_source != "repository_script"
-        || action.platform != Platform::Windows
         || action.arguments
             != expected_arguments
                 .into_iter()
@@ -2869,69 +2949,65 @@ fn run_reviewed_post_install_actions(
             "the reviewed 3D bootstrap changed before execution".into(),
         ));
     }
-    let Some(reference) = plan
+    // The Meshy key is optional: models made in Tripo need none. Without a stored key the bootstrap prepares only
+    // the Blender stage that the Tripo route needs and skips the Meshy runtime.
+    let environment = match plan
         .credential_references
         .iter()
         .find(|reference| reference.name == MESHY_ENVIRONMENT_NAME)
-    else {
-        return Ok(PostInstallActionOutcome {
-            component_id: "workflow.3d".into(),
-            state: "incomplete".into(),
-            evidence: "MESHY_API_KEY was not available in the OS credential vault".into(),
-        });
-    };
-    validate_credential_reference(reference)?;
-    let environment = match ScopedSecretEnvironment::from_credential(
-        &OsCredentialStore,
-        reference,
-        MESHY_ENVIRONMENT_NAME,
-    ) {
-        Ok(environment) => environment,
-        Err(_) => {
-            return Ok(PostInstallActionOutcome {
-                component_id: "workflow.3d".into(),
-                state: "incomplete".into(),
-                evidence: "MESHY_API_KEY could not be loaded from the OS credential vault".into(),
-            });
-        }
-    };
-    let python = match crate::process::find_path_executable(&["python.exe", "python"]) {
-        Ok(python) => python,
-        Err(_) => {
-            return Ok(PostInstallActionOutcome {
-                component_id: "workflow.3d".into(),
-                state: "incomplete".into(),
-                evidence: "Python is unavailable for the source-declared 3D bootstrap".into(),
-            });
-        }
-    };
-    if crate::process::validate_executable_publisher(&python, "Python Software Foundation").is_err()
     {
-        return Ok(PostInstallActionOutcome {
-            component_id: "workflow.3d".into(),
-            state: "incomplete".into(),
-            evidence: "Python publisher validation did not pass".into(),
-        });
-    }
+        None => None,
+        Some(reference) => {
+            validate_credential_reference(reference)?;
+            match ScopedSecretEnvironment::from_credential(
+                &OsCredentialStore,
+                reference,
+                MESHY_ENVIRONMENT_NAME,
+            ) {
+                Ok(environment) => Some(environment),
+                Err(_) => {
+                    return Ok(PostInstallActionOutcome {
+                        component_id: "workflow.3d".into(),
+                        state: "incomplete".into(),
+                        evidence: "MESHY_API_KEY could not be loaded from the OS credential vault"
+                            .into(),
+                    });
+                }
+            }
+        }
+    };
+    let environment_names = if environment.is_some() {
+        vec![MESHY_ENVIRONMENT_NAME.into()]
+    } else {
+        Vec::new()
+    };
+    let python = match three_d_python() {
+        Ok(python) => python,
+        Err(evidence) => {
+            return Ok(PostInstallActionOutcome {
+                component_id: "workflow.3d".into(),
+                state: "incomplete".into(),
+                evidence: evidence.into(),
+            });
+        }
+    };
     let private_script = create_private_verified_script(&script_bytes)?;
     let spec = crate::process::ProcessSpec {
         executable: python.clone(),
         executable_sha256: Some(sha256_file(&python)?),
-        args: vec![
-            "-I".into(),
-            private_script.display().to_string(),
-            "--project-root".into(),
-            root.display().to_string(),
-            "--verify-reviewed-config".into(),
-            "--quiet".into(),
-        ],
+        args: three_d_bootstrap_arguments(
+            &private_script,
+            root,
+            &script_bytes,
+            plan.three_d_motion_library.unwrap_or(true),
+        ),
         cwd: Some(root.to_path_buf()),
-        platform: Platform::Windows,
-        environment_names: vec![MESHY_ENVIRONMENT_NAME.into()],
+        platform,
+        environment_names,
         timeout_seconds: 30 * 60,
         max_output_bytes: 2 * 1024 * 1024,
     };
-    let run_result = spec.run(&[python], Some(&environment));
+    let run_result = spec.run(&[python], environment.as_ref());
     let cleanup_result = remove_private_verified_script(&private_script);
     let result = run_result;
     cleanup_result?;
@@ -2961,6 +3037,79 @@ fn run_reviewed_post_install_actions(
             result.timed_out
         ),
     })
+}
+
+/// The interpreter the 3D bootstrap and health check run with. Windows keeps the
+/// publisher check. macOS and Linux take the first Python 3.11 to 3.13 found.
+fn three_d_python() -> Result<PathBuf, &'static str> {
+    if Platform::current() == Platform::Windows {
+        let python = crate::process::find_path_executable(&["python.exe", "python"])
+            .map_err(|_| "Python is unavailable for the source-declared 3D bootstrap")?;
+        crate::process::validate_executable_publisher(&python, "Python Software Foundation")
+            .map_err(|_| "Python publisher validation did not pass")?;
+        return Ok(python);
+    }
+    crate::python_lookup::posix_three_d_candidates(
+        &crate::python_lookup::Roots::from_environment(),
+        Platform::current(),
+    )
+    .into_iter()
+    .find(|candidate| python_in_three_d_range(candidate))
+    .ok_or("Python 3.11, 3.12 or 3.13 was not found for the 3D bootstrap")
+}
+
+fn python_in_three_d_range(python: &Path) -> bool {
+    let Ok(hash) = sha256_file(python) else {
+        return false;
+    };
+    let spec = crate::process::ProcessSpec {
+        executable: python.to_path_buf(),
+        executable_sha256: Some(hash),
+        args: vec![
+            "-I".into(),
+            "-c".into(),
+            "import sys; sys.exit(0 if (3, 11) <= sys.version_info[:2] <= (3, 13) else 3)".into(),
+        ],
+        cwd: None,
+        platform: Platform::current(),
+        environment_names: vec![],
+        timeout_seconds: 20,
+        max_output_bytes: 4096,
+    };
+    spec.run(&[python.to_path_buf()], None)
+        .is_ok_and(|result| result.status_code == Some(0) && !result.timed_out)
+}
+
+/// The reviewed bootstrap arguments. The choice adds `--motion-library` when
+/// ticked and `--without-motion-library` when not (the kit fetches by default),
+/// each only when these exact script bytes know the flag, so older kit
+/// revisions keep working. The manifest's declared list is never changed.
+fn three_d_bootstrap_arguments(
+    private_script: &Path,
+    root: &Path,
+    script_bytes: &[u8],
+    motion_library: bool,
+) -> Vec<String> {
+    let flag = if motion_library {
+        "--motion-library"
+    } else {
+        "--without-motion-library"
+    };
+    let mut arguments = vec![
+        "-I".into(),
+        private_script.display().to_string(),
+        "--project-root".into(),
+        root.display().to_string(),
+        "--verify-reviewed-config".into(),
+        "--quiet".into(),
+    ];
+    if script_bytes
+        .windows(flag.len())
+        .any(|window| window == flag.as_bytes())
+    {
+        arguments.push(flag.into());
+    }
+    arguments
 }
 
 /// The retired GPTImage route. Setup no longer installs it; these names stay
@@ -3282,8 +3431,8 @@ fn setup_requirements(plan: &InstallationPlan) -> Vec<SetupRequirement> {
     if mcp_bootstrap_runs(plan) {
         requirements.push(python_requirement(mcp_bootstrap_python()));
     }
-    if let Some(node) = windows_mcp_node(plan) {
-        requirements.push(node_requirement(&node));
+    if let Some(node) = mcp_node(plan) {
+        requirements.push(node_requirement(&node, Platform::current()));
     }
     requirements
 }
@@ -3650,15 +3799,7 @@ fn bootstrap_failure_details(
 }
 
 fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthResult, String> {
-    if Platform::current() != Platform::Windows {
-        return Ok(WorkflowHealthResult {
-            status: "unsupported_platform".into(),
-            exit_code: None,
-            timed_out: false,
-            stdout: String::new(),
-            stderr: "the verified 3D workflow is currently supported only on Windows".into(),
-        });
-    }
+    let platform = Platform::current();
     let root = validate_project_root_or_destination(Path::new(&project_root))
         .map(|(root, _)| root)
         .map_err(command_error)?;
@@ -3679,9 +3820,15 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
     if !component
         .platforms
         .iter()
-        .any(|platform| platform.supports(Platform::Windows))
+        .any(|declared| declared.supports(platform))
     {
-        return Err("the resolved 3D component has no verified Windows route".into());
+        return Ok(WorkflowHealthResult {
+            status: "unsupported_platform".into(),
+            exit_code: None,
+            timed_out: false,
+            stdout: String::new(),
+            stderr: "the installed 3D workflow has no verified route for this computer".into(),
+        });
     }
     let command_rules = component
         .validation
@@ -3724,34 +3871,43 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
     {
         return Err("the installed 3D bootstrap failed its lock integrity check".into());
     }
-    let credential_reference = workflow
+    // The Meshy key is optional, as in the post-install action: without one the check covers the Tripo route's
+    // Blender stage only.
+    let environment = match workflow
         .credential_reference
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| {
-            "store MESHY_API_KEY in the OS credential vault before running the 3D check".to_string()
-        })?;
-    let reference = CredentialReference {
-        name: MESHY_ENVIRONMENT_NAME.into(),
-        provider: provider_name(Platform::Windows).into(),
-        reference: credential_reference.into(),
-        provider_id: None,
+    {
+        None => None,
+        Some(credential_reference) => {
+            let reference = CredentialReference {
+                name: MESHY_ENVIRONMENT_NAME.into(),
+                provider: provider_name(platform).into(),
+                reference: credential_reference.into(),
+                provider_id: None,
+            };
+            Some(
+                ScopedSecretEnvironment::from_credential(
+                    &OsCredentialStore,
+                    &reference,
+                    MESHY_ENVIRONMENT_NAME,
+                )
+                .map_err(command_error)?,
+            )
+        }
     };
-    let environment = ScopedSecretEnvironment::from_credential(
-        &OsCredentialStore,
-        &reference,
-        MESHY_ENVIRONMENT_NAME,
-    )
-    .map_err(command_error)?;
-    let python =
-        crate::process::find_path_executable(&["python.exe", "python"]).map_err(command_error)?;
-    crate::process::validate_executable_publisher(&python, "Python Software Foundation")
-        .map_err(command_error)?;
+    let environment_names = if environment.is_some() {
+        vec![MESHY_ENVIRONMENT_NAME.into()]
+    } else {
+        Vec::new()
+    };
+    let python = three_d_python().map_err(str::to_string)?;
     let private_script = create_private_verified_script(&script_bytes).map_err(command_error)?;
     let spec = crate::process::ProcessSpec {
         executable: python.clone(),
         executable_sha256: Some(sha256_file(&python).map_err(command_error)?),
         args: vec![
+            "-I".into(),
             private_script.display().to_string(),
             "--project-root".into(),
             root.display().to_string(),
@@ -3759,12 +3915,12 @@ fn run_3d_health_check_blocking(project_root: String) -> Result<WorkflowHealthRe
             "--quiet".into(),
         ],
         cwd: Some(root.clone()),
-        platform: Platform::Windows,
-        environment_names: vec![MESHY_ENVIRONMENT_NAME.into()],
+        platform,
+        environment_names,
         timeout_seconds: 10 * 60,
         max_output_bytes: 2 * 1024 * 1024,
     };
-    let run_result = spec.run(&[python], Some(&environment));
+    let run_result = spec.run(&[python], environment.as_ref());
     let cleanup_result = remove_private_verified_script(&private_script);
     let result = run_result.map_err(command_error);
     cleanup_result.map_err(command_error)?;
@@ -4364,6 +4520,25 @@ fn validate_optional_component_ids(
     Ok(())
 }
 
+/// The program a coding client starts for the Meshy route.
+fn app_launcher_path() -> Result<String, AppError> {
+    if Platform::current() == Platform::Linux {
+        if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from) {
+            if image.is_absolute() && image.is_file() {
+                return Ok(image.display().to_string());
+            }
+        }
+    }
+    Ok(std::env::current_exe()
+        .map_err(|error| {
+            AppError::Process(format!(
+                "the app-owned Meshy launcher path is unavailable: {error}"
+            ))
+        })?
+        .display()
+        .to_string())
+}
+
 fn adapt_codex_config_for_selection(
     bytes: &[u8],
     mcp_selected: bool,
@@ -4372,16 +4547,7 @@ fn adapt_codex_config_for_selection(
     portrait: &PortraitPipelineConfig,
 ) -> Result<Vec<u8>, AppError> {
     let launcher = if three_d_selected {
-        Some(
-            std::env::current_exe()
-                .map_err(|error| {
-                    AppError::Process(format!(
-                        "the app-owned Meshy launcher path is unavailable: {error}"
-                    ))
-                })?
-                .display()
-                .to_string(),
-        )
+        Some(app_launcher_path()?)
     } else {
         None
     };
@@ -4389,6 +4555,7 @@ fn adapt_codex_config_for_selection(
         bytes,
         mcp_selected,
         launcher.as_deref(),
+        Platform::current(),
         super_events_selected,
         portrait,
     )
@@ -4802,14 +4969,7 @@ impl PlanHost for DesktopHost {
     }
 
     fn three_d_launcher(&self) -> Result<String, AppError> {
-        Ok(std::env::current_exe()
-            .map_err(|error| {
-                AppError::Process(format!(
-                    "the app-owned Meshy launcher path is unavailable: {error}"
-                ))
-            })?
-            .display()
-            .to_string())
+        app_launcher_path()
     }
 
     fn meshy_credential_reference(&self) -> Result<Option<CredentialReference>, AppError> {
@@ -5370,6 +5530,7 @@ async fn build_maintenance_plan(
     image_generation: Option<Value>,
     live_testing: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
+    mesh_motion_library: Option<bool>,
 ) -> Result<InstallationPlan, String> {
     run_maintenance_command(move || {
         build_maintenance_plan_blocking(
@@ -5384,6 +5545,7 @@ async fn build_maintenance_plan(
             image_generation,
             live_testing,
             update_source,
+            mesh_motion_library,
         )
     })
     .await
@@ -5413,6 +5575,7 @@ fn build_maintenance_plan_blocking(
     image_generation_value: Option<Value>,
     live_testing_value: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
+    motion_library: Option<bool>,
 ) -> Result<InstallationPlan, AppError> {
     if update_source.is_some() && mode != "update" {
         return Err(AppError::InvalidInput(
@@ -7184,6 +7347,16 @@ fn build_maintenance_plan_blocking(
             .flatten();
         validate_approved_project_root_identity(&root, &approved, expected_scan)?
     };
+    // A new choice (adding 3D now) wins; otherwise the installed one stands.
+    let three_d_motion_library = (optional_workflows.contains_key("workflow.3d")
+        && optional_workflows
+            .get("workflow.3d")
+            .is_some_and(|state| state != "not_selected"))
+    .then(|| {
+        motion_library
+            .or(lock.three_d_motion_library)
+            .unwrap_or(true)
+    });
     let mut plan = InstallationPlan {
         schema_version: crate::migrations::CURRENT_PLAN_SCHEMA.into(),
         plan_id: Uuid::new_v4(),
@@ -7212,6 +7385,7 @@ fn build_maintenance_plan_blocking(
         optional_workflows,
         portrait_pipeline: Some(portrait_pipeline),
         image_generation: selected_image_generation,
+        three_d_motion_library,
         live_testing: selected_live_testing,
         operations,
         conflicts,
@@ -7452,7 +7626,7 @@ fn run_agent_setup(plan_id: String, project_root: String) -> Result<AgentSetupRe
     if reviewed_root != root {
         return Err("installation root changed after review".into());
     }
-    run_agent_setup_blocking(&plan, &root).map_err(command_error)
+    run_agent_setup_blocking(&plan, &root).map_err(recorded_command_error("development tools"))
 }
 
 #[tauri::command(async)]
@@ -7481,7 +7655,8 @@ fn apply_installation(plan_id: String, project_root: String) -> Result<Transacti
     ensure_mcp_package_replaceable(&approved_plan).map_err(planning_command_error)?;
     // Only an unsupported Node.js is installed: the MCP bootstrap would fail
     // at readiness after the project changed, so refuse while nothing has.
-    ensure_mcp_node_supported(windows_mcp_node(&approved_plan)).map_err(planning_command_error)?;
+    ensure_mcp_node_supported(mcp_node(&approved_plan), Platform::current())
+        .map_err(planning_command_error)?;
     // A missing tool is reported on the review screen (check_installation_requirements)
     // but never blocks: the bootstrap records an incomplete state and Repair
     // finishes it once the tool is installed.
@@ -7494,7 +7669,7 @@ fn apply_installation(plan_id: String, project_root: String) -> Result<Transacti
             ..Default::default()
         },
     )
-    .map_err(command_error)?;
+    .map_err(recorded_command_error("apply"))?;
     if crate::agent_setup::reviewed_action(&approved_plan)
         .ok()
         .flatten()
@@ -7526,7 +7701,7 @@ fn rollback_installation(
         .join("journal.json");
     let mut journal = crate::transaction::read_journal(&journal_path).map_err(command_error)?;
     crate::transaction::rollback_transaction(&root, &mut journal, &journal_path)
-        .map_err(command_error)?;
+        .map_err(recorded_command_error("rollback"))?;
     Ok(journal)
 }
 
@@ -7580,7 +7755,7 @@ fn resume_installation(
         id,
         Some(run_reviewed_post_install_actions),
     )
-    .map_err(command_error)?;
+    .map_err(recorded_command_error("resume"))?;
     Ok(journal)
 }
 
@@ -8054,7 +8229,9 @@ mod tests {
                     .iter()
                     .map(|requirement| requirement.id.as_str())
                     .collect::<Vec<_>>(),
-                if Platform::current() == Platform::Windows {
+                // Setup installs its own Node.js on macOS, so only Windows and
+                // Linux list it as a requirement.
+                if matches!(Platform::current(), Platform::Windows | Platform::Linux) {
                     vec![PYTHON_REQUIREMENT_ID, NODE_REQUIREMENT_ID]
                 } else {
                     vec![PYTHON_REQUIREMENT_ID]
@@ -8162,17 +8339,20 @@ mod tests {
 
     #[test]
     fn the_node_requirement_names_what_was_found_and_the_next_step() {
-        let ready = node_requirement(&McpNode::Supported("v24.22.0".into()));
+        let ready = node_requirement(&McpNode::Supported("v24.22.0".into()), Platform::Windows);
         assert_eq!(
             (ready.id.as_str(), ready.status.as_str()),
             (NODE_REQUIREMENT_ID, "ready")
         );
-        let installs = node_requirement(&McpNode::Absent);
+        let installs = node_requirement(&McpNode::Absent, Platform::Windows);
         assert_eq!(installs.status, "installs");
         assert!(installs
             .detail
             .contains("Setup installs the official Node.js 24 LTS"));
-        let missing = node_requirement(&McpNode::Unsupported("Node.js v26.13.1 (x64)".into()));
+        let missing = node_requirement(
+            &McpNode::Unsupported("Node.js v26.13.1 (x64)".into()),
+            Platform::Windows,
+        );
         assert_eq!(missing.status, "missing");
         for expected in [
             "this PC has Node.js v26.13.1 (x64)",
@@ -8191,9 +8371,11 @@ mod tests {
     fn an_unsupported_node_refuses_the_installation_before_any_change() {
         // A public install stopped in Recovery after winget answered 0x8A150010 at readiness. With only an
         // unsupported Node.js installed the bootstrap cannot succeed, so Install refuses while nothing changed.
-        let error =
-            ensure_mcp_node_supported(Some(McpNode::Unsupported("Node.js v26.13.1 (x64)".into())))
-                .expect_err("an unsupported Node.js is refused");
+        let error = ensure_mcp_node_supported(
+            Some(McpNode::Unsupported("Node.js v26.13.1 (x64)".into())),
+            Platform::Windows,
+        )
+        .expect_err("an unsupported Node.js is refused");
         let message = planning_user_message(error);
         assert!(
             message.starts_with("HOI4 Agent Tools needs Node.js 24 LTS"),
@@ -8207,8 +8389,67 @@ mod tests {
             Some(McpNode::Absent),
             Some(McpNode::Supported("v24.22.0".into())),
         ] {
-            assert!(ensure_mcp_node_supported(allowed).is_ok());
+            assert!(ensure_mcp_node_supported(allowed, Platform::Windows).is_ok());
         }
+    }
+
+    #[test]
+    fn linux_refuses_a_missing_or_unsupported_system_node_before_any_change() {
+        // Issue 226: the Linux bootstrap never installs Node.js, so a missing one failed only at readiness,
+        // after the project changed. The review row and the refusal name /usr/bin/node and the next step.
+        let missing = node_requirement(&McpNode::Absent, Platform::Linux);
+        assert_eq!(missing.status, "missing");
+        for expected in [
+            "/usr/bin/node",
+            "NodeSource",
+            "Node.js 24",
+            "choose Check again",
+        ] {
+            assert!(
+                missing.detail.contains(expected),
+                "{expected}: {}",
+                missing.detail
+            );
+        }
+        assert!(
+            !missing.detail.contains("Setup installs"),
+            "{}",
+            missing.detail
+        );
+        let old = node_requirement(
+            &McpNode::Unsupported("Node.js v18.19.1 (x64)".into()),
+            Platform::Linux,
+        );
+        assert_eq!(old.status, "missing");
+        assert!(
+            old.detail.contains("this PC has Node.js v18.19.1 (x64)"),
+            "{}",
+            old.detail
+        );
+        assert!(
+            !old.detail.contains("Setup installs Node.js 24 for you"),
+            "{}",
+            old.detail
+        );
+        for node in [
+            McpNode::Absent,
+            McpNode::Unsupported("Node.js v26.13.1 (x64)".into()),
+        ] {
+            let message = planning_user_message(
+                ensure_mcp_node_supported(Some(node), Platform::Linux)
+                    .expect_err("refused on Linux"),
+            );
+            assert!(message.contains("/usr/bin/node"), "{message}");
+            assert!(message.ends_with("Nothing was changed."), "{message}");
+        }
+        assert!(ensure_mcp_node_supported(
+            Some(McpNode::Supported("v24.22.0".into())),
+            Platform::Linux
+        )
+        .is_ok());
+        assert!(ensure_mcp_node_supported(None, Platform::Linux).is_ok());
+        // Windows still installs Node.js itself when none is present.
+        assert!(ensure_mcp_node_supported(Some(McpNode::Absent), Platform::Windows).is_ok());
     }
 
     pub(super) fn test_state_guard() -> MutexGuard<'static, ()> {
@@ -10573,6 +10814,31 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
     }
 
     #[test]
+    fn motion_library_flag_needs_the_choice_and_a_script_that_knows_it() {
+        let arguments = |script: &[u8], choice| {
+            three_d_bootstrap_arguments(Path::new("s.py"), Path::new("mod"), script, choice)
+        };
+        let new_kit =
+            b"add_argument(\"--motion-library\"); add_argument(\"--without-motion-library\")";
+        let old_kit = b"parser.add_argument(\"--quiet\")";
+        assert_eq!(arguments(new_kit, true).last().unwrap(), "--motion-library");
+        assert_eq!(
+            arguments(new_kit, false).last().unwrap(),
+            "--without-motion-library"
+        );
+        for choice in [true, false] {
+            assert_eq!(arguments(old_kit, choice).last().unwrap(), "--quiet");
+        }
+    }
+
+    #[test]
+    fn the_tripo_invite_link_is_an_allowed_external_link() {
+        assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
+        assert!(is_allowed_external_url(tripo_signup_url()));
+        assert!(!is_allowed_external_url("https://studio.tripo3d.ai/"));
+    }
+
+    #[test]
     fn selected_3d_workflow_materializes_the_reviewed_mcp_routes() {
         let config = b"[mcp_servers.hoi4_agent_tools]\ncommand = \"hoi4-agent-tools.cmd\"\n";
         let adapted = String::from_utf8(
@@ -10587,10 +10853,16 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         )
         .unwrap();
 
-        for route in ["meshy", "blender_hoi4", "blender_lab"] {
+        let windows = Platform::current() == Platform::Windows;
+        for route in ["meshy", "blender_hoi4"] {
             assert!(adapted.contains(&format!("[mcp_servers.{route}]")));
         }
-        assert!(adapted.contains("run_blender_hoi4_adapter.cmd"));
+        assert_eq!(adapted.contains("[mcp_servers.blender_lab]"), windows);
+        assert!(adapted.contains(if windows {
+            "run_blender_hoi4_adapter.cmd"
+        } else {
+            "run_blender_hoi4_adapter.sh"
+        }));
         assert!(adapted.contains("MESHY_API_KEY"));
         assert!(adapted.contains("--run-verified-meshy-mcp"));
         assert!(!adapted.contains("run_meshy_mcp.cmd"));
@@ -11265,6 +11537,7 @@ developer_instructions = "Work on the named files."
         let error = tauri::async_runtime::block_on(build_maintenance_plan(
             "repair".into(),
             root.display().to_string(),
+            None,
             None,
             None,
             None,
@@ -12252,6 +12525,7 @@ developer_instructions = "Work on the named files."
                 mode: SourceMode::Latest,
                 selected_ref: None,
             }),
+            None,
         ))
         .unwrap_err();
         assert!(!error.contains("unopened-project"));
@@ -13044,6 +13318,7 @@ developer_instructions = "Work on the named files."
                 download_ledger: Vec::new(),
                 git_setup: None,
                 credential_references: Vec::new(),
+                three_d_motion_library: None,
                 optional_workflows: BTreeMap::new(),
                 portrait_pipeline: None,
                 image_generation: None,

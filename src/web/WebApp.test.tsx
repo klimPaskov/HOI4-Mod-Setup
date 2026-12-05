@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
 import WebApp from "./WebApp";
 import { BROWSER_PROVIDERS, FREE_PROVIDER } from "./assistant";
 import { createCoreClient } from "./core-client";
@@ -131,7 +131,7 @@ function fakeCore(overrides: Partial<Answers> = {}) {
   return { client: createCoreClient(worker) as CoreClient, calls };
 }
 
-function stubGitHub(provider: (init: RequestInit) => Response = () => new Response("{}", { status: 200 })) {
+function stubGitHub(provider: (init: RequestInit) => Response | Promise<Response> = () => new Response("{}", { status: 200 })) {
   const providerCalls: RequestInit[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith("https://api.anthropic.com/")) {
@@ -159,14 +159,14 @@ function chooseAssistant(key = "sk-ant-test") {
 
 /** A new mod through the assistant up to the reviewed details. */
 async function describeNewMod() {
-  fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
   chooseAssistant();
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getByRole("heading", { name: "Describe the mod" })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
   fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise in 1936 through events and decisions." } });
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(await screen.findByRole("heading", { name: "Review the details" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
 }
 
 function pickFolder(container: HTMLElement) {
@@ -185,14 +185,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// jsdom has no folder support; the supported browsers do.
+beforeAll(() => {
+  Object.defineProperty(HTMLInputElement.prototype, "webkitdirectory", { value: false, configurable: true, writable: true });
+});
+
 describe("web edition", () => {
   it("needs a setup assistant before the setup starts", () => {
     stubGitHub();
     const { client } = fakeCore();
     render(<WebApp client={client} />);
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
-    expect(screen.getByRole("button", { name: /New mod/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    expect(screen.getByRole("button", { name: /Create new mod/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("AI provider")).toHaveValue(BROWSER_PROVIDERS[0].id);
     if (FREE_PROVIDER) {
       // The free route needs no account or key.
@@ -220,7 +225,7 @@ describe("web edition", () => {
       descriptionReply: () => ({ description: "A thorough Balkans mod set in 1936." }),
     });
     render(<WebApp client={client} />);
-    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
     chooseAssistant();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("heading", { name: "Describe the mod" })).toBeInTheDocument();
@@ -243,7 +248,7 @@ describe("web edition", () => {
       descriptionReply: () => ({ error: "The draft attributes text to an AI tool" }),
     });
     render(<WebApp client={client} />);
-    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
     chooseAssistant();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     const brief = screen.getByLabelText("What the mod is about");
@@ -274,7 +279,7 @@ describe("web edition", () => {
     expect(turn.request.constraints).toMatchObject({ requested_mod_name: "Iron Dawn", component_registry: { component_ids: ["workflow.super_events"] } });
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("heading", { name: "Choose components" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
     expect(screen.getByLabelText("Primary")).toHaveValue("claude_code");
     // The assistant's recommendation is preselected.
     expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).toBeChecked();
@@ -282,7 +287,7 @@ describe("web edition", () => {
     expect(screen.getByRole("checkbox", { name: /3D models workflow/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
 
-    expect(await screen.findByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
     const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
     expect(exported.existing).toBe(false);
     expect(exported.request.identity).toMatchObject({ displayName: "Iron Dawn", projectId: "suggested_id" });
@@ -317,7 +322,7 @@ describe("web edition", () => {
     chooseAssistant();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(await screen.findByRole("heading", { name: "Review the details" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
     // An existing mod is described by its folder: the rail has no Describe step.
     expect(within(screen.getByRole("navigation", { name: "Setup steps" })).queryByText("Describe")).toBeNull();
     expect(screen.getByLabelText(/Mod name/)).toHaveValue("Demo Mod");
@@ -331,9 +336,9 @@ describe("web edition", () => {
     expect(turn.request.evidence.map((item) => item.reference)).toEqual(["profile.detected"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("heading", { name: "Prepare a mod in your browser" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start a mod project" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Review the details" });
+    await screen.findByRole("heading", { name: "Project identity" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
     expect(await screen.findByRole("button", { name: "Compare" })).toBeInTheDocument();
@@ -346,7 +351,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
     await screen.findByRole("heading", { name: "Your ZIP is ready" });
     expect(calls.find((call) => call.op === "export")!.args).toMatchObject({ existing: true, request: { identity: { projectId: "demo_mod" } } });
-    expect(calls.find((call) => call.op === "zip")!.args).toEqual({ decisions: { "README.md": "replace" }, layout: "full_copy" });
+    expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "README.md": "replace" }, layout: "full_copy" });
     // An existing mod can get its launcher file.
     fireEvent.click(screen.getByRole("button", { name: "Download launcher file" }));
     await waitFor(() => expect(calls.some((call) => call.op === "launcher")).toBe(true));
@@ -369,7 +374,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Keep a copy/ }));
     chooseAssistant();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Review the details" });
+    await screen.findByRole("heading", { name: "Project identity" });
     const evidence = calls.find((call) => call.op === "evidence")!.args as CoreOperations["evidence"]["args"];
     expect(evidence.excluded).toEqual(["descriptor.name"]);
     const turn = calls.find((call) => call.op === "assistantTurn")!.args as CoreOperations["assistantTurn"]["args"];
@@ -378,7 +383,7 @@ describe("web edition", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
-    await screen.findByRole("heading", { name: "Review the changes" });
+    await screen.findByRole("heading", { name: "Review changes" });
     const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
     expect(exported.request.contextDocuments).toEqual([{ name: "Lore.md", data: btoa("Lore notes.") }]);
   });
@@ -394,7 +399,7 @@ describe("web edition", () => {
     expect(screen.getByRole("radio", { name: /^Update/ })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: /^Repair/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
     expect(select.request).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["claude_code"] });
     expect(select.request.selectedComponents).toContain("workflow.super_events");
@@ -414,7 +419,7 @@ describe("web edition", () => {
     await screen.findByRole("heading", { name: "Existing setup found" });
     fireEvent.click(screen.getByRole("radio", { name: /Remove the setup/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("heading", { name: "Review the changes" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
     expect(screen.getByText(/To delete \(1\)/)).toBeInTheDocument();
     expect(screen.getByText(/Left alone \(1\)/)).toBeInTheDocument();
     stubDownloads();
@@ -447,10 +452,10 @@ describe("web edition", () => {
     pickFolder(container);
     await screen.findByRole("heading", { name: "Existing setup found" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("heading", { name: "Choose components" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
     expect(screen.getByLabelText("Primary")).toHaveValue("codex");
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
-    await screen.findByRole("heading", { name: "Review the changes" });
+    await screen.findByRole("heading", { name: "Review changes" });
     expect(calls.some((call) => call.op === "fetchBases")).toBe(true);
     expect(screen.getByRole("radio", { name: "Merge" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Preview merge" }));
@@ -473,10 +478,10 @@ describe("web edition", () => {
     await screen.findByText("demo_mod");
     chooseAssistant();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Review the details" });
+    await screen.findByRole("heading", { name: "Project identity" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
-    await screen.findByRole("heading", { name: "Review the changes" });
+    await screen.findByRole("heading", { name: "Review changes" });
     return core;
   }
 
@@ -535,9 +540,9 @@ describe("web edition", () => {
     pickFolder(container);
     await screen.findByRole("heading", { name: "Existing setup found" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Choose components" });
+    await screen.findByRole("heading", { name: "Choose what to install" });
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
-    await screen.findByRole("heading", { name: "Review the changes" });
+    await screen.findByRole("heading", { name: "Review changes" });
     fireEvent.click(screen.getByRole("button", { name: "Preview merge" }));
     expect(await screen.findByText(/too close together to combine safely/)).toBeInTheDocument();
     expect(screen.queryByText(/proven safe/)).toBeNull();
@@ -590,10 +595,10 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
     await screen.findByRole("heading", { name: "Your ZIP is ready" });
     fireEvent.click(screen.getByRole("button", { name: "Prepare another mod" }));
-    expect(screen.getByRole("heading", { name: "Prepare a mod in your browser" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start a mod project" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Scan result" })).toBeNull();
     expect(screen.queryByText("demo_mod")).toBeNull();
-    expect(screen.getByRole("button", { name: /New mod/ })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /Create new mod/ })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByLabelText("AI provider")).toHaveValue("claude");
   });
 
@@ -603,7 +608,7 @@ describe("web edition", () => {
     render(<WebApp client={client} />);
     await describeNewMod();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Choose components" });
+    await screen.findByRole("heading", { name: "Choose what to install" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
     // One checkbox installs hoi4-imagegen; the ChatGPT sign-in is the default backend; older providers are not listed.
@@ -618,7 +623,7 @@ describe("web edition", () => {
     expect(screen.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: /compatible Linux game/ }));
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
-    await screen.findByRole("heading", { name: "Review the changes" });
+    await screen.findByRole("heading", { name: "Review changes" });
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
     expect(select.request.imageGeneration).toEqual({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "openai" } } });
     expect(select.request.portrait).toMatchObject({ provider: "cloud" });
@@ -632,7 +637,7 @@ describe("web edition", () => {
     render(<WebApp client={client} />);
     await describeNewMod();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Choose components" });
+    await screen.findByRole("heading", { name: "Choose what to install" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Choose integrations" });
     fireEvent.click(screen.getByRole("radio", { name: "ComfyUI" }));
@@ -649,7 +654,7 @@ describe("web edition", () => {
     fireEvent.change(screen.getByLabelText(/Mod ID/), { target: { value: "my_id" } });
     fireEvent.click(screen.getByRole("button", { name: "Ask Claude again" }));
     await waitFor(() => expect(providerCalls).toHaveLength(2));
-    await screen.findByRole("heading", { name: "Review the details" });
+    await screen.findByRole("heading", { name: "Project identity" });
     expect(screen.getByLabelText(/Mod ID/)).toHaveValue("my_id");
     expect(screen.getByLabelText(/Event namespace/)).toHaveValue("suggested_ns");
   });
@@ -658,7 +663,7 @@ describe("web edition", () => {
     stubGitHub(() => new Response("{}", { status: 401 }));
     const { client } = fakeCore();
     render(<WebApp client={client} />);
-    fireEvent.click(screen.getByRole("button", { name: /New mod/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
     chooseAssistant("wrong-key");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
@@ -666,6 +671,159 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("did not accept the API key");
     expect(screen.getByRole("heading", { name: "Describe the mod" })).toBeInTheDocument();
+    expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
+  });
+
+  const byHand = () => screen.queryByRole("button", { name: "Fill in myself" });
+  const scanned = () => [{ reference: "profile.detected", path: "@scan/profile/detected", excerpt: "[]", excerpt_sha256: "0".repeat(64), confidence: 1 }];
+
+  it("never offers to fill in by hand before the assistant has failed", async () => {
+    let respond!: (response: Response) => void;
+    const providerCalls = stubGitHub(() => new Promise<Response>((resolve) => { respond = resolve; }));
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    expect(byHand()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    expect(byHand()).toBeNull();
+    chooseAssistant("");
+    expect(byHand()).toBeNull();
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(byHand()).toBeNull();
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(providerCalls).toHaveLength(1));
+    // Still waiting for the answer.
+    expect(byHand()).toBeNull();
+    respond(new Response("{}", { status: 429 }));
+    await screen.findByRole("alert");
+    expect(byHand()).toBeInTheDocument();
+    // Asking again takes the offer away until that attempt fails too.
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(providerCalls).toHaveLength(2));
+    expect(byHand()).toBeNull();
+    respond(new Response("{}", { status: 429 }));
+    await screen.findByRole("alert");
+    expect(byHand()).toBeInTheDocument();
+  });
+
+  it("offers to fill in the details when the assistant fails, and goes on to the review without one", async () => {
+    const providerCalls = stubGitHub(() => new Response("{}", { status: 429 }));
+    stubDownloads();
+    const { client, calls } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const row = (await screen.findByRole("alert")).parentElement!;
+    fireEvent.click(within(row).getByRole("button", { name: "Fill in myself" }));
+
+    expect(screen.getByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Setup steps" })).queryByText("Describe")).toBeNull();
+    expect(screen.getByLabelText(/Mod ID/)).toHaveValue("iron_dawn");
+    expect(screen.getByLabelText(/^Description/)).toHaveValue("Balkan nations rise.");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
+    // Nothing is preselected on a recommendation nobody made.
+    expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
+    expect(exported.request).toMatchObject({ filledByHand: true, description: "Balkan nations rise.", identity: { projectId: "iron_dawn" }, assistant: { provider: "claude" } });
+    expect(providerCalls).toHaveLength(1);
+    expect(calls.some((call) => call.op === "assistantReply")).toBe(false);
+  });
+
+  it("offers the same for an existing mod only after the assistant fails there", async () => {
+    const providerCalls = stubGitHub(() => new Response("{}", { status: 429 }));
+    stubDownloads();
+    let findings: ReturnType<typeof scanned> = [];
+    const { client, calls } = fakeCore({ evidence: () => findings });
+    const { container } = render(<WebApp client={client} />);
+    pickFolder(container);
+    expect(await screen.findByText("demo_mod")).toBeInTheDocument();
+    chooseAssistant();
+    expect(byHand()).toBeNull();
+    // Nothing to read is not the assistant failing: it was never asked.
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Include at least one scan finding");
+    expect(byHand()).toBeNull();
+    expect(providerCalls).toHaveLength(0);
+
+    findings = scanned();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(byHand()).toBeInTheDocument());
+    fireEvent.click(byHand()!);
+    expect(screen.getByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Mod name/)).toHaveValue("Demo Mod");
+    expect(screen.getByLabelText(/Mod ID/)).toHaveValue("demo_mod");
+    expect(screen.getByLabelText(/Event namespace/)).toHaveValue("demo");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    expect(calls.find((call) => call.op === "export")!.args).toMatchObject({ existing: true, request: { filledByHand: true } });
+    expect(providerCalls).toHaveLength(1);
+  });
+
+  it("says what a kept CLAUDE.md leaves out, and how to install the tools", async () => {
+    stubGitHub();
+    stubDownloads();
+    const { client, calls } = fakeCore({
+      // An existing mod goes to the assistant only with something to read.
+      evidence: () => [{ reference: "profile.detected", path: "@scan/profile/detected", excerpt: "[]", excerpt_sha256: "0".repeat(64), confidence: 1 }],
+      export: () => [
+        { path: "AGENTS.md", component_id: "core", action: "create", incoming_sha256: "a".repeat(64), local_sha256: null, size: 1 },
+        { path: "CLAUDE.md", component_id: "core", action: "conflict", incoming_sha256: "b".repeat(64), local_sha256: "c".repeat(64), size: 2 },
+      ],
+    });
+    const { container } = render(<WebApp client={client} />);
+    pickFolder(container);
+    expect(await screen.findByText("demo_mod")).toBeInTheDocument();
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText("Your computer"), { target: { value: "linux" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download and review" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    expect(await screen.findByText(/AGENTS.md repeats CLAUDE.md/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
+    expect(await screen.findByRole("heading", { name: "Your ZIP is ready" })).toBeInTheDocument();
+
+    const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
+    expect(zip.nextSteps).toContain("## Next steps");
+    expect(zip.nextSteps).toContain("bootstrap_hoi4_agent_tools.py");
+    expect(calls.filter((call) => call.op === "readiness").at(-1)!.args).toEqual({ decisions: { "CLAUDE.md": "keep" } });
+    expect(screen.getByRole("heading", { name: "Install HOI4 Agent Tools" })).toBeInTheDocument();
+    expect(screen.getByText("python3 -I .tools/mcp/bootstrap_hoi4_agent_tools.py")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to review" }));
+    expect(screen.getByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+  });
+
+  it("says what to do when the assistant is rate limited, and leads back to the choice", async () => {
+    stubGitHub(() => new Response("{}", { status: 429 }));
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Try again later, or choose another assistant on the first step");
+    expect(alert).toHaveTextContent("your own API key");
+    fireEvent.click(screen.getByRole("button", { name: "Choose another assistant" }));
+    expect(screen.getByLabelText("AI provider")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(byHand()).toBeNull();
+    // What was typed is still there on the way back.
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
   });
 
@@ -677,6 +835,156 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("SHA-256 mismatch");
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Choose components" })).toBeInTheDocument());
+    // An error that is not the assistant's offers nothing about it.
+    expect(screen.queryByRole("button", { name: "Fill in myself" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Choose what to install" })).toBeInTheDocument());
+  });
+  it("says what to do where the browser cannot open a folder, instead of offering the button", () => {
+    stubGitHub();
+    const prototype = HTMLInputElement.prototype as unknown as Record<string, unknown>;
+    const supported = prototype.webkitdirectory;
+    delete prototype.webkitdirectory;
+    try {
+      const { client } = fakeCore();
+      render(<WebApp client={client} />);
+      expect(screen.queryByText("Choose folder")).toBeNull();
+      expect(screen.getByText(/This browser cannot open a folder/)).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(HTMLInputElement.prototype, "webkitdirectory", { value: supported, configurable: true, writable: true });
+    }
+  });
+
+  it("shows the free model as text, not as a field that cannot be typed in", () => {
+    if (!FREE_PROVIDER) return;
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    expect(screen.getByText(BROWSER_PROVIDERS[0].defaultModel)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Model" })).toBeNull();
+  });
+});
+
+describe("web edition, audit fixes", () => {
+  const steps = () => screen.getAllByRole("listitem").filter((item) => item.classList.contains("phase-item"));
+
+  it("offers Try again after the step's main button failed, and repeats that action", async () => {
+    stubGitHub();
+    let attempts = 0;
+    const { client } = fakeCore({ download: () => { attempts += 1; if (attempts === 1) throw new Error("GitHub stopped answering."); return 1; } });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitHub stopped answering.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    expect(attempts).toBe(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers Try again after the GitHub rate limit, which has no other way forward", async () => {
+    let limited = true;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/Agentic-HOI4-Modding") || url.includes("/commits/")) {
+        if (limited) return new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } });
+        return new Response(JSON.stringify(url.includes("/commits/") ? { sha: COMMIT } : { default_branch: "main" }), { status: 200 });
+      }
+      if (url.includes("raw.githubusercontent.com")) return new Response("{}", { status: 200 });
+      return new Response("{}", { status: 200 });
+    }));
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: "Balkan nations rise." } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitHub has stopped answering");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy details" })).toBeInTheDocument();
+  });
+
+  it("drops an error when the user leaves the step it belongs to", async () => {
+    stubGitHub();
+    const { client } = fakeCore({ download: () => { throw new Error("SHA-256 mismatch for AGENTS.md"); } });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps the step list at seven steps from the first screen to the Integrations step", async () => {
+    stubGitHub();
+    const { client } = fakeCore({ preview: () => integrationsPreview });
+    render(<WebApp client={client} />);
+    expect(steps()).toHaveLength(7);
+    await describeNewMod();
+    expect(steps()).toHaveLength(7);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
+    expect(steps()).toHaveLength(7);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
+    expect(steps()).toHaveLength(7);
+    expect(screen.getByText("Step 5 of 7: Integrations")).toBeInTheDocument();
+  });
+
+  it("summarises the ZIP of a new mod and leaves out counters that mean nothing for it", async () => {
+    stubGitHub();
+    const { client } = fakeCore({
+      export: () => [
+        { path: "AGENTS.md", component_id: "core", action: "create", incoming_sha256: "a".repeat(64), local_sha256: null, size: 2048 },
+        { path: "descriptor.mod", component_id: "project.descriptor", action: "create", incoming_sha256: "b".repeat(64), local_sha256: null, size: 100 },
+      ],
+    });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Download and review" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    const summary = screen.getByLabelText("What the ZIP holds");
+    expect(summary).toHaveTextContent("Iron Dawn");
+    expect(summary).toHaveTextContent("suggested_id");
+    expect(summary).toHaveTextContent("2 files, 2.1 KB");
+    expect(summary).toHaveTextContent("Setup components2");
+    expect(screen.getByText("Create")).toBeInTheDocument();
+    for (const label of ["Update", "Skip", "Conflicts"]) expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it("shows the Linux command to put the tools on the PATH in a block with a Copy button", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
+    const { default: DoneStep } = await import("./steps/DoneStep");
+    const { nextSteps } = await import("./next-steps");
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} />);
+    const copyButtons = screen.getAllByRole("button", { name: "Copy" });
+    expect(copyButtons.length).toBeGreaterThan(0);
+    const block = copyButtons[copyButtons.length - 1].parentElement!;
+    fireEvent.click(copyButtons[copyButtons.length - 1]);
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]).toBe(block.querySelector("code")!.textContent);
+    expect(written[0]).toContain("export PATH");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("keeps Continue off, and says why, when a source version is chosen without its commit or release", () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    chooseAssistant();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    fireEvent.click(screen.getByText("Setup source"));
+    fireEvent.click(screen.getByRole("radio", { name: "A release" }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute("title", expect.stringContaining("release tag"));
+    fireEvent.change(screen.getByLabelText("Release tag"), { target: { value: "v1.0.0" } });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 });

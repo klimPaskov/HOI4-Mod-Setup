@@ -82,6 +82,7 @@ impl PlanBuilder for FixtureBuilder {
             download_ledger: vec![],
             git_setup: None,
             credential_references: vec![],
+            three_d_motion_library: None,
             optional_workflows: Default::default(),
             portrait_pipeline: None,
             image_generation: None,

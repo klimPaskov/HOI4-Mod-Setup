@@ -88,18 +88,18 @@ async function useClaude(page: Page): Promise<void> {
 
 /** Choose the assistant, then describe a new mod and let it fill the rest. */
 async function newModDetails(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /New mod/ }).click();
+  await page.getByRole("button", { name: /Create new mod/ }).click();
   await useClaude(page);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Mod name").fill("Iron Dawn");
   await page.getByLabel("What the mod is about").fill("Balkan nations rise in 1936 through events and decisions.");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Review the details" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Project identity" })).toBeVisible({ timeout: 60_000 });
 }
 
 test("the page loads under its Content Security Policy", async ({ page }) => {
   const errors = await prepare(page);
-  await expect(page.getByRole("heading", { name: "Prepare a mod in your browser" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
   expect(csp).toContain("default-src 'none'");
   expect(errors).toEqual([]);
@@ -111,7 +111,7 @@ test("the assistant fills a new mod and it reaches the component choice with the
   await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
   await expect(page.getByLabel(/Event namespace/)).toHaveValue("ecm");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Choose components" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByLabel("Primary")).not.toHaveValue("");
   expect(errors).toEqual([]);
 });
@@ -121,14 +121,14 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
   const errors = await prepare(page);
   await newModDetails(page);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Choose components" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Continue" }).click();
   // Format 6 sources offer image, portrait, and live-testing integrations.
   await expect(page.getByRole("heading", { name: "Choose integrations" })).toBeVisible();
   // The pinned source predates hoi4-imagegen, so there is nothing to install and the art stays manual.
   await expect(page.getByText(/no image generator to install/)).toBeVisible();
   await page.getByRole("button", { name: "Download and review" }).click({ timeout: 60_000 });
-  await expect(page.getByRole("heading", { name: "Review the changes" })).toBeVisible({ timeout: 180_000 });
+  await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible({ timeout: 180_000 });
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download ZIP" }).click();
   const file = await (await download).path();
@@ -147,6 +147,62 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
   expect(errors).toEqual([]);
 });
 
+test("checkboxes sit beside their labels, and the ZIP page gives the Linux steps", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "The full download runs once; the other engines cover the core above.");
+  const errors = await prepare(page);
+  await newModDetails(page);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
+  // Every checkbox sits right beside its label.
+  const rows = await page.locator("label.check-row:has(> input + span)").evaluateAll((labels) => labels.map((label) => {
+    const box = label.querySelector("input")!.getBoundingClientRect();
+    const text = label.querySelector("input + span")!.getBoundingClientRect();
+    return { gap: text.left - box.right, below: text.top >= box.bottom };
+  }));
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    expect(row.below).toBe(false);
+    expect(row.gap).toBeLessThan(24);
+  }
+  await page.getByLabel("Your computer").selectOption("linux");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Download and review" }).click({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible({ timeout: 180_000 });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download ZIP" }).click();
+  await download;
+  await expect(page.getByText("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("filling in by hand is offered only after the assistant fails", async ({ page }) => {
+  const errors = await prepare(page);
+  // The newest route wins: the assistant is now rate limited.
+  let asked = 0;
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    const preflight = route.request().method() === "OPTIONS";
+    if (!preflight) asked += 1;
+    await route.fulfill({ status: preflight ? 204 : 429, headers: CORS, body: preflight ? "" : "{}" });
+  });
+  const byHand = page.getByRole("button", { name: "Fill in myself" });
+  await page.getByRole("button", { name: /Create new mod/ }).click();
+  await useClaude(page);
+  await expect(byHand).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Mod name").fill("Iron Dawn");
+  await page.getByLabel("What the mod is about").fill("Balkan nations rise in 1936.");
+  await expect(byHand).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await byHand.click({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Fill in the details" })).toBeVisible();
+  await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
+  expect(asked).toBe(1);
+  // The browser itself logs the refused request.
+  expect(errors.filter((error) => !error.includes("429"))).toEqual([]);
+});
+
 test("an existing mod folder is scanned in the browser", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Folder upload with webkitdirectory is a Chromium-only Playwright feature.");
   const errors = await prepare(page);
@@ -155,7 +211,7 @@ test("an existing mod folder is scanned in the browser", async ({ page, browserN
   await expect(page.getByText("ecm_crisis").first()).toBeVisible();
   await useClaude(page);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Review the details" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Project identity" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByLabel(/Mod name/)).toHaveValue("Event Chain Mod");
   expect(errors).toEqual([]);
 });
@@ -163,7 +219,7 @@ test("an existing mod folder is scanned in the browser", async ({ page, browserN
 test("the setup can start from the keyboard and moves focus to each new step", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "WebKit skips buttons when tabbing unless the platform setting is on.");
   const errors = await prepare(page);
-  const newMod = page.getByRole("button", { name: /New mod/ });
+  const newMod = page.getByRole("button", { name: /Create new mod/ });
   for (let presses = 0; presses < 12 && !(await newMod.evaluate((element) => element === document.activeElement)); presses += 1) {
     await page.keyboard.press("Tab");
   }
@@ -183,7 +239,7 @@ test("the setup can start from the keyboard and moves focus to each new step", a
 test("the start screen fits a phone: no empty gap under the heading and no sideways scroll", async ({ page }) => {
   const errors = await prepare(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("heading", { name: "Prepare a mod in your browser" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
   const layout = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
     return { heading: box(".screen-heading").height, card: box(".choice-card").top - box("h1").bottom, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };

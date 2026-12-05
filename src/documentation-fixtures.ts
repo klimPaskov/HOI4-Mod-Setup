@@ -54,7 +54,7 @@ const manifestComponents = [
   component("mcp.hoi4_agent_tools", "HOI4 Agent Tools MCP", "HOI4 modding tools", "mcp", 0, true, ["windows"]),
   component("docs.mcp_integration", "HOI4 Agent Tools integration guide", "Capability, evidence, recovery, and troubleshooting contract", "documentation", 1),
   component("wiki.snapshot", "HOI4 wiki (kit)", "A local reference installed under hoi4_wiki/", "documentation", 586),
-  component("workflow.3d", "3D models workflow", "Optional Meshy and bounded Blender adapter workflow", "workflow", 10, true, ["windows"]),
+  component("workflow.3d", "3D models workflow", "Optional Meshy and bounded Blender adapter workflow", "workflow", 10, true),
   component("workflow.super_events", "Super Events workflow", "Reusable event popup, templates, examples, and assets", "workflow", 9, true),
   component("workflow.live_testing", "Live testing", "Choose a provider for testing the running game", "workflow", 2, true),
   component("workflow.portraits.core", "Complete portrait production contract", "Grounded source, generated portraits, processing, wiring, manifest, and handoff contract.", "skill", 1, true),
@@ -309,7 +309,7 @@ const readiness: ReadinessReport = {
     ["hashes.managed", "Installed files", "pass"],
     ["conflicts.resolved", "File conflicts", "pass"],
     ["dependencies.core", "Required tools", "pass"],
-    ["workflow.3d", "3D model workflow", "not_selected"],
+    ["workflow.3d", "3D models workflow", "not_selected"],
     ["workflow.super_events", "Super Events workflow", "pass"],
     ["workflow.portraits", "Portrait production", "warn"],
   ].map(([id, label, status]) => ({ id, label, status, blocking: false, message: status === "pass" ? "Ready" : status === "warn" ? "RunPod setup still required" : "Not selected" })),
@@ -337,7 +337,8 @@ export function documentationFixture(base: WizardState): WizardState {
     projectPathStatus: "ready",
     projectPathMessage: "The project folder and launcher file were found automatically.",
     codexAccount: { available: true, authenticated: true, auth_mode: "chatgpt", usage_limited: false },
-    aiAccount: { available: true, authenticated: true, provider: "claude_account", model: "claude-haiku-5-5", auth_mode: "claude_account", usage_limited: false },
+    // The assistant the app starts with is ready, as in the real app, so Continue and Next are not disabled for a fixture-only reason.
+    aiAccount: { available: true, authenticated: true, provider: base.aiProvider, model: base.aiModel, auth_mode: base.aiProvider === "claude_account" ? "claude_account" : "api_key", usage_limited: false },
     manifestPreview: manifest,
     components: manifestComponents.map((item) => ({
       id: item.id,
