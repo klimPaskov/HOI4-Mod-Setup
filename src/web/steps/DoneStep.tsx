@@ -1,6 +1,8 @@
 // After the download: how to unpack the ZIP, and the readiness checks the
 // desktop's Ready screen would show, with what is still left to do.
 
+import { useState } from "react";
+import type { MouseEvent } from "react";
 import { MOD_FOLDER } from "../next-steps";
 import type { NextStepGroup } from "../next-steps";
 import type { Platform, ReadinessCheck } from "../protocol";
@@ -24,15 +26,45 @@ const SYMBOL: Record<ReadinessCheck["state"], string> = { pass: "✓", action: "
 const STATUS: Record<ReadinessCheck["state"], string> = { pass: "status-pass", action: "status-review", info: "status-info" };
 const WORD: Record<ReadinessCheck["state"], string> = { pass: "Ready", action: "To do", info: "Note" };
 
+/** A command longer than this is shown in a block of its own that scrolls
+ * sideways and has a Copy button, never broken into pills. */
+const LONG_COMMAND = 36;
+
+/** One long command, selectable, scrollable, and copyable. */
+function CommandBlock({ text }: { text: string }) {
+  const [copied, setCopied] = useState<"no" | "yes" | "by hand">("no");
+  const copy = async (event: MouseEvent<HTMLButtonElement>) => {
+    const code = event.currentTarget.parentElement?.querySelector("code");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("yes");
+    } catch {
+      // The browser refuses the clipboard here: select the command to copy by hand.
+      if (code) window.getSelection()?.selectAllChildren(code);
+      setCopied("by hand");
+    }
+  };
+  return (
+    <span className="web-command-block">
+      <code className="mono" tabIndex={0}>{text}</code>
+      <button type="button" className="text-button" onClick={copy}>{copied === "yes" ? "Copied" : copied === "by hand" ? "Selected: press Ctrl+C" : "Copy"}</button>
+    </span>
+  );
+}
+
 /** A step's text, with commands set apart and addresses linked. */
 function StepText({ text }: { text: string }) {
+  const parts = text.split("`");
   return (
     <>
-      {text.split("`").map((part, index) => index % 2 === 1
-        ? <code key={index} className="mono web-command">{part}</code>
-        : part.split(/(https:\/\/[^\s]+)/).map((piece, position) => piece.startsWith("https://")
+      {parts.map((part, index) => {
+        if (index % 2 === 1) return part.length > LONG_COMMAND ? <CommandBlock key={index} text={part} /> : <code key={index} className="mono web-command">{part}</code>;
+        // A block ends its sentence, so the full stop that followed the command has no line to sit on.
+        const afterBlock = index > 0 && parts[index - 1].length > LONG_COMMAND;
+        return (afterBlock ? part.replace(/^[.,]\s*/, "") : part).split(/(https:\/\/[^\s]+)/).map((piece, position) => piece.startsWith("https://")
           ? <a key={`${index}-${position}`} className="external-link" href={piece} target="_blank" rel="noreferrer noopener">{piece}</a>
-          : piece))}
+          : piece);
+      })}
     </>
   );
 }

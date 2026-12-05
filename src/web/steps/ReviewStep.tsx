@@ -25,6 +25,8 @@ interface Props {
    * without a decision, like the desktop's import. */
   keepOwnFiles?: boolean;
   descriptorValid?: boolean;
+  /** The mod the ZIP is for, shown when a setup is made for a new mod. */
+  summary?: { name: string; id: string };
 }
 
 /** The mod's own files, which a setup generates a stand-in for. */
@@ -70,6 +72,7 @@ function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, o
               name={`decision-${entry.path}`}
               checked={decision === choice.value}
               disabled={choice.value === "merge" && !merged[entry.path]}
+              title={choice.value === "merge" && !merged[entry.path] ? "Choose Preview merge first to see the merged file." : undefined}
               onChange={() => onDecision(entry.path, choice.value)}
             /> {choice.label}
           </label>
@@ -92,19 +95,33 @@ function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, o
 }
 
 export default function ReviewStep(props: Props) {
-  const { entries, decisions, onDecision, merged, mergeErrors, basesReady, onMerge, onCompare, comparison, onCloseComparison, existing, removal, layout, onLayout, busy, keepOwnFiles = false, descriptorValid = false } = props;
+  const { entries, decisions, onDecision, merged, mergeErrors, basesReady, onMerge, onCompare, comparison, onCloseComparison, existing, removal, layout, onLayout, busy, keepOwnFiles = false, descriptorValid = false, summary } = props;
   const { decide, own } = splitConflicts(entries, keepOwnFiles, descriptorValid);
   const count = (action: ExportEntry["action"]) => entries.filter((entry) => entry.action === action).length;
+  // A new mod has nothing to update, skip, or decide, so those tiles stay out.
+  const fresh = !existing && !removal;
+  const updated = count("update") + count("restore");
+  const skipped = count("unchanged") + count("modified") + count("release") + own.length;
+  const writes = entries.filter((entry) => entry.action === "create" || entry.action === "update" || entry.action === "restore");
   const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} addsAgents={entries.some((item) => item.path === "AGENTS.md" && item.action === "create")} />;
   return (
     <div className="stack">
       {/* The desktop's change review tiles, from the same component. */}
+      {summary && (
+        <section className="panel identity-summary web-review-summary" aria-label="What the ZIP holds">
+          <dl className="identity-summary-facts">
+            <div><dt>Mod</dt><dd>{summary.name} <span className="mono">({summary.id})</span></dd></div>
+            <div><dt>Files in the ZIP</dt><dd>{writes.length.toLocaleString()} files, {formatBytes(writes.reduce((total, entry) => total + entry.size, 0))}</dd></div>
+            <div><dt>Setup components</dt><dd>{new Set(writes.map((entry) => entry.component_id)).size}</dd></div>
+          </dl>
+        </section>
+      )}
       <div className="metric-grid web-metrics">
         <Metric label="Create" value={String(count("create"))} tone="pass" />
-        <Metric label="Update" value={String(count("update") + count("restore"))} tone="info" />
+        {(updated > 0 || !fresh) && <Metric label="Update" value={String(updated)} tone="info" />}
         {count("remove") > 0 && <Metric label="Delete" value={String(count("remove"))} tone="review" />}
-        <Metric label="Skip" value={String(count("unchanged") + count("modified") + count("release") + own.length)} tone="review" />
-        <Metric label="Conflicts" value={String(decide.length)} tone={decide.length > 0 ? "block" : "pass"} />
+        {(skipped > 0 || !fresh) && <Metric label="Skip" value={String(skipped)} tone="review" />}
+        {(decide.length > 0 || !fresh) && <Metric label="Conflicts" value={String(decide.length)} tone={decide.length > 0 ? "block" : "pass"} />}
       </div>
       <section className="panel">
         {(own.length > 0 || decide.length > 0) && (
