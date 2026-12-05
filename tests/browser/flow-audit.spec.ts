@@ -1,0 +1,174 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// Regression checks from the 1.0.0 audit of the install flow (Welcome to
+// Ready). Each test names the fault it guards. States no scene shows are
+// reached by patching the fixture state before it renders (src/main.tsx).
+async function openScene(page: Page, scene: string, patch?: string) {
+  if (patch) await page.addInitScript(`window.__HOI4_FIXTURE_PATCH__ = ${patch};`);
+  await page.goto(`/?screenshot=${scene}`, { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#screen-title")).toBeVisible();
+}
+
+const CONFLICTS = `(f) => ({ screen: "conflict", plan: { ...f.plan, conflicts: [{ id: "c1", path: "CLAUDE.md", options: ["keep", "replace", "merge", "rename", "skip"], selected: null }] } })`;
+
+test("Git: the remote fields sit under the push choice and a missing URL says why Next is off", async ({ page }) => {
+  await openScene(page, "git", `(f) => ({ gitOnlineAction: "none", gitRemoteUrl: "" })`);
+  await expect(page.getByText("Remote settings", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Remote URL")).toHaveCount(0);
+  await page.getByRole("radio", { name: /Push to an existing remote/ }).check();
+  await expect(page.getByLabel("Remote URL")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await expect(page.locator(".footer-note")).toContainText("Enter the remote name and URL");
+  await page.getByLabel("Remote URL").fill("https://github.com/owner/repo.git");
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
+  await expect(page.locator(".footer-note")).not.toContainText("Enter the remote");
+});
+
+test("API keys stay hidden until Show is chosen, and the field says what to paste", async ({ page }) => {
+  await openScene(page, "welcome");
+  await page.locator("details.provider-choice > summary").click();
+  await page.getByLabel("AI provider").selectOption("claude");
+  const key = page.getByLabel(/API key$/).first();
+  await expect(key).toHaveAttribute("type", "password");
+  await expect(key).toHaveAttribute("placeholder", /Paste your key/);
+  await key.fill("sk-test-value");
+  await page.getByRole("button", { name: "Show key" }).click();
+  await expect(key).toHaveAttribute("type", "text");
+  await expect(page.getByRole("button", { name: "Hide key" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Hide key" }).click();
+  await expect(key).toHaveAttribute("type", "password");
+});
+
+test("the image backend key field offers Show beside Store", async ({ page }) => {
+  await openScene(page, "environments");
+  await page.getByText("Use another backend").click();
+  await page.getByRole("radio", { name: /^OpenAI/ }).check();
+  const key = page.getByLabel("OpenAI API key");
+  await expect(key).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show key" }).click();
+  await expect(key).toHaveAttribute("type", "text");
+});
+
+test("Resolve file conflicts: the disabled Review changes button says what to do", async ({ page }) => {
+  await openScene(page, "dry-run", CONFLICTS);
+  await expect(page.locator("#screen-title")).toHaveText("Resolve file conflicts");
+  await expect(page.getByRole("button", { name: "Review changes", exact: true })).toBeDisabled();
+  await expect(page.locator(".footer-note")).toContainText("Choose what to do with each changed file");
+});
+
+test("the heading label above each title is the sidebar step it belongs to", async ({ page }) => {
+  for (const [scene, label] of [["welcome", "PROJECT"], ["workflows", "WORKFLOWS"], ["dry-run", "REVIEW AND INSTALL"], ["ready", "READY"], ["git", "GIT"], ["components", "COMPONENTS"]]) {
+    await openScene(page, scene);
+    await expect(page.locator(".screen-heading .eyebrow")).toHaveText(label);
+    await expect(page.locator(".phase-item.active")).toContainText(new RegExp(label, "i"));
+  }
+});
+
+test("the sidebar link names the project, not the app a second time", async ({ page }) => {
+  await openScene(page, "welcome");
+  await expect(page.locator(".brand-name")).toHaveText("HOI4 Mod Setup");
+  await expect(page.locator(".rail-repo")).toContainText("Project on GitHub");
+  await expect(page.locator(".rail-repo")).not.toContainText("HOI4 Mod Setup");
+});
+
+test("the free assistant is ready, so Continue and the first Next are not blocked", async ({ page }) => {
+  await openScene(page, "welcome");
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+  await expect(page.locator(".footer-note")).toContainText("Choose Continue to begin");
+  await expect(page.getByRole("button", { name: "Manage an existing project" })).toHaveClass(/button/);
+  await openScene(page, "components");
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
+});
+
+test("the free-model privacy note is readable (13px, not dim grey)", async ({ page }) => {
+  await openScene(page, "welcome");
+  const note = page.getByText(/Free models may keep what you send/);
+  expect(await note.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(13);
+});
+
+test("Describe the mod: empty fields say what to type, and the box leaves room for the text below it", async ({ page }) => {
+  await openScene(page, "description", `(f) => ({ description: "", identity: { ...f.identity, displayName: "" } })`);
+  await expect(page.getByLabel("Mod name")).toHaveAttribute("placeholder", /Atlantis Rising/);
+  await expect(page.getByLabel("Mod description")).toHaveAttribute("placeholder", /few sentences/);
+  const box = await page.getByLabel("Mod description").boundingBox();
+  expect(box!.height).toBeLessThan(200);
+});
+
+test("Project identity: a path problem is inset in the card, says why the button is off, and the summary uses the editor's words", async ({ page }) => {
+  await openScene(page, "identity", `(f) => ({ projectPathStatus: "collision", projectPathMessage: "A folder named atlantis_rising already exists here." })`);
+  const callout = page.locator(".identity-summary > p.callout");
+  await expect(callout).toBeVisible();
+  const [panelBox, calloutBox] = await Promise.all([page.locator(".identity-summary").boundingBox(), callout.boundingBox()]);
+  expect(calloutBox!.x - panelBox!.x).toBeGreaterThanOrEqual(14);
+  expect(panelBox!.x + panelBox!.width - (calloutBox!.x + calloutBox!.width)).toBeGreaterThanOrEqual(14);
+  await expect(page.locator(".footer-note")).toContainText("Choose another location or name");
+  const facts = page.locator(".identity-summary-facts");
+  await expect(facts.getByText("Project ID", { exact: true })).toBeVisible();
+  await expect(facts.getByText("Descriptor tags", { exact: true })).toBeVisible();
+  // The prefix and the namespace are the same value here, so it is said once.
+  await expect(facts.locator("div").filter({ hasText: "Script prefix and namespace" }).locator("dd")).toHaveText("atr");
+});
+
+test("Edit details: no repeated confidence figures, a roomy description box, and the advanced fields use the full width", async ({ page }) => {
+  await openScene(page, "identity");
+  await page.locator("details.identity-edit > summary").click();
+  await expect(page.getByText(/% confidence/)).toHaveCount(0);
+  await expect(page.getByText("Review required")).toHaveCount(0);
+  const description = page.locator("textarea.proposal-editor");
+  expect((await description.boundingBox())!.height).toBeGreaterThanOrEqual(90);
+  const summary = page.locator("summary", { hasText: "Advanced project metadata" });
+  const panel = summary.locator("xpath=ancestor::section[contains(@class,'form-panel')][1]");
+  expect((await summary.boundingBox())!.width).toBeGreaterThan((await panel.boundingBox())!.width * 0.6);
+});
+
+test("Image generation: the backend list has a disclosure arrow and no meaningless initials", async ({ page }) => {
+  await openScene(page, "environments");
+  const summary = page.locator("details.image-backend-details > summary");
+  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▸");
+  await summary.click();
+  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▾");
+  await expect(page.locator(".image-backend-mark")).toHaveCount(0);
+  await expect(page.getByRole("radio")).toHaveCount(5);
+});
+
+test("Optional workflows: portrait providers are described in plain words", async ({ page }) => {
+  await openScene(page, "workflows");
+  await expect(page.getByText("Runs in Comfy's cloud. You sign in with Comfy yourself.")).toBeVisible();
+  await expect(page.getByText(/provider-owned|loopback/)).toHaveCount(0);
+});
+
+test("Git: the approval tag is information, not a warning", async ({ page }) => {
+  await openScene(page, "git");
+  const tag = page.locator(".online-git-choices .status", { hasText: "Asks you first" });
+  await expect(tag).toHaveClass(/status-info/);
+});
+
+test("Review changes: one kind of status per row, no label that repeats the title, and a missing Node.js stops Start", async ({ page }) => {
+  await openScene(page, "dry-run");
+  await expect(page.locator(".screen-heading .status")).toHaveCount(0);
+  expect(await page.locator(".change-row .status").count()).toBeGreaterThanOrEqual(3);
+  await expect(page.getByRole("button", { name: "Start installation" })).toBeEnabled();
+  await openScene(page, "dry-run", `(f) => ({ setupRequirements: { planId: f.plan.plan_id, items: [{ id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "missing", detail: "Node.js is not installed." }] } })`);
+  await expect(page.getByRole("button", { name: "Start installation" })).toBeDisabled();
+  await expect(page.locator(".footer-note")).toContainText("go Back and turn off HOI4 Agent Tools");
+});
+
+const INSTALLING = `(f) => { const ids = ["preflight","repository source resolution","selective download","checksum verification","dry-run review","backup","staging","validation","apply","post-install checks","readiness report","rollback record"]; return { screen: "install", installProgress: 0, transaction: { schema_version: "1.0.0", transaction_id: "t1", transaction_kind: "installation", project_id: "atlantis_rising", project_root: f.identity.projectRoot, state: "applying", created_at: new Date(Date.now() - 90000).toISOString(), updated_at: new Date().toISOString(), last_checkpoint: "apply", stages: ids.map((id, i) => ({ id, status: i < 10 ? "complete" : i === 10 ? "active" : "pending" })), operations: [], recovery: { resume_allowed: true, rollback_allowed: false, discard_staging_allowed: true, project_apply_started: true, recommended_action: "resume" } } }; }`;
+
+test("Installing: the running step is scrolled into view above the footer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await openScene(page, "dry-run", INSTALLING);
+  const active = page.locator(".timeline-row.active");
+  await expect(active).toBeVisible();
+  await expect.poll(async () => {
+    const [row, footer] = await Promise.all([active.boundingBox(), page.locator(".footer-bar").boundingBox()]);
+    return row!.y + row!.height <= footer!.y + 1;
+  }).toBe(true);
+});
+
+test("Ready: the finished screen tells the user they can close the window and says it once", async ({ page }) => {
+  await openScene(page, "ready");
+  await expect(page.locator(".screen-heading .status")).toHaveCount(0);
+  await openScene(page, "ready", `(f) => ({ finished: true })`);
+  await expect(page.getByText("You can close this window now.")).toBeVisible();
+});
