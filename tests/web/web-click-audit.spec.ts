@@ -15,14 +15,6 @@ import { fileURLToPath } from "node:url";
 import { Audit, chooseFolder, readTree, readZip, stubNetwork, writeRows } from "./audit-kit";
 import type { TreeFile } from "./audit-kit";
 
-// Firefox crashed ("Page crashed") on the new-mod scenario and WebKit's console
-// noise failed rows in the audit's container runs (5 Dec). Until those two engine
-// runs are repeated and understood, the audit gates only Chromium; set
-// AUDIT_ALL_ENGINES=1 to run it in all three engines.
-test.beforeEach(({ browserName }) => {
-  test.skip(browserName !== "chromium" && !process.env.AUDIT_ALL_ENGINES, "Click audit runs in Chromium unless AUDIT_ALL_ENGINES is set.");
-});
-
 // Firefox's content process crashes ("Page crashed") when a getByLabel locator is resolved
 // again after getByLabel(...).locator("option").evaluateAll(...) while the select sits
 // inside a <section aria-labelledby>. It needs no product code: a six-line page with that
