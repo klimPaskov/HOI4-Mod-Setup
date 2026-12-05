@@ -6,6 +6,8 @@ HOI4 Mod Setup follows semantic versioning.
 
 - The 3D models workflow has the same steps on Windows, macOS and Linux, wherever the selected source version supports the system.
 - New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with the maintainer's invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
+- The Meshy runtime check works with a runtime installed by npm 11 or newer. It leaves out only what npm itself writes (`node_modules/.package-lock.json` and the `.bin` command shims), which is also not copied for the run. Every package file is still checked.
+- A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
 
 ## 0.9.8 - 2026-12-04
 

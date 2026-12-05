@@ -82,8 +82,9 @@ binding.
 5. For normal Meshy MCP use, Codex invokes the absolute installed HOI4 Mod
    Setup executable with only `--run-verified-meshy-mcp`; no project wrapper,
    project Python file, or PATH Python process receives the key.
-6. The app-owned launcher no-follow captures the exact 3,956-file locked
-   runtime, materializes and re-hashes a private copy under a directory named
+6. The app-owned launcher no-follow captures the exact 3,946-file locked
+   runtime (without npm's own `node_modules/.package-lock.json` and `.bin`
+   shims, which npm versions write differently and which are not copied), materializes and re-hashes a private copy under a directory named
    `node_modules` so the entry package resolves its hoisted dependencies, such
    as `dotenv`, by bare specifier, copies Node beside that tree before
    verifying the exact `OpenJS Foundation` certificate simple name through the
@@ -153,7 +154,7 @@ The steps are the same on Windows, macOS and Linux. The manifest component's `pl
 | Python | `python.exe` on PATH, publisher verified | first Python 3.11 to 3.13 found, no publisher check |
 | Blender route | `cmd.exe` with the `.cmd` wrapper | `/bin/sh` with the `.sh` wrapper, no Blender Lab route |
 | Meshy runtime folder | `%LOCALAPPDATA%/HOI4 Mod Setup/runtimes` | macOS `~/Library/Application Support/HOI4 Mod Setup/runtimes`, Linux `$XDG_DATA_HOME` or `~/.local/share` plus `/HOI4 Mod Setup/runtimes` |
-| Meshy runtime tree | npm lock with command shims | `npm ci --no-bin-links`, its own pinned hash |
+| Meshy runtime tree | one pinned hash, npm's own files left out | the same pinned hash |
 | Meshy Node | verified private copy | macOS verified private copy, Linux the distribution's `/usr/bin/node` |
 
 An AppImage registers the image file as the Meshy launcher.

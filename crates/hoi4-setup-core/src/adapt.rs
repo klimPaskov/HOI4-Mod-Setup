@@ -612,10 +612,12 @@ pub fn adapt_codex_config(
         AppError::Source(format!("Codex configuration is not valid TOML: {error}"))
     })?;
     if let Some(table) = config.as_table_mut() {
-        if !super_events_selected {
-            if let Some(agents) = table.get_mut("agents").and_then(toml::Value::as_table_mut) {
-                agents.retain(|id, _| !id.starts_with("hoi4_super_event_"));
-            }
+        // An agent entry whose file is not installed makes Codex warn on every start.
+        if let Some(agents) = table.get_mut("agents").and_then(toml::Value::as_table_mut) {
+            agents.retain(|id, _| {
+                (super_events_selected || !id.starts_with("hoi4_super_event_"))
+                    && (portrait.enabled || id != "hoi4_portrait_creator")
+            });
         }
         if let Some(meshy_launcher) = meshy_launcher {
             let mcp_servers = table
@@ -833,6 +835,42 @@ mod project_settings_tests {
             adapt_gfx_settings(b"not json", &identity("Mod", Some("atl"))),
             b"not json"
         );
+    }
+
+    #[test]
+    fn the_portrait_agent_is_registered_only_with_a_portrait_route() {
+        // The kit marks this entry with TOML comments, so the marker pass keeps it.
+        let source = b"[agents]
+max_depth = 2
+
+[agents.hoi4_icon_artist]
+config_file = \"agents/hoi4_icon_artist.toml\"
+
+# HOI4_MOD_SETUP_PORTRAITS_START
+[agents.hoi4_portrait_creator]
+config_file = \"agents/hoi4_portrait_creator.toml\"
+# HOI4_MOD_SETUP_PORTRAITS_END
+";
+        for enabled in [false, true] {
+            let portrait = PortraitPipelineConfig {
+                enabled,
+                provider: if enabled { "local" } else { "disabled" }.into(),
+                provider_status: String::new(),
+                workflow_repository: String::new(),
+                workflow_branch: String::new(),
+                workflow_commit: String::new(),
+                preferred_workflow: "source".into(),
+                local_comfyui_root: String::new(),
+                local_server_url: String::new(),
+                runpod_url: String::new(),
+                runpod_workspace: String::new(),
+                mcp_registered: false,
+            };
+            let adapted = adapt_codex_config(source, true, None, false, &portrait).unwrap();
+            let text = String::from_utf8(adapted).unwrap();
+            assert!(text.contains("hoi4_icon_artist"));
+            assert_eq!(text.contains("hoi4_portrait_creator"), enabled);
+        }
     }
 }
 
