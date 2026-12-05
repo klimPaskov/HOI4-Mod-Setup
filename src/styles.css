@@ -384,6 +384,31 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .workflow-provider-panel .radio-option small { line-height: 1.45; }
 .workflow-provider-fields, .workflow-provider-summary { min-width: 0; display: grid; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .workflow-provider-summary { line-height: 1.5; }
+.workflow-provider-panel .tripo-route .radio-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+.tripo-route .workflow-resource-note { padding: 0; }
+.tripo-route > .workflow-provider-summary { padding: 10px 0 0; }
+.tripo-route ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.tripo-route li { min-width: 0; display: grid; gap: 4px; line-height: 1.5; overflow-wrap: anywhere; }
+/* One type scale in the Tripo block: every note and sign-in line is 12px in
+   the note colour, a client name is a small bold label, commands are mono. */
+.tripo-route li, .tripo-route li small, .tripo-sign-in-line, .tripo-note, .tripo-check-row small,
+.tripo-route .workflow-provider-summary > span:not(.status) { color: #c3d2eb; font-size: 12px; line-height: 1.5; }
+.tripo-route li > strong { color: #aebbd0; font-size: 12px; font-weight: 600; }
+.tripo-route code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; color: #dbe4f3; }
+.tripo-client-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.tripo-client-head .status, .tripo-reachability .status { font-size: 12px; }
+.tripo-route .tripo-ready-line { color: #63e0ad; font-size: 12px; }
+.tripo-ready-group { min-width: 0; border-top: 1px solid var(--line); }
+.tripo-reachability { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.tripo-reachability small { color: #c3d2eb; font-size: 12px; }
+.tripo-confirm { display: flex; align-items: center; gap: 8px; }
+.tripo-route details { border: 0; }
+.tripo-route details summary { width: fit-content; padding: 0; cursor: pointer; color: #9db5ff; font-size: 12px; }
+.tripo-route details ul { gap: 2px; padding: 4px 0 0 14px; list-style: disc; }
+.tripo-route details li { display: list-item; }
+.tripo-sign-in-panel { display: grid; gap: 12px; min-width: 0; }
+.tripo-sign-in-panel .tripo-sign-in { gap: 12px; }
+.tripo-check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .workflow-provider-summary .status { justify-content: flex-start; min-width: 0; text-align: left; white-space: normal; }
 .workflow-provider-summary > :where(span, small, code) { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .radio-row > .status { margin-left: auto; }

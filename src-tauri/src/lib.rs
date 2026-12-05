@@ -43,6 +43,7 @@ pub mod security;
 pub mod service;
 pub mod source;
 pub mod transaction;
+pub mod tripo_check;
 
 pub use models::*;
 

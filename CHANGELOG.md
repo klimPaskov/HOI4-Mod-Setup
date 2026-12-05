@@ -11,6 +11,7 @@ HOI4 Mod Setup follows semantic versioning.
 - New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with the maintainer's invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
 - The Meshy runtime check works with a runtime installed by npm 11 or newer. It leaves out only what npm itself writes (`node_modules/.package-lock.json` and the `.bin` command shims), which is also not copied for the run. Every package file is still checked.
 - A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
+- The 3D step now connects your coding client to Tripo's own MCP server by default, shows how to sign in, and checks the connection. You can pick the Tripo website instead: it is cheaper in Tripo credits but slower and needs Chrome.
 - Web edition: every error that came from the step's main button, such as the GitHub rate limit, now has **Try again**. An error is dropped when you leave the step it belongs to.
 - Web edition: the step list is seven steps from the first screen on (it used to grow from six to seven), and on a phone it is a short bar with "Step 5 of 7" instead of a row cut off at the edge.
 - Web edition: the review of a new mod names the mod, its ID, the number of files and their size, and leaves out the Update, Skip and Conflicts counters that mean nothing for a new ZIP.
