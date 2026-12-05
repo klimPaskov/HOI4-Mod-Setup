@@ -146,6 +146,8 @@ export function reviewedDownloadUrl(url, expectedHash) {
 
 export function reviewedMetadataPath(path) {
   if (path.startsWith("/repos/Kaiserreich/Kaiserreich-HOI4/git/")) return true;
+  // The updater acceptance reads the published release list to pick the release before the latest one.
+  if (path === "/repos/klimPaskov/HOI4-Mod-Setup/releases?per_page=10") return true;
   const repository = "/repos/klimPaskov/Agentic-HOI4-Modding";
   if (path === repository) return true;
   if (!path.startsWith(`${repository}/commits/`)) return false;
