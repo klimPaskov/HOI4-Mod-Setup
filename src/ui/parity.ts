@@ -28,7 +28,7 @@ export const SCREEN_PARITY: Record<ScreenId, ScreenParity> = {
   ready: { title: "Project ready", web: "done" },
   update: { title: "Update and repair", web: "start" },
   conflict: { title: "Resolve file conflicts", web: "review" },
-  recovery: { title: "Installation was interrupted", desktopOnly: "The web edition never changes a folder in place, so nothing can be left half done." },
+  recovery: { title: "Recover or remove a setup", desktopOnly: "The web edition never changes a folder in place, so nothing can be left half done." },
 };
 
 /** Setup assistants: "web", or why the browser cannot use it. */

@@ -4,6 +4,17 @@ import App, { initialState } from "./App";
 import type { WizardState } from "./types";
 import "./styles.css";
 
+/** Development fixture only: merge a scene's patch over the scenario. Plain objects merge one level deep, so a scene can change one field of the plan, manifest or transaction. */
+function patchFixture(base: WizardState, patch: Partial<WizardState>): WizardState {
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    const current = (base as unknown as Record<string, unknown>)[key];
+    merged[key] = isObject(value) && isObject(current) ? { ...current, ...value } : value;
+  }
+  return merged as unknown as WizardState;
+}
+
 async function start() {
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("screenshot")) {
     const { documentationFixture } = await import("./documentation-fixtures");
@@ -18,10 +29,12 @@ async function start() {
     }
     // Browser tests reach states no scene shows (an empty description, a path
     // collision, a half-finished install) by patching the fixture before it renders.
-    type Patch = Partial<WizardState>;
-    const patch = (window as unknown as { __HOI4_FIXTURE_PATCH__?: Patch | ((state: WizardState) => Patch) }).__HOI4_FIXTURE_PATCH__;
-    if (fixture && patch) Object.assign(fixture, typeof patch === "function" ? patch(fixture) : patch);
-    window.__HOI4_DOCUMENTATION_STATE__ = fixture;
+    // An object patch merges one level deep (maintenance scenes); a function patch
+    // returns fields that replace the state's own (install-flow scenes).
+    const patch = window.__HOI4_FIXTURE_PATCH__;
+    window.__HOI4_DOCUMENTATION_STATE__ = fixture && patch
+      ? typeof patch === "function" ? Object.assign(fixture, patch(fixture)) : patchFixture(fixture, patch)
+      : fixture;
   }
 
   createRoot(document.getElementById("root")!).render(

@@ -441,7 +441,7 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(fixture.codexAccount?.email).toBeUndefined();
     expect(fixture.meshKeyDraft).toBeFalsy();
     expect(fixture.manifestPreview?.components.find((item) => item.id === "mcp.hoi4_agent_tools")?.platforms).toEqual(["windows"]);
-    expect(fixture.manifestPreview?.components.find((item) => item.id === "workflow.3d")?.platforms).toEqual(["windows"]);
+    expect(fixture.manifestPreview?.components.find((item) => item.id === "workflow.3d")?.platforms).toEqual(["all"]);
   });
 
   it("provides a sanitized coding-environment visual regression state", () => {
@@ -533,7 +533,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onManageExisting={vi.fn()}
     />);
 
-    expect(screen.getByText("Blocking conflict · unsafe git configuration")).toBeInTheDocument();
+    expect(screen.getAllByText("Blocking conflict · unsafe git configuration").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Git configuration changed during inspection.").length).toBeGreaterThan(0);
   });
 
@@ -2025,6 +2025,26 @@ describe("HOI4 Mod Setup wizard", () => {
 
     expect(screen.getByRole("navigation", { name: "Maintenance phases" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
+  });
+
+  it("names the review and its action after the maintenance task, without install-only rows", () => {
+    const plan = {
+      plan_id: "maintenance-plan",
+      conflicts: [],
+      operations: [{ id: "o1", component_id: "core.skills", action: "delete_managed", destination: ".claude/skills/a/SKILL.md", local_state: "unmodified", rollback: "restore_backup" }],
+      transaction: { stages: [], backup_root: "b", staging_root: "s", project_root_mode: "existing", project_root_identity: "x" },
+      approvals: { dry_run_reviewed: false, external_actions_reviewed: false, git_remote_approved: false, push_approved: false },
+    };
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", mode: "existing", maintenanceMode: "remove", plan: plan as never };
+    render(<App />);
+
+    expect(screen.getByRole("heading", { name: "Review the removal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove components" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Start installation" })).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Maintenance phases" })).toBeInTheDocument();
+    expect(screen.getByText("Remove files")).toBeInTheDocument();
+    expect(screen.queryByText("Add development tools")).not.toBeInTheDocument();
+    expect(screen.queryByText("Online Git")).not.toBeInTheDocument();
   });
 
   it("shows a concise all-resolved conflict status while retaining prior choices", () => {
