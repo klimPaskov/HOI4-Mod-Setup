@@ -1923,7 +1923,7 @@ export default function App() {
 
 function PhaseRail({ screen, maintenanceMode, mode }: { screen: ScreenId; maintenanceMode?: WizardState["maintenanceMode"]; mode?: WizardState["mode"] }) {
   // The manage rail covers the whole maintenance run: the task page, the review and install of its plan, the conflicts and recovery.
-  const maintenance = screen === "update" || screen === "recovery" || (["conflict", "dry-run", "install"].includes(screen) && maintenanceMode !== undefined);
+  const maintenance = screen === "update" || screen === "recovery" || (["conflict", "dry-run", "install", "ready"].includes(screen) && maintenanceMode !== undefined);
   const currentMaintenance = maintenance ? screen === "update" ? 0 : screen === "conflict" ? 2 : screen === "recovery" ? 3 : 1 : -1;
   // A new mod has no scan to review, so its rail lists only the steps it will see.
   const setupPhases = mode === "new" ? PHASES.filter((phase) => phase.id !== "review") : PHASES;
@@ -2077,6 +2077,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     const node = missing.find((item) => item.id === "node.hoi4_agent_tools");
     if (node) return `${node.label} is missing. Install it and choose Check again, or turn off HOI4 Agent Tools.`;
     if (missing.length) return `${missing[0].label} is missing. You can install now and finish it later with Repair.`;
+    if (state.maintenanceMode && state.plan.operations.length === 0) return "Nothing needs to change.";
     return state.maintenanceMode ? "The reviewed changes are ready to apply." : "The reviewed changes are ready to install.";
   }
   if (screen === "install") {
@@ -2087,7 +2088,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
   if (screen === "ready") return state.transactionError ?? (state.removalSummary ? "Managed setup files were removed." : "Readiness checks saved.");
   if (screen === "update") return state.transactionError ?? "User-modified files are never overwritten silently.";
   if (screen === "conflict") return "Preview the result of your choice.";
-  if (screen === "recovery") return "Your original files stay in the backup until recovery finishes.";
+  if (screen === "recovery") return state.transaction ? "Your original files stay in the backup until recovery finishes." : "";
   return state.draftSaved ? "Draft saved locally." : "";
 }
 

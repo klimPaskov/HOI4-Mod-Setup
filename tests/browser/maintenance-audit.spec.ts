@@ -38,7 +38,7 @@ async function runStep(page: Page, step: Step) {
 
 const CONTROLS = "button, a[href], summary, input, select, textarea, [role=switch]";
 
-interface ControlInfo { index: number; tag: string; label: string; kind: string; disabled: boolean; href?: string }
+interface ControlInfo { index: number; tag: string; label: string; kind: string; disabled: boolean; href?: string; selected: boolean }
 
 async function listControls(page: Page): Promise<ControlInfo[]> {
   return page.evaluate((selector) => Array.from(document.querySelectorAll<HTMLElement>(selector)).flatMap((element, index) => {
@@ -47,7 +47,7 @@ async function listControls(page: Page): Promise<ControlInfo[]> {
     if (box.width === 0 || box.height === 0 || hidden || getComputedStyle(element).visibility === "hidden") return [];
     const input = element as HTMLInputElement;
     const label = (element.getAttribute("aria-label") || element.textContent || input.placeholder || (input.labels?.[0]?.textContent ?? "") || input.name || "").trim().replace(/\s+/g, " ").slice(0, 70);
-    return [{ index, tag: element.tagName.toLowerCase(), label, kind: input.type || element.getAttribute("role") || element.tagName.toLowerCase(), disabled: input.disabled === true || element.closest("fieldset:disabled") !== null || element.getAttribute("aria-disabled") === "true", href: element.tagName === "A" ? (element as HTMLAnchorElement).href : undefined }];
+    return [{ index, tag: element.tagName.toLowerCase(), label, kind: input.type || element.getAttribute("role") || element.tagName.toLowerCase(), disabled: input.disabled === true || element.closest("fieldset:disabled") !== null || element.getAttribute("aria-disabled") === "true", href: element.tagName === "A" ? (element as HTMLAnchorElement).href : undefined, selected: (input.type === "radio" && input.checked) || element.getAttribute("aria-pressed") === "true" }];
   }), CONTROLS);
 }
 
@@ -149,7 +149,8 @@ for (const scene of scenes) {
     let clicked = 0;
     if (out || scene.id.startsWith("update-") || scene.id.startsWith("recovery-") || scene.id.startsWith("conflict-")) {
       for (const control of controls) {
-        if (control.disabled) continue;
+        // Choosing what is already chosen changes nothing, and that is correct.
+        if (control.disabled || control.selected) continue;
         if (control.href && /^https?:/.test(control.href)) continue;
         if (!auditable(scene)) continue;
         await openScene(page, scene);
@@ -170,9 +171,19 @@ for (const scene of scenes) {
   });
 }
 
+const UNDO_LABEL = "button: Undo changesReturn the project to the state it had before this setup b";
+const CONTINUE_LABEL = "button: Continue setupCheck the prepared files again and continue where setup ";
 // Controls that legitimately change nothing on screen in the fixture (they act
 // on the native side, which the browser fixture does not have).
-const expectedDead: Record<string, string[]> = {};
+const expectedDead: Record<string, string[]> = {
+  "conflict-resolved": ["button: Keep current", "button: Use new", "button: Merge", "button: Keep both", "button: Skip"],
+  "recovery-no-error": [UNDO_LABEL],
+  "recovery-rollback": [UNDO_LABEL],
+  "recovery-picker": ["button: Choose another project"],
+  "recovery-picker-chosen": ["button: Choose another project"],
+  "recovery-python": [CONTINUE_LABEL],
+  "recovery-resume": [CONTINUE_LABEL],
+};
 
 // Regression checks for faults the audit found and fixed.
 test.describe("audit fixes", () => {
@@ -242,6 +253,15 @@ test.describe("audit fixes", () => {
     const panel = await page.locator(".panel").first().boundingBox();
     const last = await page.getByRole("button", { name: "Remove managed components" }).boundingBox();
     expect(last!.x + last!.width).toBeLessThanOrEqual(panel!.x + panel!.width - 12);
+  });
+
+  test("the screens after a maintenance run keep the manage rail, and the recovery picker has no backup note", async ({ page }) => {
+    await openScene(page, scene("ready-after-update"));
+    await expect(page.locator(".rail-label")).toHaveText("MANAGE");
+    await openScene(page, scene("review-nothing-to-do"));
+    await expect(page.locator(".footer-note")).toHaveText("Nothing needs to change.");
+    await openScene(page, scene("recovery-picker"));
+    await expect(page.locator(".footer-note")).toHaveText("");
   });
 
   test("a failure in the footer is coloured as a failure", async ({ page }) => {
