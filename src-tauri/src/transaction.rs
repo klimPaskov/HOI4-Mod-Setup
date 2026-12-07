@@ -1360,7 +1360,7 @@ pub fn diagnostics_report(
     failed: Option<&TransactionJournal>,
 ) -> String {
     let mut report = format!(
-        "HOI4 Mod Setup {version} on {}
+        "HOI4 Agentic Setup {version} on {}
 ",
         Platform::current().display_name()
     );

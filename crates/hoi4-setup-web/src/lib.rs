@@ -1,4 +1,4 @@
-//! WebAssembly bindings for the HOI4 Mod Setup web edition.
+//! WebAssembly bindings for the HOI4 Agentic Setup web edition.
 //!
 //! The browser keeps the dropped mod folder in a [`Project`], downloads the
 //! manifest and selected source files itself, and hands them to [`Source`],

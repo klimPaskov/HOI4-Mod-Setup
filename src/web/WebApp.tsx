@@ -1,4 +1,4 @@
-// The HOI4 Mod Setup web edition. A dropped folder stays in this browser
+// The HOI4 Agentic Setup web edition. A dropped folder stays in this browser
 // tab; the setup core runs as WebAssembly in a worker, downloads only the
 // selected files from GitHub at one exact commit, verifies each against the
 // manifest, and returns a ZIP for the user to unpack.
@@ -961,7 +961,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     <div className="app-shell web-shell">
       <header className="titlebar">
         <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
-        <span className="brand-name">HOI4 Mod Setup</span>
+        <span className="brand-name">HOI4 Agentic Setup</span>
         <span className="web-badge">Web edition</span>
         <a className="web-header-link external-link" href="https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest" target="_blank" rel="noreferrer noopener">Desktop app</a>
       </header>
@@ -1043,7 +1043,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <section className="panel form-panel web-assistant" aria-labelledby="assistant-title">
                     <h2 id="assistant-title" className="panel-title">Setup assistant</h2>
                     <p className="muted">{assistantProvider.free
-                      ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. No account or key is needed: HOI4 Mod Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit."
+                      ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit."
                       : assistantProvider.local
                       ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. Requests go only to the model server on this computer."
                       : `It fills in the mod's details and recommends components; you review everything before the ZIP is made. Your API key stays in this tab's memory, is sent only to ${new URL(assistantProvider.endpoint).host}, and is forgotten when you close or reload the page.`}</p>
@@ -1383,7 +1383,7 @@ function CopyDetails({ error, step, revision, network }: { error: string; step: 
   const [manual, setManual] = useState<string | null>(null);
   const copy = async () => {
     const lines = [
-      `HOI4 Mod Setup web edition`,
+      `HOI4 Agentic Setup web edition`,
       `Step: ${step}`,
       `Source revision: ${revision ?? "not resolved"}`,
       `Error: ${error}`,

@@ -12,7 +12,7 @@ An image provider is separate from the coding environment. In the app, one switc
 
 Some services allow several images in one request. The HOI4 asset workflow should still request **one finished asset per call**. That gives each icon, portrait, or illustration its own output path and review result. Model-specific limits below are not interchangeable; check the selected model’s live schema before sending a request.
 
-Provider sections describe the service. A note marked **Setup route** describes what the current HOI4 Mod Setup adapter actually passes through; it may support fewer models or inputs than the whole service.
+Provider sections describe the service. A note marked **Setup route** describes what the current HOI4 Agentic Setup adapter actually passes through; it may support fewer models or inputs than the whole service.
 
 Keep API keys in Windows Credential Manager, macOS Keychain or the Linux desktop Secret Service. Linux API routes require a running session bus, an unlocked Secret Service and `libsecret-tools`; headless sessions without a vault cannot use saved-key routes. Inject a key into a local server only when it starts. Use the vendor sign-in flow for hosted MCP services. Never write keys or access tokens into project files, generated instructions, or install locks.
 
@@ -267,4 +267,4 @@ In the Agentic HOI4 Modding source repository, `scripts/image_generation_provide
 
 Verify changes with `python -m unittest discover -s scripts -p "test_image_generation_*.py"`. Transport and credential reads are mocked; these tests do not establish live account access, availability or billing. Add official endpoint documentation and payload/failure coverage for every new request family. Keep the one-image contract explicit rather than sending a generic batch field to every endpoint.
 
-Commit the source and generated runtime catalog together. The publication workflow then runs `scripts/generate_manifest_evidence.py` with that exact source commit, builds the provider table, and hashes the committed runtime files into the canonical `hoi4-mod-setup.manifest.json`. Never hand-edit file evidence. HOI4 Mod Setup must consume that newly published manifest and its exact revision together; changing only the app's local provider labels cannot install the expanded runtime.
+Commit the source and generated runtime catalog together. The publication workflow then runs `scripts/generate_manifest_evidence.py` with that exact source commit, builds the provider table, and hashes the committed runtime files into the canonical `hoi4-mod-setup.manifest.json`. Never hand-edit file evidence. HOI4 Agentic Setup must consume that newly published manifest and its exact revision together; changing only the app's local provider labels cannot install the expanded runtime.

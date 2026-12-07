@@ -1,6 +1,6 @@
 # Release process
 
-This process covers publishing HOI4 Mod Setup itself. It is separate from the Git features that the app configures inside users' mod projects.
+This process covers publishing HOI4 Agentic Setup itself. It is separate from the Git features that the app configures inside users' mod projects.
 
 ## Versioning
 
@@ -82,7 +82,7 @@ Create the release through a reviewed release pull request. After merge, create 
 ```bash
 git switch main
 git pull --ff-only
-git tag -a vX.Y.Z -m "HOI4 Mod Setup vX.Y.Z"
+git tag -a vX.Y.Z -m "HOI4 Agentic Setup vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
@@ -99,7 +99,7 @@ For the current prepared candidate, the maintainer's publication sequence is:
    platform signing settings, community/official signing credentials, and
    Tauri private updater key match the configuration below.
 4. From a clean checkout, run `git switch main`, `git pull --ff-only`,
-   `git tag -a vX.Y.Z -m "HOI4 Mod Setup vX.Y.Z"`, and
+   `git tag -a vX.Y.Z -m "HOI4 Agentic Setup vX.Y.Z"`, and
    `git push origin vX.Y.Z`, using the verified configured version. The workflow requires that tag to target current
    `main` and rejects an already published version.
 5. Approve the protected release environment when requested and let the tag
@@ -114,6 +114,21 @@ For the current prepared candidate, the maintainer's publication sequence is:
 7. Keep the README's approved video link and repository thumbnail current.
    Video editing and hosting are separate from the installer release; video
    files stay outside Git, updater metadata, and the installer asset set.
+
+## Product name and install identity
+
+The product is called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Window titles, the in-app name, the macOS
+app menu (`bundle.macOS.bundleName` and the runtime package name set in `src-tauri/src/commands.rs`), the
+Linux application-menu entry (`src-tauri/linux/main.desktop`), release titles, and signing descriptions use
+the new name.
+
+`productName` in `src-tauri/tauri.conf.json` stays `HOI4 Mod Setup`. The Windows installer derives the install
+folder, the `HKCU\Software\klimpaskov\HOI4 Mod Setup` and uninstall registry keys, the Start menu and desktop
+shortcut names, and its own window text from it; the macOS app bundle and the Debian package
+(`hoi4-mod-setup`) are named from it too. An update runs the new installer over the old install, so changing it
+would install a second copy beside the first. The Tauri bundle identifier, the app data folders, and the
+release asset names (`HOI4-Mod-Setup-*`, linked from READMEs and `latest.json`) also stay. Rename any of them
+only together with a tested migration of existing installs.
 
 ## Public release assets
 

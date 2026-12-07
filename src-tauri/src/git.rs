@@ -148,7 +148,7 @@ const AGENTIC_INDEX_ROOT_PATHS: &[&str] = &[
     ":(top,icase,literal)thumbnail.png",
     ":(top,icase,literal).gitignore",
 ];
-const APP_GIT_USER_NAME: &str = "HOI4 Mod Setup";
+const APP_GIT_USER_NAME: &str = "HOI4 Agentic Setup";
 const APP_GIT_USER_EMAIL: &str = "hoi4-mod-setup@localhost";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1116,7 +1116,7 @@ fn run_git_initial_commit(root: &Path) -> Result<(), AppError> {
     let output = run_hardened_git(
         root,
         HardenedGitProfile::Mutation,
-        &["commit", "-m", "Initialize HOI4 Mod Setup project"],
+        &["commit", "-m", "Initialize HOI4 Agentic Setup project"],
         &[
             ("user.name", APP_GIT_USER_NAME),
             ("user.email", APP_GIT_USER_EMAIL),
@@ -3448,7 +3448,7 @@ mod tests {
         .unwrap();
         run_git(
             project.path(),
-            &["config", "user.name", "HOI4 Mod Setup Test"],
+            &["config", "user.name", "HOI4 Agentic Setup Test"],
         )
         .unwrap();
         fs::write(project.path().join("README.md"), "content\n").unwrap();
@@ -3589,7 +3589,7 @@ mod tests {
         .unwrap();
         run_git(
             project.path(),
-            &["config", "user.name", "HOI4 Mod Setup Test"],
+            &["config", "user.name", "HOI4 Agentic Setup Test"],
         )
         .unwrap();
         run_git(project.path(), &["branch", "-M", "main"]).unwrap();
@@ -3644,7 +3644,7 @@ mod tests {
         .unwrap();
         run_git(
             project.path(),
-            &["config", "user.name", "HOI4 Mod Setup Test"],
+            &["config", "user.name", "HOI4 Agentic Setup Test"],
         )
         .unwrap();
         fs::write(project.path().join("README.md"), "one\n").unwrap();

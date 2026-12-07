@@ -284,7 +284,7 @@ Setup installs from the kit's `main`, so a kit change that moves, splits or rewr
   package-tree identity remain required regardless.
 - The selected Windows 3D component may publish its exact npm lock and runtime
   identity dynamically, but the credential-bearing Codex route is rendered by
-  the app as the absolute installed HOI4 Mod Setup executable plus the one
+  the app as the absolute installed HOI4 Agentic Setup executable plus the one
   fixed Meshy CLI marker. Never preserve or generate a project batch/Python
   credential launcher from source content.
 - `generated_for_revision` is required immutable provenance but may precede the publication commit because a manifest cannot contain the final hash of the commit that contains it. The resolver consumes the remote manifest at the resolved commit, and selective download fails closed when its per-file size or SHA-256 evidence does not match that same commit. A bundled bootstrap is never substituted for a newly resolved remote commit.

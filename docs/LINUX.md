@@ -21,7 +21,7 @@ For the Debian package, use your package manager so runtime dependencies are ins
 sudo apt install ~/Downloads/HOI4-Mod-Setup-linux-x64.deb
 ```
 
-Open **HOI4 Mod Setup** from the desktop application menu, then follow the [quick start](QUICKSTART.md). Run setup as your ordinary user. The app updater verifies signed updates; Debian updates may require desktop administrator authorization, while a writable AppImage can be replaced as the current user.
+Open **HOI4 Agentic Setup** from the desktop application menu, then follow the [quick start](QUICKSTART.md). Run setup as your ordinary user. The app updater verifies signed updates; Debian updates may require desktop administrator authorization, while a writable AppImage can be replaced as the current user.
 
 ## Steam and mod locations
 

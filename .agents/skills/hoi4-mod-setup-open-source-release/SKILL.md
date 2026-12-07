@@ -51,6 +51,14 @@ Read:
     copy that `jsonschema` and `ahash` use; keep it on the same minor as that
     copy.
 
+## Product name
+
+- The product name is HOI4 Agentic Setup. Keep `productName` (`HOI4 Mod Setup`), the bundle identifier,
+  app data folders, registry keys, the `hoi4-mod-setup` package and binary names, and the `HOI4-Mod-Setup-*`
+  release asset names: installers, the updater, and published download links match on them. Show the new
+  name through window titles, `bundle.macOS.bundleName`, the runtime package name (macOS app menu),
+  `src-tauri/linux/main.desktop`, and release-note titles. `RELEASING.md` explains the full list.
+
 ## Git workflow
 
 Use focused branches and Conventional Commit messages. Rebase personal branches on current `main` before review. Use `--force-with-lease` only on a personal review branch. Never force-push or delete protected release history.

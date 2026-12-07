@@ -1,6 +1,6 @@
 ---
 name: hoi4-mod-setup-skill-maintenance
-description: Use to create, update, audit, trim, and cross-check HOI4 Mod Setup repo-local skills when implementation knowledge changes.
+description: Use to create, update, audit, trim, and cross-check HOI4 Agentic Setup repo-local skills when implementation knowledge changes.
 ---
 
 # Repo-local skill maintenance

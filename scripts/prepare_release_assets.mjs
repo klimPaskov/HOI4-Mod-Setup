@@ -233,7 +233,7 @@ await writeFile(resolve(inputRoot, "THIRD_PARTY_NOTICES.md"), mergeThirdPartyNot
 
 await writeFile(resolve(outputRoot, "latest.json"), JSON.stringify({
   version: releaseVersion,
-  notes: "A newer version of HOI4 Mod Setup is available.",
+  notes: "A newer version of HOI4 Agentic Setup is available.",
   platforms: updaterPlatforms,
 }, null, 2) + "\n", "utf8");
 // Public install order: Windows first, then macOS (Apple silicon, Intel), then Linux (AppImage, Debian).
@@ -259,7 +259,7 @@ for (const line of releaseChanges.filter((entry) => entry.startsWith("- "))) {
   if (/Team ID|Developer ID|decision [A-Z]-d+|[DR]-d{1,3}/.test(line)) throw new Error(`CHANGELOG.md release ${releaseVersion}: a change names an internal decision or signing identifier: ${line.slice(0, 60)}`);
 }
 await writeFile(resolve(outputRoot, "RELEASE_NOTES.md"), [
-  `# HOI4 Mod Setup ${releaseVersion}`,
+  `# HOI4 Agentic Setup ${releaseVersion}`,
   "",
   "Download the installer for your computer:",
   "",

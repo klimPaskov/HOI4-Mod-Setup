@@ -190,7 +190,7 @@ plus manual instructions.
 
 This is a development-client handoff. It depends on core readiness and the
 selected client's installed integration, not on which setup assistant produced
-the semantic analysis. Opening Codex does not require HOI4 Mod Setup to repeat
+the semantic analysis. Opening Codex does not require HOI4 Agentic Setup to repeat
 or retain the setup-time App Server account session.
 
 The Tauri command returns a typed non-error result for the opener-unavailable

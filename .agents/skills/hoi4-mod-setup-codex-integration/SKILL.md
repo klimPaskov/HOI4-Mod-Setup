@@ -3,9 +3,9 @@ name: hoi4-mod-setup-codex-integration
 description: Use when implementing or changing provider authentication, model profiles, Codex App Server lifecycle, structured semantic analysis, usage-limit handling, or the boundary between AI proposals and deterministic project generation.
 ---
 
-# HOI4 Mod Setup Codex Integration
+# HOI4 Agentic Setup Codex Integration
 
-Use this skill for the provider-neutral semantic layer of HOI4 Mod Setup. The user selects a setup assistant, model, and model-supported reasoning effort at the start; the free assistant (`free`) is the default once `src/free-assistant.json` names a deployed relay, otherwise the Claude account route (`claude_account`, Claude Haiku 5.5 at medium effort) is; Codex remains first-class. This choice is never the later Agentic HOI4 Modding development-client selection.
+Use this skill for the provider-neutral semantic layer of HOI4 Agentic Setup. The user selects a setup assistant, model, and model-supported reasoning effort at the start; the free assistant (`free`) is the default once `src/free-assistant.json` names a deployed relay, otherwise the Claude account route (`claude_account`, Claude Haiku 5.5 at medium effort) is; Codex remains first-class. This choice is never the later Agentic HOI4 Modding development-client selection.
 
 ## Product rule
 
