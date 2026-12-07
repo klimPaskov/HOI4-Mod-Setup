@@ -2876,7 +2876,9 @@ mod tests {
                 assert_ne!(GetConsoleMode(GetStdHandle(which), &mut mode), 0);
             }
         }
-        println!("HOI4 Mod Setup: interactive console verification. No provider login is running.");
+        println!(
+            "HOI4 Agentic Setup: interactive console verification. No provider login is running."
+        );
         fs::write(marker, b"interactive console handles verified").unwrap();
         std::thread::sleep(Duration::from_secs(2));
     }

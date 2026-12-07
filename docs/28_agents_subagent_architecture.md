@@ -2,9 +2,9 @@
 
 ## Repository AGENTS
 
-The root `AGENTS.md` governs development of HOI4 Mod Setup itself. It defines product invariants, architecture ownership, security boundaries, transaction rules, UI constraints, skill maintenance, Git expectations, and subagent routing.
+The root `AGENTS.md` governs development of HOI4 Agentic Setup itself. It defines product invariants, architecture ownership, security boundaries, transaction rules, UI constraints, skill maintenance, Git expectations, and subagent routing.
 
-This repository instruction file must stay distinct from the `AGENTS.md` that HOI4 Mod Setup installs or adapts inside a target mod project.
+This repository instruction file must stay distinct from the `AGENTS.md` that HOI4 Agentic Setup installs or adapts inside a target mod project.
 
 ## Subagent purpose
 

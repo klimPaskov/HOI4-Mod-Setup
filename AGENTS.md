@@ -1,10 +1,10 @@
-# HOI4 Mod Setup repository instructions
+# HOI4 Agentic Setup repository instructions
 
-This file governs development of the **HOI4 Mod Setup** desktop application. It does not govern a Hearts of Iron IV mod that the application prepares. The application may generate or adapt an `AGENTS.md` inside a target mod project, but that generated file is a separate artifact with separate ownership.
+This file governs development of the **HOI4 Agentic Setup** desktop application. It does not govern a Hearts of Iron IV mod that the application prepares. The application may generate or adapt an `AGENTS.md` inside a target mod project, but that generated file is a separate artifact with separate ownership.
 
 ## 1. Product promise
 
-HOI4 Mod Setup prepares a new or existing Hearts of Iron IV mod for agentic development with a user-selected AI provider. Once its relay is deployed, the free assistant (one free OpenRouter model through the maintainer's relay, no account) is the default setup assistant; otherwise Claude, signed in through the user's own Claude Code with Claude Haiku 5.5, is the default. The checked-in Claude catalog keeps the legacy Haiku 4.5 choice and accepts a bounded exact model ID under Advanced.
+HOI4 Agentic Setup prepares a new or existing Hearts of Iron IV mod for agentic development with a user-selected AI provider. Once its relay is deployed, the free assistant (one free OpenRouter model through the maintainer's relay, no account) is the default setup assistant; otherwise Claude, signed in through the user's own Claude Code with Claude Haiku 5.5, is the default. The checked-in Claude catalog keeps the legacy Haiku 4.5 choice and accepts a bounded exact model ID under Advanced.
 
 Every implementation must preserve these promises:
 
@@ -153,7 +153,7 @@ The application must:
 
 The Agentic repository owns manifest file-evidence generation. Changes under a
 declared component tree are published with exact path, size, and SHA-256
-evidence by its source workflow; HOI4 Mod Setup must not hand-maintain or infer
+evidence by its source workflow; HOI4 Agentic Setup must not hand-maintain or infer
 those file lists.
 
 The application must not:

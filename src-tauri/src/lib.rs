@@ -1,4 +1,4 @@
-//! Platform-neutral domain core for HOI4 Mod Setup.
+//! Platform-neutral domain core for HOI4 Agentic Setup.
 //!
 //! The React surface is intentionally a client of these types and commands.
 //! It never receives filesystem or credential authority directly.

@@ -1,9 +1,10 @@
 # Changelog
 
-HOI4 Mod Setup follows semantic versioning.
+HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
+- The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Your installed app updates as before and keeps its settings and projects. Its install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
 - Install flow audit: a key field has a placeholder and a Show button; choosing "Push to an existing remote" shows its remote fields right there (and the footer says what is missing) instead of a hidden "Remote settings" section; a project folder that is taken or missing is shown inside the card and the footer says why Looks good is off; the file-conflict page and a missing Node.js say what to do while their button is off, and Start installation stays off until Node.js is found.
 - Install flow audit: the small label above each title matches the sidebar step, the sidebar link says "Project on GitHub" instead of repeating the app name, and the title bar statuses that repeated the page (Recommended, Before installation, Ready for agentic development) are gone.
 - Install flow audit: the running step stays in view on the install screen, the finished screen says the window can be closed, suggested identity values no longer repeat a confidence figure, the backend list has a disclosure arrow and no two-letter badges, and "Manage an existing project" is a button.

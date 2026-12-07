@@ -23,7 +23,7 @@ outputs. They are not immutable source payload files.
 
 Meshy provider work requires a non-empty `MESHY_API_KEY`. The key is optional for the workflow. It specifies one final Meshy reference image, provider lineage, Blender processing, PDX materials, `io_pdx_mesh`, skeletal actions, export, reimport evidence, and parent-owned runtime wiring.
 
-HOI4 Mod Setup installs and verifies this route. It does not replace the production pipeline.
+HOI4 Agentic Setup installs and verifies this route. It does not replace the production pipeline.
 
 ## Workflow title
 
@@ -79,7 +79,7 @@ binding.
 3. Build child environment with `MESHY_API_KEY`.
 4. For setup, spawn only the private hash-verified bootstrap through the
    publisher-verified Python executable with `-I`.
-5. For normal Meshy MCP use, Codex invokes the absolute installed HOI4 Mod
+5. For normal Meshy MCP use, Codex invokes the absolute installed HOI4 Agentic
    Setup executable with only `--run-verified-meshy-mcp`; no project wrapper,
    project Python file, or PATH Python process receives the key.
 6. The app-owned launcher no-follow captures the exact 3,946-file locked

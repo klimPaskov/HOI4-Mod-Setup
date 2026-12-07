@@ -236,7 +236,7 @@ impl<T: JsonlTransport> AppServerProtocol<T> {
             json!({
                 "clientInfo": {
                     "name": "hoi4-mod-setup",
-                    "title": "HOI4 Mod Setup",
+                    "title": "HOI4 Agentic Setup",
                     "version": env!("CARGO_PKG_VERSION")
                 }
             }),

@@ -1,4 +1,4 @@
-# HOI4 Mod Setup Codex subagents
+# HOI4 Agentic Setup Codex subagents
 
 These are narrow helpers for the application repository. Spawn every project subagent with `fork_context=false` and provide the exact task, files, constraints, allowed writes, tests, and handoff path. The parent owns final implementation and completion.
 

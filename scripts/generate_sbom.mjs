@@ -117,7 +117,7 @@ const sbom = {
   version: 1,
   metadata: {
     component: rootComponent,
-    tools: [{ vendor: "HOI4 Mod Setup", name: "scripts/generate_sbom.mjs" }],
+    tools: [{ vendor: "HOI4 Agentic Setup", name: "scripts/generate_sbom.mjs" }],
     properties: [
       { name: "hoi4.mod.setup.source_revision", value: sourceRevision },
       { name: "hoi4.mod.setup.lock.pnpm-lock.yaml.sha256", value: sha256(pnpmLock) },

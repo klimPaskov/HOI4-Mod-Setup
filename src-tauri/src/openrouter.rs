@@ -133,15 +133,15 @@ fn answer(mut stream: TcpStream, state: &str) -> Option<Result<String, AppError>
         None => ("404 Not Found", "Not found."),
         Some(Ok(_)) => (
             "200 OK",
-            "Signed in to OpenRouter. You can close this tab and return to HOI4 Mod Setup.",
+            "Signed in to OpenRouter. You can close this tab and return to HOI4 Agentic Setup.",
         ),
         Some(Err(_)) => (
             "400 Bad Request",
-            "OpenRouter sign-in did not finish. Return to HOI4 Mod Setup and try again.",
+            "OpenRouter sign-in did not finish. Return to HOI4 Agentic Setup and try again.",
         ),
     };
     let body = format!(
-        "<!doctype html><meta charset=\"utf-8\"><title>HOI4 Mod Setup</title><p>{message}</p>"
+        "<!doctype html><meta charset=\"utf-8\"><title>HOI4 Agentic Setup</title><p>{message}</p>"
     );
     let _ = stream.write_all(
         format!(

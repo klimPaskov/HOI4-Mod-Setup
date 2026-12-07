@@ -1,9 +1,9 @@
 ---
 name: hoi4-mod-setup-product-contract
-description: Use for broad HOI4 Mod Setup product changes, architecture decisions, new wizard capabilities, readiness behavior, optional workflow state, or completion reviews.
+description: Use for broad HOI4 Agentic Setup product changes, architecture decisions, new wizard capabilities, readiness behavior, optional workflow state, or completion reviews.
 ---
 
-# HOI4 Mod Setup product contract
+# HOI4 Agentic Setup product contract
 
 ## Use this skill when
 

@@ -1,6 +1,6 @@
 # Contributor code of conduct
 
-HOI4 Mod Setup welcomes constructive contributions from users and developers with different levels of experience.
+HOI4 Agentic Setup welcomes constructive contributions from users and developers with different levels of experience.
 
 Contributors are expected to:
 

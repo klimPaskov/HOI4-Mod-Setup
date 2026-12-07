@@ -69,7 +69,7 @@
       "maintenance": "official",
       "authentication": "ChatGPT sign-in or provider API keys",
       "version": "0.2.0",
-      "notes": "Release binary installed by HOI4 Mod Setup.",
+      "notes": "Release binary installed by HOI4 Agentic Setup.",
       "tool_names": ["hoi4.image_generate", "hoi4.image_edit"]
     }
   },
