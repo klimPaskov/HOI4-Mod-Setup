@@ -434,7 +434,7 @@ fn changes_summary(summary: &Summary<'_>) -> String {
         }
     };
     let mut text = format!(
-        "# Changes from HOI4 Mod Setup\n\nExtract this archive over your mod folder. Files not listed here are untouched.\n\n## Added\n\n{}\n",
+        "# Changes from HOI4 Agentic Setup\n\nExtract this archive over your mod folder. Files not listed here are untouched.\n\n## Added\n\n{}\n",
         list(&summary.created)
     );
     for (title, paths) in [

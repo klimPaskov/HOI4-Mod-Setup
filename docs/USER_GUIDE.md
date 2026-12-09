@@ -1,6 +1,6 @@
 # User guide
 
-The full walkthrough of HOI4 Mod Setup, moved here from the README. For a short
+The full walkthrough of HOI4 Agentic Setup, moved here from the README. For a short
 start, use the [README](../README.md) or the [quick start](QUICKSTART.md); for
 fixes, see [Troubleshooting](TROUBLESHOOTING.md). The desktop app is the recommended,
 full setup; the web edition is a lighter, faster way to get the basics.
@@ -43,7 +43,7 @@ prepare the mod's details; choose your coding environment separately later.
 The setup assistant that plans the mod is separate from the coding client you
 choose later. Select any supported assistant provider and use its account
 sign-in, API key, or local connection. When the free model is offered, it is
-the default and needs no account: HOI4 Mod Setup sends the request through its
+the default and needs no account: HOI4 Agentic Setup sends the request through its
 own relay to a free model on OpenRouter, free models may keep what you send,
 and all users share one daily limit. **OpenRouter** also lets you sign in with
 your own account instead of pasting a key.
@@ -371,7 +371,7 @@ server, saving image-provider keys in your credential store, Git, HOI4 Live
 Tools, and the 3D models workflow need the desktop app.
 
 On Windows, run the downloaded setup file. On Mac, open the disk image and
-move HOI4 Mod Setup to Applications. Community Windows builds are signed by
+move the app (its file is still named HOI4 Mod Setup) to Applications. Community Windows builds are signed by
 ChaosX; community Mac builds use ad-hoc signing. Both systems warn about an
 unknown publisher the first time, which the [Run anyway and Open Anyway guide](RUN_ANYWAY.md)
 walks through. See the

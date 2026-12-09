@@ -6,7 +6,7 @@ in `AGENTS.md` and the numbered design documents describe current behavior.
 
 ## Goals
 
-1. Offer HOI4 Mod Setup in the browser as a static GitHub Pages site. The user
+1. Offer HOI4 Agentic Setup in the browser as a static GitHub Pages site. The user
    drops a mod folder to import it, reviews everything in the page, and
    downloads a ZIP. Nothing is uploaded and no server is involved, which makes
    the tool easy to trust.

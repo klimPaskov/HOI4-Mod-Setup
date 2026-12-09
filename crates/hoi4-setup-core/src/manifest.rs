@@ -113,7 +113,7 @@ pub fn parse_manifest(bytes: &[u8], revision: Option<&str>) -> Result<RemoteMani
         .filter(|major| *major > CURRENT_MANIFEST_MAJOR)
     {
         return Err(AppError::Source(format!(
-            "the setup package uses manifest format {major}, which needs a newer HOI4 Mod Setup. Update the app, then try again"
+            "the setup package uses manifest format {major}, which needs a newer HOI4 Agentic Setup. Update the app, then try again"
         )));
     }
     validate_manifest_schema(&value)?;
@@ -266,7 +266,7 @@ pub fn validate_manifest(
     if !SUPPORTED_MANIFEST_MAJORS.contains(&major) {
         return Err(AppError::Source(if major > CURRENT_MANIFEST_MAJOR {
             format!(
-                "the setup package uses manifest format {major}, which needs a newer HOI4 Mod Setup. Update the app, then try again"
+                "the setup package uses manifest format {major}, which needs a newer HOI4 Agentic Setup. Update the app, then try again"
             )
         } else {
             format!(

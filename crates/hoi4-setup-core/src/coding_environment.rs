@@ -742,7 +742,7 @@ fn unavailable_reason(
                         && mcp.component_id == declared.component_id
                 });
                 if !known {
-                    return Some("This client needs a newer version of HOI4 Mod Setup.".into());
+                    return Some("This client needs a newer version of HOI4 Agentic Setup.".into());
                 }
             }
             Some(McpSupport::Manual | McpSupport::None) => {}

@@ -2,7 +2,7 @@
 
 ## Product statement
 
-**HOI4 Mod Setup** is a Windows, macOS and Linux desktop application that prepares a Hearts of Iron IV mod project for provider-neutral agentic development. The user selects a setup assistant for bounded semantic analysis; Claude, signed in through the user's own Claude Code with Claude Haiku 5.5 at medium effort, is the default. The checked-in Claude catalog keeps legacy Haiku 4.5 and accepts a bounded exact model ID under Advanced. That choice does not select or restrict the AI client used later for development. The app creates a new launcher-ready mod from a guided brief or imports an existing project through an evidence-backed read-only scan. It installs a selected workflow package from `klimPaskov/Agentic-HOI4-Modding` without cloning the complete source repository. Structural analysis is deterministic. Required semantic analysis uses the selected setup-provider adapter and produces reviewable proposals after deterministic evidence is collected.
+**HOI4 Agentic Setup** is a Windows, macOS and Linux desktop application that prepares a Hearts of Iron IV mod project for provider-neutral agentic development. The user selects a setup assistant for bounded semantic analysis; Claude, signed in through the user's own Claude Code with Claude Haiku 5.5 at medium effort, is the default. The checked-in Claude catalog keeps legacy Haiku 4.5 and accepts a bounded exact model ID under Advanced. That choice does not select or restrict the AI client used later for development. The app creates a new launcher-ready mod from a guided brief or imports an existing project through an evidence-backed read-only scan. It installs a selected workflow package from `klimPaskov/Agentic-HOI4-Modding` without cloning the complete source repository. Structural analysis is deterministic. Required semantic analysis uses the selected setup-provider adapter and produces reviewable proposals after deterministic evidence is collected.
 
 ## Primary outcome
 
@@ -500,7 +500,7 @@ Full keyboard operation, visible focus, WCAG 2.2 AA contrast, screen-reader sema
 
 ## Open-source application repository
 
-HOI4 Mod Setup itself is developed as a public GitHub project.
+HOI4 Agentic Setup itself is developed as a public GitHub project.
 
 The source repository must include:
 

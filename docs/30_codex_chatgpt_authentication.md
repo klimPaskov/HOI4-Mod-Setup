@@ -5,7 +5,7 @@
 The default setup-time semantic provider is Claude through the user's own
 Claude Code sign-in (`claude_account`); its boundary is documented in
 `31_ai_provider_profiles_and_chat_sources.md`. Codex remains a first-class
-route. HOI4 Mod Setup uses the user's Codex
+route. HOI4 Agentic Setup uses the user's Codex
 access through their ChatGPT account for the Codex route. The application does
 not use an application-owned OpenAI API key, does not request an API key for
 Codex, and does not implement a separate token service. Users may instead
@@ -14,7 +14,7 @@ verified model and address automatically and ask only for a provider API key,
 which is stored in the OS vault. Advanced users may review or change those
 defaults. The
 bounded non-Codex registry uses the Claude account route plus Claude API key,
-Kimi, GLM, DeepSeek, local, and `custom` profiles. This selection chooses only the assistant used by HOI4 Mod
+Kimi, GLM, DeepSeek, local, and `custom` profiles. This selection chooses only the assistant used by HOI4 Agentic
 Setup for semantic planning. It does not choose or restrict the AI client the
 user later uses for Agentic HOI4 Modding.
 
@@ -104,7 +104,7 @@ The normal product UI must not expose App Server API-key login. API-key authenti
 
 ## Credential ownership
 
-Codex owns the ChatGPT OAuth flow, token persistence, and refresh. HOI4 Mod Setup must not:
+Codex owns the ChatGPT OAuth flow, token persistence, and refresh. HOI4 Agentic Setup must not:
 
 - inspect Codex token files
 - copy access or refresh tokens

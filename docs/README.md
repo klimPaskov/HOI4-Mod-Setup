@@ -1,4 +1,4 @@
-# HOI4 Mod Setup documentation
+# HOI4 Agentic Setup documentation
 
 ## For users
 

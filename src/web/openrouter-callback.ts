@@ -18,7 +18,7 @@ channel.close();
 const status = document.getElementById("status");
 if (status) {
   status.textContent = message.code
-    ? "Signed in to OpenRouter. You can close this window and return to HOI4 Mod Setup."
+    ? "Signed in to OpenRouter. You can close this window and return to HOI4 Agentic Setup."
     : "OpenRouter sign-in did not finish. Close this window and try again.";
 }
 if (message.code) window.setTimeout(() => window.close(), 800);

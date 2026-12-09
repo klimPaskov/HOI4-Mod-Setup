@@ -1,11 +1,15 @@
 <p align="center">
-  <img src="docs/images/app-icon.png" width="96" height="96" alt="HOI4 Mod Setup">
+  <img src="docs/images/app-icon.png" width="96" height="96" alt="HOI4 Agentic Setup">
 </p>
 
-<h1 align="center">HOI4 Mod Setup</h1>
+<h1 align="center">HOI4 Agentic Setup</h1>
 
 <p align="center">
   Prepare a new or existing <em>Hearts of Iron IV</em> mod for AI-assisted development.
+</p>
+
+<p align="center">
+  <sub>Formerly HOI4 Mod Setup. Downloads, links, and installed apps keep working.</sub>
 </p>
 
 <p align="center">
@@ -25,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=qdFbLO92dQI"><img src="docs/images/setup-app-demo-thumbnail.png" alt="Watch the HOI4 Mod Setup video: One App, All HOI4 Tools"></a>
+  <a href="https://www.youtube.com/watch?v=qdFbLO92dQI"><img src="docs/images/setup-app-demo-thumbnail.png" alt="Watch the HOI4 Agentic Setup video: One App, All HOI4 Tools"></a>
 </p>
 
 Project instructions, skills, subagents, HOI4 tools, and an offline wiki for Claude Code, Codex,

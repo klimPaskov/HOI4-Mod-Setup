@@ -128,7 +128,7 @@ function semanticAnalysisFixture() {
   };
 }
 
-describe("HOI4 Mod Setup wizard", () => {
+describe("HOI4 Agentic Setup wizard", () => {
   it("starts new projects with the Atlantis Rising example", () => {
     expect(initialState.sourceMode).toBe("latest");
     expect(initialState.pinnedRef).toBe("");
@@ -403,7 +403,7 @@ describe("HOI4 Mod Setup wizard", () => {
   });
 
   it("copies recent diagnostics for a failure report", async () => {
-    vi.mocked(readDiagnostics).mockResolvedValue("HOI4 Mod Setup 0.6.2 on Windows\nanalysis proposal \"script_prefix\" is invalid");
+    vi.mocked(readDiagnostics).mockResolvedValue("HOI4 Agentic Setup 0.6.2 on Windows\nanalysis proposal \"script_prefix\" is invalid");
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<CopyDiagnosticsButton />);
@@ -763,7 +763,7 @@ describe("HOI4 Mod Setup wizard", () => {
 
   it("starts in the Project phase and exposes the two supported entry routes", () => {
     render(<App />);
-    expect(screen.getAllByText("HOI4 Mod Setup").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("HOI4 Agentic Setup").length).toBeGreaterThan(0);
     expect(screen.getByText("Project")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /import existing mod/i })).toBeInTheDocument();

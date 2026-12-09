@@ -204,7 +204,7 @@ function validateInitialize(result, expectedServerVersion) {
 
 async function initialize(server, expectedServerVersion) {
   const result = await server.request("initialize", {
-    clientInfo: { name: "hoi4-mod-setup", title: "HOI4 Mod Setup", version: appMetadata.version },
+    clientInfo: { name: "hoi4-mod-setup", title: "HOI4 Agentic Setup", version: appMetadata.version },
   });
   validateInitialize(result, expectedServerVersion);
   server.notify("initialized");

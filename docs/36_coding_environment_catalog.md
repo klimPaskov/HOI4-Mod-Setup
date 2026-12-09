@@ -10,7 +10,7 @@ contract in `AGENTS.md`, `docs/09_component_dependency_model.md`, and
 Every path, file format, and MCP route below was checked against the vendor's
 official documentation on 2026-10-17. Documentation proves that a client
 reads a file; it does not prove that the client runs well on every machine.
-HOI4 Mod Setup never starts a coding client during setup, so client behavior
+HOI4 Agentic Setup never starts a coding client during setup, so client behavior
 beyond reading these files is outside its verification.
 
 The source package publishes these clients only in manifest format 6. Until
@@ -72,7 +72,7 @@ The app offers a format 6 client only when:
 
 - for `project`, its built-in client table has an adapter whose path and format
   match the declaration. An unknown route is shown under "Not available" with
-  "needs a newer version of HOI4 Mod Setup";
+  "needs a newer version of HOI4 Agentic Setup";
 - for `manual` or `none`, the client's non-optional components exist. These
   guidance-only packages need no app release;
 - every non-optional component of the client supports the current platform.

@@ -1,6 +1,6 @@
-# Contributing to HOI4 Mod Setup
+# Contributing to HOI4 Agentic Setup
 
-Thank you for helping build HOI4 Mod Setup. Contributions should preserve its main promises: read before write, no silent overwrite, exact source identity, secrets outside projects, reversible transactions, honest optional states, and a restrained desktop interface.
+Thank you for helping build HOI4 Agentic Setup. Contributions should preserve its main promises: read before write, no silent overwrite, exact source identity, secrets outside projects, reversible transactions, honest optional states, and a restrained desktop interface.
 
 ## Before starting
 

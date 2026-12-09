@@ -1,6 +1,6 @@
 // The free setup assistant relay (Cloudflare Worker).
 //
-// HOI4 Mod Setup's default assistant needs no account: the app sends one
+// HOI4 Agentic Setup's default assistant needs no account: the app sends one
 // structured chat request here, and the relay forwards it to a single free
 // OpenRouter model with the maintainer's key. The key is a Worker secret; it
 // never reaches the app, the page, or the repository.
@@ -84,7 +84,7 @@ export async function handle(request, env, upstreamFetch) {
         "content-type": "application/json",
         accept: "application/json",
         "http-referer": APP_URL,
-        "x-title": "HOI4 Mod Setup",
+        "x-title": "HOI4 Agentic Setup",
       },
       body: JSON.stringify(upstreamBody),
       // Workers accept only "follow" or "manual" here ("error" throws), so a

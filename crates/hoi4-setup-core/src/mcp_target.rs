@@ -14,7 +14,7 @@ pub const HEALTH_RULE_ID: &str = "mcp.hoi4.health";
 /// pinned release for the current user (it is not an MCP package of this app).
 pub const LIVE_TOOLS_COMPONENT_ID: &str = "workflow.live_tools";
 
-/// Whether HOI4 Mod Setup has a native HOI4 Agent Tools route on `platform`.
+/// Whether HOI4 Agentic Setup has a native HOI4 Agent Tools route on `platform`.
 /// The manifest still decides per platform whether a route is declared.
 pub fn has_native_route(platform: Platform) -> bool {
     matches!(

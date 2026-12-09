@@ -1099,6 +1099,10 @@ fn codex_user_error(error: AppError) -> String {
     }
 }
 
+/// The product name people see. Install paths and package names still use
+/// `productName` from `tauri.conf.json`; see `run`.
+pub const PRODUCT_DISPLAY_NAME: &str = "HOI4 Agentic Setup";
+
 pub fn run() {
     // Verify the setup-assistant clients' signatures in the background while
     // the first screen renders. Platform signature checks of these large
@@ -1108,6 +1112,16 @@ pub fn run() {
         crate::claude_code::warm_executable();
         let _ = find_codex_executable();
     });
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    // `productName` stays "HOI4 Mod Setup": the installers derive the install
+    // folder, registry keys, shortcuts, and package names from it, and the
+    // updater must find the existing install. The macOS app menu (About, Hide,
+    // Quit) reads this name, so it shows the current product name instead.
+    #[cfg(target_os = "macos")]
+    {
+        context.package_info_mut().name = PRODUCT_DISPLAY_NAME.into();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1200,14 +1214,14 @@ pub fn run() {
             open_in_codex,
             open_in_coding_environment,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running HOI4 Mod Setup");
+        .run(context)
+        .expect("error while running HOI4 Agentic Setup");
 }
 
 #[tauri::command(async)]
 fn app_info() -> Value {
     serde_json::json!({
-        "product": "HOI4 Mod Setup",
+        "product": PRODUCT_DISPLAY_NAME,
         "source_repository": crate::source::SOURCE_REPOSITORY,
         "manifest": crate::source::MANIFEST_PATH,
         "supported_platforms": ["windows", "macos", "linux"],
@@ -1248,7 +1262,7 @@ async fn app_update_install(app: tauri::AppHandle) -> Result<(), String> {
         .check()
         .await
         .map_err(|_| "The update service could not be reached.".to_string())?
-        .ok_or_else(|| "HOI4 Mod Setup is already up to date.".to_string())?;
+        .ok_or_else(|| "HOI4 Agentic Setup is already up to date.".to_string())?;
     update
         .download_and_install(|_, _| {}, || {})
         .await
