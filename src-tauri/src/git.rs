@@ -3605,7 +3605,7 @@ mod tests {
         let dirty = run_git_read_only(project.path(), &["status", "--porcelain"]).unwrap();
         assert!(dirty.stdout.contains("config.toml"), "{}", dirty.stdout);
         assert!(
-            dirty.stdout.contains("install.lock.json"),
+            dirty.stdout.contains(".hoi4-mod-setup"),
             "{}",
             dirty.stdout
         );
