@@ -2,7 +2,7 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## 1.0.0 - 2026-12-09
+## 1.0.0 - 2026-12-10
 
 - The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Your installed app updates as before and keeps its settings and projects. The install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
 - The 3D models workflow has the same steps on Windows, macOS and Linux, wherever the selected source version supports the system.
