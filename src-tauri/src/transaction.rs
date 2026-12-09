@@ -2095,10 +2095,10 @@ fn run_transaction_inner(
         // When the package's setup command still has to run, it folds its own
         // changes in as well once it finished (`run_agent_setup_blocking`).
         if !removal
-            && !crate::agent_setup::reviewed_action(plan)
+            && crate::agent_setup::reviewed_action(plan)
                 .ok()
                 .flatten()
-                .is_some()
+                .is_none()
         {
             fold_into_initial_commit(&project_root, plan, &lock);
         }

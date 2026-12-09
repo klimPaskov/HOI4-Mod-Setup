@@ -72,6 +72,7 @@ pub(crate) enum MergedUpdate {
 /// revision the lock recorded), `local` is the file now, `incoming` is the new
 /// source adapted the same way. A file the user has edited since the last
 /// install (`local_modified`) is never changed without review.
+#[cfg(test)]
 pub(crate) fn reconcile_merged_update(
     base: &[u8],
     local: &[u8],
