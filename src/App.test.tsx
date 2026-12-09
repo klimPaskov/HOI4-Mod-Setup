@@ -2450,8 +2450,8 @@ describe("HOI4 Agentic Setup wizard", () => {
         sourceMode: "latest" as const,
         pinnedRef: "",
         selectedComponents: [],
-        codexAnalysis: { ...semanticAnalysisFixture(), component_recommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }] } as unknown as WizardState["codexAnalysis"],
-        semanticComponentRecommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }],
+        codexAnalysis: { ...semanticAnalysisFixture(), component_recommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }, { component_id: "workflow.3d", recommendation: "not_recommended", reason: "No custom models needed." }] } as unknown as WizardState["codexAnalysis"],
+        semanticComponentRecommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }, { component_id: "workflow.3d", recommendation: "not_recommended", reason: "No custom models needed." }],
       } as WizardState);
       return <><Components state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} /><output aria-label="selected components">{state.selectedComponents.join(",")}</output></>;
     }
@@ -2459,6 +2459,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     render(<ControlledComponents />);
     const summary = await screen.findByRole("region", { name: "Setup assistant recommendations" });
     expect(within(summary).getByText("HOI4 Skills")).toBeInTheDocument();
+    expect(screen.queryByText(/not recommended/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("No custom models needed.")).not.toBeInTheDocument();
     expect(within(summary).getByText("Keep the workflow skills.")).toBeInTheDocument();
     expect(screen.getByLabelText("selected components")).toHaveTextContent("");
   });
@@ -3016,6 +3018,24 @@ describe("HOI4 Agentic Setup wizard", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
     expect(screen.getByText("Found")).toBeInTheDocument();
     expect(checkInstallationRequirements).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks installation while Git is missing and names it in plain words", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "git.project", label: "Git", status: "missing", detail: "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState,
+      screen: "dry-run",
+      aiProvider: "codex",
+      plan: { plan_id: "git-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+
+    expect(await screen.findByText(/Git is not installed/)).toBeInTheDocument();
+    expect(screen.getByText("Missing")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /start installation/i })).toBeDisabled();
   });
 
   it("says a missing Node.js must be installed first, and does not call a Node.js that setup installs missing", async () => {
