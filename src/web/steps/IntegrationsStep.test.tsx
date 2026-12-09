@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import IntegrationsStep from "./IntegrationsStep";
 import type { ImageChoice, ImageProvider } from "../protocol";
-import { NO_LIVE_TESTING, NO_PORTRAITS } from "../integrations";
+import { NO_PORTRAITS } from "../integrations";
 
 afterEach(cleanup);
 
@@ -19,13 +19,13 @@ const providers: ImageProvider[] = [
 
 function renderStep(image: ImageChoice) {
   const onImage = vi.fn();
-  render(<IntegrationsStep providers={providers} image={image} onImage={onImage} portraitsAvailable={false} portrait={NO_PORTRAITS} onPortrait={vi.fn()} liveProviders={[]} live={NO_LIVE_TESTING} onLive={vi.fn()} platform="windows" />);
+  render(<IntegrationsStep providers={providers} image={image} onImage={onImage} portraitsAvailable={false} portrait={NO_PORTRAITS} onPortrait={vi.fn()} liveProviders={[]} />);
   return onImage;
 }
 
 describe("web image step", () => {
   it("says so when the source version has no image generator", () => {
-    render(<IntegrationsStep providers={[{ id: "none", display_name: "None", route_kind: "manual" }]} image={{ primary_provider: "none", additional_providers: [], route_settings: {} }} onImage={vi.fn()} portraitsAvailable={false} portrait={NO_PORTRAITS} onPortrait={vi.fn()} liveProviders={[]} live={NO_LIVE_TESTING} onLive={vi.fn()} platform="windows" />);
+    render(<IntegrationsStep providers={[{ id: "none", display_name: "None", route_kind: "manual" }]} image={{ primary_provider: "none", additional_providers: [], route_settings: {} }} onImage={vi.fn()} portraitsAvailable={false} portrait={NO_PORTRAITS} onPortrait={vi.fn()} liveProviders={[]} />);
     expect(screen.getByText(/no image generator to install/)).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: /Install hoi4-imagegen/ })).toBeNull();
   });

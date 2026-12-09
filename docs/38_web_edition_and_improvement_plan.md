@@ -205,7 +205,7 @@ transaction contract and needs an explicit decision.
   rules, and the portrait settings moved into the core. The web edition adds
   documents and images as context, a choice of the scan findings the
   assistant reads, an Integrations step (image providers with model settings,
-  portraits, Clausewitz MCP live testing), update, repair, change, and managed
+  portraits, the live testing choice), update, repair, change, and managed
   removal of an existing setup from its lock, keep, replace, merge, rename,
   and skip for each changed file with a reviewed three-way merge against the
   installed version, the readiness checks, a launcher file, a local model as

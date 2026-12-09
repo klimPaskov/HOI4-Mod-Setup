@@ -138,9 +138,9 @@ mod offline_lifecycle {
             "selectedComponents": if Platform::current() == Platform::Windows {
                 json!(["workflow.3d", "workflow.super_events", "workflow.live_tools"])
             } else {
-                json!(["workflow.3d", "workflow.super_events", "workflow.live_testing"])
+                json!(["workflow.3d", "workflow.super_events"])
             },
-            "liveTesting": {"provider": if Platform::current() == Platform::Windows { "hoi4_live_tools" } else { "clausewitz_mcp" }, "linux_ready": false},
+            "liveTesting": {"provider": if Platform::current() == Platform::Windows { "hoi4_live_tools" } else { "none" }},
             "portraitPipeline": test_portrait_config("cloud", true),
             "folderProfile": ["events", "common", "localisation/english", "gfx", "interface", "docs"],
             "conventions": {"agents_profile": "default", "localisation_convention": "english", "documentation_convention": "markdown"},
@@ -923,14 +923,10 @@ mod offline_lifecycle {
                 "ready"
             );
         } else {
-            assert_eq!(
-                lock.live_testing.as_ref().unwrap().provider,
-                "clausewitz_mcp"
-            );
-            assert!(!lock.live_testing.as_ref().unwrap().linux_ready);
+            assert_eq!(lock.live_testing.as_ref().unwrap().provider, "none");
             assert!(!std::fs::read_to_string(root.join(".mcp.json"))
                 .unwrap()
-                .contains("clausewitz_linux"));
+                .contains("hoi4-live"));
         }
         for path in [
             "CLAUDE.md",

@@ -27,9 +27,6 @@ const requiredAppTokens = [
   'onKeyDown={closeDisclosureOnEscape}',
   'role="radiogroup" aria-label="Live testing provider"',
   'type="radio" name="live-testing-provider"',
-  'I confirm a compatible Linux game and Clausewitz MCP server are ready',
-  'label="SSH host alias"',
-  'label="WSL distribution (optional)"',
   'openInCodex',
   'openExternalUrlResult',
 ];

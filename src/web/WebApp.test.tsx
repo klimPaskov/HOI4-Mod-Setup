@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "../retired-live-testing";
 import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
 import WebApp from "./WebApp";
 import { BROWSER_PROVIDERS, FREE_PROVIDER } from "./assistant";
@@ -43,7 +44,7 @@ const integrationsPreview: SourcePreview = {
       { id: "codex_native", display_name: "Codex image generation", route_kind: "native", requires_primary_coding_environment: "codex", supported_coding_environments: ["codex"] },
     ],
   },
-  live_testing: { providers: [{ id: "clausewitz_mcp", display_name: "Clausewitz MCP", description: "Direct state reads from native Linux HOI4.", requirements: ["Linux native HOI4 1.19.2 only"] }] },
+  live_testing: { providers: [{ id: "hoi4_live_tools", display_name: "HOI4 Live Tools", description: "Game interface, console, log and save tools.", requirements: ["Windows or macOS"] }, { id: "none", display_name: "None" }] },
 };
 
 const existingSetup: ExistingSetup = {
@@ -619,15 +620,30 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
     expect(screen.getByText(/A browser cannot save it there/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Comfy Cloud" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Clausewitz MCP" }));
+    // The browser cannot install a server, so live testing offers HOI4 Live Tools as a desktop-only choice.
     expect(screen.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: /compatible Linux game/ }));
+    expect(within(screen.getByRole("radiogroup", { name: /live testing/i })).getByRole("radio", { name: "Off" })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /Linux game/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     await screen.findByRole("heading", { name: "Review changes" });
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
     expect(select.request.imageGeneration).toEqual({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "openai" } } });
     expect(select.request.portrait).toMatchObject({ provider: "cloud" });
-    expect(select.request.liveTesting).toMatchObject({ provider: "clausewitz_mcp", linux_ready: true });
+    expect(select.request.liveTesting).toEqual({ provider: "none" });
+  });
+
+  it("repairs a setup that an earlier release recorded with a live testing option that no longer exists", async () => {
+    stubGitHub();
+    const recorded = { ...existingSetup, live_testing: { provider: RETIRED_LIVE_PROVIDER, ...RETIRED_LIVE_KEYS } };
+    const { client, calls } = fakeCore({ scan: () => ({ ...scanWithSetup(), existing_setup: recorded }) });
+    const { container } = render(<WebApp client={client} />);
+    pickFolder(container);
+    expect(await screen.findByRole("heading", { name: "Existing setup found" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /^Repair/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
+    expect(select.request.liveTesting).toEqual({ provider: "none" });
   });
 
   it("refuses an unsafe local image server address before downloading", async () => {

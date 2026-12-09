@@ -58,7 +58,7 @@ export const scenes: Scene[] = [
   { id: "update-parts", group: "update", scenario: "maintenance", steps: [{ click: "Add or remove parts" }] },
   { id: "update-parts-opened", group: "update", scenario: "maintenance", patch: { meshSelected: true, installedWorkflow3dState: "not_selected", portraitPipeline: { enabled: true, provider: "local", providerStatus: "needs_hardware" } as never }, steps: [{ click: "Add or remove parts" }, { open: "Additional environments" }] },
   { id: "update-parts-unavailable-client", group: "update", scenario: "maintenance", patch: { primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["qoder"], manifestPreview: { coding_environments: [{ id: "claude_code", display_name: "Claude Code", description: "Project instructions, skills, agents, and MCP" }, { id: "codex", display_name: "Codex", description: "Project instructions, skills, agents, and MCP" }, { id: "cursor", display_name: "Cursor", description: "Project instructions, skills, agents, and MCP" }], unavailable_coding_environments: [{ id: "qoder", display_name: "Qoder" }] } as never }, steps: [{ click: "Add or remove parts" }] },
-  { id: "update-parts-live", group: "live", scenario: "maintenance", patch: { selectedComponents: ["core.claude.instructions", "core.agents", "core.skills", "workflow.live_testing"], liveTesting: { provider: "clausewitz_mcp", linux_ready: false, wsl_distribution: "", ssh_host: "" } }, steps: [{ click: "Add or remove parts" }] },
+  { id: "update-parts-live", group: "live", scenario: "maintenance", patch: { selectedComponents: ["core.claude.instructions", "core.agents", "core.skills", "workflow.live_testing", "workflow.live_tools"], liveTesting: { provider: "hoi4_live_tools" } }, steps: [{ click: "Add or remove parts" }] },
   { id: "update-pick-installed-parts", group: "update", scenario: "maintenance", patch: { plan: null as never }, steps: [{ open: "Installed parts" }] },
   // Maintenance review, install and finish (the dry-run, install and ready screens in manage mode)
   { id: "review-update", group: "update", scenario: "maintenance", patch: { screen: "dry-run", maintenanceMode: "update", plan: { operations: updateOperations, conflicts: [] } as never } },
@@ -101,11 +101,10 @@ export const scenes: Scene[] = [
   { id: "mcp-meshy-stored", group: "mcp", scenario: "mcp" },
   { id: "mcp-nothing", group: "mcp", scenario: "mcp", patch: { meshSelected: false, meshKeyStatus: "missing", selectedComponents: ["core.claude.instructions"], primaryCodingEnvironment: "" as never, additionalCodingEnvironments: [] } },
   // Live testing
-  { id: "live-clausewitz", group: "live", scenario: "live-testing" },
-  { id: "live-clausewitz-ready", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: "clausewitz_mcp", linux_ready: true, wsl_distribution: "Ubuntu", ssh_host: "" } } },
-  { id: "live-clausewitz-bad-distro", group: "errors", scenario: "live-testing", patch: { liveTesting: { provider: "clausewitz_mcp", linux_ready: true, wsl_distribution: "bad distro;", ssh_host: "" } } },
-  { id: "live-tools", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: "hoi4_live_tools", linux_ready: false, wsl_distribution: "", ssh_host: "" } } },
-  { id: "live-none", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: "none", linux_ready: false, wsl_distribution: "", ssh_host: "" } } },
+  { id: "live-default", group: "live", scenario: "live-testing" },
+  { id: "live-recorded-retired", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: RETIRED_LIVE_PROVIDER } } },
+  { id: "live-tools", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: "hoi4_live_tools" } } },
+  { id: "live-none", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: "none" } } },
   // Online Git
   { id: "git-public", group: "git", scenario: "git" },
   { id: "git-local", group: "git", scenario: "git", patch: { gitOnlineAction: "none" } },

@@ -357,7 +357,7 @@ export const initialState: WizardState = {
   primaryCodingEnvironment: DEFAULT_PRIMARY_CODING_ENVIRONMENT,
   additionalCodingEnvironments: [],
   imageGeneration: { primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: {}, credential_references: {} },
-  liveTesting: { provider: "clausewitz_mcp", linux_ready: false, wsl_distribution: "", ssh_host: "" },
+  liveTesting: { provider: "none" },
   imageGenerationCredentialDrafts: {},
   installedCodingEnvironments: [],
   selectedComponents: DEFAULT_COMPONENTS.filter((component) => component.selected).map((component) => component.id),
@@ -497,7 +497,7 @@ function managedInstallationDetails(findings: ScanFinding[]): { present: boolean
       additionalCodingEnvironments: selection.additional,
       detectedCodingEnvironments,
       imageGeneration: value.image_generation,
-      liveTesting: value.live_testing ?? (installedComponents.has("workflow.live_tools") ? { provider: "hoi4_live_tools", linux_ready: false, wsl_distribution: "", ssh_host: "" } : undefined),
+      liveTesting: value.live_testing ? offeredLiveTesting(value.live_testing) : (installedComponents.has("workflow.live_tools") ? { provider: "hoi4_live_tools" } : undefined),
       portraitPipeline: value.portrait_provider ? {
         enabled: value.portrait_enabled !== false,
         provider: value.portrait_provider,
@@ -1564,7 +1564,6 @@ export default function App() {
   };
   const startMaintenance = async (mode: "update" | "repair" | "reinstall" | "remove") => {
     if (maintenancePending) return;
-    if (mode !== "remove" && !liveTestingSelectionValid(state)) { update({ transactionError: "Review the live testing distribution name or SSH host alias." }); return; }
     setMaintenancePending(true);
     update({ transactionError: "Preparing the review…" });
     try {
@@ -2269,7 +2268,7 @@ function canAdvanceFromScreen(
         && !selection.additional.includes(selection.primary)
         && imageGenerationReady(state);
     }
-    case "live-testing": return liveTestingSelectionValid(state);
+    case "live-testing": return true;
     case "image-generation":
       return imageGenerationReady(state);
     case "components":
@@ -3401,41 +3400,40 @@ export function imageGenerationComponentIds(selection: ImageGenerationSelection,
     .filter((componentId): componentId is string => Boolean(componentId))));
 }
 
-export function liveTestingSelectionValid(state: WizardState): boolean {
-  const selection = state.liveTesting;
-  if (!selection || selection.provider !== "clausewitz_mcp") return true;
-  if (currentUiPlatform() === "linux") return true;
-  if (selection.wsl_distribution && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(selection.wsl_distribution)) return false;
-  return currentUiPlatform() !== "macos" || !selection.linux_ready || /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(selection.ssh_host);
+const OFFERED_LIVE_TESTING = ["hoi4_live_tools", "none"];
+
+/** A project written by an earlier release can record a live testing option that no longer exists. It reads as "none". */
+export function offeredLiveTesting(selection: LiveTestingSelection): LiveTestingSelection {
+  return { provider: OFFERED_LIVE_TESTING.includes(selection.provider) ? selection.provider : "none" };
 }
 
 export function LiveTestingSetup({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const catalog = state.manifestPreview?.live_testing;
-  const selection = state.liveTesting;
-  const provider = catalog?.providers.find((item) => item.id === selection.provider);
-  const save = (patch: Partial<LiveTestingSelection>) => {
-    const next = { ...selection, ...patch };
-    const selectedComponents = next.provider === "none"
-      ? state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools")
-      : Array.from(new Set([
-        ...state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"),
-        "workflow.live_testing",
-        ...(next.provider === "hoi4_live_tools" ? ["workflow.live_tools"] : []),
-      ]));
-    const maintenanceOptionalSelections = next.provider === "none"
-      ? (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools")
-      : next.provider === "hoi4_live_tools"
-        ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_tools"]))
-        : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_tools");
+  const selection = offeredLiveTesting(state.liveTesting);
+  const platform = currentUiPlatform();
+  const row = (id: string) => catalog?.providers.find((item) => item.id === id);
+  // The source says where HOI4 Live Tools runs. Without a catalog, Setup's own list applies.
+  const liveToolsSupported = row("hoi4_live_tools")?.supported_platforms.some((name) => name === "all" || name === platform) ?? (platform === "windows" || platform === "macos");
+  const choices = [
+    { id: "none", title: row("none")?.display_name ?? "Off", description: row("none")?.description ?? "Test the game by hand. Setup registers no live testing server." },
+    { id: "hoi4_live_tools", title: row("hoi4_live_tools")?.display_name ?? "HOI4 Live Tools", description: row("hoi4_live_tools")?.description ?? "Game interface, console, log and save tools for your coding clients." },
+  ];
+  const provider = row(selection.provider);
+  const save = (next: LiveTestingSelection) => {
+    const withoutLive = state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools");
+    const selectedComponents = next.provider === "none" ? withoutLive : Array.from(new Set([...withoutLive, "workflow.live_testing", "workflow.live_tools"]));
+    const maintenanceOptionalSelections = next.provider === "hoi4_live_tools"
+      ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_tools"]))
+      : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools");
     update({ liveTesting: next, liveTestingVisited: state.liveTestingVisited || state.screen === "live-testing", plan: undefined, transactionError: undefined,
       selectedComponents,
       maintenanceOptionalSelections,
     });
   };
-  return <div className="stack narrow"><section className="panel form-panel workflow-provider-panel"><PanelTitle title="Live testing provider" />{catalog ? <div className="radio-row" role="radiogroup" aria-label="Live testing provider">{catalog.providers.map((item) => <label className="radio-option" key={item.id}><input type="radio" name="live-testing-provider" disabled={item.id !== "none" && !item.supported_platforms.some((platform) => platform === "all" || platform === currentUiPlatform())} checked={selection.provider === item.id} onChange={() => save({ provider: item.id, linux_ready: false })} /><span><strong>{item.display_name}</strong><small>{item.description}</small></span></label>)}</div> : <p className="muted">Live testing providers are unavailable in this source version.</p>}
-    {selection.provider === "clausewitz_mcp" && <div className="workflow-provider-fields"><p className="muted">Clausewitz MCP by <ExternalLink href="https://github.com/smerss/Clausewitz-MCP">smerss</ExternalLink> currently supports native Linux HOI4 1.19.2 only. Prepare the Linux game and server separately.</p><p className="muted">{currentUiPlatform() === "linux" ? "Clausewitz MCP runs directly on Linux. No WSL, virtual machine, or SSH environment is needed." : currentUiPlatform() === "macos" ? "Use a Linux machine or virtual machine through SSH." : "Use a Linux game and server in WSL."} <ExternalLink href="https://github.com/klimPaskov/hoi4-mod-setup/blob/main/docs/LIVE_TESTING_LINUX.md">Linux setup guide</ExternalLink></p><label className="radio-option"><input type="checkbox" checked={selection.linux_ready} onChange={(event) => save({ linux_ready: event.target.checked })} /><span>I confirm a compatible Linux game and Clausewitz MCP server are ready</span></label>{currentUiPlatform() === "linux" ? null : currentUiPlatform() === "macos" ? <Field label="SSH host alias" value={selection.ssh_host} onChange={(ssh_host) => save({ ssh_host })} placeholder="Linux host alias from your SSH configuration" /> : <Field label="WSL distribution (optional)" value={selection.wsl_distribution} onChange={(wsl_distribution) => save({ wsl_distribution })} placeholder="Ubuntu" />}<p className="muted">{selection.linux_ready ? "Setup will register the selected route after reviewing the plan." : "Configure later: setup records a to-do and does not register the server."}</p>{!liveTestingSelectionValid(state) && <p role="alert">Use a safe distribution name or SSH host alias; a ready SSH route requires its alias.</p>}</div>}
-    {selection.provider === "hoi4_live_tools" && <p className="muted">Experimental, slower, and not fully tested. Runs on Windows and macOS; Setup installs it for the current user and registers it for the selected clients.</p>}
-    {provider && <details><summary>Requirements and guidance</summary><div className="manifest-details">{[...provider.requirements, ...provider.guidance].map((text, index) => <span key={index}>{text}</span>)}{provider.supported_game_version && <span>Supported game version: {provider.supported_game_version}</span>}{provider.attribution && <span>By {provider.attribution.author}; license: {provider.attribution.license}</span>}</div></details>}
+  return <div className="stack narrow"><section className="panel form-panel workflow-provider-panel"><PanelTitle title="Live testing" /><div className="radio-row" role="radiogroup" aria-label="Live testing provider">{choices.map((item) => <label className="radio-option" key={item.id}><input type="radio" name="live-testing-provider" disabled={item.id === "hoi4_live_tools" && !liveToolsSupported} checked={selection.provider === item.id} onChange={() => save({ provider: item.id })} /><span><strong>{item.title}</strong><small>{item.description}</small></span></label>)}</div>
+    {!liveToolsSupported && <p className="muted">HOI4 Live Tools is not available on this system.</p>}
+    {selection.provider === "hoi4_live_tools" && <p className="muted">Setup installs it for the current user and registers it for the selected clients.</p>}
+    {provider && provider.id === "hoi4_live_tools" && <details><summary>Requirements and guidance</summary><div className="manifest-details">{[...provider.requirements, ...provider.guidance].map((text, index) => <span key={index}>{text}</span>)}</div></details>}
   </section></div>;
 }
 
@@ -3790,13 +3788,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
   );
   const setWorkflow = (id: string, checked: boolean, patch: Partial<WizardState>) => {
     const isLiveTools = id === "workflow.live_tools";
-    const liveTesting = isLiveTools
-      ? {
-        ...state.liveTesting,
-        provider: checked ? "hoi4_live_tools" : state.liveTesting.provider === "hoi4_live_tools" ? "none" : state.liveTesting.provider,
-        linux_ready: checked ? false : state.liveTesting.linux_ready,
-      }
-      : state.liveTesting;
+    const liveTesting: LiveTestingSelection = { provider: checked ? "hoi4_live_tools" : "none" };
     const selectedComponents = checked
       ? Array.from(new Set([
         ...state.selectedComponents,
@@ -3816,7 +3808,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
         ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), id]))
         : (state.maintenanceOptionalSelections ?? []).filter((componentId) => componentId !== id)
       : state.maintenanceOptionalSelections;
-    update({ ...patch, selectedComponents, maintenanceOptionalSelections, ...(id === "workflow.live_tools" ? { liveTesting } : {}), ...(id === "workflow.live_testing" ? { liveTesting: { ...state.liveTesting, provider: checked ? state.liveTesting.provider === "none" ? "clausewitz_mcp" : state.liveTesting.provider : "none", linux_ready: checked && state.liveTesting.provider !== "none" ? state.liveTesting.linux_ready : false } } : {}) });
+    update({ ...patch, selectedComponents, maintenanceOptionalSelections, ...(id === "workflow.live_tools" ? { liveTesting } : {}) });
   };
   const portrait = state.portraitPipeline ?? DEFAULT_PORTRAIT_PIPELINE;
   const portraitComponents = manifestComponents.filter((component) => ["workflow.portraits.cloud", "workflow.portraits.local", "workflow.portraits.runpod"].includes(component.id));
@@ -4727,7 +4719,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section><div className="button-row maintenance-task-actions"><button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button></div></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}<MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="Choose a live-game testing provider" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? [...state.selectedComponents, "workflow.live_testing"] : state.selectedComponents.filter((id) => id !== "workflow.live_testing"), maintenanceOptionalSelections: checked ? [...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing"] : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing"), liveTesting: { ...state.liveTesting, provider: checked ? "clausewitz_mcp" : "none", linux_ready: false }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}<div className="button-row maintenance-task-actions">{state.maintenanceCodexAnalysisRecord?.confirmed_fields.length ? <button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button> : <button type="button" className="button primary" onClick={() => onStartMaintenance("repair")}>Review these changes</button>}</div></fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}<MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}<div className="button-row maintenance-task-actions">{state.maintenanceCodexAnalysisRecord?.confirmed_fields.length ? <button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button> : <button type="button" className="button primary" onClick={() => onStartMaintenance("repair")}>Review these changes</button>}</div></fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more"><button type="button" className="text-button" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="text-button" onClick={() => onStartMaintenance("remove")}>Remove components</button></div></fieldset>;
 }

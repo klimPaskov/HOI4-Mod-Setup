@@ -36,7 +36,8 @@ export interface ExistingSetup {
   components?: string[];
   portrait_pipeline?: { enabled: boolean; provider: string; preferred_workflow?: string; local_comfyui_root?: string; local_server_url?: string; runpod_url?: string; runpod_workspace?: string } | null;
   image_generation?: ImageChoice | null;
-  live_testing?: LiveTestingChoice | null;
+  /** Whatever the project recorded. Earlier releases wrote options that no longer exist. */
+  live_testing?: { provider: string } | null;
   file_count?: number;
   /** Why only the desktop app can update, repair, or change this setup. */
   desktop_only?: string | null;
@@ -140,10 +141,7 @@ export interface ImageChoice {
 }
 
 export interface LiveTestingChoice {
-  provider: "none" | "clausewitz_mcp" | "hoi4_live_tools";
-  linux_ready: boolean;
-  wsl_distribution: string;
-  ssh_host: string;
+  provider: "none" | "hoi4_live_tools";
 }
 
 export interface PortraitChoice {

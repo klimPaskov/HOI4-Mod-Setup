@@ -8292,11 +8292,6 @@
           "size": 3379
         },
         {
-          "path": ".claude/skills/hoi4-live-playtest/references/clausewitz-mcp.md",
-          "sha256": "7a44848ea656734af2df232b3cb6b2e136138cba723403e93039948cf322c5fc",
-          "size": 960
-        },
-        {
           "path": ".claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md",
           "sha256": "68c841ee22b32f911591848b1d1274256efe8d12b26de09926c9a344e50a568e",
           "size": 15745
@@ -11473,11 +11468,6 @@
           "size": 3379
         },
         {
-          "path": ".claude/skills/hoi4-live-playtest/references/clausewitz-mcp.md",
-          "sha256": "7a44848ea656734af2df232b3cb6b2e136138cba723403e93039948cf322c5fc",
-          "size": 960
-        },
-        {
           "path": ".claude/skills/hoi4-live-playtest/references/setup.md",
           "sha256": "fdb8b56b0a569a735042ff2341e867975bc01eb866a79a705637424674d8f48a",
           "size": 1509
@@ -14120,55 +14110,8 @@
     ]
   },
   "live_testing": {
-    "default_provider": "clausewitz_mcp",
+    "default_provider": "none",
     "providers": [
-      {
-        "id": "clausewitz_mcp",
-        "display_name": "Clausewitz MCP",
-        "description": "Direct state reads from native Linux Hearts of Iron IV 1.19.2.",
-        "requirements": [
-          "Linux native HOI4 1.19.2 only",
-          "Manual Linux, game and Clausewitz server setup",
-          "Native Linux host, Windows WSL or macOS SSH to Linux",
-          "Confirm the Linux game and server are ready in HOI4 Mod Setup before registration"
-        ],
-        "documentation_url": "https://github.com/smerss/Clausewitz-MCP",
-        "supported_platforms": [
-          "windows",
-          "macos",
-          "linux"
-        ],
-        "supported_coding_environments": [
-          "claude_code",
-          "codex",
-          "cursor",
-          "qoder",
-          "opencode"
-        ],
-        "experimental": false,
-        "route": {
-          "kind": "external_stdio",
-          "server_id": "clausewitz_linux",
-          "component_id": "workflow.live_testing",
-          "source_repository": "smerss/Clausewitz-MCP",
-          "source_revision": "97c85437081904d5ad07bae1623ec58d1c0a5b9e"
-        },
-        "guidance": [
-          "Use the connected clausewitz_linux server and its advertised tool list with qualified tool names.",
-          "Only Linux native HOI4 1.19.2 is supported; Linux connects directly, Windows uses WSL and macOS uses SSH to Linux.",
-          "Complete manual Linux/game/server setup and confirm the Linux game and server are ready in HOI4 Mod Setup before registration.",
-          "Read state directly from the game process; OCR and saving are not needed for these reads.",
-          "Check advertised capabilities before attempting actions; do not assume HOI4 Live Tools operation parity.",
-          "Clausewitz MCP by smerss is MIT licensed: https://github.com/smerss/Clausewitz-MCP."
-        ],
-        "supported_game_version": "1.19.2",
-        "attribution": {
-          "author": "smerss",
-          "url": "https://github.com/smerss/Clausewitz-MCP",
-          "license": "MIT",
-          "license_url": "https://github.com/smerss/Clausewitz-MCP/blob/97c85437081904d5ad07bae1623ec58d1c0a5b9e/LICENSE"
-        }
-      },
       {
         "id": "hoi4_live_tools",
         "display_name": "HOI4 Live Tools (experimental)",

@@ -9143,9 +9143,10 @@ pub fn installer_mcp_server_ids(lock: &InstallationLock) -> Vec<String> {
         .clone()
         .unwrap_or_else(|| crate::live_testing::legacy_selection(&lock.components));
     match live.provider.as_str() {
-        "clausewitz_mcp" => ids.push("clausewitz_linux".into()),
         "hoi4_live_tools" => ids.push("hoi4-live".into()),
-        _ => {}
+        // A route an earlier release registered for an option that no longer
+        // exists is still Setup's to remove.
+        other => ids.extend(crate::live_testing::retired_server_id(other).map(String::from)),
     }
     // The 3D workflow's Tripo MCP route. The client keeps its own sign-in.
     if lock
@@ -10917,17 +10918,18 @@ my tweak
             installed_release_tree_sha256: None,
             pending_removals: Vec::new(),
         });
+        // A lock written by an earlier release records an option that no longer
+        // exists. Its route is still removed.
+        let retired = crate::live_testing::retired_provider_ids().next().unwrap();
+        let retired_route = crate::live_testing::retired_server_id(retired).unwrap();
         lock.live_testing = Some(LiveTestingSelection {
-            provider: "clausewitz_mcp".into(),
-            linux_ready: true,
-            wsl_distribution: String::new(),
-            ssh_host: String::new(),
+            provider: retired.into(),
         });
         let ids = installer_mcp_server_ids(&lock);
         assert_eq!(
             ids,
             [
-                "clausewitz_linux",
+                retired_route,
                 "hoi4_agent_tools",
                 "hoi4_image_fal_ai",
                 "hoi4_image_gptimage",
@@ -10941,7 +10943,7 @@ my tweak
                 "hoi4_agent_tools": {"command": "hoi4-agent-tools", "args": []},
                 "hoi4_image_gptimage": {"command": "node", "args": [], "cwd": "."},
                 "hoi4_image_fal_ai": {"command": "python", "args": [], "cwd": "."},
-                "clausewitz_linux": {"command": "wsl.exe", "args": [], "cwd": "."},
+                retired_route: {"command": "wsl.exe", "args": [], "cwd": "."},
                 "tripo": {"httpUrl": "https://msapi.tripo3d.ai/mcp"},
                 "hoi4_image_custom": {"command": "user-tool"}
             }

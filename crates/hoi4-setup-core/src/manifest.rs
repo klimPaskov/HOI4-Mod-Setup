@@ -117,9 +117,12 @@ pub fn parse_manifest(bytes: &[u8], revision: Option<&str>) -> Result<RemoteMani
         )));
     }
     validate_manifest_schema(&value)?;
-    let manifest: RemoteManifest = serde_json::from_value(value)
+    let mut manifest: RemoteManifest = serde_json::from_value(value)
         .map_err(|error| AppError::Source(format!("manifest model is invalid: {error}")))?;
     validate_manifest(&manifest, revision)?;
+    // A source built for an earlier release can still list live testing
+    // providers this release does not offer. They never reach a choice list.
+    crate::live_testing::drop_unoffered_providers(&mut manifest);
     Ok(manifest)
 }
 

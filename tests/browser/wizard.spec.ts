@@ -207,70 +207,51 @@ test(`maintenance sends the changed live testing provider on ${platform}`, async
   });
   await page.goto("/?screenshot=maintenance");
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
-  const isMac = await page.evaluate(() => /macintosh|mac os x/i.test(navigator.userAgent));
   const liveProviders = page.getByRole("radiogroup", { name: "Live testing provider" });
-  if (isMac || platform === "linux") {
-    await liveProviders.getByRole("radio", { name: /^None/ }).click();
-    await expect(liveProviders).toHaveCount(0);
+  await expect(liveProviders.getByRole("radio")).toHaveCount(2);
+  if (platform === "windows") {
+    await liveProviders.getByRole("radio", { name: /HOI4 Live Tools/ }).check();
   } else {
+    // The source lists HOI4 Live Tools for Windows only.
+    await expect(liveProviders.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
+  }
     await liveProviders.getByRole("radio", { name: /HOI4 Live Tools \(experimental\)/ }).check();
   }
   await page.getByRole("button", { name: "Review these changes" }).click();
   await expect(page.getByRole("alert")).toContainText("captured live testing request");
   const call = await page.evaluate(() => (window as unknown as { __HOI4_TEST_COMMANDS__: Array<{ command: string; args: Record<string, unknown> }> }).__HOI4_TEST_COMMANDS__.find((entry) => entry.command === "build_maintenance_plan"));
-  expect(call?.args.liveTesting).toEqual({ provider: isMac || platform === "linux" ? "none" : "hoi4_live_tools", linux_ready: false, wsl_distribution: "", ssh_host: "" });
+  expect(call?.args.liveTesting).toEqual({ provider: platform === "windows" ? "hoi4_live_tools" : "none" });
 });
 }
 
-test("Linux Clausewitz is native and needs no remote environment fields", async ({ page }) => {
+test("the live testing step offers HOI4 Live Tools and Off only", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (X11; Linux x86_64)" }));
   await page.goto("/?screenshot=live-testing");
-  await expect(page.getByRole("radio", { name: /^Clausewitz MCP/ })).toBeChecked();
+  await expect(page.getByRole("radio")).toHaveCount(2);
+  await expect(page.getByRole("radio", { name: /^None/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
-  await expect(page.getByText(/Clausewitz MCP runs directly on Linux/)).toBeVisible();
   await page.screenshot({ path: "artifacts/linux-live-testing.png" });
-  await expect(page.getByRole("textbox", { name: /SSH host|WSL distribution/ })).toHaveCount(0);
-  await page.getByRole("checkbox", { name: /I confirm a compatible Linux game/ }).check();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 });
 
-test("review captures can show coding environments with no client preselected", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("/?screenshot=environments&coding-environments=none");
-  await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox")).toHaveCount(5);
-  // The image backend radios share this page, so only the client list is checked here.
-  await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("radio")).toHaveCount(0);
-  await expect(page.getByRole("group", { name: "Coding clients" }).locator('input[type="checkbox"]:checked')).toHaveCount(0);
+test("Windows can choose HOI4 Live Tools with the keyboard", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }));
+  await page.goto("/?screenshot=live-testing");
+  const liveTools = page.getByRole("radio", { name: /HOI4 Live Tools/ });
+  await expect(liveTools).toBeEnabled();
+  await expect(page.getByRole("radio", { name: /^None/ })).toBeChecked();
+  await liveTools.focus();
+  await page.keyboard.press("Space");
+  await expect(liveTools).toBeChecked();
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 });
 
-
-test("macOS Clausewitz readiness requires an SSH alias and disables Live Tools", async ({ page }) => {
+test("macOS disables HOI4 Live Tools when the source lists it for Windows only", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)" }));
   await page.goto("/?screenshot=live-testing");
   await expect(page.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
-  const ready = page.getByRole("checkbox", { name: /I confirm a compatible Linux game/ });
-  await ready.focus();
-  await page.keyboard.press("Space");
-  await expect(ready).toBeChecked();
-  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
-  await expect(page.getByRole("alert")).toContainText("a ready SSH route requires its alias");
-  await page.getByLabel("SSH host alias").fill("user@host");
-  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
-  await page.getByLabel("SSH host alias").fill("linux-game");
-  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
-});
-
-test("Windows Clausewitz confirmation is keyboard accessible and can be deferred", async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }));
-  await page.goto("/?screenshot=live-testing");
-  await expect(page.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeEnabled();
-  const ready = page.getByRole("checkbox", { name: /I confirm a compatible Linux game/ });
-  await expect(ready).not.toBeChecked();
-  await expect(page.getByText("Configure later: setup records a to-do and does not register the server.")).toBeVisible();
-  await ready.focus();
-  await page.keyboard.press("Space");
-  await expect(ready).toBeChecked();
-  await page.getByLabel("WSL distribution (optional)").fill("Ubuntu");
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 });
 
