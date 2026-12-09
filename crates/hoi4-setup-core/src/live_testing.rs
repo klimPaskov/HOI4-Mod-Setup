@@ -475,7 +475,9 @@ pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
         }
     }
     if !OFFERED.iter().all(|id| seen.contains(id)) {
-        return Err(invalid("HOI4 Live Tools and the manual choice are required"));
+        return Err(invalid(
+            "HOI4 Live Tools and the manual choice are required",
+        ));
     }
     Ok(())
 }
@@ -617,17 +619,15 @@ mod tests {
                     let key = mcp.format.servers_key();
                     serde_json::to_vec(&json!({key:{"unrelated":{"command":"safe"},"hoi4-live":{"command":"old"}},"custom_setting":42})).unwrap()
                 };
-                let configured = adapt_config_with(
-                    &bytes,
-                    destination,
-                    &live_tools(),
-                    platform,
-                    fake_launcher,
-                )
-                .unwrap();
+                let configured =
+                    adapt_config_with(&bytes, destination, &live_tools(), platform, fake_launcher)
+                        .unwrap();
                 let text = String::from_utf8(configured.clone()).unwrap();
                 assert!(text.contains("hoi4-live"), "{destination}");
-                assert!(!text.contains("'old'") && !text.contains("\"old\""), "{destination}");
+                assert!(
+                    !text.contains("'old'") && !text.contains("\"old\""),
+                    "{destination}"
+                );
                 assert!(text.contains("unrelated"));
                 if destination.ends_with(".toml") {
                     let parsed: toml::Value = toml::from_str(&text).unwrap();
@@ -673,8 +673,14 @@ mod tests {
         ] {
             let bytes = br#"{"mcpServers":{"hoi4-live":{"command":"old"}}}"#.to_vec();
             assert_eq!(
-                adapt_config_with(&bytes, path, &live_tools(), Platform::Windows, fake_launcher)
-                    .unwrap(),
+                adapt_config_with(
+                    &bytes,
+                    path,
+                    &live_tools(),
+                    Platform::Windows,
+                    fake_launcher
+                )
+                .unwrap(),
                 bytes,
                 "{path}"
             );
@@ -843,7 +849,11 @@ mod selection_tests {
         components(&mut requested, &live_tools, &manifest).unwrap();
         assert_eq!(
             requested,
-            vec!["core.agents", "workflow.live_testing", "workflow.live_tools"]
+            vec![
+                "core.agents",
+                "workflow.live_testing",
+                "workflow.live_tools"
+            ]
         );
         let none = from_state(
             &json!({"live_testing":{"provider":"none"}}),

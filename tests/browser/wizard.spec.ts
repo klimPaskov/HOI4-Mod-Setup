@@ -215,8 +215,6 @@ test(`maintenance sends the changed live testing provider on ${platform}`, async
     // The source lists HOI4 Live Tools for Windows only.
     await expect(liveProviders.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
   }
-    await liveProviders.getByRole("radio", { name: /HOI4 Live Tools \(experimental\)/ }).check();
-  }
   await page.getByRole("button", { name: "Review these changes" }).click();
   await expect(page.getByRole("alert")).toContainText("captured live testing request");
   const call = await page.evaluate(() => (window as unknown as { __HOI4_TEST_COMMANDS__: Array<{ command: string; args: Record<string, unknown> }> }).__HOI4_TEST_COMMANDS__.find((entry) => entry.command === "build_maintenance_plan"));

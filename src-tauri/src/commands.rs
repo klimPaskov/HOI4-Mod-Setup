@@ -9531,7 +9531,10 @@ mod tests {
                     .unwrap();
                     let text = String::from_utf8(bytes).unwrap();
                     assert_eq!(text.contains("hoi4-live"), selected, "{destination}");
-                    assert!(!text.contains("\"old\"") && !text.contains("'old'"), "{destination}");
+                    assert!(
+                        !text.contains("\"old\"") && !text.contains("'old'"),
+                        "{destination}"
+                    );
                     assert!(text.contains("unrelated"));
                 }
             }

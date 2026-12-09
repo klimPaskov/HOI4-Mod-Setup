@@ -1,5 +1,6 @@
 import type { ScanFinding, WizardState } from "../../src/types";
 import type { DocumentationScenario } from "../../src/documentation-scenarios";
+import { RETIRED_LIVE_PROVIDER } from "../../src/retired-live-testing";
 
 // Scenes for the maintenance, recovery, import, 3D and error states. Each scene
 // starts from a documented fixture scenario, merges a patch over its state
