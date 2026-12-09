@@ -526,4 +526,4 @@ login, a desktop Secret Service round trip, or replacement/restart/retry.
 
 Update this skill when test commands, fixture layout, fake interfaces, property invariants, fault injection, platform matrix, performance thresholds, accessibility checks, or release gates change.
 
-Provider tests cover Windows, macOS, and Linux planning, selected-client registration, explicit local and remote Clausewitz capability, provider replacement and removal, preserved custom routes, rollback, and incomplete optional runtime outcomes. Browser coverage uses synthetic app states and blank credential fields; it does not establish real provider or game behavior.
+Provider tests cover Windows, macOS, and Linux planning, selected-client registration, provider replacement and removal, preserved custom routes, rollback, and incomplete optional runtime outcomes. Browser coverage uses synthetic app states and blank credential fields; it does not establish real provider or game behavior.

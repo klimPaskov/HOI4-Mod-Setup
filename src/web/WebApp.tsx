@@ -12,14 +12,14 @@ import type { CoreClient } from "./core-client";
 import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
-import { SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
+import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { ChoiceIcon } from "../ui/shared";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
 import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
 import type { NetworkRecord, ResolvedSource, SourceMode } from "./github";
-import { availableImageProviders, defaultImageChoice, isLoopbackUrl, imageChoiceProblem, liveTestingProblem, NO_LIVE_TESTING, NO_PORTRAITS, normalizeImageChoice, portraitProblem } from "./integrations";
+import { availableImageProviders, defaultImageChoice, isLoopbackUrl, imageChoiceProblem, NO_LIVE_TESTING, NO_PORTRAITS, normalizeImageChoice, portraitProblem } from "./integrations";
 import ContextPanel from "./parts/ContextPanel";
 import type { ContextDocumentEntry, ContextImageEntry } from "./parts/ContextPanel";
 import { nextSteps, nextStepsMarkdown } from "./next-steps";
@@ -193,7 +193,6 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [additional, setAdditional] = useState<Set<string>>(new Set());
   const [imageChoice, setImageChoice] = useState<ImageChoice | null>(null);
   const [portrait, setPortrait] = useState<PortraitChoice>(NO_PORTRAITS);
-  const [live, setLive] = useState<LiveTestingChoice>(NO_LIVE_TESTING);
   const [maintenance, setMaintenance] = useState<MaintenanceChoice | null>(null);
   const [entries, setEntries] = useState<ExportEntry[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
@@ -410,7 +409,6 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setAdditional(new Set());
     setImageChoice(null);
     setPortrait(NO_PORTRAITS);
-    setLive(NO_LIVE_TESTING);
     setEntries(null);
     setDecisions({});
     setComparison(null);
@@ -708,8 +706,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     const recordedPortrait = existingSetup.portrait_pipeline;
     const portraitChoice: PortraitChoice = recordedPortrait?.enabled ? { provider: recordedPortrait.provider as PortraitChoice["provider"], preferredWorkflow: recordedPortrait.preferred_workflow, localComfyuiRoot: recordedPortrait.local_comfyui_root, localServerUrl: recordedPortrait.local_server_url, runpodUrl: recordedPortrait.runpod_url, runpodWorkspace: recordedPortrait.runpod_workspace } : NO_PORTRAITS;
     setPortrait(portraitChoice);
-    const recordedLive = existingSetup.live_testing;
-    setLive(recordedLive && recordedLive.provider === "clausewitz_mcp" ? recordedLive : NO_LIVE_TESTING);
+    // HOI4 Live Tools installs a server, which only the desktop app does, so
+    // no live testing choice is carried into a web plan. That also covers a
+    // project written by an earlier release that recorded an option which no
+    // longer exists.
     if (choice === "repair") {
       await prepareWith(current, {
         profileComponents: profile?.components ?? [],
@@ -718,7 +718,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         additionalIds,
         image: existingSetup.image_generation ? { primary_provider: existingSetup.image_generation.primary_provider, additional_providers: existingSetup.image_generation.additional_providers ?? [], route_settings: existingSetup.image_generation.route_settings ?? {} } : defaultImageChoice(current),
         portraitChoice,
-        liveChoice: recordedLive && recordedLive.provider === "clausewitz_mcp" ? recordedLive : NO_LIVE_TESTING,
+        liveChoice: NO_LIVE_TESTING,
         mode: "repair",
       });
       return;
@@ -759,8 +759,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const liveProviders = preview?.live_testing?.providers ?? [];
   // Until the source is read the step list assumes the Integrations step, so the
   // list does not grow by one while the user moves through it.
-  const hasIntegrations = preview ? imageProviders.length > 0 || portraitsAvailable || liveProviders.some((provider) => provider.id === "clausewitz_mcp") : true;
-  const integrationsProblem = liveTestingProblem(live, platform) ?? portraitProblem(portrait) ?? imageChoiceProblem(effectiveImage, imageProviders);
+  const hasIntegrations = preview ? imageProviders.length > 0 || portraitsAvailable || liveProviders.some((provider) => provider.id === "hoi4_live_tools") : true;
+  const integrationsProblem = portraitProblem(portrait) ?? imageChoiceProblem(effectiveImage, imageProviders);
 
   const conventionSuggestions = useMemo(() => {
     if (!analysis) return [] as Array<[string, string]>;
@@ -867,7 +867,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       additionalIds: [...additional],
       image: effectiveImage,
       portraitChoice: portrait,
-      liveChoice: live,
+      liveChoice: NO_LIVE_TESTING,
       mode: kind === "existing" && existingSetup && maintenance ? maintenance : "setup",
     });
   });
@@ -1248,7 +1248,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
             {step === "integrations" && preview && (
               <Screen phase="Integrations" title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
-                <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} live={live} onLive={setLive} platform={platform} />
+                <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} />
               </Screen>
             )}
 
@@ -1288,6 +1288,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
               {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}
               <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
+            <a className="external-link footer-discord" href={DISCORD.url} target="_blank" rel="noreferrer noopener">{DISCORD.label} <span aria-hidden="true">↗</span></a>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
               {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}

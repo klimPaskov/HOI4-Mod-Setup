@@ -9,6 +9,9 @@ export const SCREEN_COPY = {
   dryRun: { title: "Review changes" },
 } as const;
 
+/** The community link both editions show at the bottom of every screen. */
+export const DISCORD = { url: "https://discord.gg/rAXesGcT2t", label: "Join the Discord" } as const;
+
 export const WELCOME_CHOICES = {
   new: { title: "Create new mod", detail: "Start from a short description." },
   existing: { title: "Import existing mod", detail: "Scan the project without changing it." },

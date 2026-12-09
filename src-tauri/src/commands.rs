@@ -1886,8 +1886,6 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://github.com/klimPaskov/HOI4-Mod-Setup",
         "https://github.com/klimPaskov/comfyui-hoi4-portraits",
         "https://chatgpt.com",
-        "https://github.com/smerss/Clausewitz-MCP",
-        "https://github.com/klimPaskov/hoi4-mod-setup/blob/main/docs/LIVE_TESTING_LINUX.md",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md",
         "https://developers.openai.com/api/docs/guides/image-generation/",
@@ -5863,11 +5861,15 @@ fn build_maintenance_plan_blocking(
     let lock = read_project_lock(&root)?;
     let update_source_request = maintenance_source_request(&lock, update_source.as_ref())?;
     let image_generation_input = image_generation_value;
-    let mut selected_live_testing = Some(
-        lock.live_testing
+    // A lock written by an earlier release can record a live testing option
+    // that no longer exists. Planning reads it as "none", so the update drops
+    // it, its components and its client route.
+    let mut selected_live_testing = Some(crate::live_testing::normalize(
+        &lock
+            .live_testing
             .clone()
             .unwrap_or_else(|| crate::live_testing::legacy_selection(&lock.components)),
-    );
+    ));
     let coding_environment_selection = if mode == "remove" {
         CodingEnvironmentSelection {
             primary: lock.primary_coding_environment.clone(),
@@ -8806,6 +8808,16 @@ mod tests {
         }
     }
 
+    /// HOI4 Live Tools resolves its launcher from the machine's own environment:
+    /// LOCALAPPDATA on Windows and HOME on macOS. A CI host has the matching one.
+    fn live_test_platform() -> Platform {
+        if cfg!(windows) {
+            Platform::Windows
+        } else {
+            Platform::Macos
+        }
+    }
+
     fn image_generation_test_manifest() -> RemoteManifest {
         let environments = serde_json::json!([
             "claude_code",
@@ -9039,7 +9051,6 @@ mod tests {
         };
         let live = LiveTestingSelection {
             provider: "none".into(),
-            ..Default::default()
         };
         let destination = ".agents/skills/hoi4-decisions-missions/SKILL.md";
         let reproduced = adapt_image_generation_client_config(
@@ -9299,7 +9310,10 @@ mod tests {
 
     #[test]
     fn generated_client_recomposition_verifies_baseline_and_replaces_old_repair_operation() {
-        for platform in [Platform::Windows, Platform::Macos] {
+        // The HOI4 Live Tools launcher path comes from the machine's own
+        // environment (see live_test_platform).
+        {
+            let platform = live_test_platform();
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -9315,9 +9329,7 @@ mod tests {
                 additional: vec![],
             };
             let live = LiveTestingSelection {
-                linux_ready: true,
-                ssh_host: "hoi4-linux".into(),
-                ..Default::default()
+                provider: "hoi4_live_tools".into(),
             };
             let artifacts = image_client_config_artifacts_for_platform(
                 root.path(),
@@ -9336,9 +9348,9 @@ mod tests {
             let incoming = artifact.content.as_bytes();
             assert!(artifact.content.contains("unrelated"));
             assert!(artifact.content.contains("custom = 42"));
-            assert!(artifact.content.contains("clausewitz_linux"));
+            assert!(artifact.content.contains("hoi4-live-tools"));
             assert!(artifact.content.contains("hoi4_image_openai_api"));
-            assert!(!artifact.content.contains("hoi4-live"));
+            assert!(!artifact.content.contains("command = \"old\""));
             validate_generated_maintenance_content(
                 destination,
                 baseline,
@@ -9426,7 +9438,8 @@ mod tests {
 
     #[test]
     fn maintenance_live_config_changes_are_reviewed_and_reversible() {
-        for platform in [Platform::Windows, Platform::Macos] {
+        {
+            let platform = live_test_platform();
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -9447,18 +9460,13 @@ mod tests {
             lock.files.clear();
             for live in [
                 LiveTestingSelection {
-                    linux_ready: true,
-                    ssh_host: "hoi4-linux".into(),
-                    ..Default::default()
+                    provider: "hoi4_live_tools".into(),
                 },
                 LiveTestingSelection {
                     provider: "none".into(),
-                    ..Default::default()
                 },
                 LiveTestingSelection {
-                    linux_ready: true,
-                    ssh_host: "hoi4-linux".into(),
-                    ..Default::default()
+                    provider: "hoi4_live_tools".into(),
                 },
             ] {
                 let artifacts = image_client_config_artifacts_for_platform(
@@ -9494,7 +9502,7 @@ mod tests {
                     .unwrap();
                 let text = std::str::from_utf8(&incoming.bytes).unwrap();
                 assert!(text.contains("custom = 42"));
-                assert_eq!(text.contains("clausewitz_linux"), live.provider != "none");
+                assert_eq!(text.contains("hoi4-live"), live.provider != "none");
                 std::fs::write(root.path().join(destination), &incoming.bytes).unwrap();
             }
         }
@@ -9512,9 +9520,7 @@ mod tests {
             additional: vec![],
         };
         let live = LiveTestingSelection {
-            linux_ready: true,
-            ssh_host: "hoi4-linux".into(),
-            ..Default::default()
+            provider: "hoi4_live_tools".into(),
         };
         let error = adapt_image_generation_client_config_for_platform(
             b"{}",
@@ -9529,21 +9535,20 @@ mod tests {
         .unwrap_err();
         assert!(error
             .to_string()
-            .contains("supports Windows, macOS and Linux only"));
+            .contains("HOI4 Live Tools supports Windows and macOS"));
     }
 
     #[test]
     fn live_routes_are_recomposed_only_for_selected_coding_clients() {
-        for platform in [Platform::Windows, Platform::Macos] {
+        {
+            let platform = live_test_platform();
             let manifest = image_generation_test_manifest();
             let selection = ImageGenerationSelection {
                 primary_provider: "openai_api".into(),
                 ..Default::default()
             };
             let live = LiveTestingSelection {
-                linux_ready: true,
-                ssh_host: "hoi4-linux".into(),
-                ..Default::default()
+                provider: "hoi4_live_tools".into(),
             };
             for (destination, environment) in [
                 (".mcp.json", "claude_code"),
@@ -9587,8 +9592,11 @@ mod tests {
                     )
                     .unwrap();
                     let text = String::from_utf8(bytes).unwrap();
-                    assert_eq!(text.contains("clausewitz_linux"), selected, "{destination}");
-                    assert!(!text.contains("hoi4-live"));
+                    assert_eq!(text.contains("hoi4-live"), selected, "{destination}");
+                    assert!(
+                        !text.contains("\"old\"") && !text.contains("'old'"),
+                        "{destination}"
+                    );
                     assert!(text.contains("unrelated"));
                 }
             }
@@ -9643,7 +9651,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9673,7 +9680,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9705,7 +9711,6 @@ mod tests {
                 Path::new("C:/mods/example"),
                 &LiveTestingSelection {
                     provider: "none".into(),
-                    ..Default::default()
                 },
             )
             .unwrap();
@@ -9730,7 +9735,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9743,7 +9747,6 @@ mod tests {
 
         let none = LiveTestingSelection {
             provider: "none".into(),
-            ..Default::default()
         };
         let adapt_for = |environment: &str, destination: &str, bytes: &[u8]| {
             adapt_image_generation_client_config(
@@ -9823,7 +9826,7 @@ mod tests {
             &no_provider,
             &environments,
             Path::new("C:/mods/example"),
-        &LiveTestingSelection { provider: "none".into(), ..Default::default() })
+        &LiveTestingSelection { provider: "none".into() })
         .unwrap();
         let adapted: Value = serde_json::from_slice(&adapted).unwrap();
         assert_eq!(adapted["mcpServers"]["user_tool"]["command"], "keep");
@@ -9899,7 +9902,6 @@ mod tests {
             &windows_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9916,7 +9918,6 @@ mod tests {
             &macos_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9944,7 +9945,6 @@ mod tests {
             &macos_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9982,7 +9982,6 @@ mod tests {
                 &macos_paths,
                 &LiveTestingSelection {
                     provider: "none".into(),
-                    ..Default::default()
                 },
             )
             .unwrap();
@@ -11690,16 +11689,16 @@ developer_instructions = "Work on the named files."
                 }
             }
         }
-        for url in ["https://github.com/smerss/Clausewitz-MCP", "https://github.com/klimPaskov/hoi4-mod-setup/blob/main/docs/LIVE_TESTING_LINUX.md", "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md", "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md"] {
+        for url in ["https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md", "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md"] {
             assert!(is_allowed_external_url(url));
         }
         for url in [
             "javascript:alert(1)",
-            "https://github.com.evil.example/smerss/Clausewitz-MCP",
-            "https://github.com/other/Clausewitz-MCP",
-            "https://user:password@github.com/smerss/Clausewitz-MCP",
-            "https://github.com/smerss/Clausewitz-MCP/issues",
-            "http://github.com/smerss/Clausewitz-MCP",
+            "https://github.com.evil.example/klimPaskov/HOI4-Live-Tools",
+            "https://github.com/other/HOI4-Live-Tools",
+            "https://user:password@github.com/klimPaskov/HOI4-Live-Tools",
+            "https://github.com/klimPaskov/HOI4-Live-Tools/issues",
+            "http://github.com/klimPaskov/HOI4-Live-Tools",
         ] {
             assert!(!is_allowed_external_url(url));
         }

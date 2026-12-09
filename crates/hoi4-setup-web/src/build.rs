@@ -1110,10 +1110,11 @@ fn chosen_from_lock(lock: &InstallationLock, platform: Platform) -> Chosen {
                 primary_provider: "none".into(),
                 ..Default::default()
             }),
-        live: lock.live_testing.clone().unwrap_or(LiveTestingSelection {
-            provider: "none".into(),
-            ..Default::default()
-        }),
+        live: lock
+            .live_testing
+            .as_ref()
+            .map(hoi4_setup_core::live_testing::normalize)
+            .unwrap_or_default(),
         portrait: lock.portrait_pipeline.clone().unwrap_or_else(|| {
             hoi4_setup_core::portrait::portrait_config(None)
                 .expect("the disabled portrait settings are valid")
@@ -1346,13 +1347,6 @@ fn readiness_checks(
                 "local" => "Install ComfyUI and the portrait models on this computer.".into(),
                 _ => "Start your RunPod pod before making portraits.".into(),
             },
-        ));
-    }
-    if chosen.live.provider == "clausewitz_mcp" {
-        checks.push(Check::action(
-            "live_testing",
-            "Live testing",
-            "Start the Clausewitz MCP server with native Linux Hearts of Iron IV before using live tools.".into(),
         ));
     }
     let kept = entries

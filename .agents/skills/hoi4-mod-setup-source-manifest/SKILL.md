@@ -516,11 +516,12 @@ the manifest's wiki provenance/media metadata;
 unsupported routes remain explicit; and the relevant hostile-source and
 external-action tests pass.
 
-The live-testing catalog binds the reviewed source revision, exact native Linux
-game version, platforms and route. Register only selected coding clients;
-Clausewitz stays a to-do until Linux readiness is explicitly confirmed. Keep
-LiveTools bootstrap registration disabled because the app owns project
-registrations.
+The live-testing catalog binds the reviewed source revision, platforms and route
+of HOI4 Live Tools. A source may omit the catalog (HOI4 Live Tools is then
+offered by its own component), and may list providers this release does not
+offer: those rows are ignored and dropped when the manifest is read. Register
+only selected coding clients. Keep LiveTools bootstrap registration disabled
+because the app owns project registrations.
 
 New-project UI follows the resolved manifest's default profile. An explicit
 Latest choice still resolves the default branch to one exact commit, while
