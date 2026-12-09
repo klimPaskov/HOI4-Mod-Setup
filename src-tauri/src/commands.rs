@@ -8794,6 +8794,16 @@ mod tests {
         }
     }
 
+    /// HOI4 Live Tools resolves its launcher from the machine's own environment:
+    /// LOCALAPPDATA on Windows and HOME on macOS. A CI host has the matching one.
+    fn live_test_platform() -> Platform {
+        if cfg!(windows) {
+            Platform::Windows
+        } else {
+            Platform::Macos
+        }
+    }
+
     fn image_generation_test_manifest() -> RemoteManifest {
         let environments = serde_json::json!([
             "claude_code",
@@ -9287,9 +9297,9 @@ mod tests {
     #[test]
     fn generated_client_recomposition_verifies_baseline_and_replaces_old_repair_operation() {
         // The HOI4 Live Tools launcher path comes from the machine's own
-        // environment, which every host has for macOS (HOME).
+        // environment (see live_test_platform).
         {
-            let platform = Platform::Macos;
+            let platform = live_test_platform();
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -9415,7 +9425,7 @@ mod tests {
     #[test]
     fn maintenance_live_config_changes_are_reviewed_and_reversible() {
         {
-            let platform = Platform::Macos;
+            let platform = live_test_platform();
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -9517,7 +9527,7 @@ mod tests {
     #[test]
     fn live_routes_are_recomposed_only_for_selected_coding_clients() {
         {
-            let platform = Platform::Macos;
+            let platform = live_test_platform();
             let manifest = image_generation_test_manifest();
             let selection = ImageGenerationSelection {
                 primary_provider: "openai_api".into(),
