@@ -7,6 +7,9 @@ import commands from "../src-tauri/src/commands.rs?raw";
 import { screenCopy } from "./App";
 import { ASSISTANT_PARITY, DESKTOP_ONLY_COMMANDS, SCREEN_PARITY, WEB_COMMANDS } from "./ui/parity";
 import { BROWSER_PROVIDERS } from "./web/assistant";
+import appSource from "./App.tsx?raw";
+import webSource from "./web/WebApp.tsx?raw";
+import { DISCORD } from "./ui/copy";
 
 const HINT = "Add or update the entry in src/ui/parity.ts, and build it in the web edition or say why a browser cannot.";
 
@@ -15,6 +18,12 @@ describe("desktop and web parity", () => {
     const desktop = Object.fromEntries(Object.entries(screenCopy).map(([id, copy]) => [id, copy.title]));
     const declared = Object.fromEntries(Object.entries(SCREEN_PARITY).map(([id, entry]) => [id, entry.title]));
     expect(declared, HINT).toEqual(desktop);
+  });
+
+  it("shows the same Discord link in the footer of both editions", () => {
+    expect(DISCORD.url).toBe("https://discord.gg/rAXesGcT2t");
+    expect(appSource).toContain("href={DISCORD.url}");
+    expect(webSource).toContain("href={DISCORD.url}");
   });
 
   it("declares every desktop command once", () => {

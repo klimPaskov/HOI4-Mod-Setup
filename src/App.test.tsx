@@ -2553,6 +2553,15 @@ describe("HOI4 Agentic Setup wizard", () => {
     await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://github.com/klimPaskov/HOI4-Mod-Setup"));
   });
 
+  it("offers the Discord link in the footer through the desktop browser bridge", async () => {
+    enableTauriRuntime();
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("link", { name: /Join the Discord/i }));
+
+    await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://discord.gg/rAXesGcT2t"));
+  });
+
   it("offers no repository to preserve for a brand-new mod and folds branch details", () => {
     render(<Git state={{ ...initialState, mode: "new", gitMode: "initialize" } as WizardState} update={vi.fn()} />);
     expect(screen.queryByText("Preserve the existing repository")).not.toBeInTheDocument();

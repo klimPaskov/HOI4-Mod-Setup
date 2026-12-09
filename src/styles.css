@@ -62,6 +62,9 @@ html { scrollbar-color: #34445c transparent; }
 .screen-heading p { margin: 0; color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
 .eyebrow { color: #7399ff; }
 .footer-bar { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 0 34px; border-top: 1px solid var(--line); background: #0a1019; }
+.footer-discord { display: inline-flex; align-items: center; min-height: 44px; flex: 0 0 auto; color: #a9b6c9; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.footer-discord:hover { color: #dbe6ff; text-decoration: underline; text-underline-offset: 3px; }
+.footer-discord span { color: #8fa9e8; }
 .footer-note, .disclosure-note { color: #728198; font-size: 13px; overflow-wrap: anywhere; }
 .footer-bar > *, .footer-actions, .button-row { min-width: 0; }
 .footer-note { flex: 1 1 16rem; }

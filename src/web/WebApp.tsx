@@ -12,7 +12,7 @@ import type { CoreClient } from "./core-client";
 import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
-import { SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
+import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { ChoiceIcon } from "../ui/shared";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
@@ -1288,6 +1288,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
               {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}
               <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
+            <a className="external-link footer-discord" href={DISCORD.url} target="_blank" rel="noreferrer noopener">{DISCORD.label} <span aria-hidden="true">↗</span></a>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
               {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
