@@ -2092,6 +2092,16 @@ fn run_transaction_inner(
         journal.recovery = committed_finalization_recovery();
         let _ = persist_journal(&store, &mut journal);
         maybe_abort_for_test("after_lock_write");
+        // When the package's setup command still has to run, it folds its own
+        // changes in as well once it finished (`run_agent_setup_blocking`).
+        if !removal
+            && !crate::agent_setup::reviewed_action(plan)
+                .ok()
+                .flatten()
+                .is_some()
+        {
+            fold_into_initial_commit(&project_root, plan, &lock);
+        }
         stage_complete(&mut journal, 11, "rollback record", &store, None)?;
         journal.state = "completed".into();
         journal.recovery = RecoveryState {
@@ -2166,6 +2176,27 @@ fn run_transaction_inner(
             Err(error)
         }
     }
+}
+
+/// A fresh install's initial Git commit is made at stage 8, before the lock
+/// exists and before the package's own setup command regenerates a few tracked
+/// files. Once both are final, fold them into that commit so `git status` is
+/// clean right after setup. Best effort: the install does not fail over it.
+pub fn fold_into_initial_commit(root: &Path, plan: &InstallationPlan, lock: &InstallationLock) {
+    let Some(setup) = &plan.git_setup else {
+        return;
+    };
+    if setup.mode != crate::git::GitMode::Initialize || !setup.initial_commit {
+        return;
+    }
+    let mut relatives: Vec<String> = lock
+        .files
+        .iter()
+        .filter(|file| !file.external && !file.preserved_local)
+        .map(|file| file.path.clone())
+        .collect();
+    relatives.push(LOCK_RELATIVE_PATH.to_string());
+    let _ = crate::git::amend_initial_commit(root, &relatives);
 }
 
 /// Write the success lock without replacing a lock that changed after the

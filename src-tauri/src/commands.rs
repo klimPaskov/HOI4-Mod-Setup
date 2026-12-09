@@ -7044,7 +7044,10 @@ fn build_maintenance_plan_blocking(
         let mut merged_update_base = None;
         if operation.resolution.as_deref() == Some("merged_base_required")
             && !source_is_generated
-            && path_file_kind(&operation.destination) == FileKind::Text
+            && matches!(
+                path_file_kind(&operation.destination),
+                FileKind::Text | FileKind::Toml | FileKind::Json
+            )
         {
             if let Some(current_file) = lock.files.iter().find(|file| {
                 file.path == operation.destination
@@ -7064,7 +7067,8 @@ fn build_maintenance_plan_blocking(
         if let Some(base) = merged_update_base.take() {
             let local = std::fs::read(safe_join(&root, &operation.destination)?)?;
             let local_modified = operation.local_state == LocalState::Modified;
-            match crate::service::plans::reconcile_merged_update(
+            match crate::service::plans::reconcile_merged_update_for_kind(
+                path_file_kind(&operation.destination),
                 &base,
                 &local,
                 &bytes,
@@ -7082,13 +7086,15 @@ fn build_maintenance_plan_blocking(
                     bytes = merged;
                 }
                 crate::service::plans::MergedUpdate::NeedsReview => {
-                    // An edited file can still be merged by hand from the
-                    // review; the user chooses, nothing is applied silently.
-                    if local_modified {
+                    // The file can still be merged by hand from the
+                    // review (an edited file, or changes that overlap); the user
+                    // chooses, nothing is applied silently, and the review always
+                    // has the original to show.
+                    {
                         merge_contexts.insert(
                             operation.id.clone(),
                             MergeContext {
-                                kind: FileKind::Text,
+                                kind: path_file_kind(&operation.destination),
                                 base,
                                 local,
                                 incoming: bytes.clone(),
@@ -7833,6 +7839,9 @@ fn run_agent_setup_blocking(
     let Some(python) = python else {
         let detail = "Python 3.9 or newer was not found, so the development tools were not prepared. Install it from python.org, then run Repair.";
         record(&Default::default(), "incomplete", detail)?;
+        if let Ok(lock) = read_project_lock(root) {
+            crate::transaction::fold_into_initial_commit(root, plan, &lock);
+        }
         return Ok(AgentSetupResult {
             state: "incomplete".into(),
             detail: detail.into(),
@@ -7886,6 +7895,11 @@ fn run_agent_setup_blocking(
         ),
     };
     record(&changes, state, &detail)?;
+    // The commit Setup made before this step holds the earlier bytes; fold the
+    // regenerated files and the final lock into it so the tree is clean.
+    if let Ok(lock) = read_project_lock(root) {
+        crate::transaction::fold_into_initial_commit(root, plan, &lock);
+    }
     Ok(AgentSetupResult {
         state: state.into(),
         detail,
