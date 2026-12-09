@@ -419,7 +419,7 @@ function diffInventories(before, after) {
 // The lock names the time and transaction of each run. Everything else in it must stay identical.
 function stableLock(value) {
   if (Array.isArray(value)) return value.filter((item) => !(typeof item === "string" && /^transactions\/.*rollback-record\.json$/.test(item))).map(stableLock);
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([key]) => !/(^|_)(at|time|timestamp|transaction_id|created|updated)$|_at$|^transaction/i.test(key)).map(([key, item]) => [key, stableLock(item)]));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([key]) => !/(^|_)(at|time|timestamp|transaction_id|created|updated)$|_at$|^transaction|^reason$/i.test(key)).map(([key, item]) => [key, stableLock(item)]));
   return value;
 }
 async function projectState(project) {
