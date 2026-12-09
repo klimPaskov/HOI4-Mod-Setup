@@ -622,10 +622,10 @@ async function scenarioGitNew() {
   const log = (await git(project, ["log", "--format=%H %s"])).trim().split("\n");
   assert.equal(log.length, 1, `one initial commit, got ${log.length}`);
   const status = (await git(project, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
-  step("Git initialised with one commit, and only the lock is left uncommitted (issue 189)", { commits: log.length, branch: (await git(project, ["branch", "--show-current"])).trim(), status });
-  if (status.length !== 1) result.dirtyDiff = (await git(project, ["diff", "--no-color", "-U1"])).slice(0, 6000);
+  step("Git initialised with one commit and a clean tree (issue 189)", { commits: log.length, branch: (await git(project, ["branch", "--show-current"])).trim(), status });
+  if (status.length !== 0) result.dirtyDiff = (await git(project, ["diff", "--no-color", "-U1"])).slice(0, 6000);
   // Recorded as a fault and reported at the end, so the rest of the scenario still runs.
-  softAssert(status.length === 1 && status[0] === "?? .hoi4-mod-setup/install.lock.json", `fresh install left the tree dirty: ${status.join(", ")}`);
+  softAssert(status.length === 0, `fresh install left the tree dirty: ${status.join(", ")}`);
   assert.ok((await readJson(join(project, ".mcp.json"))).mcpServers.hoi4_imagegen, ".mcp.json registers hoi4_imagegen");
   assert.match(await readFile(join(project, ".codex/config.toml"), "utf8"), /\[mcp_servers\.hoi4_imagegen\]/);
   assertLauncherPoints(await readFile(launcher, "utf8"), project);
