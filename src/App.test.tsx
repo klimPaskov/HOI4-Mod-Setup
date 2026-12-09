@@ -3018,6 +3018,24 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(checkInstallationRequirements).toHaveBeenCalledTimes(2);
   });
 
+  it("blocks installation while Git is missing and names it in plain words", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "git.project", label: "Git", status: "missing", detail: "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState,
+      screen: "dry-run",
+      aiProvider: "codex",
+      plan: { plan_id: "git-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+
+    expect(await screen.findByText(/Git is not installed/)).toBeInTheDocument();
+    expect(screen.getByText("Missing")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /start installation/i })).toBeDisabled();
+  });
+
   it("says a missing Node.js must be installed first, and does not call a Node.js that setup installs missing", async () => {
     enableTauriRuntime();
     const plan = { plan_id: "node-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never;
