@@ -2284,7 +2284,7 @@ function canAdvanceFromScreen(
       return true;
     case "dry-run":
       // Install refuses before any change while Node.js is missing, so the button says so by staying off.
-      return Boolean(state.plan) && !state.plan?.conflicts.some((conflict) => !conflict.selected) && !missingSetupRequirements(state).some((item) => item.id === "node.hoi4_agent_tools");
+      return Boolean(state.plan) && !state.plan?.conflicts.some((conflict) => !conflict.selected) && !missingSetupRequirements(state).some((item) => item.id === "node.hoi4_agent_tools" || item.id === "git.project");
     case "install":
       return state.installProgress >= 100;
     case "recovery":
