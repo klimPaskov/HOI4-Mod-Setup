@@ -3597,10 +3597,18 @@ mod tests {
         .unwrap();
         fs::write(project.path().join("config.toml"), "a = 1\nb = 2\n").unwrap();
         fs::create_dir_all(project.path().join(".hoi4-mod-setup")).unwrap();
-        fs::write(project.path().join(".hoi4-mod-setup/install.lock.json"), "{}").unwrap();
+        fs::write(
+            project.path().join(".hoi4-mod-setup/install.lock.json"),
+            "{}",
+        )
+        .unwrap();
         let dirty = run_git_read_only(project.path(), &["status", "--porcelain"]).unwrap();
         assert!(dirty.stdout.contains("config.toml"), "{}", dirty.stdout);
-        assert!(dirty.stdout.contains("install.lock.json"), "{}", dirty.stdout);
+        assert!(
+            dirty.stdout.contains("install.lock.json"),
+            "{}",
+            dirty.stdout
+        );
 
         let amended = amend_initial_commit(
             project.path(),

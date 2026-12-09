@@ -818,9 +818,13 @@ last
             false,
         ) {
             MergedUpdate::Merged(bytes) => {
-                let value: toml::Value = toml::from_str(std::str::from_utf8(&bytes).unwrap()).unwrap();
+                let value: toml::Value =
+                    toml::from_str(std::str::from_utf8(&bytes).unwrap()).unwrap();
                 assert_eq!(value["agents"]["max_threads"].as_integer(), Some(24));
-                assert_eq!(value["mcp_servers"]["tools"]["command"].as_str(), Some("node"));
+                assert_eq!(
+                    value["mcp_servers"]["tools"]["command"].as_str(),
+                    Some("node")
+                );
             }
             other => panic!("expected a clean merge, got {other:?}"),
         }
