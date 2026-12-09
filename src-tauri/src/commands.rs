@@ -3438,10 +3438,35 @@ fn python_requirement(check: Result<PathBuf, McpPython>) -> SetupRequirement {
     }
 }
 
+const GIT_REQUIREMENT_ID: &str = "git.project";
+
+fn git_requirement(found: Option<PathBuf>) -> SetupRequirement {
+    let (status, detail) = match found {
+        Some(path) => ("ready", format!("Git was found ({}).", path.display())),
+        None => (
+            "missing",
+            "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it.".to_string(),
+        ),
+    };
+    SetupRequirement {
+        id: GIT_REQUIREMENT_ID.into(),
+        label: "Git".into(),
+        status: status.into(),
+        detail,
+    }
+}
+
 /// Tools the plan's post-install setup runs need. Nothing here changes the
 /// project; it only reports what the installation would fail on.
 fn setup_requirements(plan: &InstallationPlan) -> Vec<SetupRequirement> {
     let mut requirements = Vec::new();
+    if plan
+        .git_setup
+        .as_ref()
+        .is_some_and(|git| !matches!(git.mode, hoi4_setup_core::models::GitMode::Skip))
+    {
+        requirements.push(git_requirement(crate::git::find_git_executable().ok()));
+    }
     if mcp_bootstrap_runs(plan) {
         requirements.push(python_requirement(mcp_bootstrap_python()));
     }
@@ -8475,6 +8500,17 @@ mod tests {
         assert!(message.contains("do not match its published manifest"));
         assert!(message.contains("Choose Latest, a release, or a newer commit"));
         assert!(!message.contains("connection"));
+    }
+
+    #[test]
+    fn a_missing_git_is_reported_in_plain_words_with_a_way_out() {
+        let missing = git_requirement(None);
+        assert_eq!(missing.id, "git.project");
+        assert_eq!(missing.status, "missing");
+        assert!(missing.detail.contains("git-scm.com"));
+        assert!(missing.detail.contains("Skip Git setup"));
+        let found = git_requirement(Some(PathBuf::from("/usr/bin/git")));
+        assert_eq!(found.status, "ready");
     }
 
     #[test]
