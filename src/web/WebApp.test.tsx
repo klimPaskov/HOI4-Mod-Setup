@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "../retired-live-testing";
 import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
 import WebApp from "./WebApp";
 import { BROWSER_PROVIDERS, FREE_PROVIDER } from "./assistant";
@@ -43,7 +44,7 @@ const integrationsPreview: SourcePreview = {
       { id: "codex_native", display_name: "Codex image generation", route_kind: "native", requires_primary_coding_environment: "codex", supported_coding_environments: ["codex"] },
     ],
   },
-  live_testing: { providers: [{ id: "clausewitz_mcp", display_name: "Clausewitz MCP", description: "Direct state reads from native Linux HOI4.", requirements: ["Linux native HOI4 1.19.2 only"] }] },
+  live_testing: { providers: [{ id: "hoi4_live_tools", display_name: "HOI4 Live Tools", description: "Game interface, console, log and save tools.", requirements: ["Windows or macOS"] }, { id: "none", display_name: "None" }] },
 };
 
 const existingSetup: ExistingSetup = {
@@ -619,15 +620,30 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
     expect(screen.getByText(/A browser cannot save it there/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Comfy Cloud" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Clausewitz MCP" }));
+    // The browser cannot install a server, so live testing offers HOI4 Live Tools as a desktop-only choice.
     expect(screen.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: /compatible Linux game/ }));
+    expect(within(screen.getByRole("radiogroup", { name: /live testing/i })).getByRole("radio", { name: "Off" })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /Linux game/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     await screen.findByRole("heading", { name: "Review changes" });
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
     expect(select.request.imageGeneration).toEqual({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "openai" } } });
     expect(select.request.portrait).toMatchObject({ provider: "cloud" });
-    expect(select.request.liveTesting).toMatchObject({ provider: "clausewitz_mcp", linux_ready: true });
+    expect(select.request.liveTesting).toEqual({ provider: "none" });
+  });
+
+  it("repairs a setup that an earlier release recorded with a live testing option that no longer exists", async () => {
+    stubGitHub();
+    const recorded = { ...existingSetup, live_testing: { provider: RETIRED_LIVE_PROVIDER, ...RETIRED_LIVE_KEYS } };
+    const { client, calls } = fakeCore({ scan: () => ({ ...scanWithSetup(), existing_setup: recorded }) });
+    const { container } = render(<WebApp client={client} />);
+    pickFolder(container);
+    expect(await screen.findByRole("heading", { name: "Existing setup found" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /^Repair/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Review changes" })).toBeInTheDocument();
+    const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
+    expect(select.request.liveTesting).toEqual({ provider: "none" });
   });
 
   it("refuses an unsafe local image server address before downloading", async () => {
@@ -940,7 +956,7 @@ describe("web edition, audit fixes", () => {
     const { client } = fakeCore({
       export: () => [
         { path: "AGENTS.md", component_id: "core", action: "create", incoming_sha256: "a".repeat(64), local_sha256: null, size: 2048 },
-        { path: "descriptor.mod", component_id: "project.descriptor", action: "create", incoming_sha256: "b".repeat(64), local_sha256: null, size: 100 },
+        { path: "events/super.txt", component_id: "workflow.super_events", action: "create", incoming_sha256: "b".repeat(64), local_sha256: null, size: 100 },
       ],
     });
     render(<WebApp client={client} />);
@@ -952,9 +968,29 @@ describe("web edition, audit fixes", () => {
     expect(summary).toHaveTextContent("Iron Dawn");
     expect(summary).toHaveTextContent("suggested_id");
     expect(summary).toHaveTextContent("2 files, 2.1 KB");
-    expect(summary).toHaveTextContent("Setup components2");
+    // The components are named, by their display names.
+    expect(summary).toHaveTextContent("Setup components2 components");
+    const named = within(summary).getAllByRole("listitem").map((item) => item.textContent);
+    expect(named).toEqual(["core", "Super Events workflow"]);
     expect(screen.getByText("Create")).toBeInTheDocument();
     for (const label of ["Update", "Skip", "Conflicts"]) expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it("shows and hides the API key on request", async () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    chooseAssistant("sk-ant-secret");
+    const field = screen.getByLabelText("API key");
+    expect(field).toHaveAttribute("type", "password");
+    const toggle = screen.getByRole("button", { name: "Show API key" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+    expect(field).toHaveAttribute("type", "text");
+    expect(field).toHaveValue("sk-ant-secret");
+    fireEvent.click(screen.getByRole("button", { name: "Hide API key" }));
+    expect(field).toHaveAttribute("type", "password");
   });
 
   it("shows the Linux command to put the tools on the PATH in a block with a Copy button", async () => {

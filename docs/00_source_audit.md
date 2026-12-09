@@ -9,9 +9,10 @@ This planning package uses two evidence sets:
 
 The current app pin is `package-2026-10-14.1`, manifest publication commit
 `9799c33ee0b1e5c9c5e2913b3ff7f93b40ce6175`, generated from source commit
-`4ce68a2f090de9fc885b63b1398b9f8999b84fbf`. The checked-in app manifest matches
-the published Git blob `f2f39b44dc7e18a523955179bae70f811c410462` byte-for-byte;
-its SHA-256 is `675fb615baf2bbf61e508801463360e8de874c6e920223662f73bbe6384d7a3f`.
+`4ce68a2f090de9fc885b63b1398b9f8999b84fbf`. The
+checked-in app manifest is that published manifest without the retired
+live-testing option, with Git blob `4e8384ce872b6357a997b9f7b8d31d03fb27b519`;
+its SHA-256 is `e70a22266a92afd4098149f0e9fc4b4909850a42ad9cc4d2d50c84089eae605d`.
 This delta adds a source-verified private npm toolchain and matching guidance,
 without changing MCP package/tree/entry pins. Source CI verified Windows/Linux
 x64 with Node 22 and 24. Runtime resolution still binds the manifest and every

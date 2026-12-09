@@ -1,4 +1,4 @@
-//! Portable setup core shared by the HOI4 Mod Setup desktop app and its web
+//! Portable setup core shared by the HOI4 Agentic Setup desktop app and its web
 //! edition (`docs/38_web_edition_and_improvement_plan.md`).
 //!
 //! Code here builds for native targets and for `wasm32-unknown-unknown`. It
@@ -35,6 +35,7 @@ pub mod schemas;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod text;
+pub mod tripo_mcp;
 pub mod zip;
 
 pub use error::AppError;

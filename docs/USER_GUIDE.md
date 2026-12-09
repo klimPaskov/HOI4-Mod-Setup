@@ -1,6 +1,6 @@
 # User guide
 
-The full walkthrough of HOI4 Mod Setup, moved here from the README. For a short
+The full walkthrough of HOI4 Agentic Setup, moved here from the README. For a short
 start, use the [README](../README.md) or the [quick start](QUICKSTART.md); for
 fixes, see [Troubleshooting](TROUBLESHOOTING.md). The desktop app is the recommended,
 full setup; the web edition is a lighter, faster way to get the basics.
@@ -43,7 +43,7 @@ prepare the mod's details; choose your coding environment separately later.
 The setup assistant that plans the mod is separate from the coding client you
 choose later. Select any supported assistant provider and use its account
 sign-in, API key, or local connection. When the free model is offered, it is
-the default and needs no account: HOI4 Mod Setup sends the request through its
+the default and needs no account: HOI4 Agentic Setup sends the request through its
 own relay to a free model on OpenRouter, free models may keep what you send,
 and all users share one daily limit. **OpenRouter** also lets you sign in with
 your own account instead of pasting a key.
@@ -133,8 +133,61 @@ project files for a ChatGPT project.
     humanoid animations, about 6 MB. Source versions without this feature skip
     it. Update and Repair keep your choice.
   - **Tripo** is recommended because it gives better, more reliable results and
-    is tested more. It works in your own browser and needs no key here. The
-    sign-up link in the app is the maintainer's invite link.
+    is tested more. The sign-up link in the app is the maintainer's invite
+    link. Choose how the agent reaches Tripo:
+    - **Tripo MCP** (the default): the agent makes the model, rig and
+      animations by direct tool calls. Setup adds one `tripo` entry with the
+      address `https://msapi.tripo3d.ai/mcp` to the project MCP file of each
+      selected client that supports it (Claude Code, Codex, Cursor,
+      Antigravity, Gemini CLI, Kiro, Qwen Code, OpenCode, Kilo Code and Grok
+      Build). Every other entry in the file stays. Setup stores no key: each
+      client signs in to Tripo once and keeps its own sign-in. The step shows
+      one line per client that says what to do next, for example `claude mcp
+      login tripo` in a terminal in the mod folder. Your browser opens, you
+      approve, then you press **Check**. On a new install you sign in on the
+      last screen, which shows the same lines with Check once the entry
+      exists. In Update and repair you can sign in and check on the 3D step
+      itself. **Details** under each line
+      holds the technical notes. Only personal Tripo accounts work, not team
+      accounts. In Claude Code a project server reads Pending approval until
+      you approve it in an interactive session, and `claude -p` cannot sign
+      in. Codex reads project servers only in a trusted project. Gemini CLI
+      needs a browser on this computer to sign in, so it does not work over
+      SSH.
+    - **Tripo website**: cheaper for animated units, because preset
+      animations, free trials and free retries are free only on the website.
+      Measured on 5 December 2026, the Tripo MCP charged about two thirds of
+      Tripo's listed prices, but each preset clip is a paid retarget there. It is slower and needs
+      Chrome. The agent drives your browser (Claude in Chrome) or guides
+      you. Claude in Chrome is the Chrome extension that lets the agent use
+      your browser. Setup writes no `tripo` entry, and the agent uses the
+      website. Before your first 3D task, sign in to tripo3d.ai in Chrome.
+      Nothing else needs setting up.
+
+    **Check** first asks Tripo's server from this computer, without signing
+    in. Then, for Claude Code, Codex and Gemini CLI, it runs the client's own
+    read-only `mcp list` command in the mod folder and shows Connected, Not
+    signed in yet, Pending approval or Not found next to the client's name.
+    It asks again on every press, so Check right after signing in
+    shows Connected without restarting Setup. Listing its servers can
+    start the mod's own tool servers for a moment. When the command fails,
+    the step says Setup could not ask the client. Cursor, Antigravity and
+    the other clients have no such command: sign in there, then tick the
+    confirmation. Setup keeps that tick only until it closes. At the first
+    3D task the agent checks its own tool list again with one free,
+    read-only call.
+
+    Qoder, GitHub Copilot, Aider and the clients you set up by hand (Devin
+    Desktop, Augment, Cline and Continue) use the website route, and the step
+    says why. For a client you set up by hand you can add the address as a
+    Streamable HTTP server with OAuth on and no client id.
+
+    Update and repair shows the route that is installed (MCP when a client's
+    file holds a `tripo` entry) and can switch it. Switching applies to a
+    file that only changes by the `tripo` entry. A file you edited since
+    Setup wrote it is listed for review instead. Changing the project folder
+    resets the choice. Removing the setup removes the entry. To also drop a client's stored Tripo sign-in, use its own sign
+    out, for example `claude mcp logout tripo`.
   - **Meshy** is fully supported for every kind of model. Its key is optional
     and stays in your computer's credential vault.
 
@@ -145,14 +198,9 @@ project files for a ChatGPT project.
 - **ComfyUI portrait production** supports Comfy Cloud, Local ComfyUI, or RunPod.
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
-- **Live testing** opens a separate provider step. Clausewitz MCP by smerss is
-  the default and requires native Linux HOI4 1.19.2 and a separately prepared
-  Linux server: WSL on Windows, or a Linux machine/VM through SSH on macOS.
-  Follow the [Linux setup guide](LIVE_TESTING_LINUX.md), then explicitly
-  confirm readiness. Configure later records a to-do without registration.
-  HOI4 Live Tools is experimental, slower and not fully tested. It installs
-  on Windows and macOS only.
-  None disables live testing.
+- **Live testing** opens a separate step that offers HOI4 Live Tools. It is
+  experimental, slower and not fully tested, and installs on Windows and macOS
+  only. None disables live testing.
 
 HOI4 Agent Tools installs and registers its MCP server for your selected coding
 clients on Windows, Linux x64 and Apple silicon Macs, including `.mcp.json` for
@@ -305,8 +353,8 @@ only the selected modding files from GitHub at one exact commit and checks each
 against its published SHA-256 hash.
 
 It covers most of the desktop app: documents and images as optional context,
-coding clients, components, image providers, the portrait workflow, Clausewitz
-MCP live testing, a review of every changed file with keep, replace, merge,
+coding clients, components, image providers, the portrait workflow, the live
+testing choice, a review of every changed file with keep, replace, merge,
 rename, or skip, and the same readiness checks. A folder that already has a
 setup can be updated, repaired, changed, or have its setup removed. A local
 model on your computer can also be the setup assistant.
@@ -318,7 +366,7 @@ server, saving image-provider keys in your credential store, Git, HOI4 Live
 Tools, and the 3D models workflow need the desktop app.
 
 On Windows, run the downloaded setup file. On Mac, open the disk image and
-move HOI4 Mod Setup to Applications. Community Windows builds are signed by
+move the app (its file is still named HOI4 Mod Setup) to Applications. Community Windows builds are signed by
 ChaosX; community Mac builds use ad-hoc signing. Both systems warn about an
 unknown publisher the first time, which the [Run anyway and Open Anyway guide](RUN_ANYWAY.md)
 walks through. See the

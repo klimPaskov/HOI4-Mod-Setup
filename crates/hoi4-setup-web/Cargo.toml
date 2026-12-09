@@ -1,8 +1,8 @@
 [package]
 name = "hoi4-setup-web"
 version = "0.1.0"
-description = "WebAssembly bindings for the HOI4 Mod Setup web edition"
-authors = ["HOI4 Mod Setup contributors"]
+description = "WebAssembly bindings for the HOI4 Agentic Setup web edition"
+authors = ["HOI4 Agentic Setup contributors"]
 license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.90"

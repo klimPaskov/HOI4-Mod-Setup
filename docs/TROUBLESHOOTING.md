@@ -8,7 +8,7 @@ Find the message you see below, then follow its fix.
 
 **Cause:** The app cannot find Claude Code.
 
-**Fix:** Choose **Install Claude Code** to open Anthropic's setup instructions, install it, then choose **Check again** in HOI4 Mod Setup.
+**Fix:** Choose **Install Claude Code** to open Anthropic's setup instructions, install it, then choose **Check again** in HOI4 Agentic Setup.
 
 ## Claude Code needs an update
 
@@ -201,7 +201,7 @@ You do not have to: the missing step never blocks **Start installation**. Setup 
 
 **Cause:** Setup stopped before all installation and final checks completed.
 
-If the message says **Access is denied**, **os error 5** or that a file **is being used by another process**, another program still has a file of this project open. That is usually a coding client (Claude Code, Codex, Cursor and others) running the project's MCP servers, or the hoi4-imagegen sign-in window. Close it first. **Undo changes** alone does not help while that program stays open, so the same stop repeats. HOI4 Mod Setup 0.9.5 and newer keep an old hoi4-imagegen version that is still in use instead of stopping, and remove it on a later Update or Repair.
+If the message says **Access is denied**, **os error 5** or that a file **is being used by another process**, another program still has a file of this project open. That is usually a coding client (Claude Code, Codex, Cursor and others) running the project's MCP servers, or the hoi4-imagegen sign-in window. Close it first. **Undo changes** alone does not help while that program stays open, so the same stop repeats. HOI4 Agentic Setup 0.9.5 and newer keep an old hoi4-imagegen version that is still in use instead of stopping, and remove it on a later Update or Repair.
 
 **Fix:** Reopen the project through **Manage an existing project** and use **Recover interrupted setup** if offered.
 On the recovery screen, select an available choice and press the matching button:
@@ -232,7 +232,7 @@ Afterward, use **Refresh checks** on **Project ready**, or **Check integration**
 
 > Not available on this computer
 
-**Cause:** HOI4 Agent Tools runs on Apple silicon Macs. It needs HOI4 Mod Setup 0.9.5 or newer and a setup package in manifest format 7.
+**Cause:** HOI4 Agent Tools runs on Apple silicon Macs. It needs HOI4 Agentic Setup 0.9.5 or newer and a setup package in manifest format 7.
 Intel Macs have no verified route, because the package bundles its engine for Apple silicon only.
 An older package or an older app shows the component as unavailable, and an older app asks to be updated when the package is newer.
 Everything else installs on every Mac: instructions, skills, subagents, the offline wiki and hoi4-imagegen.
@@ -249,7 +249,7 @@ On an Intel Mac, leave the component unselected; core setup remains usable.
 
 > "HOI4 Mod Setup" Not Opened
 
-**Cause:** The builds are free and not signed with a paid certificate, so both systems ask you to confirm the first launch.
+**Cause:** The builds are free and not signed with a paid certificate, so both systems ask you to confirm the first launch. On a Mac the dialog uses the app's file name, which is still HOI4 Mod Setup.
 
 **Fix:** Follow the [Run anyway and Open Anyway guide](RUN_ANYWAY.md).
 
@@ -257,7 +257,7 @@ On an Intel Mac, leave the component unselected; core setup remains usable.
 
 **Cause:** hoi4-imagegen is installed in the project, but it has no sign-in or key yet, or the backend you chose needs a key or server address that is missing.
 
-**Fix:** For the default ChatGPT sign-in, open the project in HOI4 Mod Setup and finish the sign-in on the Ready screen. For another backend, use **Manage an existing project**, **Update and repair**, open **Use another backend** on the image step, add the key or address, and repair. Keys stay in your operating system's credential store, never in the project.
+**Fix:** For the default ChatGPT sign-in, open the project in HOI4 Agentic Setup and finish the sign-in on the Ready screen. For another backend, use **Manage an existing project**, **Update and repair**, open **Use another backend** on the image step, add the key or address, and repair. Keys stay in your operating system's credential store, never in the project.
 
 ## HOI4 Live Tools is unavailable
 
@@ -266,9 +266,8 @@ On an Intel Mac, leave the component unselected; core setup remains usable.
 **Cause:** HOI4 Live Tools is an experimental, slower workflow. It installs on
 Windows and macOS only, so Linux shows it as unavailable.
 
-**Fix:** Leave the route disabled on an unsupported computer, or choose the
-Clausewitz MCP route after preparing its separate Linux game/server
-environment. Core setup remains usable and no unsupported command is invented.
+**Fix:** Leave the route disabled on an unsupported computer. Core setup
+remains usable and no unsupported command is invented.
 
 ## The project does not open from the Ready screen
 
@@ -279,9 +278,9 @@ environment. Core setup remains usable and no unsupported command is invented.
 **Fix:** Open a terminal in the mod's **Project folder** and run `claude`, or open the folder in your client.
 For Codex, **Open in Codex** stays disabled until the Codex configuration component is installed and the readiness checks pass.
 
-## The setup package needs a newer HOI4 Mod Setup
+## The setup package needs a newer HOI4 Agentic Setup
 
-> The setup package uses manifest format 3, which needs a newer HOI4 Mod Setup. Update the app, then try again.
+> The setup package uses manifest format 3, which needs a newer HOI4 Agentic Setup. Update the app, then try again.
 
 **Cause:** The published workflow package changed its file format, and this copy of the app is older than that format.
 

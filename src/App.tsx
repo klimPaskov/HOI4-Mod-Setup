@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
-import type { AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, WizardState, WorkflowHealthResult, WorkflowState } from "./types";
+import type { AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState } from "./types";
 import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
-import { SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
+import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
 import tripoSignup from "./tripo-signup.json";
+import { effectiveTripoRoute, installedTripoRoute, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_COST_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
+import type { TripoSignInWhen } from "./tripo-route";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
   { id: "project", label: "Project" },
@@ -355,7 +357,7 @@ export const initialState: WizardState = {
   primaryCodingEnvironment: DEFAULT_PRIMARY_CODING_ENVIRONMENT,
   additionalCodingEnvironments: [],
   imageGeneration: { primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: {}, credential_references: {} },
-  liveTesting: { provider: "clausewitz_mcp", linux_ready: false, wsl_distribution: "", ssh_host: "" },
+  liveTesting: { provider: "none" },
   imageGenerationCredentialDrafts: {},
   installedCodingEnvironments: [],
   selectedComponents: DEFAULT_COMPONENTS.filter((component) => component.selected).map((component) => component.id),
@@ -495,7 +497,7 @@ function managedInstallationDetails(findings: ScanFinding[]): { present: boolean
       additionalCodingEnvironments: selection.additional,
       detectedCodingEnvironments,
       imageGeneration: value.image_generation,
-      liveTesting: value.live_testing ?? (installedComponents.has("workflow.live_tools") ? { provider: "hoi4_live_tools", linux_ready: false, wsl_distribution: "", ssh_host: "" } : undefined),
+      liveTesting: value.live_testing ? offeredLiveTesting(value.live_testing) : (installedComponents.has("workflow.live_tools") ? { provider: "hoi4_live_tools" } : undefined),
       portraitPipeline: value.portrait_provider ? {
         enabled: value.portrait_enabled !== false,
         provider: value.portrait_provider,
@@ -960,6 +962,36 @@ export default function App() {
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, [state.screen]);
+
+  // Update and repair: the installed Tripo route is whether a supported
+  // client's MCP file holds a tripo entry. Read it once per project folder.
+  const tripoProjectRoot = state.identity.projectRoot;
+  const tripoInstalled = state.existingInstallationDetected === true
+    && state.installedWorkflow3dState !== undefined
+    && state.installedWorkflow3dState !== "not_selected"
+    && state.installedWorkflow3dState !== "unsupported_platform";
+  const tripoReadFor = state.tripoRouteReadFor;
+  const tripoSupportedKey = tripoClients(state).supported.join(",");
+  // A route chosen for, or read from, one project folder says nothing about
+  // another: a new folder starts from the default and its own files again.
+  const tripoRouteRoot = useRef(tripoProjectRoot);
+  useEffect(() => {
+    if (tripoRouteRoot.current === tripoProjectRoot) return;
+    tripoRouteRoot.current = tripoProjectRoot;
+    setState(withoutTripoRoute);
+  }, [tripoProjectRoot]);
+  useEffect(() => {
+    if (!tripoInstalled || !tripoProjectRoot || tripoReadFor === tripoProjectRoot || !isTauriRuntime()) return;
+    let cancelled = false;
+    const clientIds = tripoSupportedKey ? tripoSupportedKey.split(",") : [];
+    void tripoMcpStatus(tripoProjectRoot, clientIds).then((result) => {
+      if (cancelled || !result.value) return;
+      setState((current) => current.identity.projectRoot === tripoProjectRoot
+        ? { ...current, tripoRoute: installedTripoRoute(result.value ?? []), tripoRouteReadFor: tripoProjectRoot }
+        : current);
+    });
+    return () => { cancelled = true; };
+  }, [tripoInstalled, tripoProjectRoot, tripoReadFor, tripoSupportedKey]);
 
   const update = (patch: Partial<WizardState>) => setState((current) => {
     const overrides = new Set(current.identityOverrides ?? []);
@@ -1532,7 +1564,6 @@ export default function App() {
   };
   const startMaintenance = async (mode: "update" | "repair" | "reinstall" | "remove") => {
     if (maintenancePending) return;
-    if (mode !== "remove" && !liveTestingSelectionValid(state)) { update({ transactionError: "Review the live testing distribution name or SSH host alias." }); return; }
     setMaintenancePending(true);
     update({ transactionError: "Preparing the review…" });
     try {
@@ -1584,7 +1615,7 @@ export default function App() {
           : []),
       ]
       : [];
-    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined);
+    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined);
     const plan = planResult.value;
     if (!plan) {
       update({ transactionError: planResult.error ? `The maintenance plan is unavailable: ${planResult.error}` : "The maintenance plan is unavailable. Nothing was changed." });
@@ -1888,7 +1919,7 @@ export default function App() {
     <div className="app-shell">
       <header className="titlebar">
         <img className="brand-mark" src={appIcon} alt="" aria-hidden="true" />
-        <span className="brand-name">HOI4 Mod Setup</span>
+        <span className="brand-name">HOI4 Agentic Setup</span>
         {appUpdate && <div className="app-update" role="status" aria-live="polite">
           <span className="app-update-message">{appUpdateMessage}</span>
           {appUpdateState === "error" && <button className="button update-button" type="button" onClick={() => void applyAppUpdate()}>
@@ -1962,6 +1993,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
     </div>
     <footer className="footer-bar">
       <span className="footer-note" role={state.transactionError ? "alert" : undefined}>{footerNote(screen, state)}{showDiagnosticsCopy(state) && <CopyDiagnosticsButton />}</span>
+      <ExternalLink className="footer-discord" href={DISCORD.url}>{DISCORD.label} <span aria-hidden="true">↗</span></ExternalLink>
       <div className="footer-actions">
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
         {showBack && <button className="button secondary" onClick={onBack}>Back</button>}
@@ -2237,7 +2269,7 @@ function canAdvanceFromScreen(
         && !selection.additional.includes(selection.primary)
         && imageGenerationReady(state);
     }
-    case "live-testing": return liveTestingSelectionValid(state);
+    case "live-testing": return true;
     case "image-generation":
       return imageGenerationReady(state);
     case "components":
@@ -2252,7 +2284,7 @@ function canAdvanceFromScreen(
       return true;
     case "dry-run":
       // Install refuses before any change while Node.js is missing, so the button says so by staying off.
-      return Boolean(state.plan) && !state.plan?.conflicts.some((conflict) => !conflict.selected) && !missingSetupRequirements(state).some((item) => item.id === "node.hoi4_agent_tools");
+      return Boolean(state.plan) && !state.plan?.conflicts.some((conflict) => !conflict.selected) && !missingSetupRequirements(state).some((item) => item.id === "node.hoi4_agent_tools" || item.id === "git.project");
     case "install":
       return state.installProgress >= 100;
     case "recovery":
@@ -2625,7 +2657,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
     {state.aiProvider === "local" && <p className="muted provider-help">Enter the address shown by your local model app. No online account is needed.</p>}
     <div className="button-row"><button type="button" className="button secondary" onClick={() => void connectProvider()} disabled={!state.aiModel.trim() || !state.aiEndpoint.trim() || (profile?.requires_credential === true && !aiKeyDraft.trim() && !state.aiAccount?.authenticated)}>{state.aiAccount?.authenticated ? `Check ${selectedLabel}` : `Connect ${selectedLabel}`}</button>{state.aiAccount?.authenticated && profile?.requires_credential && <button type="button" className="text-button" onClick={() => void removeProviderCredential()}>Disconnect</button>}</div>
     {state.aiAccount && <p className="callout" role="status">{providerStatus}</p>}
-  </>}</div></details>{state.aiProvider === "free" && <p className="muted provider-help provider-free-note">HOI4 Mod Setup sends the request through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit.</p>}</section>
+  </>}</div></details>{state.aiProvider === "free" && <p className="muted provider-help provider-free-note">HOI4 Agentic Setup sends the request through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit.</p>}</section>
   <section><div className="section-label">Already set up with this app?</div><div className="panel recent-list"><p className="muted">Update, repair or recover a project this app installed. No AI needed.</p><button type="button" className="button secondary" onClick={() => update({ ...clearedContext(state), screen: "identity", mode: "existing", recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined })}>Manage an existing project</button></div></section></div>;
 }
 
@@ -3245,7 +3277,7 @@ function providerSupportsComponent(component: ManifestComponentPreview, componen
 }
 
 function componentRecommendationLabel(value: ComponentRecommendation["recommendation"]): string {
-  return value === "required" ? "Required" : value === "recommended" ? "Recommended" : "Not recommended";
+  return value === "required" ? "Required" : "Recommended";
 }
 
 function meshWorkflowAvailable(state: WizardState): boolean {
@@ -3369,41 +3401,40 @@ export function imageGenerationComponentIds(selection: ImageGenerationSelection,
     .filter((componentId): componentId is string => Boolean(componentId))));
 }
 
-export function liveTestingSelectionValid(state: WizardState): boolean {
-  const selection = state.liveTesting;
-  if (!selection || selection.provider !== "clausewitz_mcp") return true;
-  if (currentUiPlatform() === "linux") return true;
-  if (selection.wsl_distribution && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(selection.wsl_distribution)) return false;
-  return currentUiPlatform() !== "macos" || !selection.linux_ready || /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(selection.ssh_host);
+const OFFERED_LIVE_TESTING = ["hoi4_live_tools", "none"];
+
+/** A project written by an earlier release can record a live testing option that no longer exists. It reads as "none". */
+export function offeredLiveTesting(selection: LiveTestingSelection): LiveTestingSelection {
+  return { provider: OFFERED_LIVE_TESTING.includes(selection.provider) ? selection.provider : "none" };
 }
 
 export function LiveTestingSetup({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const catalog = state.manifestPreview?.live_testing;
-  const selection = state.liveTesting;
-  const provider = catalog?.providers.find((item) => item.id === selection.provider);
-  const save = (patch: Partial<LiveTestingSelection>) => {
-    const next = { ...selection, ...patch };
-    const selectedComponents = next.provider === "none"
-      ? state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools")
-      : Array.from(new Set([
-        ...state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"),
-        "workflow.live_testing",
-        ...(next.provider === "hoi4_live_tools" ? ["workflow.live_tools"] : []),
-      ]));
-    const maintenanceOptionalSelections = next.provider === "none"
-      ? (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools")
-      : next.provider === "hoi4_live_tools"
-        ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_tools"]))
-        : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_tools");
+  const selection = offeredLiveTesting(state.liveTesting);
+  const platform = currentUiPlatform();
+  const row = (id: string) => catalog?.providers.find((item) => item.id === id);
+  // The source says where HOI4 Live Tools runs. Without a catalog, Setup's own list applies.
+  const liveToolsSupported = row("hoi4_live_tools")?.supported_platforms.some((name) => name === "all" || name === platform) ?? (platform === "windows" || platform === "macos");
+  const choices = [
+    { id: "none", title: row("none")?.display_name ?? "Off", description: row("none")?.description ?? "Test the game by hand. Setup registers no live testing server." },
+    { id: "hoi4_live_tools", title: row("hoi4_live_tools")?.display_name ?? "HOI4 Live Tools", description: row("hoi4_live_tools")?.description ?? "Game interface, console, log and save tools for your coding clients." },
+  ];
+  const provider = row(selection.provider);
+  const save = (next: LiveTestingSelection) => {
+    const withoutLive = state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools");
+    const selectedComponents = next.provider === "none" ? withoutLive : Array.from(new Set([...withoutLive, "workflow.live_testing", "workflow.live_tools"]));
+    const maintenanceOptionalSelections = next.provider === "hoi4_live_tools"
+      ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_tools"]))
+      : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools");
     update({ liveTesting: next, liveTestingVisited: state.liveTestingVisited || state.screen === "live-testing", plan: undefined, transactionError: undefined,
       selectedComponents,
       maintenanceOptionalSelections,
     });
   };
-  return <div className="stack narrow"><section className="panel form-panel workflow-provider-panel"><PanelTitle title="Live testing provider" />{catalog ? <div className="radio-row" role="radiogroup" aria-label="Live testing provider">{catalog.providers.map((item) => <label className="radio-option" key={item.id}><input type="radio" name="live-testing-provider" disabled={item.id !== "none" && !item.supported_platforms.some((platform) => platform === "all" || platform === currentUiPlatform())} checked={selection.provider === item.id} onChange={() => save({ provider: item.id, linux_ready: false })} /><span><strong>{item.display_name}</strong><small>{item.description}</small></span></label>)}</div> : <p className="muted">Live testing providers are unavailable in this source version.</p>}
-    {selection.provider === "clausewitz_mcp" && <div className="workflow-provider-fields"><p className="muted">Clausewitz MCP by <ExternalLink href="https://github.com/smerss/Clausewitz-MCP">smerss</ExternalLink> currently supports native Linux HOI4 1.19.2 only. Prepare the Linux game and server separately.</p><p className="muted">{currentUiPlatform() === "linux" ? "Clausewitz MCP runs directly on Linux. No WSL, virtual machine, or SSH environment is needed." : currentUiPlatform() === "macos" ? "Use a Linux machine or virtual machine through SSH." : "Use a Linux game and server in WSL."} <ExternalLink href="https://github.com/klimPaskov/hoi4-mod-setup/blob/main/docs/LIVE_TESTING_LINUX.md">Linux setup guide</ExternalLink></p><label className="radio-option"><input type="checkbox" checked={selection.linux_ready} onChange={(event) => save({ linux_ready: event.target.checked })} /><span>I confirm a compatible Linux game and Clausewitz MCP server are ready</span></label>{currentUiPlatform() === "linux" ? null : currentUiPlatform() === "macos" ? <Field label="SSH host alias" value={selection.ssh_host} onChange={(ssh_host) => save({ ssh_host })} placeholder="Linux host alias from your SSH configuration" /> : <Field label="WSL distribution (optional)" value={selection.wsl_distribution} onChange={(wsl_distribution) => save({ wsl_distribution })} placeholder="Ubuntu" />}<p className="muted">{selection.linux_ready ? "Setup will register the selected route after reviewing the plan." : "Configure later: setup records a to-do and does not register the server."}</p>{!liveTestingSelectionValid(state) && <p role="alert">Use a safe distribution name or SSH host alias; a ready SSH route requires its alias.</p>}</div>}
-    {selection.provider === "hoi4_live_tools" && <p className="muted">Experimental, slower, and not fully tested. Runs on Windows and macOS; Setup installs it for the current user and registers it for the selected clients.</p>}
-    {provider && <details><summary>Requirements and guidance</summary><div className="manifest-details">{[...provider.requirements, ...provider.guidance].map((text, index) => <span key={index}>{text}</span>)}{provider.supported_game_version && <span>Supported game version: {provider.supported_game_version}</span>}{provider.attribution && <span>By {provider.attribution.author}; license: {provider.attribution.license}</span>}</div></details>}
+  return <div className="stack narrow"><section className="panel form-panel workflow-provider-panel"><PanelTitle title="Live testing" /><div className="radio-row" role="radiogroup" aria-label="Live testing provider">{choices.map((item) => <label className="radio-option" key={item.id}><input type="radio" name="live-testing-provider" disabled={item.id === "hoi4_live_tools" && !liveToolsSupported} checked={selection.provider === item.id} onChange={() => save({ provider: item.id })} /><span><strong>{item.title}</strong><small>{item.description}</small></span></label>)}</div>
+    {!liveToolsSupported && <p className="muted">HOI4 Live Tools is not available on this system.</p>}
+    {selection.provider === "hoi4_live_tools" && <p className="muted">Setup installs it for the current user and registers it for the selected clients.</p>}
+    {provider && provider.id === "hoi4_live_tools" && <details><summary>Requirements and guidance</summary><div className="manifest-details">{[...provider.requirements, ...provider.guidance].map((text, index) => <span key={index}>{text}</span>)}</div></details>}
   </section></div>;
 }
 
@@ -3730,10 +3761,10 @@ export function Components({ state, update }: { state: WizardState; update: (pat
     setManifestRetrying(true);
     setManifestRequest((request) => request + 1);
   };
-  const recommendations = componentRecommendationsFromAnalysis(state.codexAnalysis, state.semanticComponentRecommendations);
+  const recommendations = componentRecommendationsFromAnalysis(state.codexAnalysis, state.semanticComponentRecommendations).filter((item) => item.recommendation !== "not_recommended");
   const selectedVisible = visibleRows.filter((component) => component.selected);
   const customizeOpen = Boolean(state.existingInstallationDetected || visibleRows.some((component) => component.state === "blocked"));
-  return <div className="stack narrow"><section className="panel component-summary"><div className="component-summary-head"><h2 className="panel-title">Recommended setup</h2>{manifest && <Status label={`${selectedVisible.length} of ${visibleRows.length} parts`} tone="info" />}</div>{manifest && <p className="component-summary-list">{selectedVisible.map((component) => component.title).join(", ")}</p>}{recommendations.length > 0 && manifest && <section className="component-recommendation-summary" aria-labelledby="component-recommendation-title"><h3 id="component-recommendation-title" className="component-recommendation-title">Setup assistant recommendations</h3><p className="muted">Suggestions only. They do not change the parts above.</p><div className="manifest-details">{recommendations.map((recommendation) => { const component = manifest.components.find((candidate) => candidate.id === recommendation.component_id); return <div className="component-recommendation-row" key={recommendation.component_id}><div className="proposal-heading"><strong>{component?.display_name ?? recommendation.component_id}</strong><Status label={componentRecommendationLabel(recommendation.recommendation)} tone={recommendation.recommendation === "not_recommended" ? "muted" : recommendation.recommendation === "required" ? "review" : "info"} /></div><span>{recommendation.reason}</span></div>; })}</div></section>}{manifest ? <details className="component-customize" open={customizeOpen || undefined}><summary>Customize parts</summary>{visibleRows.map((component) => <button type="button" key={component.id} className="component-row" onClick={() => toggle(component.id)} aria-pressed={component.selected} aria-disabled={component.required || component.state === "blocked" || undefined} disabled={component.required || component.state === "blocked"}><span className={`checkbox ${component.selected ? "checked" : ""}`}>{component.selected ? "✓" : ""}</span><span><strong>{component.title}</strong><small>{component.detail}</small></span><span className="size">{component.size}</span></button>)}</details> : null}{manifestFailed || manifestRetrying ? <div className="callout block" role={manifestRetrying ? "status" : "alert"}><span>{manifestMessage}</span><button type="button" className="button secondary" aria-disabled={manifestRetrying || undefined} aria-busy={manifestRetrying || undefined} onClick={retryManifest}>{manifestRetrying ? "Loading components…" : "Retry loading components"}</button></div> : <p className={manifest ? "visually-hidden" : "muted component-loading"} role="status" tabIndex={-1} ref={manifestStatusRef}>{manifestMessage}</p>}<details><summary>Dependencies and file list</summary>{manifest ? <div className="manifest-details">{manifest.components.map((component) => <div key={component.id}><strong>{component.display_name}</strong><span>{component.dependencies.length ? `Requires ${component.dependencies.join(", ")}` : "No additional components required"}</span><small>Platforms: {component.platforms.join(", ")}</small><small>{component.expected_files.length === 1 ? "1 file" : `${component.expected_files.length} files`} · destination: {component.destination.path}</small>{component.expected_files.map((file) => <small className="manifest-file-path" key={`${component.id}-${file.path}`}>{file.path}</small>)}</div>)}</div> : <p className="muted">Dependencies appear after the components load.</p>}</details><details><summary>Choose source version</summary><label className="field"><span className="field-label">Version</span><select className="text-input" value={state.sourceMode} onChange={(event) => update({ sourceMode: event.target.value as WizardState["sourceMode"], pinnedRef: "", manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })}><option value="latest">Latest</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option></select></label>{state.sourceMode !== "latest" && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => update({ pinnedRef: value, manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })} mono placeholder={state.sourceMode === "pinned_commit" ? "40-character commit" : "v1.0.0"} />}</details><p className="component-source">From <ExternalLink href="https://github.com/klimPaskov/Agentic-HOI4-Modding">Agentic HOI4 Modding <span aria-hidden="true">↗</span></ExternalLink>. The download size appears before installation.</p></section></div>;
+  return <div className="stack narrow"><section className="panel component-summary"><div className="component-summary-head"><h2 className="panel-title">Recommended setup</h2>{manifest && <Status label={`${selectedVisible.length} of ${visibleRows.length} parts`} tone="info" />}</div>{manifest && <p className="component-summary-list">{selectedVisible.map((component) => component.title).join(", ")}</p>}{recommendations.length > 0 && manifest && <section className="component-recommendation-summary" aria-labelledby="component-recommendation-title"><h3 id="component-recommendation-title" className="component-recommendation-title">Setup assistant recommendations</h3><p className="muted">Suggestions only. They do not change the parts above.</p><div className="manifest-details">{recommendations.map((recommendation) => { const component = manifest.components.find((candidate) => candidate.id === recommendation.component_id); return <div className="component-recommendation-row" key={recommendation.component_id}><div className="proposal-heading"><strong>{component?.display_name ?? recommendation.component_id}</strong><Status label={componentRecommendationLabel(recommendation.recommendation)} tone={recommendation.recommendation === "required" ? "review" : "info"} /></div><span>{recommendation.reason}</span></div>; })}</div></section>}{manifest ? <details className="component-customize" open={customizeOpen || undefined}><summary>Customize parts</summary>{visibleRows.map((component) => <button type="button" key={component.id} className="component-row" onClick={() => toggle(component.id)} aria-pressed={component.selected} aria-disabled={component.required || component.state === "blocked" || undefined} disabled={component.required || component.state === "blocked"}><span className={`checkbox ${component.selected ? "checked" : ""}`}>{component.selected ? "✓" : ""}</span><span><strong>{component.title}</strong><small>{component.detail}</small></span><span className="size">{component.size}</span></button>)}</details> : null}{manifestFailed || manifestRetrying ? <div className="callout block" role={manifestRetrying ? "status" : "alert"}><span>{manifestMessage}</span><button type="button" className="button secondary" aria-disabled={manifestRetrying || undefined} aria-busy={manifestRetrying || undefined} onClick={retryManifest}>{manifestRetrying ? "Loading components…" : "Retry loading components"}</button></div> : <p className={manifest ? "visually-hidden" : "muted component-loading"} role="status" tabIndex={-1} ref={manifestStatusRef}>{manifestMessage}</p>}<details><summary>Dependencies and file list</summary>{manifest ? <div className="manifest-details">{manifest.components.map((component) => <div key={component.id}><strong>{component.display_name}</strong><span>{component.dependencies.length ? `Requires ${component.dependencies.join(", ")}` : "No additional components required"}</span><small>Platforms: {component.platforms.join(", ")}</small><small>{component.expected_files.length === 1 ? "1 file" : `${component.expected_files.length} files`} · destination: {component.destination.path}</small>{component.expected_files.map((file) => <small className="manifest-file-path" key={`${component.id}-${file.path}`}>{file.path}</small>)}</div>)}</div> : <p className="muted">Dependencies appear after the components load.</p>}</details><details><summary>Choose source version</summary><label className="field"><span className="field-label">Version</span><select className="text-input" value={state.sourceMode} onChange={(event) => update({ sourceMode: event.target.value as WizardState["sourceMode"], pinnedRef: "", manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })}><option value="latest">Latest</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option></select></label>{state.sourceMode !== "latest" && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => update({ pinnedRef: value, manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })} mono placeholder={state.sourceMode === "pinned_commit" ? "40-character commit" : "v1.0.0"} />}</details><p className="component-source">From <ExternalLink href="https://github.com/klimPaskov/Agentic-HOI4-Modding">Agentic HOI4 Modding <span aria-hidden="true">↗</span></ExternalLink>. The download size appears before installation.</p></section></div>;
 }
 
 export function Workflows({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
@@ -3758,13 +3789,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
   );
   const setWorkflow = (id: string, checked: boolean, patch: Partial<WizardState>) => {
     const isLiveTools = id === "workflow.live_tools";
-    const liveTesting = isLiveTools
-      ? {
-        ...state.liveTesting,
-        provider: checked ? "hoi4_live_tools" : state.liveTesting.provider === "hoi4_live_tools" ? "none" : state.liveTesting.provider,
-        linux_ready: checked ? false : state.liveTesting.linux_ready,
-      }
-      : state.liveTesting;
+    const liveTesting: LiveTestingSelection = { provider: checked ? "hoi4_live_tools" : "none" };
     const selectedComponents = checked
       ? Array.from(new Set([
         ...state.selectedComponents,
@@ -3784,7 +3809,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
         ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), id]))
         : (state.maintenanceOptionalSelections ?? []).filter((componentId) => componentId !== id)
       : state.maintenanceOptionalSelections;
-    update({ ...patch, selectedComponents, maintenanceOptionalSelections, ...(id === "workflow.live_tools" ? { liveTesting } : {}), ...(id === "workflow.live_testing" ? { liveTesting: { ...state.liveTesting, provider: checked ? state.liveTesting.provider === "none" ? "clausewitz_mcp" : state.liveTesting.provider : "none", linux_ready: checked && state.liveTesting.provider !== "none" ? state.liveTesting.linux_ready : false } } : {}) });
+    update({ ...patch, selectedComponents, maintenanceOptionalSelections, ...(id === "workflow.live_tools" ? { liveTesting } : {}) });
   };
   const portrait = state.portraitPipeline ?? DEFAULT_PORTRAIT_PIPELINE;
   const portraitComponents = manifestComponents.filter((component) => ["workflow.portraits.cloud", "workflow.portraits.local", "workflow.portraits.runpod"].includes(component.id));
@@ -3860,11 +3885,134 @@ function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch:
       <span>Tripo gives better, more reliable results and is tested more. No account yet, or want to subscribe?</span>
       <ExternalLink href={tripoSignup.url}>Sign up for Tripo (the maintainer's invite link)</ExternalLink>
     </div>
+    <TripoRouteStep state={state} update={update} />
     <div className="workflow-provider-summary">
       <Status label="Meshy key: optional" tone="info" />
       <span>Meshy is fully supported for every kind of model. Store its key here or later; Setup keeps it in your computer's credential vault.</span>
     </div>
   </div>;
+}
+
+/** The Tripo route sub-step: the MCP route (default) or the website. */
+export function TripoRouteStep({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
+  const { supported, unsupported } = tripoClients(state);
+  const route = effectiveTripoRoute(state);
+  const mcpUnavailable = supported.length === 0;
+  // On a new install the tripo entry exists only after Setup installs, so
+  // the sign-in waits for the last screen. In Update and repair it can
+  // happen here.
+  const installed = state.existingInstallationDetected === true;
+  return <div className="workflow-provider-fields tripo-route" role="group" aria-labelledby="tripo-route-label">
+    <span className="field-label" id="tripo-route-label">How the agent reaches Tripo</span>
+    <div className="radio-row" role="radiogroup" aria-labelledby="tripo-route-label">
+      {TRIPO_ROUTE_OPTIONS.map((option) => {
+        const disabled = option.id === "mcp" && mcpUnavailable;
+        return <label className="radio-option" key={option.id}>
+          <input type="radio" name="tripo-route" value={option.id} checked={route === option.id} disabled={disabled} onChange={() => update({ tripoRoute: option.id })} />
+          <span><strong>{option.label}</strong><small>{option.detail}</small></span>
+        </label>;
+      })}
+    </div>
+    <p className="workflow-resource-note">{TRIPO_COST_NOTE}</p>
+    {unsupported.length > 0 && <ul className="tripo-unsupported" role="list" aria-label="Clients on the website route">
+      {unsupported.map((id) => {
+        const detail = tripoUnsupportedDetail(id);
+        return <li key={id}><strong>{codingEnvironmentLabel(id as CodingEnvironmentId, state.manifestPreview)}</strong> {tripoUnsupportedReason(id)}{detail && <details><summary>Details</summary><small>{detail}</small></details>}</li>;
+      })}
+    </ul>}
+    {route === "website"
+      ? <div className="workflow-provider-summary"><Status label="Website route" tone="info" /><span>{TRIPO_WEBSITE_NOTE}{state.existingInstallationDetected ? " Update removes the tripo entry Setup added. A file you changed since is listed for review instead." : ""}</span></div>
+      : <>
+        <div className="workflow-provider-summary">
+          <Status label="MCP route" tone="info" />
+          <span>Setup adds Tripo&apos;s server <code>{TRIPO_MCP_URL}</code> to each client below and stores no key. {TRIPO_SIGN_IN_WHEN[installed ? "now" : "after"]}</span>
+        </div>
+        <TripoSignIn state={state} when={installed ? "now" : "after"} />
+      </>}
+  </div>;
+}
+
+/** Each ticked client's sign-in line, in the default view, with Check. Check
+ * asks the clients again on every press, so signing in and pressing Check
+ * shows Connected without restarting Setup. `onSignedIn` hears whether at
+ * least one client is connected or confirmed. */
+export function TripoSignIn({ state, when, terminalButton = false, onSignedIn }: { state: WizardState; when: TripoSignInWhen; terminalButton?: boolean; onSignedIn?: (signedIn: boolean) => void }) {
+  const [check, setCheck] = useState<TripoMcpCheck>();
+  const [checkError, setCheckError] = useState<string>();
+  const [checking, setChecking] = useState(false);
+  const projectRoot = state.identity.projectRoot ?? "";
+  const [, setConfirmations] = useState(0);
+  const setConfirmed = (clientId: string, value: boolean) => {
+    setTripoSignInConfirmed(projectRoot, clientId, value);
+    setConfirmations((count) => count + 1);
+  };
+  const { supported } = tripoClients(state);
+  const runCheck = async () => {
+    if (checking) return;
+    setChecking(true);
+    setCheckError(undefined);
+    const result = await tripoMcpCheck(state.identity.projectRoot, supported);
+    setChecking(false);
+    if (result.value) setCheck(result.value);
+    else setCheckError(result.error ?? "The check could not run.");
+  };
+  // Before a new install there is no entry to sign in to, so the Check
+  // waits for the Ready screen.
+  const canCheck = when === "now";
+  const rows = supported.map((id) => {
+    const signIn = TRIPO_SIGN_IN[id];
+    // Clients Setup cannot ask are confirmed by the user instead.
+    const askable = signIn.cliCheck;
+    const result = askable ? check?.clients.find((client) => client.clientId === id) : undefined;
+    const confirmed = !askable && tripoSignInConfirmed(projectRoot, id);
+    const connected = result?.state === "connected";
+    const status = !askable
+      ? confirmed ? { label: "Confirmed", tone: "pass" as const } : { label: "You confirm this one", tone: "muted" as const }
+      : result ? { label: tripoCheckLabel(result.state), tone: tripoCheckTone(result.state) } : undefined;
+    return { id, signIn, askable, result, confirmed, connected, status };
+  });
+  const signedIn = rows.some((row) => row.connected || row.confirmed);
+  useEffect(() => { onSignedIn?.(signedIn); }, [signedIn, onSignedIn]);
+  return <div className="tripo-route tripo-sign-in-panel">
+        <ul className="tripo-sign-in" role="list" aria-label="Sign in to Tripo">
+          {rows.map(({ id, signIn, askable, result, confirmed, connected, status }) => {
+            const label = codingEnvironmentLabel(id as CodingEnvironmentId, state.manifestPreview);
+            const note = result && ["pending_approval", "not_found"].includes(result.state) ? result.detail : undefined;
+            // Once a client is connected its instruction moves into Details.
+            const done = connected || confirmed;
+            return <li key={id} data-client={id}>
+              <span className="tripo-client-head"><strong>{label}</strong>{status && canCheck && <Status label={status.label} tone={status.tone} />}</span>
+              {done && canCheck ? <span className="tripo-ready-line">{`Tripo is ready for ${label}.`}</span> : <TripoSignInText clientId={id} when={when} terminalButton={terminalButton} />}
+              {note && <small className="tripo-client-note">{note}</small>}
+              {!askable && canCheck && <label className="tripo-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(id, event.target.checked)} /> I signed in (Setup cannot ask this client)</label>}
+              <details><summary>Details</summary><ul>
+                {done && canCheck && <li><small><TripoSignInText clientId={id} when={when} terminalButton={terminalButton} /></small></li>}
+                {[...signIn.details, TRIPO_ACCOUNT_NOTE].map((detail) => <li key={detail}><small>{detail}</small></li>)}
+              </ul></details>
+            </li>;
+          })}
+        </ul>
+        {canCheck && <div className="tripo-check-row">
+          <button type="button" className="button secondary" aria-busy={checking || undefined} disabled={checking} onClick={() => void runCheck()}>{checking ? "Checking Tripo…" : "Check"}</button>
+          <small>{TRIPO_CHECK_NOTE}</small>
+        </div>}
+        {checkError && <small className="tripo-note" role="alert">{checkError}</small>}
+        {check && !(check.reachability.reachable && signedIn) && <div className="tripo-reachability" role="status">
+          {check.reachability.reachable
+            ? <small>{TRIPO_REACHABLE_NOTE}</small>
+            : <><Status label="Tripo server not reachable" tone="review" /><small>{check.reachability.detail}</small></>}
+        </div>}
+  </div>;
+}
+
+/** A client's sign-in line, with its command in mono. */
+function TripoSignInText({ clientId, when, terminalButton = false }: { clientId: string; when: TripoSignInWhen; terminalButton?: boolean }) {
+  const line = tripoSignInLine(clientId, when, terminalButton);
+  const command = TRIPO_SIGN_IN[clientId]?.command;
+  const at = command ? line.indexOf(command) : -1;
+  return <span className="tripo-sign-in-line">
+    {at < 0 || !command ? line : <>{line.slice(0, at)}<code>{command}</code>{line.slice(at + command.length)}</>}
+  </span>;
 }
 
 function PortraitProviderSetup({
@@ -4176,6 +4324,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   const [mcpCheck, setMcpCheck] = useState<WorkflowHealthResult>();
   const [openMessage, setOpenMessage] = useState<string>();
   const [openPending, setOpenPending] = useState(false);
+  const [tripoSignedIn, setTripoSignedIn] = useState(false);
   if (state.removalSummary) {
     const { removed, kept } = state.removalSummary;
     return <section className="panel completion-panel" role="status">
@@ -4282,6 +4431,10 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
             <CheckRow label="Super Events workflow" status={superEvents.status} tone={superEvents.tone} /><CheckRow label="Live testing" status={liveStatus} tone={!liveSelected ? "muted" : liveStatus === "To-do" ? "review" : "info"} />
             <CheckRow label="Portrait production" status={!portraitPipeline.enabled ? "Disabled" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "RunPod: set up later" : `${portraitProviderLabel}: ${portraits.status}`} tone={!portraitPipeline.enabled ? "muted" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "info" : portraits.tone} />
           </div>
+          {coreReady && (state.meshSelected || state.selectedComponents.includes("workflow.3d")) && effectiveTripoRoute(state) === "mcp" && <div className="tripo-ready-group" role="group" aria-label="Tripo sign-in">
+            <div className="ready-check-list"><CheckRow label="Tripo sign-in" status={tripoSignedIn ? "Connected" : "Sign-in needed"} tone={tripoSignedIn ? "pass" : "review"} /></div>
+            <div className="workflow-provider-fields"><TripoSignIn state={state} when="now" terminalButton={nativeTerminal} onSignedIn={setTripoSignedIn} /></div>
+          </div>}
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
@@ -4486,6 +4639,7 @@ function PortraitMaintenanceSetup({
     <PanelTitle title="Optional workflows" />
     <ToggleRow label="3D models workflow" detail={meshInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={meshInstalled || state.meshSelected} disabled={meshInstalled} onChange={(checked) => update({ meshSelected: checked })} />
     {state.meshSelected && !meshInstalled && <ThreeDSubSteps state={state} update={update} />}
+    {meshInstalled && <div className="workflow-provider-panel"><TripoRouteStep state={state} update={update} /></div>}
     {state.meshSelected && (!meshInstalled || keyNeedsConfiguration) && <div className="maintenance-key"><p className="muted">A Meshy key is optional for the file repair. Store it now if you want the workflow ready to run.</p><label className="field-label" htmlFor="maintenance-meshy-key">Meshy API key</label><div className="input-with-action"><input id="maintenance-meshy-key" className="text-input" type="password" autoComplete="off" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} /><button type="button" className="input-action" onClick={() => void storeKey()} disabled={!state.meshKeyDraft}>Store</button></div><span className="muted">Stored in the operating-system credential vault.</span></div>}
     <ToggleRow label="Super Events workflow" detail={superEventsInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={superEventsInstalled || state.superEventsSelected} disabled={superEventsInstalled} onChange={(checked) => update({ superEventsSelected: checked })} />
     <ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={portrait.enabled} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
@@ -4566,7 +4720,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section><div className="button-row maintenance-task-actions"><button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button></div></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}<MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="Choose a live-game testing provider" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? [...state.selectedComponents, "workflow.live_testing"] : state.selectedComponents.filter((id) => id !== "workflow.live_testing"), maintenanceOptionalSelections: checked ? [...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing"] : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing"), liveTesting: { ...state.liveTesting, provider: checked ? "clausewitz_mcp" : "none", linux_ready: false }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}<div className="button-row maintenance-task-actions">{state.maintenanceCodexAnalysisRecord?.confirmed_fields.length ? <button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button> : <button type="button" className="button primary" onClick={() => onStartMaintenance("repair")}>Review these changes</button>}</div></fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}<MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}<div className="button-row maintenance-task-actions">{state.maintenanceCodexAnalysisRecord?.confirmed_fields.length ? <button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button> : <button type="button" className="button primary" onClick={() => onStartMaintenance("repair")}>Review these changes</button>}</div></fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more"><button type="button" className="text-button" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="text-button" onClick={() => onStartMaintenance("remove")}>Remove components</button></div></fieldset>;
 }

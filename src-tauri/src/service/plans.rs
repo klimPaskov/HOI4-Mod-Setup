@@ -72,7 +72,23 @@ pub(crate) enum MergedUpdate {
 /// revision the lock recorded), `local` is the file now, `incoming` is the new
 /// source adapted the same way. A file the user has edited since the last
 /// install (`local_modified`) is never changed without review.
+#[cfg(test)]
 pub(crate) fn reconcile_merged_update(
+    base: &[u8],
+    local: &[u8],
+    incoming: &[u8],
+    local_modified: bool,
+) -> MergedUpdate {
+    reconcile_merged_update_for_kind(FileKind::Text, base, local, incoming, local_modified)
+}
+
+/// The same decision for any text-like kind. A TOML or JSON client file (the
+/// Codex `config.toml`, `.mcp.json`) that the package's own setup command
+/// regenerated after the install is not an edit by the user: the lock records
+/// its new hash, so `local_modified` is false. When the new source adapts to the
+/// same bytes as the old one, the file is left exactly as it is.
+pub(crate) fn reconcile_merged_update_for_kind(
+    kind: FileKind,
     base: &[u8],
     local: &[u8],
     incoming: &[u8],
@@ -84,6 +100,11 @@ pub(crate) fn reconcile_merged_update(
     if local_modified {
         return MergedUpdate::NeedsReview;
     }
+    if incoming == base {
+        // Nothing new from the source: keep the file untouched, byte for byte,
+        // instead of re-serializing it through a structured merge.
+        return MergedUpdate::Merged(local.to_vec());
+    }
     let (Ok(base), Ok(local), Ok(incoming)) = (
         std::str::from_utf8(base),
         std::str::from_utf8(local),
@@ -91,7 +112,15 @@ pub(crate) fn reconcile_merged_update(
     ) else {
         return MergedUpdate::NeedsReview;
     };
-    match three_way_merge(base, local, incoming) {
+    let merged = match kind {
+        FileKind::Text => three_way_merge(base, local, incoming),
+        FileKind::Toml => structured_toml_merge(base, local, incoming),
+        FileKind::Json => structured_json_merge(base, local, incoming),
+        FileKind::Binary | FileKind::Symlink | FileKind::Directory => {
+            return MergedUpdate::NeedsReview
+        }
+    };
+    match merged {
         Ok(merged) => MergedUpdate::Merged(merged.into_bytes()),
         Err(_) => MergedUpdate::NeedsReview,
     }
@@ -745,6 +774,61 @@ last
             reconcile_merged_update(OLD.as_bytes(), local.as_bytes(), incoming.as_bytes(), false),
             MergedUpdate::NeedsReview
         );
+    }
+
+    /// Issue 189: the package's setup command rewrites `.codex/config.toml` after the
+    /// install and the lock records the new hash, so the file is unedited. The first
+    /// update must keep it without a conflict.
+    #[test]
+    fn a_regenerated_but_unedited_toml_file_is_kept_without_review() {
+        let base = "[agents]\nmax_depth = 2\n\n[agents.explorer]\nconfig_file = \"agents/explorer.toml\"\n";
+        let regenerated =
+            "[agents.explorer]\nconfig_file = \"agents/explorer.toml\"\n\n[mcp_servers.tools]\ncommand = \"node\"\n\n[agents]\nmax_depth = 2\n";
+        assert_eq!(
+            reconcile_merged_update_for_kind(
+                FileKind::Toml,
+                base.as_bytes(),
+                regenerated.as_bytes(),
+                base.as_bytes(),
+                false
+            ),
+            MergedUpdate::Merged(regenerated.as_bytes().to_vec())
+        );
+        assert_eq!(
+            reconcile_merged_update_for_kind(
+                FileKind::Json,
+                b"{\"a\":1}",
+                b"{\"a\": 1,\n \"b\": 2}",
+                b"{\"a\":1}",
+                false
+            ),
+            MergedUpdate::Merged(b"{\"a\": 1,\n \"b\": 2}".to_vec())
+        );
+    }
+
+    #[test]
+    fn a_regenerated_toml_file_takes_new_source_keys_through_a_structured_merge() {
+        let base = "[agents]\nmax_depth = 2\n";
+        let local = "[agents]\nmax_depth = 2\n\n[mcp_servers.tools]\ncommand = \"node\"\n";
+        let incoming = "[agents]\nmax_depth = 2\nmax_threads = 24\n";
+        match reconcile_merged_update_for_kind(
+            FileKind::Toml,
+            base.as_bytes(),
+            local.as_bytes(),
+            incoming.as_bytes(),
+            false,
+        ) {
+            MergedUpdate::Merged(bytes) => {
+                let value: toml::Value =
+                    toml::from_str(std::str::from_utf8(&bytes).unwrap()).unwrap();
+                assert_eq!(value["agents"]["max_threads"].as_integer(), Some(24));
+                assert_eq!(
+                    value["mcp_servers"]["tools"]["command"].as_str(),
+                    Some("node")
+                );
+            }
+            other => panic!("expected a clean merge, got {other:?}"),
+        }
     }
 
     #[test]

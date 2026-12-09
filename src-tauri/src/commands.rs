@@ -1099,6 +1099,10 @@ fn codex_user_error(error: AppError) -> String {
     }
 }
 
+/// The product name people see. Install paths and package names still use
+/// `productName` from `tauri.conf.json`; see `run`.
+pub const PRODUCT_DISPLAY_NAME: &str = "HOI4 Agentic Setup";
+
 pub fn run() {
     // Verify the setup-assistant clients' signatures in the background while
     // the first screen renders. Platform signature checks of these large
@@ -1108,6 +1112,16 @@ pub fn run() {
         crate::claude_code::warm_executable();
         let _ = find_codex_executable();
     });
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    // `productName` stays "HOI4 Mod Setup": the installers derive the install
+    // folder, registry keys, shortcuts, and package names from it, and the
+    // updater must find the existing install. The macOS app menu (About, Hide,
+    // Quit) reads this name, so it shows the current product name instead.
+    #[cfg(target_os = "macos")]
+    {
+        context.package_info_mut().name = PRODUCT_DISPLAY_NAME.into();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1174,6 +1188,8 @@ pub fn run() {
             meshy_credential_status,
             remove_meshy_credential,
             run_3d_health_check,
+            tripo_mcp_status,
+            tripo_mcp_check,
             inspect_local_portrait_provider,
             install_local_portrait_workflows,
             run_mcp_health_check,
@@ -1198,14 +1214,14 @@ pub fn run() {
             open_in_codex,
             open_in_coding_environment,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running HOI4 Mod Setup");
+        .run(context)
+        .expect("error while running HOI4 Agentic Setup");
 }
 
 #[tauri::command(async)]
 fn app_info() -> Value {
     serde_json::json!({
-        "product": "HOI4 Mod Setup",
+        "product": PRODUCT_DISPLAY_NAME,
         "source_repository": crate::source::SOURCE_REPOSITORY,
         "manifest": crate::source::MANIFEST_PATH,
         "supported_platforms": ["windows", "macos", "linux"],
@@ -1246,7 +1262,7 @@ async fn app_update_install(app: tauri::AppHandle) -> Result<(), String> {
         .check()
         .await
         .map_err(|_| "The update service could not be reached.".to_string())?
-        .ok_or_else(|| "HOI4 Mod Setup is already up to date.".to_string())?;
+        .ok_or_else(|| "HOI4 Agentic Setup is already up to date.".to_string())?;
     update
         .download_and_install(|_, _| {}, || {})
         .await
@@ -1870,8 +1886,6 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://github.com/klimPaskov/HOI4-Mod-Setup",
         "https://github.com/klimPaskov/comfyui-hoi4-portraits",
         "https://chatgpt.com",
-        "https://github.com/smerss/Clausewitz-MCP",
-        "https://github.com/klimPaskov/hoi4-mod-setup/blob/main/docs/LIVE_TESTING_LINUX.md",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md",
         "https://developers.openai.com/api/docs/guides/image-generation/",
@@ -3424,10 +3438,35 @@ fn python_requirement(check: Result<PathBuf, McpPython>) -> SetupRequirement {
     }
 }
 
+const GIT_REQUIREMENT_ID: &str = "git.project";
+
+fn git_requirement(found: Option<PathBuf>) -> SetupRequirement {
+    let (status, detail) = match found {
+        Some(path) => ("ready", format!("Git was found ({}).", path.display())),
+        None => (
+            "missing",
+            "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it.".to_string(),
+        ),
+    };
+    SetupRequirement {
+        id: GIT_REQUIREMENT_ID.into(),
+        label: "Git".into(),
+        status: status.into(),
+        detail,
+    }
+}
+
 /// Tools the plan's post-install setup runs need. Nothing here changes the
 /// project; it only reports what the installation would fail on.
 fn setup_requirements(plan: &InstallationPlan) -> Vec<SetupRequirement> {
     let mut requirements = Vec::new();
+    if plan
+        .git_setup
+        .as_ref()
+        .is_some_and(|git| !matches!(git.mode, hoi4_setup_core::models::GitMode::Skip))
+    {
+        requirements.push(git_requirement(crate::git::find_git_executable().ok()));
+    }
     if mcp_bootstrap_runs(plan) {
         requirements.push(python_requirement(mcp_bootstrap_python()));
     }
@@ -4084,6 +4123,57 @@ fn mcp_client_launch(
     // server supplies its own `NodeRuntime` through the service.
     let node = NodeRuntime::desktop(platform)?;
     launch_with_node(target, platform, node.as_ref())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TripoMcpCheck {
+    reachability: crate::tripo_check::Reachability,
+    clients: Vec<crate::tripo_check::ClientCheck>,
+}
+
+/// An existing project folder for the Tripo commands, or `None` for a mod
+/// folder Setup has not created yet.
+fn tripo_project_root(project_root: Option<String>) -> Result<Option<PathBuf>, String> {
+    let Some(project_root) = project_root.filter(|root| !root.trim().is_empty()) else {
+        return Ok(None);
+    };
+    let (root, exists) =
+        validate_project_root_or_destination(Path::new(&project_root)).map_err(command_error)?;
+    Ok(exists.then_some(root))
+}
+
+/// The selected clients whose project MCP file already holds a `tripo`
+/// entry, so Update and repair shows the installed Tripo route.
+#[tauri::command(async)]
+async fn tripo_mcp_status(
+    project_root: Option<String>,
+    client_ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    run_blocking_command("tripo-mcp-status", move || {
+        Ok(match tripo_project_root(project_root)? {
+            Some(root) => crate::tripo_check::configured_clients(&root, &client_ids),
+            None => Vec::new(),
+        })
+    })
+    .await
+}
+
+/// The two-level Tripo MCP check: Setup's own reachability request, then
+/// each client's read-only list command where one exists.
+#[tauri::command(async)]
+async fn tripo_mcp_check(
+    project_root: Option<String>,
+    client_ids: Vec<String>,
+) -> Result<TripoMcpCheck, String> {
+    run_blocking_command("tripo-mcp-check", move || {
+        let root = tripo_project_root(project_root)?;
+        Ok(TripoMcpCheck {
+            reachability: crate::tripo_check::probe(hoi4_setup_core::tripo_mcp::SERVER_URL),
+            clients: crate::tripo_check::check_clients(root.as_deref(), &client_ids),
+        })
+    })
+    .await
 }
 
 #[tauri::command(async)]
@@ -5531,6 +5621,7 @@ async fn build_maintenance_plan(
     live_testing: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
     mesh_motion_library: Option<bool>,
+    tripo_route: Option<String>,
 ) -> Result<InstallationPlan, String> {
     run_maintenance_command(move || {
         build_maintenance_plan_blocking(
@@ -5546,9 +5637,174 @@ async fn build_maintenance_plan(
             live_testing,
             update_source,
             mesh_motion_library,
+            tripo_route,
         )
     })
     .await
+}
+
+/// The Tripo route a maintenance plan applies to client MCP files: the user's
+/// choice while the 3D workflow stays installed, otherwise nothing (a full
+/// removal takes the entry out with the installer's other routes).
+fn maintenance_tripo_route(
+    mode: &str,
+    maintenance_components: &[String],
+    choice: Option<&str>,
+) -> Option<bool> {
+    if mode == "remove" || !maintenance_components.iter().any(|id| id == "workflow.3d") {
+        return None;
+    }
+    match choice {
+        Some("mcp") => Some(true),
+        Some("website") => Some(false),
+        _ => None,
+    }
+}
+
+/// True when a client MCP file Setup merged, and the user has not edited
+/// since, differs from the update's result only by the Tripo route the user
+/// chose. The `tripo` entry is Setup's own, so that switch is applied without
+/// a file review. A file the user edited still goes to review.
+fn tripo_route_switch_applies(
+    operation: &PlanOperation,
+    local: Option<&[u8]>,
+    incoming: &[u8],
+    coding_environments: &CodingEnvironmentSelection,
+    route: Option<bool>,
+) -> bool {
+    is_image_generation_client_config_path(&operation.destination)
+        && operation.action == OperationAction::Skip
+        && operation.local_state == LocalState::Unmodified
+        && matches!(
+            operation.resolution.as_deref(),
+            None | Some("merged_base_required")
+        )
+        && !operation.external
+        && local.is_some_and(|local| {
+            operation.local_sha256.as_deref() == Some(sha256_bytes(local).as_str())
+                && hoi4_setup_core::tripo_mcp::is_only_route_change(
+                    local,
+                    incoming,
+                    &operation.destination,
+                    coding_environments,
+                    route,
+                )
+        })
+}
+
+#[cfg(test)]
+mod maintenance_tripo_route_tests {
+    use super::{maintenance_tripo_route, tripo_route_switch_applies};
+    use crate::models::{
+        CodingEnvironmentSelection, LocalState, ManifestPlatform, OperationAction, Ownership,
+        PlanOperation, RollbackAction,
+    };
+    use crate::security::sha256_bytes;
+
+    fn merged_mcp_file(local: &[u8], state: LocalState) -> PlanOperation {
+        PlanOperation {
+            id: "update-00001".into(),
+            component_id: "core.agents".into(),
+            ownership: Some(Ownership::Merged),
+            location_scope: Some("project".into()),
+            action: OperationAction::Skip,
+            source_path: Some(".mcp.json".into()),
+            destination: ".mcp.json".into(),
+            source_sha256: Some("a".repeat(64)),
+            source_size: Some(1),
+            platform: Some(ManifestPlatform::All),
+            executable: false,
+            result_sha256: None,
+            base_sha256: Some("c".repeat(64)),
+            local_sha256: Some(sha256_bytes(local)),
+            local_state: state,
+            resolution: Some("merged_base_required".into()),
+            external: false,
+            rollback: RollbackAction::RestoreBackup,
+            external_parent_identity: None,
+        }
+    }
+
+    #[test]
+    fn switching_to_the_website_removes_the_entry_setup_merged_without_a_review() {
+        let selection = CodingEnvironmentSelection {
+            primary: "claude_code".into(),
+            additional: Vec::new(),
+        };
+        let local = b"{\"mcpServers\":{\"mine\":{\"command\":\"x\"},\"tripo\":{\"type\":\"http\",\"url\":\"https://msapi.tripo3d.ai/mcp\"}}}";
+        let website = hoi4_setup_core::tripo_mcp::adapt_client_config(
+            local,
+            ".mcp.json",
+            &selection,
+            Some(false),
+        )
+        .unwrap();
+        let operation = merged_mcp_file(local, LocalState::Unmodified);
+        assert!(tripo_route_switch_applies(
+            &operation,
+            Some(local),
+            &website,
+            &selection,
+            Some(false)
+        ));
+        // A file the user edited since Setup merged it stays in review.
+        let edited = merged_mcp_file(local, LocalState::Modified);
+        assert!(!tripo_route_switch_applies(
+            &edited,
+            Some(local),
+            &website,
+            &selection,
+            Some(false)
+        ));
+        // Any other change in the update also keeps the review.
+        let other = b"{\"mcpServers\":{\"mine\":{\"command\":\"y\"}}}";
+        assert!(!tripo_route_switch_applies(
+            &operation,
+            Some(local),
+            other,
+            &selection,
+            Some(false)
+        ));
+        // A file that changed on disk after planning is not trusted.
+        assert!(!tripo_route_switch_applies(
+            &operation,
+            Some(b"{}"),
+            &website,
+            &selection,
+            Some(false)
+        ));
+        // No route choice in this plan: nothing to switch.
+        assert!(!tripo_route_switch_applies(
+            &operation,
+            Some(local),
+            &website,
+            &selection,
+            None
+        ));
+    }
+
+    #[test]
+    fn the_choice_applies_only_while_the_3d_workflow_stays_installed() {
+        let with_3d = vec!["core.agents".to_string(), "workflow.3d".to_string()];
+        let without_3d = vec!["core.agents".to_string()];
+        assert_eq!(
+            maintenance_tripo_route("repair", &with_3d, Some("mcp")),
+            Some(true)
+        );
+        assert_eq!(
+            maintenance_tripo_route("update", &with_3d, Some("website")),
+            Some(false)
+        );
+        assert_eq!(maintenance_tripo_route("repair", &with_3d, None), None);
+        assert_eq!(
+            maintenance_tripo_route("repair", &without_3d, Some("mcp")),
+            None
+        );
+        assert_eq!(
+            maintenance_tripo_route("remove", &with_3d, Some("mcp")),
+            None
+        );
+    }
 }
 
 async fn run_maintenance_command<T, F>(work: F) -> Result<T, String>
@@ -5576,10 +5832,19 @@ fn build_maintenance_plan_blocking(
     live_testing_value: Option<Value>,
     update_source: Option<UpdateSourceSelection>,
     motion_library: Option<bool>,
+    tripo_route_choice: Option<String>,
 ) -> Result<InstallationPlan, AppError> {
     if update_source.is_some() && mode != "update" {
         return Err(AppError::InvalidInput(
             "Only Update can change the source policy".into(),
+        ));
+    }
+    if tripo_route_choice
+        .as_deref()
+        .is_some_and(|route| !matches!(route, "mcp" | "website"))
+    {
+        return Err(AppError::InvalidInput(
+            "the Tripo route must be mcp or website".into(),
         ));
     }
     let root =
@@ -5596,11 +5861,15 @@ fn build_maintenance_plan_blocking(
     let lock = read_project_lock(&root)?;
     let update_source_request = maintenance_source_request(&lock, update_source.as_ref())?;
     let image_generation_input = image_generation_value;
-    let mut selected_live_testing = Some(
-        lock.live_testing
+    // A lock written by an earlier release can record a live testing option
+    // that no longer exists. Planning reads it as "none", so the update drops
+    // it, its components and its client route.
+    let mut selected_live_testing = Some(crate::live_testing::normalize(
+        &lock
+            .live_testing
             .clone()
             .unwrap_or_else(|| crate::live_testing::legacy_selection(&lock.components)),
-    );
+    ));
     let coding_environment_selection = if mode == "remove" {
         CodingEnvironmentSelection {
             primary: lock.primary_coding_environment.clone(),
@@ -6019,6 +6288,16 @@ fn build_maintenance_plan_blocking(
                     } else {
                         desired_bytes
                     };
+                let desired_bytes = hoi4_setup_core::tripo_mcp::adapt_client_config(
+                    &desired_bytes,
+                    &destination,
+                    &coding_environment_selection,
+                    maintenance_tripo_route(
+                        &mode,
+                        &maintenance_components,
+                        tripo_route_choice.as_deref(),
+                    ),
+                )?;
                 Ok(LockedFile {
                     path: destination,
                     location_scope: Some("project".into()),
@@ -6757,7 +7036,7 @@ fn build_maintenance_plan_blocking(
             } else {
                 bytes
             };
-            if let (Some(manifest), Some(selection)) = (
+            let bytes = if let (Some(manifest), Some(selection)) = (
                 image_generation_manifest.as_ref(),
                 selected_image_generation.as_ref(),
             ) {
@@ -6770,10 +7049,20 @@ fn build_maintenance_plan_blocking(
                     &coding_environment_selection,
                     &root,
                     selected_live_testing.as_ref().unwrap(),
-                )
+                )?
             } else {
-                Ok(bytes)
-            }
+                bytes
+            };
+            hoi4_setup_core::tripo_mcp::adapt_client_config(
+                &bytes,
+                &operation.destination,
+                &coding_environment_selection,
+                maintenance_tripo_route(
+                    &mode,
+                    &maintenance_components,
+                    tripo_route_choice.as_deref(),
+                ),
+            )
         };
         let mut bytes = adapt_for_operation(&source_bytes)?;
         // An instruction file the setup adapted: rebuild what the old source
@@ -6782,7 +7071,10 @@ fn build_maintenance_plan_blocking(
         let mut merged_update_base = None;
         if operation.resolution.as_deref() == Some("merged_base_required")
             && !source_is_generated
-            && path_file_kind(&operation.destination) == FileKind::Text
+            && matches!(
+                path_file_kind(&operation.destination),
+                FileKind::Text | FileKind::Toml | FileKind::Json
+            )
         {
             if let Some(current_file) = lock.files.iter().find(|file| {
                 file.path == operation.destination
@@ -6802,7 +7094,8 @@ fn build_maintenance_plan_blocking(
         if let Some(base) = merged_update_base.take() {
             let local = std::fs::read(safe_join(&root, &operation.destination)?)?;
             let local_modified = operation.local_state == LocalState::Modified;
-            match crate::service::plans::reconcile_merged_update(
+            match crate::service::plans::reconcile_merged_update_for_kind(
+                path_file_kind(&operation.destination),
                 &base,
                 &local,
                 &bytes,
@@ -6820,13 +7113,15 @@ fn build_maintenance_plan_blocking(
                     bytes = merged;
                 }
                 crate::service::plans::MergedUpdate::NeedsReview => {
-                    // An edited file can still be merged by hand from the
-                    // review; the user chooses, nothing is applied silently.
-                    if local_modified {
+                    // The file can still be merged by hand from the
+                    // review (an edited file, or changes that overlap); the user
+                    // chooses, nothing is applied silently, and the review always
+                    // has the original to show.
+                    {
                         merge_contexts.insert(
                             operation.id.clone(),
                             MergeContext {
-                                kind: FileKind::Text,
+                                kind: path_file_kind(&operation.destination),
                                 base,
                                 local,
                                 incoming: bytes.clone(),
@@ -6852,6 +7147,25 @@ fn build_maintenance_plan_blocking(
         // adapted bytes become this operation's result hash, including for
         // a skipped file: its prepared bytes are what Use new would install,
         // while a skip itself is verified against the unchanged local hash.
+        // A merged client MCP file whose only change is the Tripo route the
+        // user chose (the `tripo` entry is Setup's own) is applied too, so
+        // switching the route in Update and repair needs no file review.
+        let local_bytes = safe_join(&root, &operation.destination)
+            .ok()
+            .and_then(|path| std::fs::read(path).ok());
+        if tripo_route_switch_applies(
+            operation,
+            local_bytes.as_deref(),
+            &bytes,
+            &coding_environment_selection,
+            maintenance_tripo_route(
+                &mode,
+                &maintenance_components,
+                tripo_route_choice.as_deref(),
+            ),
+        ) {
+            operation.resolution = None;
+        }
         if is_image_generation_client_config_path(&operation.destination)
             && operation.action == OperationAction::Skip
             && operation.local_state == LocalState::Unmodified
@@ -7552,6 +7866,9 @@ fn run_agent_setup_blocking(
     let Some(python) = python else {
         let detail = "Python 3.9 or newer was not found, so the development tools were not prepared. Install it from python.org, then run Repair.";
         record(&Default::default(), "incomplete", detail)?;
+        if let Ok(lock) = read_project_lock(root) {
+            crate::transaction::fold_into_initial_commit(root, plan, &lock);
+        }
         return Ok(AgentSetupResult {
             state: "incomplete".into(),
             detail: detail.into(),
@@ -7605,6 +7922,11 @@ fn run_agent_setup_blocking(
         ),
     };
     record(&changes, state, &detail)?;
+    // The commit Setup made before this step holds the earlier bytes; fold the
+    // regenerated files and the final lock into it so the tree is clean.
+    if let Ok(lock) = read_project_lock(root) {
+        crate::transaction::fold_into_initial_commit(root, plan, &lock);
+    }
     Ok(AgentSetupResult {
         state: state.into(),
         detail,
@@ -8195,6 +8517,17 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_git_is_reported_in_plain_words_with_a_way_out() {
+        let missing = git_requirement(None);
+        assert_eq!(missing.id, "git.project");
+        assert_eq!(missing.status, "missing");
+        assert!(missing.detail.contains("git-scm.com"));
+        assert!(missing.detail.contains("Skip Git setup"));
+        let found = git_requirement(Some(PathBuf::from("/usr/bin/git")));
+        assert_eq!(found.status, "ready");
+    }
+
+    #[test]
     fn a_missing_python_is_reported_with_the_safe_next_step_before_install() {
         let missing = python_requirement(Err(McpPython::Missing(vec![
             "C:\\Users\\x\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe is a Windows app alias (a shortcut), not a Python installation.".into(),
@@ -8475,6 +8808,16 @@ mod tests {
         }
     }
 
+    /// HOI4 Live Tools resolves its launcher from the machine's own environment:
+    /// LOCALAPPDATA on Windows and HOME on macOS. A CI host has the matching one.
+    fn live_test_platform() -> Platform {
+        if cfg!(windows) {
+            Platform::Windows
+        } else {
+            Platform::Macos
+        }
+    }
+
     fn image_generation_test_manifest() -> RemoteManifest {
         let environments = serde_json::json!([
             "claude_code",
@@ -8708,7 +9051,6 @@ mod tests {
         };
         let live = LiveTestingSelection {
             provider: "none".into(),
-            ..Default::default()
         };
         let destination = ".agents/skills/hoi4-decisions-missions/SKILL.md";
         let reproduced = adapt_image_generation_client_config(
@@ -8968,7 +9310,10 @@ mod tests {
 
     #[test]
     fn generated_client_recomposition_verifies_baseline_and_replaces_old_repair_operation() {
-        for platform in [Platform::Windows, Platform::Macos] {
+        // The HOI4 Live Tools launcher path comes from the machine's own
+        // environment (see live_test_platform).
+        {
+            let platform = live_test_platform();
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -8984,9 +9329,7 @@ mod tests {
                 additional: vec![],
             };
             let live = LiveTestingSelection {
-                linux_ready: true,
-                ssh_host: "hoi4-linux".into(),
-                ..Default::default()
+                provider: "hoi4_live_tools".into(),
             };
             let artifacts = image_client_config_artifacts_for_platform(
                 root.path(),
@@ -9005,9 +9348,9 @@ mod tests {
             let incoming = artifact.content.as_bytes();
             assert!(artifact.content.contains("unrelated"));
             assert!(artifact.content.contains("custom = 42"));
-            assert!(artifact.content.contains("clausewitz_linux"));
+            assert!(artifact.content.contains("hoi4-live-tools"));
             assert!(artifact.content.contains("hoi4_image_openai_api"));
-            assert!(!artifact.content.contains("hoi4-live"));
+            assert!(!artifact.content.contains("command = \"old\""));
             validate_generated_maintenance_content(
                 destination,
                 baseline,
@@ -9095,7 +9438,8 @@ mod tests {
 
     #[test]
     fn maintenance_live_config_changes_are_reviewed_and_reversible() {
-        for platform in [Platform::Windows, Platform::Macos] {
+        {
+            let platform = live_test_platform();
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -9116,18 +9460,13 @@ mod tests {
             lock.files.clear();
             for live in [
                 LiveTestingSelection {
-                    linux_ready: true,
-                    ssh_host: "hoi4-linux".into(),
-                    ..Default::default()
+                    provider: "hoi4_live_tools".into(),
                 },
                 LiveTestingSelection {
                     provider: "none".into(),
-                    ..Default::default()
                 },
                 LiveTestingSelection {
-                    linux_ready: true,
-                    ssh_host: "hoi4-linux".into(),
-                    ..Default::default()
+                    provider: "hoi4_live_tools".into(),
                 },
             ] {
                 let artifacts = image_client_config_artifacts_for_platform(
@@ -9163,7 +9502,7 @@ mod tests {
                     .unwrap();
                 let text = std::str::from_utf8(&incoming.bytes).unwrap();
                 assert!(text.contains("custom = 42"));
-                assert_eq!(text.contains("clausewitz_linux"), live.provider != "none");
+                assert_eq!(text.contains("hoi4-live"), live.provider != "none");
                 std::fs::write(root.path().join(destination), &incoming.bytes).unwrap();
             }
         }
@@ -9181,9 +9520,7 @@ mod tests {
             additional: vec![],
         };
         let live = LiveTestingSelection {
-            linux_ready: true,
-            ssh_host: "hoi4-linux".into(),
-            ..Default::default()
+            provider: "hoi4_live_tools".into(),
         };
         let error = adapt_image_generation_client_config_for_platform(
             b"{}",
@@ -9198,21 +9535,20 @@ mod tests {
         .unwrap_err();
         assert!(error
             .to_string()
-            .contains("supports Windows, macOS and Linux only"));
+            .contains("HOI4 Live Tools supports Windows and macOS"));
     }
 
     #[test]
     fn live_routes_are_recomposed_only_for_selected_coding_clients() {
-        for platform in [Platform::Windows, Platform::Macos] {
+        {
+            let platform = live_test_platform();
             let manifest = image_generation_test_manifest();
             let selection = ImageGenerationSelection {
                 primary_provider: "openai_api".into(),
                 ..Default::default()
             };
             let live = LiveTestingSelection {
-                linux_ready: true,
-                ssh_host: "hoi4-linux".into(),
-                ..Default::default()
+                provider: "hoi4_live_tools".into(),
             };
             for (destination, environment) in [
                 (".mcp.json", "claude_code"),
@@ -9256,8 +9592,11 @@ mod tests {
                     )
                     .unwrap();
                     let text = String::from_utf8(bytes).unwrap();
-                    assert_eq!(text.contains("clausewitz_linux"), selected, "{destination}");
-                    assert!(!text.contains("hoi4-live"));
+                    assert_eq!(text.contains("hoi4-live"), selected, "{destination}");
+                    assert!(
+                        !text.contains("\"old\"") && !text.contains("'old'"),
+                        "{destination}"
+                    );
                     assert!(text.contains("unrelated"));
                 }
             }
@@ -9312,7 +9651,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9342,7 +9680,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9374,7 +9711,6 @@ mod tests {
                 Path::new("C:/mods/example"),
                 &LiveTestingSelection {
                     provider: "none".into(),
-                    ..Default::default()
                 },
             )
             .unwrap();
@@ -9399,7 +9735,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9412,7 +9747,6 @@ mod tests {
 
         let none = LiveTestingSelection {
             provider: "none".into(),
-            ..Default::default()
         };
         let adapt_for = |environment: &str, destination: &str, bytes: &[u8]| {
             adapt_image_generation_client_config(
@@ -9492,7 +9826,7 @@ mod tests {
             &no_provider,
             &environments,
             Path::new("C:/mods/example"),
-        &LiveTestingSelection { provider: "none".into(), ..Default::default() })
+        &LiveTestingSelection { provider: "none".into() })
         .unwrap();
         let adapted: Value = serde_json::from_slice(&adapted).unwrap();
         assert_eq!(adapted["mcpServers"]["user_tool"]["command"], "keep");
@@ -9568,7 +9902,6 @@ mod tests {
             &windows_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9585,7 +9918,6 @@ mod tests {
             &macos_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9613,7 +9945,6 @@ mod tests {
             &macos_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9651,7 +9982,6 @@ mod tests {
                 &macos_paths,
                 &LiveTestingSelection {
                     provider: "none".into(),
-                    ..Default::default()
                 },
             )
             .unwrap();
@@ -11359,16 +11689,16 @@ developer_instructions = "Work on the named files."
                 }
             }
         }
-        for url in ["https://github.com/smerss/Clausewitz-MCP", "https://github.com/klimPaskov/hoi4-mod-setup/blob/main/docs/LIVE_TESTING_LINUX.md", "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md", "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md"] {
+        for url in ["https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md", "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md"] {
             assert!(is_allowed_external_url(url));
         }
         for url in [
             "javascript:alert(1)",
-            "https://github.com.evil.example/smerss/Clausewitz-MCP",
-            "https://github.com/other/Clausewitz-MCP",
-            "https://user:password@github.com/smerss/Clausewitz-MCP",
-            "https://github.com/smerss/Clausewitz-MCP/issues",
-            "http://github.com/smerss/Clausewitz-MCP",
+            "https://github.com.evil.example/klimPaskov/HOI4-Live-Tools",
+            "https://github.com/other/HOI4-Live-Tools",
+            "https://user:password@github.com/klimPaskov/HOI4-Live-Tools",
+            "https://github.com/klimPaskov/HOI4-Live-Tools/issues",
+            "http://github.com/klimPaskov/HOI4-Live-Tools",
         ] {
             assert!(!is_allowed_external_url(url));
         }
@@ -11537,6 +11867,7 @@ developer_instructions = "Work on the named files."
         let error = tauri::async_runtime::block_on(build_maintenance_plan(
             "repair".into(),
             root.display().to_string(),
+            None,
             None,
             None,
             None,
@@ -12525,6 +12856,7 @@ developer_instructions = "Work on the named files."
                 mode: SourceMode::Latest,
                 selected_ref: None,
             }),
+            None,
             None,
         ))
         .unwrap_err();

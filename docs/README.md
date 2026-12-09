@@ -1,10 +1,10 @@
-# HOI4 Mod Setup documentation
+# HOI4 Agentic Setup documentation
 
 ## For users
 
 - [Quick start](QUICKSTART.md): install and set up a mod, step by step
 - [User guide](USER_GUIDE.md): the full walkthrough, requirements and the rules for existing mods
-- [Linux guide](LINUX.md) and [Linux live testing](LIVE_TESTING_LINUX.md)
+- [Linux guide](LINUX.md)
 - [Run anyway](RUN_ANYWAY.md): the Windows "Run anyway" and macOS "Open Anyway" steps
 - [Troubleshooting](TROUBLESHOOTING.md)
 - [Image generation providers](image-generation-providers.md)

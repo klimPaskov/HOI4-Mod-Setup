@@ -6,7 +6,7 @@ in `AGENTS.md` and the numbered design documents describe current behavior.
 
 ## Goals
 
-1. Offer HOI4 Mod Setup in the browser as a static GitHub Pages site. The user
+1. Offer HOI4 Agentic Setup in the browser as a static GitHub Pages site. The user
    drops a mod folder to import it, reviews everything in the page, and
    downloads a ZIP. Nothing is uploaded and no server is involved, which makes
    the tool easy to trust.
@@ -205,7 +205,7 @@ transaction contract and needs an explicit decision.
   rules, and the portrait settings moved into the core. The web edition adds
   documents and images as context, a choice of the scan findings the
   assistant reads, an Integrations step (image providers with model settings,
-  portraits, Clausewitz MCP live testing), update, repair, change, and managed
+  portraits, the live testing choice), update, repair, change, and managed
   removal of an existing setup from its lock, keep, replace, merge, rename,
   and skip for each changed file with a reviewed three-way merge against the
   installed version, the readiness checks, a launcher file, a local model as

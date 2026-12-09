@@ -218,6 +218,7 @@ pub(crate) fn build_plan_with(
     let three_d_selected = support
         .iter()
         .any(|item| item.component_id == "workflow.3d" && item.state == "supported");
+    let tripo_route = tripo_route_from_state(state, mesh_selected && three_d_selected);
     let super_events_selected = selected.iter().any(|id| id == "workflow.super_events");
     let download_selected = selected
         .iter()
@@ -335,6 +336,12 @@ pub(crate) fn build_plan_with(
             Platform::current(),
             cfg!(windows),
             &|target| host.mcp_launch(target, Platform::current()),
+        )?;
+        let bytes = hoi4_setup_core::tripo_mcp::adapt_client_config(
+            &bytes,
+            &adapted_destination,
+            &coding_environment_selection,
+            tripo_route,
         )?;
         let incoming_sha256 = sha256_bytes(&bytes);
         let source_destination = safe_join(&root, &adapted_destination)?;
@@ -915,6 +922,13 @@ fn motion_library_from_state(state: &Value) -> bool {
         .unwrap_or(true)
 }
 
+/// The Tripo route sub-step under the 3D toggle: `Some(true)` writes the
+/// `tripo` MCP entry (the default), `Some(false)` is the website route and
+/// removes it, and `None` (3D not chosen) leaves client files as they are.
+pub(crate) fn tripo_route_from_state(state: &Value, three_d_selected: bool) -> Option<bool> {
+    three_d_selected.then(|| state.get("tripoRoute").and_then(Value::as_str) != Some("website"))
+}
+
 const NEEDS_DESKTOP_3D: &str =
     "the 3D workflow needs the desktop app's credential vault and launcher, which this service does not have";
 const NEEDS_DESKTOP_CONTEXT: &str =
@@ -1050,5 +1064,25 @@ mod motion_library_tests {
         assert!(!motion_library_from_state(
             &serde_json::json!({"meshMotionLibrary": false})
         ));
+    }
+
+    #[test]
+    fn the_tripo_mcp_route_is_the_default_and_applies_only_with_3d() {
+        assert_eq!(
+            tripo_route_from_state(&serde_json::json!({}), true),
+            Some(true)
+        );
+        assert_eq!(
+            tripo_route_from_state(&serde_json::json!({"tripoRoute": "mcp"}), true),
+            Some(true)
+        );
+        assert_eq!(
+            tripo_route_from_state(&serde_json::json!({"tripoRoute": "website"}), true),
+            Some(false)
+        );
+        assert_eq!(
+            tripo_route_from_state(&serde_json::json!({"tripoRoute": "mcp"}), false),
+            None
+        );
     }
 }

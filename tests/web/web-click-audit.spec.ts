@@ -15,13 +15,12 @@ import { fileURLToPath } from "node:url";
 import { Audit, chooseFolder, readTree, readZip, stubNetwork, writeRows } from "./audit-kit";
 import type { TreeFile } from "./audit-kit";
 
-// Firefox crashed ("Page crashed") on the new-mod scenario and WebKit's console
-// noise failed rows in the audit's container runs (5 Dec). Until those two engine
-// runs are repeated and understood, the audit gates only Chromium; set
-// AUDIT_ALL_ENGINES=1 to run it in all three engines.
-test.beforeEach(({ browserName }) => {
-  test.skip(browserName !== "chromium" && !process.env.AUDIT_ALL_ENGINES, "Click audit runs in Chromium unless AUDIT_ALL_ENGINES is set.");
-});
+// Firefox's content process crashes ("Page crashed") when a getByLabel locator is resolved
+// again after getByLabel(...).locator("option").evaluateAll(...) while the select sits
+// inside a <section aria-labelledby>. It needs no product code: a six-line page with that
+// markup does it in Playwright 1.65.1 with Firefox 1572 on Windows and in the Linux image.
+// The provider select is therefore found by role, which does not crash.
+const providerSelect = (page: Page) => page.getByRole("combobox", { name: "AI provider" });
 
 const GOLDEN_MOD = fileURLToPath(new URL("../../crates/hoi4-setup-core/tests/golden/event-chain-mod", import.meta.url));
 const OUT = process.env.AUDIT_OUT;
@@ -72,7 +71,7 @@ async function expectDisabledWithReason(page: Page, name: string, reason: RegExp
 }
 
 async function chooseClaude(page: Page): Promise<void> {
-  await page.getByLabel("AI provider").selectOption("claude");
+  await providerSelect(page).selectOption("claude");
   await page.getByLabel("API key", { exact: true }).fill("sk-ant-test");
 }
 
@@ -139,13 +138,13 @@ for (const width of WIDTHS) {
       await a.shot("start-new-free");
       await a.controls("start");
       // Every assistant has its own fields; each is driven in turn.
-      const providers = await page.getByLabel("AI provider").locator("option").evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value));
+      const providers = await providerSelect(page).locator("option").evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value));
       for (const provider of providers.slice(1)) {
-        await page.getByLabel("AI provider").selectOption(provider);
+        await providerSelect(page).selectOption(provider);
         await a.shot(`start-${provider}`);
         await a.controls(`start-${provider}`);
       }
-      await page.getByLabel("AI provider").selectOption(providers[0]);
+      await providerSelect(page).selectOption(providers[0]);
 
       await go(a, "start", "Continue");
       await expect(heading(page, "Describe the mod")).toBeVisible();
@@ -279,7 +278,7 @@ for (const width of WIDTHS) {
       await go(a, "error-bad-key", "Choose another assistant");
       await expect(heading(page, "Start a mod project")).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
-      await expect(page.getByLabel("AI provider")).toHaveValue("claude");
+      await expect(providerSelect(page)).toHaveValue("claude");
       await go(a, "start", "Continue");
       await expect(heading(page, "Describe the mod")).toBeVisible();
       await expect(page.getByLabel("Mod name")).toHaveValue("Iron Dawn");

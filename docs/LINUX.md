@@ -21,15 +21,13 @@ For the Debian package, use your package manager so runtime dependencies are ins
 sudo apt install ~/Downloads/HOI4-Mod-Setup-linux-x64.deb
 ```
 
-Open **HOI4 Mod Setup** from the desktop application menu, then follow the [quick start](QUICKSTART.md). Run setup as your ordinary user. The app updater verifies signed updates; Debian updates may require desktop administrator authorization, while a writable AppImage can be replaced as the current user.
+Open **HOI4 Agentic Setup** from the desktop application menu, then follow the [quick start](QUICKSTART.md). Run setup as your ordinary user. The app updater verifies signed updates; Debian updates may require desktop administrator authorization, while a writable AppImage can be replaced as the current user.
 
 ## Steam and mod locations
 
 The native Paradox mod directory is `$XDG_DATA_HOME/Paradox Interactive/Hearts of Iron IV/mod`, with `~/.local/share` as the default data directory. Launch HOI4 once to create its user directory before preparing a mod.
 
 Setup checks bounded native Steam roots, including `~/.steam/steam`, `~/.local/share/Steam` and `$XDG_DATA_HOME/Steam`, reads Steam library declarations, and finds HOI4 under `steamapps/common/Hearts of Iron IV`. It also checks Flatpak Steam at `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` and the sandbox data directory. Flatpak Paradox user files may be under `~/.var/app/com.valvesoftware.Steam/data/Paradox Interactive/Hearts of Iron IV` or the persisted `.local/share` directory. When multiple valid locations exist, choose the one used by your game. You can always supply the game, Workshop and mod paths manually.
-
-Select the native Linux game for Clausewitz MCP. A Proton Windows executable does not match its Linux memory layout. [Clausewitz setup](LIVE_TESTING_LINUX.md) uses the native game and server directly; no WSL, VM or SSH environment is needed on Linux.
 
 ## Coding clients, tools and keys
 

@@ -113,13 +113,16 @@ pub fn parse_manifest(bytes: &[u8], revision: Option<&str>) -> Result<RemoteMani
         .filter(|major| *major > CURRENT_MANIFEST_MAJOR)
     {
         return Err(AppError::Source(format!(
-            "the setup package uses manifest format {major}, which needs a newer HOI4 Mod Setup. Update the app, then try again"
+            "the setup package uses manifest format {major}, which needs a newer HOI4 Agentic Setup. Update the app, then try again"
         )));
     }
     validate_manifest_schema(&value)?;
-    let manifest: RemoteManifest = serde_json::from_value(value)
+    let mut manifest: RemoteManifest = serde_json::from_value(value)
         .map_err(|error| AppError::Source(format!("manifest model is invalid: {error}")))?;
     validate_manifest(&manifest, revision)?;
+    // A source built for an earlier release can still list live testing
+    // providers this release does not offer. They never reach a choice list.
+    crate::live_testing::drop_unoffered_providers(&mut manifest);
     Ok(manifest)
 }
 
@@ -266,7 +269,7 @@ pub fn validate_manifest(
     if !SUPPORTED_MANIFEST_MAJORS.contains(&major) {
         return Err(AppError::Source(if major > CURRENT_MANIFEST_MAJOR {
             format!(
-                "the setup package uses manifest format {major}, which needs a newer HOI4 Mod Setup. Update the app, then try again"
+                "the setup package uses manifest format {major}, which needs a newer HOI4 Agentic Setup. Update the app, then try again"
             )
         } else {
             format!(

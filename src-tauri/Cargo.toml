@@ -2,7 +2,7 @@
 name = "hoi4-mod-setup"
 version = "0.9.8"
 description = "Safe, evidence-backed setup for agentic Hearts of Iron IV mod projects"
-authors = ["HOI4 Mod Setup contributors"]
+authors = ["HOI4 Agentic Setup contributors"]
 license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.90"

@@ -289,7 +289,7 @@ replacing existing bytes, and a redacted assignment at the end of a message.
 - The 3D route may inject `MESHY_API_KEY` only after the installed manifest is re-resolved at the lock revision, the bootstrap target is read through the no-follow core reader, and the Python executable is hash-checked immediately before spawn. Execute a private, hash-verified copy of the bootstrap, remove it after the supervised run, and fail without starting when cleanup or identity verification fails. A missing opaque reference must fail without starting the process; macOS must report the current Windows-only route as unsupported.
 - The installed Meshy MCP runtime uses the source-published exact npm lock and
   complete runtime-tree identity. Its Codex route must target the absolute
-  installed HOI4 Mod Setup executable with only the fixed Meshy CLI marker;
+  installed HOI4 Agentic Setup executable with only the fixed Meshy CLI marker;
   project wrappers, project launchers, and PATH Python must never receive the
   key. Each credential-bearing start rejects links and tree drift, copies and
   re-hashes the verified runtime into a private directory named exactly

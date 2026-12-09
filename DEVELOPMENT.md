@@ -1,6 +1,6 @@
 # Development setup
 
-This document is for contributors building HOI4 Mod Setup from source. End users should use `README.md` and official GitHub Releases.
+This document is for contributors building HOI4 Agentic Setup from source. End users should use `README.md` and official GitHub Releases.
 
 ## Planned toolchain
 

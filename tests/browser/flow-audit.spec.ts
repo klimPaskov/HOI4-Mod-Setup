@@ -66,9 +66,9 @@ test("the heading label above each title is the sidebar step it belongs to", asy
 
 test("the sidebar link names the project, not the app a second time", async ({ page }) => {
   await openScene(page, "welcome");
-  await expect(page.locator(".brand-name")).toHaveText("HOI4 Mod Setup");
+  await expect(page.locator(".brand-name")).toHaveText("HOI4 Agentic Setup");
   await expect(page.locator(".rail-repo")).toContainText("Project on GitHub");
-  await expect(page.locator(".rail-repo")).not.toContainText("HOI4 Mod Setup");
+  await expect(page.locator(".rail-repo")).not.toContainText("HOI4 Agentic Setup");
 });
 
 test("the free assistant is ready, so Continue and the first Next are not blocked", async ({ page }) => {
