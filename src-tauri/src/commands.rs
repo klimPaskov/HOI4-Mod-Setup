@@ -8991,7 +8991,6 @@ mod tests {
         };
         let live = LiveTestingSelection {
             provider: "none".into(),
-            ..Default::default()
         };
         let destination = ".agents/skills/hoi4-decisions-missions/SKILL.md";
         let reproduced = adapt_image_generation_client_config(
@@ -9253,7 +9252,8 @@ mod tests {
     fn generated_client_recomposition_verifies_baseline_and_replaces_old_repair_operation() {
         // The HOI4 Live Tools launcher path comes from the machine's own
         // environment, which every host has for macOS (HOME).
-        for platform in [Platform::Macos] {
+        {
+            let platform = Platform::Macos;
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -9378,7 +9378,8 @@ mod tests {
 
     #[test]
     fn maintenance_live_config_changes_are_reviewed_and_reversible() {
-        for platform in [Platform::Macos] {
+        {
+            let platform = Platform::Macos;
             let root = tempfile::tempdir().unwrap();
             std::fs::create_dir(root.path().join(".codex")).unwrap();
             let destination = ".codex/config.toml";
@@ -9479,7 +9480,8 @@ mod tests {
 
     #[test]
     fn live_routes_are_recomposed_only_for_selected_coding_clients() {
-        for platform in [Platform::Macos] {
+        {
+            let platform = Platform::Macos;
             let manifest = image_generation_test_manifest();
             let selection = ImageGenerationSelection {
                 primary_provider: "openai_api".into(),
@@ -9589,7 +9591,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9619,7 +9620,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9675,7 +9675,6 @@ mod tests {
             Path::new("C:/mods/example"),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9688,7 +9687,6 @@ mod tests {
 
         let none = LiveTestingSelection {
             provider: "none".into(),
-            ..Default::default()
         };
         let adapt_for = |environment: &str, destination: &str, bytes: &[u8]| {
             adapt_image_generation_client_config(
@@ -9768,7 +9766,7 @@ mod tests {
             &no_provider,
             &environments,
             Path::new("C:/mods/example"),
-        &LiveTestingSelection { provider: "none".into(), ..Default::default() })
+        &LiveTestingSelection { provider: "none".into() })
         .unwrap();
         let adapted: Value = serde_json::from_slice(&adapted).unwrap();
         assert_eq!(adapted["mcpServers"]["user_tool"]["command"], "keep");
@@ -9844,7 +9842,6 @@ mod tests {
             &windows_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9861,7 +9858,6 @@ mod tests {
             &macos_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();
@@ -9889,7 +9885,6 @@ mod tests {
             &macos_paths,
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();

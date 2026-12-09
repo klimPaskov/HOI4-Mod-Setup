@@ -845,7 +845,6 @@ mod offline_lifecycle {
             root.path(),
             &LiveTestingSelection {
                 provider: "none".into(),
-                ..Default::default()
             },
         )
         .unwrap();

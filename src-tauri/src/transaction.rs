@@ -14198,7 +14198,6 @@ description: Example skill.
         let mut plan = ready_plan(project.path());
         plan.live_testing = Some(crate::models::LiveTestingSelection {
             provider: "hoi4_live_tools".into(),
-            ..Default::default()
         });
         plan.optional_workflows.insert(
             crate::mcp::LIVE_TOOLS_COMPONENT_ID.into(),
