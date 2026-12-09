@@ -906,6 +906,68 @@ pub fn apply_git_setup(
     Ok(result)
 }
 
+/// The subject of the commit `apply_git_setup` makes.
+const INITIAL_COMMIT_SUBJECT: &str = "Initialize HOI4 Agentic Setup project";
+
+/// Fold the files Setup wrote after its first commit (the success lock, and the
+/// files the package's own setup command regenerates) into that commit, so a
+/// fresh install leaves a clean tree. Only Setup's own single root commit is
+/// amended: any other history is the user's and stays as it is. Returns whether
+/// the commit was amended.
+pub fn amend_initial_commit(root: &Path, relatives: &[String]) -> Result<bool, AppError> {
+    let count = run_git_read_only(root, &["rev-list", "--count", "HEAD"])?;
+    let subject = run_git_read_only(root, &["log", "-1", "--format=%s", "HEAD"])?;
+    if !process_succeeded(&count)
+        || count.stdout.trim() != "1"
+        || !process_succeeded(&subject)
+        || subject.stdout.trim() != INITIAL_COMMIT_SUBJECT
+    {
+        return Ok(false);
+    }
+    let mut paths = Vec::new();
+    for relative in relatives {
+        let normalized = normalize_relative_path(relative)?;
+        let source = safe_join(root, &normalized)?;
+        let Ok(metadata) = fs::symlink_metadata(&source) else {
+            continue;
+        };
+        if !metadata.is_file()
+            || is_link_metadata(&metadata)
+            || path_has_link_component(&source)
+            || metadata.len() > MAX_GIT_MANAGED_FILE_BYTES
+        {
+            continue;
+        }
+        let bytes = fs::read(&source)?;
+        paths.push(ManagedGitPath {
+            relative: normalized,
+            expected_sha256: crate::security::sha256_bytes(&bytes),
+            expected_size: bytes.len() as u64,
+        });
+    }
+    if paths.is_empty() {
+        return Ok(false);
+    }
+    stage_managed_paths_without_filters(root, &paths)?;
+    let output = run_hardened_git(
+        root,
+        HardenedGitProfile::Mutation,
+        &["commit", "--amend", "--no-edit", "--allow-empty"],
+        &[
+            ("user.name", APP_GIT_USER_NAME),
+            ("user.email", APP_GIT_USER_EMAIL),
+            ("user.useConfigOnly", "true"),
+        ],
+    )?;
+    if !process_succeeded(&output) {
+        return Err(AppError::Process(format!(
+            "git commit --amend failed: {}",
+            output.stderr.trim()
+        )));
+    }
+    Ok(true)
+}
+
 fn run_git(root: &Path, args: &[&str]) -> Result<(), AppError> {
     let output = run_hardened_git(root, HardenedGitProfile::Mutation, args, &[])?;
     if process_succeeded(&output) {
@@ -1116,7 +1178,7 @@ fn run_git_initial_commit(root: &Path) -> Result<(), AppError> {
     let output = run_hardened_git(
         root,
         HardenedGitProfile::Mutation,
-        &["commit", "-m", "Initialize HOI4 Agentic Setup project"],
+        &["commit", "-m", INITIAL_COMMIT_SUBJECT],
         &[
             ("user.name", APP_GIT_USER_NAME),
             ("user.email", APP_GIT_USER_EMAIL),
@@ -3507,6 +3569,99 @@ mod tests {
             identity.stdout.trim(),
             format!("{APP_GIT_USER_NAME} <{APP_GIT_USER_EMAIL}>")
         );
+    }
+
+    /// Issue 189: files written after the first commit (the lock, and the files the package's
+    /// setup command regenerates) are folded into it, so a fresh install leaves a clean tree.
+    #[test]
+    fn files_written_after_the_initial_commit_are_folded_into_it() {
+        let project = tempdir().unwrap();
+        fs::write(project.path().join("config.toml"), "a = 1\n").unwrap();
+        let setup = GitSetup {
+            mode: GitMode::Initialize,
+            branch: "main".into(),
+            initial_commit: true,
+            remote_name: None,
+            remote_url: None,
+            push_approved: false,
+        };
+        apply_git_setup(
+            project.path(),
+            &setup,
+            &[ManagedGitPath {
+                relative: "config.toml".into(),
+                expected_sha256: crate::security::sha256_bytes(b"a = 1\n"),
+                expected_size: 6,
+            }],
+        )
+        .unwrap();
+        fs::write(project.path().join("config.toml"), "a = 1\nb = 2\n").unwrap();
+        fs::create_dir_all(project.path().join(".hoi4-mod-setup")).unwrap();
+        fs::write(
+            project.path().join(".hoi4-mod-setup/install.lock.json"),
+            "{}",
+        )
+        .unwrap();
+        let dirty = run_git_read_only(project.path(), &["status", "--porcelain"]).unwrap();
+        assert!(dirty.stdout.contains("config.toml"), "{}", dirty.stdout);
+        assert!(dirty.stdout.contains(".hoi4-mod-setup"), "{}", dirty.stdout);
+
+        let amended = amend_initial_commit(
+            project.path(),
+            &[
+                "config.toml".into(),
+                ".hoi4-mod-setup/install.lock.json".into(),
+                "missing.txt".into(),
+            ],
+        )
+        .unwrap();
+
+        assert!(amended);
+        let clean = run_git_read_only(project.path(), &["status", "--porcelain"]).unwrap();
+        assert_eq!(clean.stdout.trim(), "");
+        let count = run_git_read_only(project.path(), &["rev-list", "--count", "HEAD"]).unwrap();
+        assert_eq!(count.stdout.trim(), "1");
+    }
+
+    #[test]
+    fn a_history_that_is_not_setups_single_commit_is_never_amended() {
+        let project = tempdir().unwrap();
+        fs::write(project.path().join("a.txt"), "a\n").unwrap();
+        let setup = GitSetup {
+            mode: GitMode::Initialize,
+            branch: "main".into(),
+            initial_commit: true,
+            remote_name: None,
+            remote_url: None,
+            push_approved: false,
+        };
+        apply_git_setup(
+            project.path(),
+            &setup,
+            &[ManagedGitPath {
+                relative: "a.txt".into(),
+                expected_sha256: crate::security::sha256_bytes(b"a\n"),
+                expected_size: 2,
+            }],
+        )
+        .unwrap();
+        fs::write(project.path().join("a.txt"), "changed\n").unwrap();
+        let output = run_hardened_git(
+            project.path(),
+            HardenedGitProfile::Mutation,
+            &["commit", "-am", "user work"],
+            &[
+                ("user.name", APP_GIT_USER_NAME),
+                ("user.email", APP_GIT_USER_EMAIL),
+            ],
+        )
+        .unwrap();
+        assert!(process_succeeded(&output), "{}", output.stderr);
+        fs::write(project.path().join("a.txt"), "later\n").unwrap();
+
+        assert!(!amend_initial_commit(project.path(), &["a.txt".into()]).unwrap());
+        let count = run_git_read_only(project.path(), &["rev-list", "--count", "HEAD"]).unwrap();
+        assert_eq!(count.stdout.trim(), "2");
     }
 
     #[test]
