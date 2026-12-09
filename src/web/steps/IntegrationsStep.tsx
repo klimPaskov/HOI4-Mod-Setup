@@ -1,7 +1,7 @@
 // Image generation, portraits, and live testing: the desktop's Integrations
 // choices, minus anything only the desktop can install or store.
 
-import type { ImageChoice, ImageProvider, LiveTestingChoice, LiveTestingProvider, Platform, PortraitChoice } from "../protocol";
+import type { ImageChoice, ImageProvider, LiveTestingProvider, PortraitChoice } from "../protocol";
 import { imageSettingLabel, NO_IMAGE_PROVIDER } from "../integrations";
 
 interface Props {
@@ -12,12 +12,9 @@ interface Props {
   portrait: PortraitChoice;
   onPortrait: (choice: PortraitChoice) => void;
   liveProviders: LiveTestingProvider[];
-  live: LiveTestingChoice;
-  onLive: (choice: LiveTestingChoice) => void;
-  platform: Platform;
 }
 
-export default function IntegrationsStep({ providers, image, onImage, portraitsAvailable, portrait, onPortrait, liveProviders, live, onLive, platform }: Props) {
+export default function IntegrationsStep({ providers, image, onImage, portraitsAvailable, portrait, onPortrait, liveProviders }: Props) {
   const imagegen = providers.find((provider) => provider.route_kind === "release_binary");
   const backends = imagegen?.backends ?? [];
   const recorded = imagegen ? image.route_settings[imagegen.id]?.backend : undefined;
@@ -51,7 +48,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
       route_settings: settings,
     });
   };
-  const clausewitz = liveProviders.find((provider) => provider.id === "clausewitz_mcp");
+  const liveTools = liveProviders.find((provider) => provider.id === "hoi4_live_tools");
   return (
     <div className="stack">
       {providers.length > 0 && (
@@ -143,47 +140,20 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
         </section>
       )}
 
-      {clausewitz && (
+      {liveTools && (
         <section className="panel form-panel" aria-labelledby="live-title">
           <h2 id="live-title" className="panel-title">Live testing</h2>
-          <p className="muted">{clausewitz.description ?? "Read the running game's state from your coding client."}</p>
+          <p className="muted">{liveTools.description ?? "Test the running game from your coding client."}</p>
           <div className="web-radio-group" role="radiogroup" aria-label="Live testing provider">
             <label className="radio-row">
-              <input type="radio" name="live-testing-provider" checked={live.provider === "none"} onChange={() => onLive({ provider: "none", linux_ready: false, wsl_distribution: "", ssh_host: "" })} />
+              <input type="radio" name="live-testing-provider" checked readOnly />
               Off
-            </label>
-            <label className="radio-row">
-              <input type="radio" name="live-testing-provider" checked={live.provider === "clausewitz_mcp"} onChange={() => onLive({ ...live, provider: "clausewitz_mcp" })} />
-              {clausewitz.display_name}
             </label>
             <label className="radio-row web-disabled-choice">
               <input type="radio" name="live-testing-provider" disabled checked={false} onChange={() => undefined} />
-              HOI4 Live Tools <span className="muted">— desktop app only</span>
+              {liveTools.display_name} <span className="muted">— desktop app only</span>
             </label>
           </div>
-          {live.provider === "clausewitz_mcp" && (
-            <>
-              {(clausewitz.requirements ?? []).length > 0 && <ul className="web-requirements">{clausewitz.requirements!.map((item) => <li key={item}>{item}</li>)}</ul>}
-              <div className="form-grid">
-                {platform === "windows" && (
-                  <label className="field">
-                    <span className="field-label">WSL distribution (optional)</span>
-                    <input className="text-input mono" value={live.wsl_distribution} onChange={(event) => onLive({ ...live, wsl_distribution: event.target.value.trim() })} />
-                  </label>
-                )}
-                {platform === "macos" && (
-                  <label className="field">
-                    <span className="field-label">SSH host alias</span>
-                    <input className="text-input mono" value={live.ssh_host} onChange={(event) => onLive({ ...live, ssh_host: event.target.value.trim() })} />
-                  </label>
-                )}
-              </div>
-              <label className="check-row">
-                <input type="checkbox" checked={live.linux_ready} onChange={(event) => onLive({ ...live, linux_ready: event.target.checked })} />
-                I confirm a compatible Linux game and Clausewitz MCP server are ready
-              </label>
-            </>
-          )}
         </section>
       )}
     </div>

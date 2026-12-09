@@ -270,7 +270,7 @@ await writeFile(resolve(outputRoot, "RELEASE_NOTES.md"), [
   "## Changes", ...releaseChanges, "",
   "Setup installs hoi4-imagegen with one checkbox and offers its ChatGPT sign-in. Your coding client is your own choice and is separate from the setup assistant. You can change image and live-testing providers later in **Update and repair**.",
   "",
-  "Live testing is optional. Clausewitz MCP by smerss needs native Linux HOI4 1.19.2 and a Linux game and server you prepare yourself (see the [Linux live testing guide](https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/docs/LIVE_TESTING_LINUX.md)); registering it does not prove that gameplay works. HOI4 Live Tools is experimental, slower and not fully tested, and installs on Windows and macOS.",
+  "Live testing is optional. HOI4 Live Tools is experimental, slower and not fully tested, and installs on Windows and macOS. Registering it does not prove that gameplay works.",
   "",
   "See the [README](https://github.com/klimPaskov/HOI4-Mod-Setup#readme) and [Quickstart](https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/docs/QUICKSTART.md) for provider choices and setup steps.",
   "",

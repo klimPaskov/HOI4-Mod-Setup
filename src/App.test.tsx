@@ -2,7 +2,8 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, liveTestingSelectionValid, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
@@ -1425,7 +1426,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       source: { kind: "tree", path: ".claude/skills" }, destination: { path: ".claude/skills/", ownership: "managed" }, dependencies: ["workflow.live_testing"], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [],
       update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true },
     };
-    const state = { ...readyState(), liveTesting: { provider: "none", linux_ready: false, wsl_distribution: "", ssh_host: "" }, manifestPreview: { components: [liveTesting, liveTools], profiles: [] }, selectedComponents: [], meshSelected: false, superEventsSelected: false } as unknown as WizardState;
+    const state = { ...readyState(), liveTesting: { provider: "none" }, manifestPreview: { components: [liveTesting, liveTools], profiles: [] }, selectedComponents: [], meshSelected: false, superEventsSelected: false } as unknown as WizardState;
     function ControlledWorkflows() {
       const [current, setCurrent] = useState(state);
       return <><Workflows state={current} update={(patch) => setCurrent((value) => ({ ...value, ...patch }))} /><output aria-label="selected workflows">{current.selectedComponents.join(",")}</output><output aria-label="live testing provider">{current.liveTesting.provider}</output></>;
@@ -1487,10 +1488,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = {
       ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity },
       projectPathsOverridden: true, screen: "update", scanContext: undefined,
-      liveTesting: { provider: "clausewitz_mcp", linux_ready: false, wsl_distribution: "", ssh_host: "" },
+      liveTesting: { provider: "hoi4_live_tools" },
     };
     vi.mocked(scanProject).mockResolvedValue({
-      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"], live_testing: { provider: "none", linux_ready: false, wsl_distribution: "", ssh_host: "" } }) }],
+      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"], live_testing: { provider: "none" } }) }],
       scanId: "live", projectRoot: "C:\mods\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-14T00:00:00Z",
     } as never);
     render(<App />);
@@ -3338,46 +3339,54 @@ describe("HOI4 Agentic Setup wizard", () => {
 
 
 describe("live testing selection", () => {
-  it("uses native Linux without WSL or SSH fields and blocks Live Tools", () => {
+  it("offers Off and HOI4 Live Tools only, and blocks Live Tools on Linux", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
     render(<LiveTestingSetup state={state} update={vi.fn()} />);
-    expect(screen.getByText(/Clausewitz MCP runs directly on Linux/)).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /WSL distribution|SSH host/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /^Clausewitz MCP/ })).toBeChecked();
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
-    expect(liveTestingSelectionValid({ ...state, liveTesting: { ...state.liveTesting, linux_ready: true } })).toBe(true);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
-  it("defaults to deferred Clausewitz and clears the workflow when disabled", () => {
+  it("starts off and selecting HOI4 Live Tools selects its components", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
     const update = vi.fn();
     render(<LiveTestingSetup state={state} update={update} />);
-    expect(screen.getByRole("radio", { name: /^Clausewitz MCP/ })).toBeChecked();
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /^None/ }));
-    expect(update.mock.calls[0][0].liveTesting.provider).toBe("none");
-    expect(update.mock.calls[0][0].selectedComponents).not.toContain("workflow.live_testing");
+    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /^HOI4 Live/ }));
+    expect(update.mock.calls[0][0].liveTesting).toEqual({ provider: "hoi4_live_tools" });
+    expect(update.mock.calls[0][0].selectedComponents).toEqual(expect.arrayContaining(["workflow.live_testing", "workflow.live_tools"]));
   });
-  it("requires an SSH alias only when the Linux route is confirmed on macOS", () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh Mac OS X");
-    expect(liveTestingSelectionValid(initialState)).toBe(true);
-    const ready = { ...initialState, liveTesting: { ...initialState.liveTesting, linux_ready: true } };
-    expect(liveTestingSelectionValid(ready)).toBe(false);
-    expect(liveTestingSelectionValid({ ...ready, liveTesting: { ...ready.liveTesting, ssh_host: "linux-game" } })).toBe(true);
-    expect(liveTestingSelectionValid({ ...ready, liveTesting: { ...ready.liveTesting, ssh_host: "user@host" } })).toBe(false);
-  });
-  it("rejects unsafe WSL distribution names", () => {
+  it("clears the workflow when switched off", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
-    expect(liveTestingSelectionValid({ ...initialState, liveTesting: { ...initialState.liveTesting, wsl_distribution: "Ubuntu; command" } })).toBe(false);
-    expect(liveTestingSelectionValid(initialState)).toBe(true);
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = { ...documentationFixture(initialState)!, liveTesting: { provider: "hoi4_live_tools" }, selectedComponents: ["core.agents", "workflow.live_testing", "workflow.live_tools"] };
+    const update = vi.fn();
+    render(<LiveTestingSetup state={state} update={update} />);
+    expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /^None|^Off/ }));
+    expect(update.mock.calls[0][0].liveTesting.provider).toBe("none");
+    expect(update.mock.calls[0][0].selectedComponents).toEqual(["core.agents"]);
+  });
+  it("reads a project that recorded the retired option as off", () => {
+    expect(offeredLiveTesting({ provider: RETIRED_LIVE_PROVIDER, ...RETIRED_LIVE_KEYS } as never)).toEqual({ provider: "none" });
+    expect(offeredLiveTesting({ provider: "hoi4_live_tools" })).toEqual({ provider: "hoi4_live_tools" });
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = { ...documentationFixture(initialState)!, liveTesting: { provider: RETIRED_LIVE_PROVIDER } };
+    render(<LiveTestingSetup state={state} update={vi.fn()} />);
+    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
   });
   it("keeps a failed live runtime installation as a to-do", () => {
     const state: WizardState = {
       ...initialState,
       selectedComponents: ["workflow.live_testing", "workflow.live_tools"],
-      liveTesting: { provider: "hoi4_live_tools", linux_ready: false, wsl_distribution: "", ssh_host: "" },
+      liveTesting: { provider: "hoi4_live_tools" },
       readiness: {
         coreReady: true,
         openInCodex: false,

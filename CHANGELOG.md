@@ -4,6 +4,8 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
+- Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone. A project written by an earlier version that recorded it still opens, updates and repairs: the update reads the choice as off and removes the server entry Setup had registered for it. A source built before this change still installs.
+
 - The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Your installed app updates as before and keeps its settings and projects. Its install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
 - Install flow audit: a key field has a placeholder and a Show button; choosing "Push to an existing remote" shows its remote fields right there (and the footer says what is missing) instead of a hidden "Remote settings" section; a project folder that is taken or missing is shown inside the card and the footer says why Looks good is off; the file-conflict page and a missing Node.js say what to do while their button is off, and Start installation stays off until Node.js is found.
 - Install flow audit: the small label above each title matches the sidebar step, the sidebar link says "Project on GitHub" instead of repeating the app name, and the title bar statuses that repeated the page (Recommended, Before installation, Ready for agentic development) are gone.
@@ -255,13 +257,11 @@ stand in for those results.
 - Resolve native and Flatpak Steam libraries, XDG Paradox mod paths, settings, cache and Downloads.
 - Store Linux API keys in Secret Service and verify native system tools and official coding-client identities before execution.
 - Install the pinned Agent Tools package with separate Linux integrity evidence, then register native routes for all five coding clients.
-- Keep Clausewitz as the live-testing default and run its pinned server directly on Linux without WSL or SSH fields.
 - Consume the tested schema-5 Agentic package while preserving older manifest compatibility, transaction safety and Windows/macOS routes.
 
 ## 0.4.1 - 2026-10-13
 
 - Refresh the tested Agentic HOI4 Modding package, HOI4 Agent Tools, GPTImage and Meshy pins, with exact source and package integrity checks.
-- Keep Clausewitz MCP preselected after choosing live testing; HOI4 Live Tools remains the experimental alternative.
 - Include the package's current reference-tool workflow, split guidance and specialist model-tier verification.
 - Add real scratch installations for Claude Code and Codex, checking every selected skill and starting every registered server without paid tool calls.
 - Fix GPTImage installation plans to use the declared bootstrap script while preserving the reviewed arguments, hashes and process allowlist.
@@ -272,7 +272,7 @@ stand in for those results.
 
 - Choose an image-generation provider after choosing your coding clients. ChatGPT through GPTImage is the default; hosted APIs, local image tools, Codex image generation and manual art are available. Keep API keys in the operating-system credential store.
 - Change image and live-testing providers through update or repair. Review the changed tools and instructions while preserving your custom files and registrations.
-- Choose Clausewitz MCP, experimental HOI4 Live Tools, or manual live testing. Clausewitz MCP by smerss needs native Linux HOI4 1.19.2 and manual setup; follow the new Windows WSL and macOS Linux guide. Unconfirmed setup remains a to-do.
+- Choose experimental HOI4 Live Tools or manual live testing. Unconfirmed setup remains a to-do.
 - Use the tested Agentic package release by default for new projects, and keep coding-agent choice independent from the setup assistant.
 
 - Use the resolved package's coding-environment default when a fresh planning request omits the primary client, while preserving the legacy Codex default for older installations.

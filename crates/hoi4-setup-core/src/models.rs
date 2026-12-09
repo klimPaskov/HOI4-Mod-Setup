@@ -489,22 +489,40 @@ pub struct PendingReleaseRemoval {
     pub tree_sha256: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, deny_unknown_fields)]
+/// The live testing choice recorded in a project state, plan or lock. Only
+/// `provider` is written. Files from earlier releases also carry the keys
+/// of an option that no longer exists. They are read and dropped.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct LiveTestingSelection {
     pub provider: String,
-    pub linux_ready: bool,
-    pub wsl_distribution: String,
-    pub ssh_host: String,
 }
 impl Default for LiveTestingSelection {
     fn default() -> Self {
         Self {
-            provider: "clausewitz_mcp".into(),
-            linux_ready: false,
-            wsl_distribution: String::new(),
-            ssh_host: String::new(),
+            provider: "none".into(),
         }
+    }
+}
+impl<'de> Deserialize<'de> for LiveTestingSelection {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        #[allow(dead_code)]
+        struct Stored {
+            #[serde(default = "none_provider")]
+            provider: String,
+            #[serde(default)]
+            linux_ready: Option<serde::de::IgnoredAny>,
+            #[serde(default)]
+            wsl_distribution: Option<serde::de::IgnoredAny>,
+            #[serde(default)]
+            ssh_host: Option<serde::de::IgnoredAny>,
+        }
+        fn none_provider() -> String {
+            "none".into()
+        }
+        let Stored { provider, .. } = Stored::deserialize(deserializer)?;
+        Ok(Self { provider })
     }
 }
 

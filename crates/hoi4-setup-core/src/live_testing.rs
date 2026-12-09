@@ -2,7 +2,49 @@ use crate::models::{LiveTestingSelection, LockComponent, Platform, RemoteManifes
 use crate::AppError;
 use serde_json::{json, Value};
 
-const REMOTE: &str = "exec \"$HOME/tools/Clausewitz-MCP/.venv/bin/python\" \"$HOME/tools/Clausewitz-MCP/clausewitz.py\" serve";
+/// The providers this release offers.
+const OFFERED: &[&str] = &["hoi4_live_tools", "none"];
+
+/// Live testing options that earlier releases offered and this one does not,
+/// each with the client route it registered. Project states, plans and locks
+/// from those releases still name them. They are read, never offered again,
+/// and every update drops the selection and removes the route it registered
+/// from the client configuration files Setup manages.
+const RETIRED: &[(&str, &str)] = &[("clausewitz_mcp", "clausewitz_linux")];
+
+/// True for a provider that an earlier release recorded and this one retired.
+pub fn is_retired(provider: &str) -> bool {
+    RETIRED.iter().any(|(id, _)| *id == provider)
+}
+
+/// The provider ids earlier releases recorded and this one retired.
+pub fn retired_provider_ids() -> impl Iterator<Item = &'static str> {
+    RETIRED.iter().map(|(id, _)| *id)
+}
+
+/// The client route ids a retired option registered. Every client
+/// configuration Setup rewrites loses them.
+pub fn retired_server_ids() -> impl Iterator<Item = &'static str> {
+    RETIRED.iter().map(|(_, server)| *server)
+}
+
+/// The route id a retired provider registered, if the provider is retired.
+pub fn retired_server_id(provider: &str) -> Option<&'static str> {
+    RETIRED
+        .iter()
+        .find(|(id, _)| *id == provider)
+        .map(|(_, server)| *server)
+}
+
+/// A recorded selection of a retired provider becomes "none". Everything else
+/// is returned unchanged.
+pub fn normalize(selection: &LiveTestingSelection) -> LiveTestingSelection {
+    if is_retired(&selection.provider) {
+        LiveTestingSelection::default()
+    } else {
+        selection.clone()
+    }
+}
 
 pub fn legacy_selection(components: &[LockComponent]) -> LiveTestingSelection {
     LiveTestingSelection {
@@ -18,7 +60,6 @@ pub fn legacy_selection(components: &[LockComponent]) -> LiveTestingSelection {
             "none"
         }
         .into(),
-        ..Default::default()
     }
 }
 
@@ -55,37 +96,11 @@ pub fn live_tools_launcher(platform: Platform) -> Result<std::path::PathBuf, App
 
 pub fn validate(selection: &LiveTestingSelection, platform: Platform) -> Result<(), AppError> {
     let invalid = |message: &str| AppError::InvalidInput(message.into());
-    if !["clausewitz_mcp", "hoi4_live_tools", "none"].contains(&selection.provider.as_str()) {
+    if !OFFERED.contains(&selection.provider.as_str()) {
         return Err(invalid("unknown live testing provider"));
-    }
-    for (value, alias) in [
-        (&selection.wsl_distribution, false),
-        (&selection.ssh_host, true),
-    ] {
-        if !value.is_empty()
-            && (value.len() > if alias { 128 } else { 64 }
-                || !value
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
-                || !value.as_bytes()[0].is_ascii_alphanumeric()
-                || (alias && value.contains('@')))
-        {
-            return Err(invalid(
-                "live testing requires a safe WSL distribution name or SSH host alias",
-            ));
-        }
     }
     if selection.provider == "hoi4_live_tools" && !live_tools_supported(platform) {
         return Err(invalid("HOI4 Live Tools supports Windows and macOS"));
-    }
-    if selection.provider == "clausewitz_mcp"
-        && selection.linux_ready
-        && platform == Platform::Macos
-        && selection.ssh_host.is_empty()
-    {
-        return Err(invalid(
-            "a confirmed Linux route on macOS requires an SSH host alias",
-        ));
     }
     Ok(())
 }
@@ -108,11 +123,13 @@ pub fn from_state(
     } else if requested.iter().any(|id| id == "workflow.live_tools") {
         LiveTestingSelection {
             provider: "hoi4_live_tools".into(),
-            ..Default::default()
         }
     } else {
         Default::default()
     };
+    // A state written by an earlier release can name a retired provider. The
+    // update drops it instead of failing.
+    selection = normalize(&selection);
     if !enabled {
         selection.provider = "none".into();
     }
@@ -137,11 +154,6 @@ pub fn components(
     manifest: &RemoteManifest,
 ) -> Result<(), AppError> {
     let legacy = manifest.live_testing.is_none();
-    if legacy && selection.provider == "clausewitz_mcp" {
-        return Err(AppError::Source(
-            "Clausewitz MCP is not available in this verified source revision".into(),
-        ));
-    }
     requested.retain(|id| {
         !matches!(
             id.as_str(),
@@ -149,10 +161,9 @@ pub fn components(
         )
     });
     let ids: &[&str] = match selection.provider.as_str() {
-        "none" => &[],
         "hoi4_live_tools" if legacy => &["workflow.live_tools"],
         "hoi4_live_tools" => &["workflow.live_testing", "workflow.live_tools"],
-        _ => &["workflow.live_testing"],
+        _ => &[],
     };
     for id in ids {
         if !manifest.components.iter().any(|c| c.id == *id) {
@@ -169,72 +180,23 @@ pub fn route(
     selection: &LiveTestingSelection,
     platform: Platform,
 ) -> Result<Option<(&'static str, Value)>, AppError> {
-    validate(selection, platform)?;
-    if selection.provider == "none"
-        || (selection.provider == "clausewitz_mcp" && !selection.linux_ready)
-    {
+    route_with(selection, platform, live_tools_launcher)
+}
+
+fn route_with(
+    selection: &LiveTestingSelection,
+    platform: Platform,
+    launcher: impl FnOnce(Platform) -> Result<std::path::PathBuf, AppError>,
+) -> Result<Option<(&'static str, Value)>, AppError> {
+    let selection = normalize(selection);
+    validate(&selection, platform)?;
+    if selection.provider != "hoi4_live_tools" {
         return Ok(None);
     }
-    if selection.provider == "hoi4_live_tools" {
-        let command = live_tools_launcher(platform)?
-            .to_string_lossy()
-            .into_owned();
-        return Ok(Some((
-            "hoi4-live",
-            json!({"command":command,"args":[],"cwd":"."}),
-        )));
-    }
-    let (command, args) = match platform {
-        Platform::Windows => {
-            let mut args = Vec::<String>::new();
-            if !selection.wsl_distribution.is_empty() {
-                args.extend(["--distribution".into(), selection.wsl_distribution.clone()]);
-            }
-            args.extend(["--exec".into(), "sh".into(), "-lc".into(), REMOTE.into()]);
-            ("wsl.exe", args)
-        }
-        Platform::Macos => (
-            "ssh",
-            vec![
-                "-o".into(),
-                "BatchMode=yes".into(),
-                "-T".into(),
-                selection.ssh_host.clone(),
-                REMOTE.into(),
-            ],
-        ),
-        Platform::Linux => {
-            let home = std::env::var_os("HOME")
-                .map(std::path::PathBuf::from)
-                .filter(|path| path.is_absolute())
-                .ok_or_else(|| {
-                    AppError::PathSecurity(
-                        "native Clausewitz requires an absolute HOME directory".into(),
-                    )
-                })?;
-            let server = home.join("tools/Clausewitz-MCP");
-            let command = server
-                .join(".venv/bin/python")
-                .to_string_lossy()
-                .into_owned();
-            let args = vec![
-                server.join("clausewitz.py").to_string_lossy().into_owned(),
-                "serve".into(),
-            ];
-            return Ok(Some((
-                "clausewitz_linux",
-                json!({"command":command,"args":args,"cwd":"."}),
-            )));
-        }
-        Platform::Unsupported => {
-            return Err(AppError::InvalidInput(
-                "live testing supports Windows, macOS and Linux only".into(),
-            ))
-        }
-    };
+    let command = launcher(platform)?.to_string_lossy().into_owned();
     Ok(Some((
-        "clausewitz_linux",
-        json!({"command":command,"args":args,"cwd":"."}),
+        "hoi4-live",
+        json!({"command":command,"args":[],"cwd":"."}),
     )))
 }
 
@@ -244,6 +206,16 @@ pub fn adapt_config(
     selection: &LiveTestingSelection,
     platform: Platform,
 ) -> Result<Vec<u8>, AppError> {
+    adapt_config_with(bytes, destination, selection, platform, live_tools_launcher)
+}
+
+fn adapt_config_with(
+    bytes: &[u8],
+    destination: &str,
+    selection: &LiveTestingSelection,
+    platform: Platform,
+    launcher: impl FnOnce(Platform) -> Result<std::path::PathBuf, AppError>,
+) -> Result<Vec<u8>, AppError> {
     // Live routes go only to clients whose MCP file supports a working
     // directory and whose adapter the registry marks as route-capable.
     let Some((client, mcp)) = crate::coding_environment::mcp_route_for_path(destination)
@@ -251,7 +223,7 @@ pub fn adapt_config(
     else {
         return Ok(bytes.to_vec());
     };
-    let selected = route(selection, platform)?;
+    let selected = route_with(selection, platform, launcher)?;
     if mcp.format.is_toml() {
         let text = std::str::from_utf8(bytes).map_err(|e| AppError::Source(e.to_string()))?;
         let mut config: toml::Value =
@@ -264,7 +236,9 @@ pub fn adapt_config(
             .or_insert_with(|| toml::Value::Table(Default::default()))
             .as_table_mut()
             .ok_or_else(|| AppError::Source("MCP routes must be a table".into()))?;
-        routes.remove("clausewitz_linux");
+        for retired in retired_server_ids() {
+            routes.remove(retired);
+        }
         routes.remove("hoi4-live");
         if let Some((id, route)) = selected {
             let mut fields = toml::map::Map::new();
@@ -308,7 +282,9 @@ pub fn adapt_config(
         .or_insert_with(|| json!({}))
         .as_object_mut()
         .ok_or_else(|| AppError::Source("MCP routes must be an object".into()))?;
-    routes.remove("clausewitz_linux");
+    for retired in retired_server_ids() {
+        routes.remove(retired);
+    }
     routes.remove("hoi4-live");
     if let Some((id, mut route)) = selected {
         match mcp.format {
@@ -358,6 +334,7 @@ pub fn guidance(
             "live testing guidance requires exactly one complete marker block".into(),
         ));
     }
+    let selection = normalize(selection);
     let text = std::str::from_utf8(bytes).map_err(|e| AppError::Source(e.to_string()))?;
     let start = text.find(START).unwrap() + START.len();
     let end = text[start..].find(END).map(|i| start + i).ok_or_else(|| {
@@ -378,24 +355,26 @@ pub fn guidance(
                 .join("\n")
         })
         .unwrap_or_default();
-    if selection.provider == "clausewitz_mcp" && !selection.linux_ready {
-        content.push_str("\nCompatible Linux game and server readiness is unconfirmed. Do not call Clausewitz MCP until the user confirms readiness.");
-    }
     if selection.provider == "none" {
         content = "Live testing is manual; no live MCP provider is registered.".into();
     }
     Ok(format!("{}\n{}\n{}", &text[..start], content, &text[end..]).into_bytes())
 }
 
+/// Checks the live testing catalog of a source manifest.
+///
+/// Three shapes are read. A manifest from before the catalog existed or from
+/// which the catalog was removed has none, and HOI4 Live Tools is then
+/// offered by its own component. A catalog lists HOI4 Live Tools and the
+/// manual choice, and may also list providers this release does not offer
+/// (a source built for an earlier release still does). Those rows are
+/// ignored here and removed by [`drop_unoffered_providers`].
 pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
     let Some(catalog) = manifest.live_testing.as_ref() else {
         return Ok(());
     };
     let invalid =
         |message: &str| AppError::Source(format!("invalid live testing catalog: {message}"));
-    if catalog["default_provider"] != "clausewitz_mcp" {
-        return Err(invalid("default provider"));
-    }
     let rows = catalog["providers"]
         .as_array()
         .ok_or_else(|| invalid("providers"))?;
@@ -419,18 +398,14 @@ pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
             return Err(invalid("duplicate provider"));
         }
         let expected = match id {
-            "clausewitz_mcp" => (
-                "external_stdio",
-                Some("clausewitz_linux"),
-                Some("workflow.live_testing"),
-            ),
             "hoi4_live_tools" => (
                 "local_install",
                 Some("hoi4-live"),
                 Some("workflow.live_tools"),
             ),
             "none" => ("manual", None, None),
-            _ => return Err(invalid("unknown provider")),
+            // Not offered by this release. Ignored.
+            _ => continue,
         };
         let route = &row["route"];
         if route["kind"] != expected.0
@@ -452,16 +427,6 @@ pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
             if !manifest.components.iter().any(|c| c.id == component) {
                 return Err(invalid("missing provider component"));
             }
-        }
-        if id == "clausewitz_mcp"
-            && (route["source_revision"] != "97c85437081904d5ad07bae1623ec58d1c0a5b9e"
-                || row["supported_game_version"] != "1.19.2"
-                || route["source_repository"] != "smerss/Clausewitz-MCP"
-                || row["supported_platforms"] != platforms)
-        {
-            return Err(invalid(
-                "Clausewitz requires the reviewed revision and exact native Linux game build",
-            ));
         }
         if id == "hoi4_live_tools"
             && ((row["supported_platforms"] != json!(["windows"])
@@ -509,102 +474,131 @@ pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
             }
         }
     }
-    if seen.len() != 3 {
-        return Err(invalid("all three provider choices are required"));
+    if !OFFERED.iter().all(|id| seen.contains(id)) {
+        return Err(invalid(
+            "HOI4 Live Tools and the manual choice are required",
+        ));
     }
     Ok(())
 }
+
+/// Removes the catalog rows of providers this release does not offer, so the
+/// choice list and every selection check see only the offered ones.
+pub fn drop_unoffered_providers(manifest: &mut RemoteManifest) {
+    let Some(catalog) = manifest.live_testing.as_mut() else {
+        return;
+    };
+    if let Some(rows) = catalog["providers"].as_array_mut() {
+        rows.retain(|row| row["id"].as_str().is_some_and(|id| OFFERED.contains(&id)));
+    }
+    if !catalog["default_provider"]
+        .as_str()
+        .is_some_and(|id| OFFERED.contains(&id))
+    {
+        catalog["default_provider"] = json!("none");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn confirmed() -> LiveTestingSelection {
+    fn retired() -> &'static str {
+        RETIRED[0].0
+    }
+
+    fn live_tools() -> LiveTestingSelection {
         LiveTestingSelection {
-            linux_ready: true,
-            ssh_host: "hoi4-linux".into(),
-            wsl_distribution: "Ubuntu-24.04".into(),
-            ..Default::default()
+            provider: "hoi4_live_tools".into(),
         }
     }
 
+    fn fake_launcher(platform: Platform) -> Result<std::path::PathBuf, AppError> {
+        Ok(match platform {
+            Platform::Windows => std::path::PathBuf::from("C:/live/hoi4-live-tools.cmd"),
+            _ => std::path::PathBuf::from("/live/hoi4-live-tools"),
+        })
+    }
+
     #[test]
-    fn clausewitz_routes_use_fixed_commands_and_platform_specific_arguments() {
-        let (_, windows) = route(&confirmed(), Platform::Windows).unwrap().unwrap();
-        assert_eq!(windows["command"], "wsl.exe");
-        assert_eq!(
-            windows["args"],
-            json!([
-                "--distribution",
-                "Ubuntu-24.04",
-                "--exec",
-                "sh",
-                "-lc",
-                REMOTE
-            ])
-        );
-        let (_, mac) = route(&confirmed(), Platform::Macos).unwrap().unwrap();
-        assert_eq!(mac["command"], "ssh");
-        assert_eq!(
-            mac["args"],
-            json!(["-o", "BatchMode=yes", "-T", "hoi4-linux", REMOTE])
-        );
+    fn only_live_tools_and_none_are_offered() {
+        assert!(validate(&live_tools(), Platform::Windows).is_ok());
+        assert!(validate(&LiveTestingSelection::default(), Platform::Linux).is_ok());
+        assert_eq!(LiveTestingSelection::default().provider, "none");
+        assert!(validate(
+            &LiveTestingSelection {
+                provider: retired().into()
+            },
+            Platform::Windows
+        )
+        .is_err());
+        assert!(validate(
+            &LiveTestingSelection {
+                provider: "invented".into()
+            },
+            Platform::Windows
+        )
+        .is_err());
         assert!(route(&LiveTestingSelection::default(), Platform::Windows)
-            .unwrap()
-            .is_none());
-        assert!(route(&LiveTestingSelection::default(), Platform::Macos)
             .unwrap()
             .is_none());
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
-    fn native_linux_route_uses_direct_venv_without_remote_environment() {
-        let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
-        let (_, native) = route(&confirmed(), Platform::Linux).unwrap().unwrap();
+    fn a_retired_selection_is_read_and_becomes_none() {
+        let old = json!({
+            "provider": retired(),
+            "linux_ready": true,
+            "wsl_distribution": "Ubuntu",
+            "ssh_host": "hoi4-linux"
+        });
+        let read: LiveTestingSelection = serde_json::from_value(old).unwrap();
+        assert!(is_retired(&read.provider));
+        assert_eq!(normalize(&read), LiveTestingSelection::default());
+        // Planning with it neither fails nor registers a route.
+        assert!(route(&read, Platform::Windows).unwrap().is_none());
+        assert!(route(&read, Platform::Linux).unwrap().is_none());
+        // Only the provider is written back.
         assert_eq!(
-            native["command"],
-            home.join("tools/Clausewitz-MCP/.venv/bin/python")
-                .to_string_lossy()
-                .as_ref()
+            serde_json::to_value(normalize(&read)).unwrap(),
+            json!({"provider": "none"})
         );
-        assert_eq!(
-            native["args"],
-            json!([
-                home.join("tools/Clausewitz-MCP/clausewitz.py")
-                    .to_string_lossy(),
-                "serve"
-            ])
-        );
-        assert!(route(&LiveTestingSelection::default(), Platform::Linux)
-            .unwrap()
-            .is_none());
-        assert!(route(
-            &LiveTestingSelection {
-                provider: "hoi4_live_tools".into(),
-                ..Default::default()
-            },
-            Platform::Linux
+        // Unknown keys are still refused.
+        assert!(serde_json::from_value::<LiveTestingSelection>(
+            json!({"provider":"none","command":"evil"})
         )
         .is_err());
-        for destination in [
-            ".mcp.json",
-            ".cursor/mcp.json",
-            ".qoder/mcp.json",
-            "opencode.json",
-            ".codex/config.toml",
-        ] {
-            let input = if destination.ends_with(".toml") {
-                b"[mcp_servers.unrelated]\ncommand='safe'\n".to_vec()
-            } else {
-                serde_json::to_vec(&json!({if destination == "opencode.json" { "mcp" } else { "mcpServers" }: {"unrelated":{"command":"safe"}}})).unwrap()
-            };
-            let output = String::from_utf8(
-                adapt_config(&input, destination, &confirmed(), Platform::Linux).unwrap(),
-            )
-            .unwrap();
-            assert!(output.contains("clausewitz_linux"));
-            assert!(output.contains("unrelated"));
-            assert!(!output.contains("wsl.exe") && !output.contains("BatchMode"));
+    }
+
+    #[test]
+    fn an_update_removes_the_route_a_retired_option_registered() {
+        let server = retired_server_id(retired()).unwrap();
+        assert_eq!(retired_server_id("hoi4_live_tools"), None);
+        let old_selection = LiveTestingSelection {
+            provider: retired().into(),
+        };
+        for platform in [Platform::Windows, Platform::Macos, Platform::Linux] {
+            let routes = crate::coding_environment::NATIVE_CLIENTS
+                .iter()
+                .filter(|client| client.image_and_live_routes)
+                .filter_map(|client| client.mcp)
+                .collect::<Vec<_>>();
+            assert!(routes.len() >= 10);
+            for mcp in routes {
+                let bytes = if mcp.format.is_toml() {
+                    format!("[mcp_servers.unrelated]\ncommand = 'safe'\n[mcp_servers.{server}]\ncommand = 'old'\n").into_bytes()
+                } else {
+                    let key = mcp.format.servers_key();
+                    serde_json::to_vec(&json!({key:{"unrelated":{"command":"safe"},server:{"command":"old"}},"custom_setting":42})).unwrap()
+                };
+                let cleaned = String::from_utf8(
+                    adapt_config_with(&bytes, mcp.path, &old_selection, platform, fake_launcher)
+                        .unwrap(),
+                )
+                .unwrap();
+                assert!(!cleaned.contains(server), "{}", mcp.path);
+                assert!(cleaned.contains("unrelated"), "{}", mcp.path);
+            }
         }
     }
 
@@ -625,50 +619,47 @@ mod tests {
                     let key = mcp.format.servers_key();
                     serde_json::to_vec(&json!({key:{"unrelated":{"command":"safe"},"hoi4-live":{"command":"old"}},"custom_setting":42})).unwrap()
                 };
-                let configured = adapt_config(&bytes, destination, &confirmed(), platform).unwrap();
+                let configured =
+                    adapt_config_with(&bytes, destination, &live_tools(), platform, fake_launcher)
+                        .unwrap();
                 let text = String::from_utf8(configured.clone()).unwrap();
-                assert!(text.contains("clausewitz_linux"), "{destination}");
+                assert!(text.contains("hoi4-live"), "{destination}");
+                assert!(
+                    !text.contains("'old'") && !text.contains("\"old\""),
+                    "{destination}"
+                );
+                assert!(text.contains("unrelated"));
                 if destination.ends_with(".toml") {
                     let parsed: toml::Value = toml::from_str(&text).unwrap();
                     assert_eq!(
-                        parsed["mcp_servers"]["clausewitz_linux"]["startup_timeout_sec"]
-                            .as_integer(),
+                        parsed["mcp_servers"]["hoi4-live"]["startup_timeout_sec"].as_integer(),
                         Some(30)
                     );
                     assert_eq!(
-                        parsed["mcp_servers"]["clausewitz_linux"]["tool_timeout_sec"].as_integer(),
+                        parsed["mcp_servers"]["hoi4-live"]["tool_timeout_sec"].as_integer(),
                         Some(1800)
                     );
-                }
-                assert!(!text.contains("hoi4-live"), "{destination}");
-                assert!(text.contains("unrelated"));
-                if mcp.format.is_toml() {
-                    let parsed: toml::Value = toml::from_str(&text).unwrap();
                     assert_eq!(
-                        parsed["mcp_servers"]["clausewitz_linux"]
-                            .get("enabled")
-                            .is_some(),
+                        parsed["mcp_servers"]["hoi4-live"].get("enabled").is_some(),
                         client == crate::coding_environment::CODEX,
                         "{client}"
                     );
                 }
                 if mcp.format == crate::native_mcp::McpFormat::VscodeServers {
                     let parsed: Value = serde_json::from_str(&text).unwrap();
-                    assert_eq!(parsed["servers"]["clausewitz_linux"]["type"], "stdio");
+                    assert_eq!(parsed["servers"]["hoi4-live"]["type"], "stdio");
                 }
-                let none = LiveTestingSelection {
-                    provider: "none".into(),
-                    ..Default::default()
-                };
-                let cleared = adapt_config(&configured, destination, &none, platform).unwrap();
+                let cleared = adapt_config_with(
+                    &configured,
+                    destination,
+                    &Default::default(),
+                    platform,
+                    fake_launcher,
+                )
+                .unwrap();
                 let text = String::from_utf8(cleared).unwrap();
-                assert!(!text.contains("clausewitz_linux"));
+                assert!(!text.contains("hoi4-live"));
                 assert!(text.contains("unrelated"));
-                let unready =
-                    adapt_config(&configured, destination, &Default::default(), platform).unwrap();
-                assert!(!String::from_utf8(unready)
-                    .unwrap()
-                    .contains("clausewitz_linux"));
             }
         }
     }
@@ -682,7 +673,14 @@ mod tests {
         ] {
             let bytes = br#"{"mcpServers":{"hoi4-live":{"command":"old"}}}"#.to_vec();
             assert_eq!(
-                adapt_config(&bytes, path, &confirmed(), Platform::Windows).unwrap(),
+                adapt_config_with(
+                    &bytes,
+                    path,
+                    &live_tools(),
+                    Platform::Windows,
+                    fake_launcher
+                )
+                .unwrap(),
                 bytes,
                 "{path}"
             );
@@ -690,60 +688,45 @@ mod tests {
     }
 
     #[test]
-    fn malformed_settings_credentials_and_arbitrary_commands_are_rejected() {
-        for host in [
-            "user@host",
-            "-oProxyCommand=evil",
-            "host;echo",
-            "host with spaces",
-            "host/../../x",
-            "$(command)",
-        ] {
-            let selection = LiveTestingSelection {
-                ssh_host: host.into(),
-                ..confirmed()
-            };
-            assert!(validate(&selection, Platform::Macos).is_err());
-        }
-        let mut selection = confirmed();
-        selection.ssh_host.clear();
-        assert!(route(&selection, Platform::Macos).is_err());
-        selection.provider = "invented".into();
-        assert!(validate(&selection, Platform::Windows).is_err());
-        assert!(serde_json::from_value::<LiveTestingSelection>(
-            json!({"provider":"none","command":"evil"})
-        )
-        .is_err());
-        assert!(adapt_config(
+    fn malformed_settings_and_arbitrary_providers_are_rejected() {
+        let invented = LiveTestingSelection {
+            provider: "invented".into(),
+        };
+        assert!(validate(&invented, Platform::Windows).is_err());
+        assert!(adapt_config_with(
             b"{\"mcpServers\":[]}",
             ".qoder/mcp.json",
-            &confirmed(),
-            Platform::Windows
+            &live_tools(),
+            Platform::Windows,
+            fake_launcher
         )
         .is_err());
     }
 
     #[test]
     fn live_tools_is_offered_on_windows_and_macos_only() {
-        let selection = LiveTestingSelection {
-            provider: "hoi4_live_tools".into(),
-            ..Default::default()
-        };
-        assert!(validate(&selection, Platform::Windows).is_ok());
-        assert!(validate(&selection, Platform::Macos).is_ok());
-        assert!(validate(&selection, Platform::Linux).is_err());
+        assert!(validate(&live_tools(), Platform::Windows).is_ok());
+        assert!(validate(&live_tools(), Platform::Macos).is_ok());
+        assert!(validate(&live_tools(), Platform::Linux).is_err());
         assert!(live_tools_launcher(Platform::Linux).is_err());
+    }
+
+    #[test]
+    fn the_live_tools_route_starts_the_installed_launcher() {
+        let (id, windows) = route_with(&live_tools(), Platform::Windows, fake_launcher)
+            .unwrap()
+            .unwrap();
+        assert_eq!(id, "hoi4-live");
+        assert_eq!(windows["command"], "C:/live/hoi4-live-tools.cmd");
+        assert_eq!(windows["args"], json!([]));
+        assert_eq!(windows["cwd"], ".");
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn macos_live_tools_route_starts_the_installed_posix_launcher() {
         let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
-        let selection = LiveTestingSelection {
-            provider: "hoi4_live_tools".into(),
-            ..Default::default()
-        };
-        let (id, route) = route(&selection, Platform::Macos).unwrap().unwrap();
+        let (id, route) = route(&live_tools(), Platform::Macos).unwrap().unwrap();
         assert_eq!(id, "hoi4-live");
         assert_eq!(
             route["command"],
@@ -756,7 +739,7 @@ mod tests {
 
     #[test]
     fn selection_roundtrip_and_legacy_component_restore_are_explicit() {
-        let selection = confirmed();
+        let selection = live_tools();
         assert_eq!(
             serde_json::from_slice::<LiveTestingSelection>(
                 &serde_json::to_vec(&selection).unwrap()
@@ -775,7 +758,26 @@ mod tests {
 #[cfg(test)]
 mod selection_tests {
     use super::*;
-    fn manifest() -> RemoteManifest {
+
+    /// The retired provider row, as a source built for an earlier release
+    /// still lists it.
+    fn retired_row() -> Value {
+        json!({
+            "id": RETIRED[0].0,
+            "supported_game_version": "1.19.2",
+            "supported_platforms": ["windows", "macos", "linux"],
+            "guidance": ["Retired."],
+            "route": {
+                "kind": "external_stdio",
+                "server_id": RETIRED[0].1,
+                "component_id": "workflow.live_testing",
+                "source_repository": "someone/retired",
+                "source_revision": "0000000000000000000000000000000000000000"
+            }
+        })
+    }
+
+    fn base_manifest() -> RemoteManifest {
         let mut manifest: RemoteManifest = serde_json::from_slice(include_bytes!(
             "../../../docs/source-manifest/hoi4-mod-setup.manifest.json"
         ))
@@ -794,13 +796,40 @@ mod selection_tests {
             common.id = "workflow.live_testing".into();
             manifest.components.push(common);
         }
-        manifest.live_testing = Some(json!({"default_provider":"clausewitz_mcp","providers":[
-            {"id":"clausewitz_mcp","supported_game_version":"1.19.2","supported_platforms":["windows","macos","linux"],"guidance":["Use native Linux HOI4 1.19.2."],"route":{"kind":"external_stdio","server_id":"clausewitz_linux","component_id":"workflow.live_testing","source_repository":"smerss/Clausewitz-MCP","source_revision":"97c85437081904d5ad07bae1623ec58d1c0a5b9e"}},
-            {"id":"hoi4_live_tools","supported_platforms":["windows"],"route":{"kind":"local_install","server_id":"hoi4-live","component_id":"workflow.live_tools","source_repository":"klimPaskov/HOI4-Live-Tools","source_revision":"v1.1.0"}},
-            {"id":"none","supported_platforms":["windows","macos","linux"],"route":{"kind":"manual","server_id":null,"component_id":null,"source_repository":null,"source_revision":null}}
-        ]}));
         manifest
     }
+
+    fn offered_rows() -> Vec<Value> {
+        vec![
+            json!({"id":"hoi4_live_tools","supported_platforms":["windows"],"route":{"kind":"local_install","server_id":"hoi4-live","component_id":"workflow.live_tools","source_repository":"klimPaskov/HOI4-Live-Tools","source_revision":"v1.1.0"}}),
+            json!({"id":"none","supported_platforms":["windows","macos","linux"],"route":{"kind":"manual","server_id":null,"component_id":null,"source_repository":null,"source_revision":null}}),
+        ]
+    }
+
+    /// The catalog of a source that lists only what this release offers.
+    fn manifest() -> RemoteManifest {
+        let mut manifest = base_manifest();
+        manifest.live_testing = Some(json!({"default_provider":"none","providers":offered_rows()}));
+        manifest
+    }
+
+    /// The catalog of a source built for an earlier release: three rows,
+    /// the retired one first and the default.
+    fn manifest_with_retired_row() -> RemoteManifest {
+        let mut manifest = base_manifest();
+        let mut rows = vec![retired_row()];
+        rows.extend(offered_rows());
+        manifest.live_testing = Some(json!({"default_provider":RETIRED[0].0,"providers":rows}));
+        manifest
+    }
+
+    /// A source from which the catalog was removed.
+    fn manifest_without_catalog() -> RemoteManifest {
+        let mut manifest = base_manifest();
+        manifest.live_testing = None;
+        manifest
+    }
+
     #[test]
     fn maintenance_selection_swaps_closure_and_none_removes_only_live_components() {
         let manifest = manifest();
@@ -810,15 +839,6 @@ mod selection_tests {
             "workflow.live_tools".into(),
             "mcp.hoi4_live.bootstrap".into(),
         ];
-        let clausewitz = from_state(
-            &json!({"live_testing":{"provider":"clausewitz_mcp"}}),
-            &manifest,
-            &requested,
-            Platform::Windows,
-        )
-        .unwrap();
-        components(&mut requested, &clausewitz, &manifest).unwrap();
-        assert_eq!(requested, vec!["core.agents", "workflow.live_testing"]);
         let live_tools = from_state(
             &json!({"live_testing":{"provider":"hoi4_live_tools"}}),
             &manifest,
@@ -827,7 +847,14 @@ mod selection_tests {
         )
         .unwrap();
         components(&mut requested, &live_tools, &manifest).unwrap();
-        assert!(requested.iter().any(|id| id == "workflow.live_tools"));
+        assert_eq!(
+            requested,
+            vec![
+                "core.agents",
+                "workflow.live_testing",
+                "workflow.live_tools"
+            ]
+        );
         let none = from_state(
             &json!({"live_testing":{"provider":"none"}}),
             &manifest,
@@ -845,27 +872,86 @@ mod selection_tests {
         )
         .is_err());
     }
+
+    #[test]
+    fn a_state_that_names_the_retired_option_updates_to_none_without_an_error() {
+        let old_state = json!({"live_testing":{
+            "provider": RETIRED[0].0,
+            "linux_ready": true,
+            "wsl_distribution": "Ubuntu",
+            "ssh_host": ""
+        }});
+        for platform in [Platform::Windows, Platform::Macos, Platform::Linux] {
+            for manifest in [
+                manifest(),
+                manifest_with_retired_row(),
+                manifest_without_catalog(),
+            ] {
+                // The old selection had the live testing component selected.
+                let mut requested = vec![
+                    "core.agents".into(),
+                    "workflow.live_testing".into(),
+                    "mcp.hoi4_live.bootstrap".into(),
+                ];
+                let selection = from_state(&old_state, &manifest, &requested, platform).unwrap();
+                assert_eq!(selection, LiveTestingSelection::default());
+                components(&mut requested, &selection, &manifest).unwrap();
+                assert_eq!(requested, vec!["core.agents"]);
+            }
+        }
+    }
+
+    #[test]
+    fn the_present_source_catalog_with_the_retired_row_is_read_and_offers_two_choices() {
+        let mut manifest = manifest_with_retired_row();
+        validate_catalog(&manifest).unwrap();
+        drop_unoffered_providers(&mut manifest);
+        let catalog = manifest.live_testing.as_ref().unwrap();
+        let ids = catalog["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["hoi4_live_tools", "none"]);
+        assert_eq!(catalog["default_provider"], "none");
+        validate_catalog(&manifest).unwrap();
+    }
+
+    #[test]
+    fn a_source_without_a_catalog_installs_live_tools_by_its_component() {
+        let manifest = manifest_without_catalog();
+        validate_catalog(&manifest).unwrap();
+        let mut requested = vec!["core.agents".into()];
+        components(&mut requested, &live_tools_selection(), &manifest).unwrap();
+        assert_eq!(requested, vec!["core.agents", "workflow.live_tools"]);
+        let mut none_requested = vec!["core.agents".into(), "workflow.live_tools".into()];
+        components(&mut none_requested, &Default::default(), &manifest).unwrap();
+        assert_eq!(none_requested, vec!["core.agents"]);
+    }
+
+    fn live_tools_selection() -> LiveTestingSelection {
+        LiveTestingSelection {
+            provider: "hoi4_live_tools".into(),
+        }
+    }
+
     #[test]
     fn catalog_rejects_repository_route_pin_and_platform_drift() {
         for (provider, pointer, value) in [
-            (0, "/route/source_repository", json!("other/Clausewitz-MCP")),
-            (0, "/route/server_id", json!("other")),
-            (0, "/route/source_revision", json!("main")),
-            (0, "/supported_game_version", json!("1.19.*")),
-            (0, "/supported_platforms", json!(["windows"])),
             (
-                1,
+                0,
                 "/route/source_repository",
                 json!("other/HOI4-Live-Tools"),
             ),
-            (1, "/route/source_revision", json!("latest")),
+            (0, "/route/source_revision", json!("latest")),
             (
-                1,
+                0,
                 "/supported_platforms",
                 json!(["windows", "macos", "linux"]),
             ),
-            (1, "/supported_platforms", json!(["macos"])),
-            (2, "/route/source_repository", json!("other/manual")),
+            (0, "/supported_platforms", json!(["macos"])),
+            (1, "/route/source_repository", json!("other/manual")),
         ] {
             let mut manifest = manifest();
             *manifest.live_testing.as_mut().unwrap()["providers"][provider]
@@ -873,6 +959,12 @@ mod selection_tests {
                 .unwrap_or_else(|| panic!("missing fixture {pointer}")) = value;
             assert!(validate_catalog(&manifest).is_err(), "{pointer}");
         }
+        let mut missing = manifest();
+        missing.live_testing.as_mut().unwrap()["providers"]
+            .as_array_mut()
+            .unwrap()
+            .remove(0);
+        assert!(validate_catalog(&missing).is_err());
     }
 
     #[test]
@@ -892,18 +984,20 @@ mod selection_tests {
     }
 
     #[test]
-    fn guidance_and_catalog_are_bound_to_verified_provider_evidence() {
-        let mut manifest = manifest();
+    fn guidance_follows_the_selected_offered_provider() {
+        let manifest = manifest();
         validate_catalog(&manifest).unwrap();
         let source = b"Before\n<!-- HOI4_MOD_SETUP:LIVE_TESTING_PROVIDER:START -->\nold\n<!-- HOI4_MOD_SETUP:LIVE_TESTING_PROVIDER:END -->\nAfter";
         let guided =
             String::from_utf8(guidance(source, &manifest, &Default::default()).unwrap()).unwrap();
-        assert!(guided.contains("native Linux HOI4 1.19.2"));
-        assert!(guided.contains("unconfirmed"));
+        assert!(guided.contains("Live testing is manual"));
         assert!(guided.starts_with("Before"));
         assert!(guided.ends_with("After"));
-        manifest.live_testing.as_mut().unwrap()["providers"][0]["route"]["source_revision"] =
-            json!("main");
-        assert!(validate_catalog(&manifest).is_err());
+        // A recorded retired selection gets the manual text, not an error.
+        let retired = LiveTestingSelection {
+            provider: RETIRED[0].0.into(),
+        };
+        let guided = String::from_utf8(guidance(source, &manifest, &retired).unwrap()).unwrap();
+        assert!(guided.contains("Live testing is manual"));
     }
 }

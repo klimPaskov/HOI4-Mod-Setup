@@ -418,7 +418,7 @@
 - LNX-03: API keys use an unlocked Secret Service and never fall back to plaintext.
 - LNX-04: Selected coding clients receive native project registrations and complete skills/agent projections.
 - LNX-05: The exact HOI4 Agent Tools npm release and platform-specific tree, entry and contained-link evidence are verified before its real handshake.
-- LNX-06: Clausewitz is the live-testing default and runs directly on Linux; only compatible-game/server readiness remains required.
+- LNX-06: Linux shows HOI4 Live Tools as unavailable and registers no live testing server.
 - LNX-07: Linux AppImage and deb are built, launched and installed in dedicated CI; their updater artifacts receive protected release signatures.
 - LNX-08: A fresh scratch install passes for Claude Code and Codex with every registered server starting and every selected skill present.
 - LNX-09: Windows and macOS, old manifest majors, user-modified file preservation, rollback and maintenance remain covered.

@@ -549,9 +549,6 @@ export interface ManifestComponentPreview {
 
 export interface LiveTestingSelection {
   provider: string;
-  linux_ready: boolean;
-  wsl_distribution: string;
-  ssh_host: string;
 }
 
 export interface LiveTestingProviderDefinition {

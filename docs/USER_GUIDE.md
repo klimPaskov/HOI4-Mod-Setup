@@ -198,14 +198,9 @@ project files for a ChatGPT project.
 - **ComfyUI portrait production** supports Comfy Cloud, Local ComfyUI, or RunPod.
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
-- **Live testing** opens a separate provider step. Clausewitz MCP by smerss is
-  the default and requires native Linux HOI4 1.19.2 and a separately prepared
-  Linux server: WSL on Windows, or a Linux machine/VM through SSH on macOS.
-  Follow the [Linux setup guide](LIVE_TESTING_LINUX.md), then explicitly
-  confirm readiness. Configure later records a to-do without registration.
-  HOI4 Live Tools is experimental, slower and not fully tested. It installs
-  on Windows and macOS only.
-  None disables live testing.
+- **Live testing** opens a separate step that offers HOI4 Live Tools. It is
+  experimental, slower and not fully tested, and installs on Windows and macOS
+  only. None disables live testing.
 
 HOI4 Agent Tools installs and registers its MCP server for your selected coding
 clients on Windows, Linux x64 and Apple silicon Macs, including `.mcp.json` for
@@ -358,8 +353,8 @@ only the selected modding files from GitHub at one exact commit and checks each
 against its published SHA-256 hash.
 
 It covers most of the desktop app: documents and images as optional context,
-coding clients, components, image providers, the portrait workflow, Clausewitz
-MCP live testing, a review of every changed file with keep, replace, merge,
+coding clients, components, image providers, the portrait workflow, the live
+testing choice, a review of every changed file with keep, replace, merge,
 rename, or skip, and the same readiness checks. A folder that already has a
 setup can be updated, repaired, changed, or have its setup removed. A local
 model on your computer can also be the setup assistant.

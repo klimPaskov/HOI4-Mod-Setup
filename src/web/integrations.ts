@@ -47,18 +47,7 @@ export function normalizeImageChoice(choice: ImageChoice, available: ImageProvid
   return { primary_provider: primary, additional_providers: additional, route_settings };
 }
 
-export const NO_LIVE_TESTING: LiveTestingChoice = { provider: "none", linux_ready: false, wsl_distribution: "", ssh_host: "" };
-
-const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-
-/** The same rules as the core: safe names, and an SSH alias on macOS. */
-export function liveTestingProblem(choice: LiveTestingChoice, platform: string): string | null {
-  if (choice.provider !== "clausewitz_mcp") return null;
-  if (choice.wsl_distribution && (choice.wsl_distribution.length > 64 || !SAFE_NAME.test(choice.wsl_distribution))) return "Enter a WSL distribution name with letters, digits, dots, dashes, or underscores.";
-  if (choice.ssh_host && (choice.ssh_host.length > 128 || !SAFE_NAME.test(choice.ssh_host))) return "Enter an SSH host alias from your SSH config, without a user name.";
-  if (choice.linux_ready && platform === "macos" && !choice.ssh_host) return "On macOS, enter the SSH host alias of the Linux computer.";
-  return null;
-}
+export const NO_LIVE_TESTING: LiveTestingChoice = { provider: "none" };
 
 export const NO_PORTRAITS: PortraitChoice = { provider: "disabled" };
 

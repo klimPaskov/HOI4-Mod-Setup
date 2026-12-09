@@ -67,7 +67,6 @@ What each system gets:
 | HOI4 Agent Tools | Yes | Apple silicon | Yes |
 | HOI4 Live Tools (experimental) | Yes | Yes | No |
 | 3D models workflow | Yes | No | No |
-| Clausewitz MCP live testing | Through WSL | Through SSH to Linux | Native |
 
 An unavailable item shows as "Not available on this computer" and never blocks the rest of the setup.
 
@@ -104,8 +103,7 @@ with your coding client.
   and edits graphical assets, then processes, validates, and exports them as DDS. Setup installs it
   with one checkbox and offers the ChatGPT sign-in. Sign-in, providers, and troubleshooting are in its README.
 - **[HOI4 Live Tools](https://github.com/klimPaskov/HOI4-Live-Tools)** is an experimental MCP server
-  that lets your AI client test the mod and play the game. Windows and macOS; slower and not fully tested. The alternative is
-  [Clausewitz MCP](https://github.com/smerss/Clausewitz-MCP) by smerss, which needs native Linux.
+  that lets your AI client test the mod and play the game. Windows and macOS; slower and not fully tested.
 - **[ComfyUI portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on Comfy Cloud, your own ComfyUI, or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares

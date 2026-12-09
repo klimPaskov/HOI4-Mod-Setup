@@ -258,5 +258,5 @@ Claude Code and Codex handoff opens a verified desktop terminal in the project
 folder with an explicit manual-start instruction. Other coding clients retain
 manual folder instructions. Terminal absence leaves readiness usable.
 Windows-only 3D and HOI4 Live Tools routes remain unavailable on Linux.
-Clausewitz runs directly on the native Linux host; the application never changes
-ptrace permissions, installs another operating system, or requests root access.
+The application never changes ptrace permissions, installs another operating
+system, or requests root access.

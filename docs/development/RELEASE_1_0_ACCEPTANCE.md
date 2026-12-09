@@ -29,7 +29,6 @@ The name stays HOI4 Mod Setup for 1.0.0, by the maintainer's decision. No rename
 | C1 | Windows 11 clean install from the public installer | `released-app-e2e.yml` on the release, plus one clean VM or user run | partly: Windows clean runs by the release-readiness lane on 0.9.7 and 0.9.8 candidates |
 | C2 | Linux (deb, rpm, AppImage) clean install | `pnpm test:linux-e2e` and CI `Candidate acceptance (linux new)` | not run on this candidate: Docker Desktop on the Windows PC is down, and CI skipped the Linux candidate job |
 | C3 | macOS (Apple Silicon) install, Gatekeeper path and DMG Applications shortcut | `.work/setup-e2e-1-0/MAC-CHECKLIST.md` on the maintainer's Mac | not run: needs the Mac. CI `Desktop E2E (macos-15-intel)` failed on `dcaaafe` |
-| C4 | WSL: live testing guidance works for the Linux game | `docs/LIVE_TESTING_LINUX.md` followed once | not run |
 
 ## D. Quality
 

@@ -29,8 +29,6 @@ The native Paradox mod directory is `$XDG_DATA_HOME/Paradox Interactive/Hearts o
 
 Setup checks bounded native Steam roots, including `~/.steam/steam`, `~/.local/share/Steam` and `$XDG_DATA_HOME/Steam`, reads Steam library declarations, and finds HOI4 under `steamapps/common/Hearts of Iron IV`. It also checks Flatpak Steam at `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` and the sandbox data directory. Flatpak Paradox user files may be under `~/.var/app/com.valvesoftware.Steam/data/Paradox Interactive/Hearts of Iron IV` or the persisted `.local/share` directory. When multiple valid locations exist, choose the one used by your game. You can always supply the game, Workshop and mod paths manually.
 
-Select the native Linux game for Clausewitz MCP. A Proton Windows executable does not match its Linux memory layout. [Clausewitz setup](LIVE_TESTING_LINUX.md) uses the native game and server directly; no WSL, VM or SSH environment is needed on Linux.
-
 ## Coding clients, tools and keys
 
 Install the Linux versions of the coding clients you select. Project registrations stay in their native files: `.mcp.json` for Claude Code, `.codex/config.toml` for Codex, `.cursor/mcp.json` for Cursor, `.qoder/mcp.json` for Qoder, and `opencode.json` for OpenCode. Instructions, skills and agent projections use the same project-relative client directories as on other platforms. For Claude Code and Codex, **Open project terminal** opens a terminal in the prepared mod; run `claude` or `codex` there yourself. Other clients show the project path for manual opening.
