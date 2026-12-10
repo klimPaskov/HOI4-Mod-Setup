@@ -275,8 +275,14 @@ async function chooseEnvironments(primary, additional = []) {
   await at("Coding environments");
   // Since 1.0 every client is one checkbox in the "Coding clients" group, with a Main client choice when several are ticked.
   const scope = '[aria-label="Coding clients"]';
-  for (const label of [primary, ...additional]) await session.check("checkbox", new RegExp(`^${label}(\\s|$)`), true, { scope });
-  if (additional.length) await session.selectOption("Main client", CLIENT_IDS[primary] ?? primary);
+  if (await session.has("radio", new RegExp(`^${primary}(\\s|$)`))) {
+    // Before 1.0 (upgrade scenario): a Primary radio group, then Additional checkboxes.
+    await session.check("radio", new RegExp(`^${primary}(\\s|$)`));
+    for (const label of additional) await session.check("checkbox", new RegExp(`^${label}(\\s|$)`));
+  } else {
+    for (const label of [primary, ...additional]) await session.check("checkbox", new RegExp(`^${label}(\\s|$)`), true, { scope });
+    if (additional.length) await session.selectOption("Main client", CLIENT_IDS[primary] ?? primary);
+  }
   await record("environments");
   // Image generation sits on the same page since 1.0, so there is no separate step to move to.
   if (!await session.has("checkbox", /Install hoi4-imagegen/)) await next();
