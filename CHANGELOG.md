@@ -2,25 +2,32 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## Unreleased
+## 1.0.0 - 2026-12-10
 
-- Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone. A project written by an earlier version that recorded it still opens, updates and repairs: the update reads the choice as off and removes the server entry Setup had registered for it. A source built before this change still installs.
-
-- The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Your installed app updates as before and keeps its settings and projects. Its install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
-- Install flow audit: a key field has a placeholder and a Show button; choosing "Push to an existing remote" shows its remote fields right there (and the footer says what is missing) instead of a hidden "Remote settings" section; a project folder that is taken or missing is shown inside the card and the footer says why Looks good is off; the file-conflict page and a missing Node.js say what to do while their button is off, and Start installation stays off until Node.js is found.
-- Install flow audit: the small label above each title matches the sidebar step, the sidebar link says "Project on GitHub" instead of repeating the app name, and the title bar statuses that repeated the page (Recommended, Before installation, Ready for agentic development) are gone.
-- Install flow audit: the running step stays in view on the install screen, the finished screen says the window can be closed, suggested identity values no longer repeat a confidence figure, the backend list has a disclosure arrow and no two-letter badges, and "Manage an existing project" is a button.
-- The 3D models workflow has the same steps on Windows, macOS and Linux, wherever the selected source version supports the system.
-- New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with the maintainer's invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
-- The Meshy runtime check works with a runtime installed by npm 11 or newer. It leaves out only what npm itself writes (`node_modules/.package-lock.json` and the `.bin` command shims), which is also not copied for the run. Every package file is still checked.
+- The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). The app ID is unchanged, so your installed app should update in place and keep its settings and projects. The install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
+- The 3D models workflow has the same steps on Windows, macOS and Linux, where the setup files you install support your system.
+- The 3D step connects your coding client to Tripo's own MCP server by default, shows how to sign in and checks the connection. You can pick the Tripo website instead. It costs fewer Tripo credits for animated units, but it is slower and needs Chrome.
+- New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with an invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
+- The Meshy runtime check works with a runtime installed by npm 11 or newer. It ignores the helper files npm creates itself and still checks every package file.
+- Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone.
+- Projects that used the retired option still open, update and repair. Updating turns the option off and removes the server entry Setup added.
+- Git is checked before install. When Git is missing, the review step says so, links to the download and tells you that skipping Git setup continues without it. Before, the install wrote its files and then stopped.
+- Installing the latest version right after the source repository changes no longer fails with a message that the files do not match the manifest. Setup now waits up to about a minute and tries again.
+- A fresh install now leaves a clean Git tree. Before, the first commit was made before the last install stages, so `git status` showed changed files right after setup.
+- Codex projects update without a forced conflict. Before, the first Check for updates asked you to resolve a conflict in `.codex/config.toml`, a file you had not touched.
 - A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
-- The 3D step now connects your coding client to Tripo's own MCP server by default, shows how to sign in, and checks the connection. You can pick the Tripo website instead: it is cheaper in Tripo credits but slower and needs Chrome.
-- Web edition: every error that came from the step's main button, such as the GitHub rate limit, now has **Try again**. An error is dropped when you leave the step it belongs to.
-- Web edition: the step list is seven steps from the first screen on (it used to grow from six to seven), and on a phone it is a short bar with "Step 5 of 7" instead of a row cut off at the edge.
-- Web edition: the review of a new mod names the mod, its ID, the number of files and their size, and leaves out the Update, Skip and Conflicts counters that mean nothing for a new ZIP.
-- Web edition: a long command in the download steps is a block that scrolls sideways and has a **Copy** button. Controls that are off now say why (a merge that has no preview yet, a document that cannot be copied, the description wand without a note). The free assistant's privacy note is in the footer on a phone, and the desktop link opens in a new tab so a setup in progress is not lost.
-- Web edition: a GitHub server error reads "GitHub had a problem answering (status 500). Wait a minute and try again." instead of a raw request address.
-- Web edition: a click audit drives every control of every screen and error state in Chromium, Firefox and WebKit (`tests/web/web-click-audit.spec.ts`).
+- The component list no longer shows "Not recommended" labels.
+- A Discord link sits at the bottom of every screen, in the desktop app and the web edition.
+- Install flow: key fields show a hint and have a Show button. Choosing "Push to an existing remote" shows its fields right there, and the footer says what is missing.
+- Install flow: if the project folder is taken or missing, the page says so and why you cannot continue. A missing Node.js or a file conflict also tells you what to do.
+- Install flow: page labels match the sidebar steps, repeated status text is gone, and the sidebar link says "Project on GitHub".
+- Install flow: the running step stays in view, and the finished screen says the window can be closed. Suggested names no longer repeat a confidence figure, and "Manage an existing project" is a button.
+- Web edition: every error from a step's main button now has **Try again**, and an error is dropped when you leave its step. A GitHub server error reads "GitHub had a problem answering (status 500). Wait a minute and try again."
+- Web edition: the step list is seven steps from the first screen on. On a phone it is a short bar with "Step 5 of 7" instead of a row cut off at the edge.
+- Web edition: the review of a new mod names the mod, its ID, the number of files and their size. It leaves out the Update, Skip and Conflicts counters that mean nothing for a new ZIP.
+- Web edition: a long command in the download steps scrolls sideways and has a **Copy** button. The privacy note of the free assistant is in the footer on a phone, and the desktop link opens in a new tab so a setup in progress is not lost.
+- Web edition: controls that are off now say why, such as a merge with no preview yet, a document that cannot be copied, or the description wand without a note.
+- Known limits: HOI4 Live Tools runs on Windows and macOS only. The 3D models workflow is not tested from start to finish on macOS or Linux. The Codex route is not proven from start to finish. Update and repair does not show a version for each part.
 
 ## 0.9.8 - 2026-12-04
 
