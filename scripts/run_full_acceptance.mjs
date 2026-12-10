@@ -957,7 +957,13 @@ async function scenarioNoGit() {
     await chooseImage(false);
     await chooseWorkflows();
     await chooseGit("initialize");
-    const refusal = await waitForReview(false);
+    // Since 1.0 (issue 266) the review lists a missing Git as a requirement and keeps Start installation off.
+    const refusal = await session.waitUntil(async () => {
+      const text = await session.text();
+      const blocked = /Git is not installed/.test(text) && !await session.isEnabled("button", "Start installation");
+      return blocked ? text.slice(text.indexOf("Git is not installed"), text.indexOf("Git is not installed") + 400) : false;
+    }, 15 * 60_000, "review that names the missing Git");
+    await record("dry-run");
     step("review with Initialize and no Git installed", { refusal: refusal?.slice(0, 600) ?? "none" });
     let outcome = refusal;
     if (!refusal) {
