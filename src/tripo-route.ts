@@ -3,9 +3,26 @@
 // project MCP file. The website route writes nothing, and the kit's agent
 // then uses the Tripo website. Mirrors crates/hoi4-setup-core/src/tripo_mcp.rs.
 
-import type { TripoRoute, WizardState } from "./types";
+import type { SourceManifestPreview, TripoRoute, WizardState } from "./types";
 
 export const TRIPO_MCP_URL = "https://msapi.tripo3d.ai/mcp";
+
+/** The kit tool that unpacks a model the Tripo MCP returns. A kit whose 3D
+ * workflow does not ship it has no MCP route. Mirrors KIT_MCP_ROUTE_FILE in
+ * crates/hoi4-setup-core/src/tripo_mcp.rs. */
+export const KIT_MCP_ROUTE_FILE = ".tools/3d_pipeline/tripo/mcp_fetch.py";
+
+/** Shown when the chosen kit version has no MCP route yet. */
+export const TRIPO_KIT_LACKS_MCP_NOTE = "This version of the kit has only the website route. Update later to use the Tripo MCP.";
+
+/** False only when the loaded kit manifest lists the 3D workflow's files and
+ * the MCP route file is not among them. Before the manifest loads this is
+ * true, and the plan still checks the real kit. */
+export function kitShipsTripoMcp(manifest?: Pick<SourceManifestPreview, "components"> | null): boolean {
+  const files = manifest?.components?.find((component) => component.id === "workflow.3d")?.expected_files;
+  if (!files) return true;
+  return files.some((file) => file.path === KIT_MCP_ROUTE_FILE);
+}
 
 export const TRIPO_ROUTE_OPTIONS: Array<{ id: TripoRoute; label: string; detail: string }> = [
   {
@@ -181,8 +198,9 @@ export function tripoClients(state: Pick<WizardState, "primaryCodingEnvironment"
 
 /** The route the plan uses: the user's choice, the MCP default, or the
  * website when no selected client can use the MCP. */
-export function effectiveTripoRoute(state: Pick<WizardState, "tripoRoute" | "primaryCodingEnvironment" | "additionalCodingEnvironments">): TripoRoute {
+export function effectiveTripoRoute(state: Pick<WizardState, "tripoRoute" | "primaryCodingEnvironment" | "additionalCodingEnvironments" | "manifestPreview">): TripoRoute {
   if (tripoClients(state).supported.length === 0) return "website";
+  if (!kitShipsTripoMcp(state.manifestPreview)) return "website";
   return state.tripoRoute ?? "mcp";
 }
 
