@@ -67,6 +67,7 @@ export const DESKTOP_ONLY_COMMANDS: Record<string, string[]> = {
   "Runs Git on the computer.": ["git_online_prepare", "git_online_action"],
   "Reads the mod folder's client MCP files and runs each client's own MCP list command for the 3D workflow's Tripo route.": ["tripo_mcp_status", "tripo_mcp_check"],
   "Updates the installed app. The web edition is always the deployed version.": ["app_info", "app_update_check", "app_update_install"],
+  "Opens pages the agent wrote in the mod folder, which a web page cannot read.": ["preview_gallery_page", "open_preview_gallery"],
 };
 
 /** Components the web edition lists but cannot set up, with what it says. */
