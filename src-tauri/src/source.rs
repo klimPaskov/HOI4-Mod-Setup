@@ -88,6 +88,18 @@ pub trait SourceFetcher: Send + Sync {
     fn shares_process_cache(&self) -> bool {
         false
     }
+
+    /// Whether the newest commit changes files other than the manifest
+    /// after the commit the manifest was generated for. The source refreshes
+    /// its manifest in a commit after each merge, so for a short time the
+    /// newest commit holds files that its manifest does not describe. An
+    /// unanswerable question is not stale.
+    fn newest_commit_outruns_manifest(&self, _generated_for: &str, _revision: &str) -> bool {
+        false
+    }
+
+    /// The pause before the newest commit is looked up again.
+    fn pause_for_manifest_refresh(&self) {}
 }
 
 #[derive(Debug, Clone)]
@@ -865,6 +877,33 @@ impl SourceFetcher for HttpSourceClient {
     fn shares_process_cache(&self) -> bool {
         self.local_repository.is_none()
     }
+
+    fn newest_commit_outruns_manifest(&self, generated_for: &str, revision: &str) -> bool {
+        if self.local_repository.is_some()
+            || validate_commit(generated_for).is_err()
+            || validate_commit(revision).is_err()
+            || generated_for.eq_ignore_ascii_case(revision)
+        {
+            return false;
+        }
+        let Ok(compared) =
+            self.get_json(&self.repo_url(&format!("compare/{generated_for}...{revision}")))
+        else {
+            return false;
+        };
+        compared
+            .get("files")
+            .and_then(Value::as_array)
+            .is_some_and(|files| {
+                files
+                    .iter()
+                    .any(|file| file.get("filename").and_then(Value::as_str) != Some(MANIFEST_PATH))
+            })
+    }
+
+    fn pause_for_manifest_refresh(&self) {
+        std::thread::sleep(MANIFEST_REFRESH_PAUSE);
+    }
 }
 
 #[derive(Debug)]
@@ -1259,17 +1298,58 @@ pub fn resolve_source<C: SourceFetcher + ?Sized>(
     Ok(resolution)
 }
 
+/// How long Latest waits for the source to commit its manifest refresh, and
+/// how many times it looks again, before it uses the newest commit as it is.
+const MANIFEST_REFRESH_PAUSE: Duration = Duration::from_secs(20);
+const MANIFEST_REFRESH_RETRIES: usize = 3;
+
 fn resolve_source_uncached<C: SourceFetcher + ?Sized>(
     client: &C,
     request: &SourceRequest,
 ) -> Result<SourceResolution, AppError> {
-    let (revision, branch, canonical_release) = client.resolve_commit(request)?;
-    let (manifest_bytes, manifest, manifest_origin) = if client.shares_process_cache() {
-        manifest_for_revision(&revision, || client.fetch_manifest(&revision))?
-    } else {
-        let remote_manifest_bytes = client.fetch_manifest(&revision)?;
-        select_manifest_for_revision(&remote_manifest_bytes, &revision)?
-    };
+    let mut retries = 0;
+    loop {
+        let (revision, branch, canonical_release) = client.resolve_commit(request)?;
+        let (manifest_bytes, manifest, manifest_origin) = if client.shares_process_cache() {
+            manifest_for_revision(&revision, || client.fetch_manifest(&revision))?
+        } else {
+            let remote_manifest_bytes = client.fetch_manifest(&revision)?;
+            select_manifest_for_revision(&remote_manifest_bytes, &revision)?
+        };
+        if request.mode == SourceMode::Latest
+            && retries < MANIFEST_REFRESH_RETRIES
+            && manifest
+                .generated_for_revision
+                .as_deref()
+                .is_some_and(|generated| {
+                    client.newest_commit_outruns_manifest(generated, &revision)
+                })
+        {
+            retries += 1;
+            client.pause_for_manifest_refresh();
+            continue;
+        }
+        return finish_source_resolution(
+            request,
+            revision,
+            branch,
+            canonical_release,
+            manifest_bytes,
+            manifest,
+            manifest_origin,
+        );
+    }
+}
+
+fn finish_source_resolution(
+    request: &SourceRequest,
+    revision: String,
+    branch: Option<String>,
+    canonical_release: Option<String>,
+    manifest_bytes: Vec<u8>,
+    manifest: RemoteManifest,
+    manifest_origin: &'static str,
+) -> Result<SourceResolution, AppError> {
     match request.mode {
         SourceMode::Latest
             if !manifest.update_policy.latest.resolve_default_branch
@@ -2999,6 +3079,98 @@ mod tests {
         assert!(
             error.contains("needs a newer HOI4 Agentic Setup"),
             "{error}"
+        );
+    }
+    // The source commits a manifest refresh after each merge. A Latest install
+    // that lands between the two must look again instead of being refused.
+    struct RefreshWindow {
+        heads: Vec<&'static str>,
+        calls: std::sync::atomic::AtomicUsize,
+        pauses: std::sync::atomic::AtomicUsize,
+        stale_until: usize,
+        manifest: Vec<u8>,
+    }
+
+    impl super::SourceFetcher for RefreshWindow {
+        fn resolve_commit(
+            &self,
+            _request: &super::SourceRequest,
+        ) -> Result<(String, Option<String>, Option<String>), crate::AppError> {
+            let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let head = self.heads[call.min(self.heads.len() - 1)];
+            Ok((head.into(), Some("main".into()), None))
+        }
+        fn fetch_manifest(&self, _revision: &str) -> Result<Vec<u8>, crate::AppError> {
+            Ok(self.manifest.clone())
+        }
+        fn fetch_verified_file(
+            &self,
+            _revision: &str,
+            _path: &str,
+            _sha256: &str,
+            _size: Option<u64>,
+        ) -> Result<Vec<u8>, crate::AppError> {
+            unreachable!()
+        }
+        fn newest_commit_outruns_manifest(&self, _generated_for: &str, revision: &str) -> bool {
+            self.heads
+                .iter()
+                .position(|head| *head == revision)
+                .unwrap()
+                < self.stale_until
+        }
+        fn pause_for_manifest_refresh(&self) {
+            self.pauses
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    fn refresh_window(stale_until: usize) -> RefreshWindow {
+        RefreshWindow {
+            heads: vec![
+                "1111111111111111111111111111111111111111",
+                "2222222222222222222222222222222222222222",
+            ],
+            calls: Default::default(),
+            pauses: Default::default(),
+            stale_until,
+            manifest: include_bytes!("../../docs/source-manifest/hoi4-mod-setup.manifest.json")
+                .to_vec(),
+        }
+    }
+
+    #[test]
+    fn latest_waits_for_the_manifest_refresh_that_follows_a_merge() {
+        let window = refresh_window(1);
+        let request = super::SourceRequest {
+            mode: super::SourceMode::Latest,
+            requested_ref: None,
+            release: None,
+        };
+        let resolution = super::resolve_source_uncached(&window, &request).unwrap();
+        assert_eq!(
+            resolution.identity.resolved_revision,
+            "2222222222222222222222222222222222222222"
+        );
+        assert_eq!(window.pauses.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn latest_gives_up_waiting_after_a_few_looks() {
+        let window = refresh_window(usize::MAX);
+        let request = super::SourceRequest {
+            mode: super::SourceMode::Latest,
+            requested_ref: None,
+            release: None,
+        };
+        let resolution = super::resolve_source_uncached(&window, &request).unwrap();
+        assert_eq!(
+            resolution.identity.resolved_revision,
+            "2222222222222222222222222222222222222222"
+        );
+        assert_eq!(
+            window.pauses.load(std::sync::atomic::Ordering::SeqCst),
+            super::MANIFEST_REFRESH_RETRIES
         );
     }
 }
