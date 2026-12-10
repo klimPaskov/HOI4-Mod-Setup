@@ -29,6 +29,7 @@ const SCENARIOS = {
   locked: "A managed file held open while Remove components deletes it, then Undo",
   workflows: "Super Events, portraits, 3D and live testing selected together",
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
+  upgrade: "Install the previous release, make a mod, install the candidate over it, update the same mod (B4 before publishing)",
   repeat: "Install a new mod, repair it twice and update it once: the second run changes nothing (B7)",
 };
 const scenario = process.argv[2];
@@ -486,6 +487,52 @@ async function scenarioRepeat() {
   assertSameState("Check for updates after two repairs", installed, await projectState(project));
   step("Check for updates after two repairs changed nothing");
 }
+// B4 before a release is published: the updater runs the new installer over the old install, so do exactly that.
+async function installDeb(path) {
+  await exec("/usr/bin/sudo", ["-n", "/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "install", "-y", "--allow-downgrades", path], { timeout: 600_000, maxBuffer: 16 * 1024 * 1024 });
+  const { stdout } = await exec("/usr/bin/dpkg-query", ["-W", "-f=${Package} ${Version}\n"], { maxBuffer: 16 * 1024 * 1024 });
+  return stdout.split("\n").find((line) => /^hoi4/i.test(line));
+}
+async function scenarioUpgrade() {
+  const previousDeb = process.env.HOI4_E2E_PREVIOUS_DEB;
+  assert.ok(previousDeb, "Set HOI4_E2E_PREVIOUS_DEB to the previous release's .deb");
+  const project = join(mods, "upgrade_acceptance_mod");
+  const launcher = join(mods, "upgrade_acceptance_mod.mod");
+  planner = await startPlannerFixture({ projectName: "Upgrade Acceptance Mod" });
+  step("the previous release is installed", { package: await installDeb(previousDeb) });
+  await launch();
+  await createNew({ name: "Upgrade Acceptance Mod", project, launcher });
+  await next();
+  await chooseEnvironments("Claude Code", ["Codex"]);
+  await chooseImage(true);
+  await chooseWorkflows();
+  await chooseGit("initialize");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  const before = await projectState(project);
+  const dataBefore = await snapshot(join(profile, "data"));
+  await stopApp();
+  const candidate = await verifiedCandidate(candidateDirectory, version, revision, { platform: "Linux", bundle: "appimage,deb", installer: /^packages\/deb\/[^/]+\.deb$/i });
+  step("the candidate is installed over the previous release", { package: await installDeb(candidate.installer) });
+  result.executableSha256 = await fileHash(executable);
+  await launch();
+  const dataAfter = await snapshot(join(profile, "data"));
+  const lost = [...dataBefore.keys()].filter((path) => !dataAfter.has(path));
+  softAssert(lost.length === 0, `files of the app's own data disappeared in the upgrade: ${lost.slice(0, 8).join(", ")}`);
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  await reanalyse();
+  await session.click("button", /^Check for updates/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  const after = await projectState(project);
+  result.upgradeChanges = diffInventories(before.files, after.files).slice(0, 60);
+  assert.ok(existsSync(join(project, "descriptor.mod")) && existsSync(launcher), "the mod and its launcher file are kept");
+  await assertMcpWorks(project);
+  step("the mod made by the previous release was opened and updated by the candidate", { changedFiles: result.upgradeChanges.length });
+}
+
 // D3: the main path of a new mod with the keyboard only (Tab, Shift+Tab, Space, Enter and typing), on the real app.
 // Every Tab stop is recorded with whether the focused control (or its card) looks different from when it is not focused.
 const focusStops = [];
@@ -1050,7 +1097,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, keyboard: scenarioKeyboard }[scenario]();
+        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);
       assert.equal(result.faults?.length ?? 0, 0, `Faults recorded during the run: ${(result.faults ?? []).join(" | ")}`);
       assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
