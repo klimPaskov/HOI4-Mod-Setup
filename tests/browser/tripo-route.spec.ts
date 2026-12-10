@@ -57,9 +57,11 @@ const afterSignIn = {
   ],
 };
 const clients = `primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: ["codex", "cursor"]`;
+// The fixture is the published kit manifest. These tests are about the MCP route, so they use a kit that ships it.
+const kitWithRoute = `manifestPreview: f.manifestPreview && { ...f.manifestPreview, components: f.manifestPreview.components.map((c) => c.id === "workflow.3d" ? { ...c, expected_files: [...c.expected_files, { path: ".tools/3d_pipeline/tripo/mcp_fetch.py" }] } : c) }`;
 
 test("the Tripo MCP route is the default and says to sign in after the install", async ({ page }) => {
-  await openScene(page, "workflows", `(f) => ({ meshSelected: true, ${clients}, tripoRoute: undefined })`);
+  await openScene(page, "workflows", `(f) => ({ meshSelected: true, ${clients}, tripoRoute: undefined, ${kitWithRoute} })`);
   const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
   await expect(group).toBeVisible();
   await expect(group.getByRole("radio", { name: /Tripo MCP \(recommended\)/ })).toBeChecked();
@@ -90,7 +92,7 @@ test("the Tripo MCP route is the default and says to sign in after the install",
 });
 
 test("a client that cannot use the Tripo MCP falls to the website route with the reason", async ({ page }) => {
-  await openScene(page, "workflows", `(f) => ({ meshSelected: true, primaryCodingEnvironment: "aider", additionalCodingEnvironments: [] })`);
+  await openScene(page, "workflows", `(f) => ({ meshSelected: true, primaryCodingEnvironment: "aider", additionalCodingEnvironments: [], ${kitWithRoute} })`);
   const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
   await expect(group.getByRole("radio", { name: /Tripo MCP/ })).toBeDisabled();
   await expect(group.getByRole("radio", { name: /Tripo website/ })).toBeChecked();
@@ -100,7 +102,7 @@ test("a client that cannot use the Tripo MCP falls to the website route with the
 test("the Ready screen signs in now: Check says not signed in yet, then Connected", async ({ page }) => {
   await fakeBridge(page, [beforeSignIn, afterSignIn]);
   // The 3D workflow is installed, so its readiness row passes.
-  await openScene(page, "ready", `(f) => ({ meshSelected: true, selectedComponents: [...f.selectedComponents, "workflow.3d"], ${clients}, readiness: { ...f.readiness, checks: f.readiness.checks.map((check) => check.id === "workflow.3d" ? { ...check, status: "pass", message: "Ready" } : check) } })`);
+  await openScene(page, "ready", `(f) => ({ meshSelected: true, selectedComponents: [...f.selectedComponents, "workflow.3d"], ${clients}, ${kitWithRoute}, readiness: { ...f.readiness, checks: f.readiness.checks.map((check) => check.id === "workflow.3d" ? { ...check, status: "pass", message: "Ready" } : check) } })`);
   // Tripo has its own readiness row, apart from the image sign-in.
   const block = page.getByRole("group", { name: "Tripo sign-in" });
   await expect(block).toBeVisible();
@@ -146,7 +148,7 @@ test("the Ready screen signs in now: Check says not signed in yet, then Connecte
 
 test("Update and repair shows the installed route and lets the user switch it", async ({ page }) => {
   await fakeBridge(page, [beforeSignIn]);
-  await openScene(page, "maintenance", `(f) => ({ installedWorkflow3dState: "ready", meshSelected: true, ${clients} })`);
+  await openScene(page, "maintenance", `(f) => ({ installedWorkflow3dState: "ready", meshSelected: true, ${clients}, ${kitWithRoute} })`);
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
   const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
   await expect(group).toBeVisible();
@@ -163,4 +165,12 @@ test("Update and repair shows the installed route and lets the user switch it", 
   await group.getByRole("radio", { name: /Tripo website/ }).check();
   await expect(group).toContainText("Update removes the tripo entry Setup added.");
   await expect(group).toContainText("Before your first 3D task, sign in to tripo3d.ai in Chrome. Nothing else to set up here.");
+});
+
+test("a kit without the Tripo MCP route gets the website route with a note", async ({ page }) => {
+  await openScene(page, "workflows", `(f) => ({ meshSelected: true, ${clients}, tripoRoute: undefined, manifestPreview: f.manifestPreview && { ...f.manifestPreview, components: f.manifestPreview.components.map((c) => c.id === "workflow.3d" ? { ...c, expected_files: c.expected_files.filter((file) => file.path !== ".tools/3d_pipeline/tripo/mcp_fetch.py") } : c) } })`);
+  const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
+  await expect(group.getByRole("radio", { name: /Tripo MCP/ })).toBeDisabled();
+  await expect(group.getByRole("radio", { name: /Tripo website/ })).toBeChecked();
+  await expect(group).toContainText("This version of the kit has only the website route.");
 });
