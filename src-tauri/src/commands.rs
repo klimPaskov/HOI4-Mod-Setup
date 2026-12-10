@@ -1170,6 +1170,8 @@ pub fn run() {
             codex_login_cancel,
             open_codex_login_url,
             open_external_url,
+            preview_gallery_page,
+            open_preview_gallery,
             codex_logout,
             codex_analyze,
             ai_analyze,
@@ -1878,6 +1880,27 @@ fn open_external_url(url: String) -> Result<(), String> {
         return Err("This external link is not allowed".into());
     }
     open_url_in_system_browser(url)
+}
+
+/// The name of the page that opens the kit's preview gallery in this
+/// project, or `None` while the agent has written none.
+#[tauri::command(async)]
+fn preview_gallery_page(project_root: String) -> Result<Option<String>, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    Ok(crate::preview_gallery::entry_page(&root).and_then(|page| {
+        page.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    }))
+}
+
+/// Open the kit's preview gallery in the system browser. The page is found
+/// here from the project root, never taken from the renderer.
+#[tauri::command(async)]
+fn open_preview_gallery(project_root: String) -> Result<(), String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    let page = crate::preview_gallery::entry_page(&root)
+        .ok_or_else(|| "Ask the agent for a preview or a prototype.".to_string())?;
+    open_url_in_system_browser(crate::preview_gallery::opener_argument(&page))
 }
 
 fn is_allowed_external_url(url: &str) -> bool {
