@@ -12,6 +12,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone.
 - A project that recorded the retired option still opens, updates and repairs. The update reads the choice as off and removes the server entry Setup had registered for it.
 - Git is checked before install. When Git is missing, the review step says so, links to the download and tells you that skipping Git setup continues without it. Before, the install wrote its files and then stopped.
+- Installing the latest version right after the source repository changes no longer fails with a message that the files do not match the manifest. Setup waits for the source to finish and tries again.
 - A fresh install now leaves a clean Git tree. Before, the first commit was made before the last install stages, so `git status` showed changed files right after setup.
 - Codex projects update without a forced conflict. Before, the first Check for updates asked you to resolve a conflict in `.codex/config.toml`, a file you had not touched.
 - A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
