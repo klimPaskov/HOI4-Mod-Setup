@@ -14,7 +14,7 @@ import { ChoiceIcon, Metric } from "./ui/shared";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
 import tripoSignup from "./tripo-signup.json";
-import { effectiveTripoRoute, installedTripoRoute, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_COST_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
+import { effectiveTripoRoute, installedTripoRoute, kitShipsTripoMcp, TRIPO_KIT_LACKS_MCP_NOTE, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_COST_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
 import type { TripoSignInWhen } from "./tripo-route";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
@@ -3897,7 +3897,8 @@ function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch:
 export function TripoRouteStep({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const { supported, unsupported } = tripoClients(state);
   const route = effectiveTripoRoute(state);
-  const mcpUnavailable = supported.length === 0;
+  const kitLacksMcp = !kitShipsTripoMcp(state.manifestPreview);
+  const mcpUnavailable = supported.length === 0 || kitLacksMcp;
   // On a new install the tripo entry exists only after Setup installs, so
   // the sign-in waits for the last screen. In Update and repair it can
   // happen here.
@@ -3913,6 +3914,7 @@ export function TripoRouteStep({ state, update }: { state: WizardState; update: 
         </label>;
       })}
     </div>
+    {kitLacksMcp && <p className="workflow-resource-note">{TRIPO_KIT_LACKS_MCP_NOTE}</p>}
     <p className="workflow-resource-note">{TRIPO_COST_NOTE}</p>
     {unsupported.length > 0 && <ul className="tripo-unsupported" role="list" aria-label="Clients on the website route">
       {unsupported.map((id) => {

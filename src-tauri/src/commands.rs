@@ -5661,6 +5661,15 @@ fn maintenance_tripo_route(
     }
 }
 
+/// The user's Tripo route choice, turned into the website route when the
+/// target kit does not ship the MCP route.
+fn route_the_kit_can_run(choice: Option<String>, kit_ships_mcp: bool) -> Option<String> {
+    match choice.as_deref() {
+        Some("mcp") if !kit_ships_mcp => Some("website".into()),
+        _ => choice,
+    }
+}
+
 /// True when a client MCP file Setup merged, and the user has not edited
 /// since, differs from the update's result only by the Tripo route the user
 /// chose. The `tripo` entry is Setup's own, so that switch is applied without
@@ -5694,12 +5703,29 @@ fn tripo_route_switch_applies(
 
 #[cfg(test)]
 mod maintenance_tripo_route_tests {
-    use super::{maintenance_tripo_route, tripo_route_switch_applies};
+    use super::{maintenance_tripo_route, route_the_kit_can_run, tripo_route_switch_applies};
     use crate::models::{
         CodingEnvironmentSelection, LocalState, ManifestPlatform, OperationAction, Ownership,
         PlanOperation, RollbackAction,
     };
     use crate::security::sha256_bytes;
+
+    #[test]
+    fn an_update_to_a_kit_without_the_tripo_mcp_route_switches_to_the_website() {
+        assert_eq!(
+            route_the_kit_can_run(Some("mcp".into()), false).as_deref(),
+            Some("website")
+        );
+        assert_eq!(
+            route_the_kit_can_run(Some("mcp".into()), true).as_deref(),
+            Some("mcp")
+        );
+        assert_eq!(
+            route_the_kit_can_run(Some("website".into()), false).as_deref(),
+            Some("website")
+        );
+        assert_eq!(route_the_kit_can_run(None, false), None);
+    }
 
     fn merged_mcp_file(local: &[u8], state: LocalState) -> PlanOperation {
         PlanOperation {
@@ -5847,6 +5873,7 @@ fn build_maintenance_plan_blocking(
             "the Tripo route must be mcp or website".into(),
         ));
     }
+    let mut tripo_route_choice = tripo_route_choice;
     let root =
         validate_project_root_or_destination(Path::new(&project_root)).map(|(root, _)| root)?;
     let conventions = analysis_confirmation_values
@@ -6054,6 +6081,11 @@ fn build_maintenance_plan_blocking(
         }
         // Every selected MCP action, including standalone Live Tools, uses the target manifest.
         maintenance_mcp_manifest = Some(resolution.manifest.clone());
+        // A target kit without the Tripo MCP route gets the website route.
+        tripo_route_choice = route_the_kit_can_run(
+            tripo_route_choice,
+            hoi4_setup_core::tripo_mcp::kit_ships_route(&resolution.manifest),
+        );
         let manifest_component_ids = resolution
             .manifest
             .components
