@@ -1091,6 +1091,18 @@ async function scenarioWorkflows() {
   const live = platform === "windows" ? /^HOI4 Live Tools/ : /^Clausewitz MCP/;
   const liveSwitch = (await session.controls()).find((name) => /^switch: (Live testing|HOI4 Live Tools|Clausewitz)/.test(name));
   if (liveSwitch) switches.push(liveSwitch.replace(/^switch: /, "").split(" ").slice(0, 2).join(" "));
+  let tripoChoice;
+  if (switches.includes("3D models workflow")) {
+    // The 3D step goes as far as it can without a sign-in or a paid call: the Tripo route choice, the
+    // install with no Meshy key, and the tripo entry checked against what the installed kit can run.
+    await session.check("switch", /^3D models workflow/);
+    tripoChoice = {
+      mcpChecked: await session.isChecked("radio", /^Tripo MCP/),
+      mcpEnabled: await session.isEnabled("radio", /^Tripo MCP/),
+      websiteChecked: await session.isChecked("radio", /^Tripo website/),
+      kitLacksNote: /only the website route/.test(await session.text()),
+    };
+  }
   await chooseWorkflows(switches, live);
   await chooseGit("skip");
   assert.equal(await waitForReview(false), undefined);
@@ -1101,6 +1113,16 @@ async function scenarioWorkflows() {
   assert.ok(lock.components.some((component) => component.id === "workflow.super_events"), "Super Events installed");
   assert.ok(existsSync(join(project, ".claude/skills")), "skills installed");
   assert.equal(lock.portrait_pipeline?.provider ?? lock.portrait?.provider ?? "cloud", "cloud");
+  if (tripoChoice) {
+    assert.ok(lock.components.some((component) => component.id === "workflow.3d"), "the 3D workflow installed");
+    // Setup offers the Tripo MCP route only when the installed kit ships the tool that unpacks MCP models.
+    const kitShipsMcp = existsSync(join(project, ".tools/3d_pipeline/tripo/mcp_fetch.py"));
+    const tripoEntry = Boolean((await readJson(join(project, ".mcp.json"))).mcpServers?.tripo);
+    step("the 3D workflow installed without a Meshy key, and the Tripo route matches what the installed kit can run", { ...tripoChoice, kitShipsMcp, tripoEntry });
+    assert.equal(tripoEntry, kitShipsMcp, kitShipsMcp ? "the kit ships the Tripo MCP route, so .mcp.json has the tripo entry" : "the kit has only the website route, so .mcp.json has no tripo entry");
+    assert.equal(tripoChoice.mcpChecked, kitShipsMcp, "the default Tripo route matches the kit");
+    assert.equal(tripoChoice.kitLacksNote, !kitShipsMcp, "the screen says when the kit has only the website route");
+  }
   await assertMcpWorks(project);
 }
 
