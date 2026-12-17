@@ -4,6 +4,10 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
+- A new project's folder must carry its project ID. A folder typed with another name is named on the identity screen, Looks good stays off, and one click uses the matching folder. Before, the installation refused it only when it started.
+- Importing a mod that has its own `.gitignore` adds the managed rules to it and keeps every rule you wrote, instead of stopping on the file-conflict page.
+- A repair no longer adds a retired GPTImage entry to a project's lock that the install never wrote.
+- On Linux with no Node.js at `/usr/bin/node`, preparing the changes no longer fails with "A required tool could not run". The review shows Node.js as missing, and the installation is refused with the next step before anything changes.
 - The MCP setup guide describes HOI4 Live Tools as it is: a Python server on Windows and, from 1.5.0, the native runtime on Apple silicon; the bootstrap runs with `--quiet --register none` and the app registers the launcher per project; installer exit code 5; `hoi4-live doctor`, `update` and `uninstall`. The kit still pins 1.4.2, because the remote manifest schema accepts only `X.Y.Z` release versions.
 - Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone. A project written by an earlier version that recorded it still opens, updates and repairs: the update reads the choice as off and removes the server entry Setup had registered for it. A source built before this change still installs.
 
