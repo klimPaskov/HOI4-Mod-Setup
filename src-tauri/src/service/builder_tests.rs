@@ -288,14 +288,18 @@ fn an_import_never_overwrites_a_user_file_without_a_decision() {
     conflicts.sort_unstable();
     assert_eq!(
         conflicts,
-        [
-            ".gitignore",
-            "CLAUDE.md",
-            "README.md",
-            "descriptor.mod",
-            "docs/linux.md"
-        ]
+        ["CLAUDE.md", "README.md", "descriptor.mod", "docs/linux.md"]
     );
+    // The mod's own .gitignore is merged with the managed rules, which keeps
+    // every rule the user wrote, so it never waits for a decision.
+    let ignore = plan
+        .operations
+        .iter()
+        .find(|operation| operation.destination == ".gitignore")
+        .unwrap();
+    assert_eq!(ignore.local_state, LocalState::Modified);
+    assert_eq!(ignore.action, OperationAction::Generate);
+    assert_eq!(ignore.ownership, Some(Ownership::Merged));
     // The mod's own valid descriptor and README start as an explicit keep,
     // which is still a no-op the user can change; every other file waits for
     // a decision.
@@ -330,7 +334,7 @@ fn an_import_never_overwrites_a_user_file_without_a_decision() {
             .decide_conflict(plan.plan_id, path, "replace")
             .unwrap();
     }
-    for path in [".gitignore", "README.md", "docs/linux.md"] {
+    for path in ["README.md", "docs/linux.md"] {
         session.decide_conflict(plan.plan_id, path, "keep").unwrap();
     }
     let decided = session
@@ -346,7 +350,12 @@ fn an_import_never_overwrites_a_user_file_without_a_decision() {
         fs::read(root.join("README.md")).unwrap(),
         b"# My own readme\n"
     );
-    assert_eq!(fs::read(root.join(".gitignore")).unwrap(), b"*.log\n");
+    let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
+    assert!(ignore.starts_with("*.log\n"), "{ignore}");
+    assert!(
+        ignore.contains("# BEGIN HOI4 Mod Setup managed rules"),
+        "{ignore}"
+    );
     assert_eq!(
         fs::read(root.join("docs/linux.md")).unwrap(),
         b"Edited by the user.\n"
@@ -703,7 +712,7 @@ fn a_first_install_with_the_hoi4_imagegen_route_installs_it_and_records_the_rece
             .decide_conflict(plan.plan_id, path, "replace")
             .unwrap();
     }
-    for path in [".gitignore", "README.md", "docs/linux.md"] {
+    for path in ["README.md", "docs/linux.md"] {
         session.decide_conflict(plan.plan_id, path, "keep").unwrap();
     }
     let decided = session
