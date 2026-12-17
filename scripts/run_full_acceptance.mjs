@@ -31,6 +31,8 @@ const SCENARIOS = {
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
   upgrade: "Install the previous release, make a mod, install the candidate over it, update the same mod (B4 before publishing)",
   repeat: "Install a new mod, repair it twice and update it once: the second run changes nothing (B7)",
+  "customized-update": "A new mod the user made their own (learned notes, own skill, edited skills, own instructions), updated to an older kit and back, compared before and after",
+  "customized-import": "The same on an imported mod with its own repository",
 };
 const scenario = process.argv[2];
 assert.ok(Object.hasOwn(SCENARIOS, scenario), `Unknown scenario. Use one of: ${Object.keys(SCENARIOS).join(", ")}`);
@@ -1126,12 +1128,117 @@ async function scenarioWorkflows() {
   await assertMcpWorks(project);
 }
 
+// A project the user has made their own: learned notes, their own skill, edits to two installed skills and
+// their own lines in CLAUDE.md and AGENTS.md, all committed. Update to an older kit and back to the latest,
+// and after each update compare every file before and after. The user's bytes must survive, each clash must be
+// shown as a conflict (kept with "Keep current"), and nothing of theirs may be overwritten without a question.
+const OWN_LINE = "Own instruction: write every event title in title case, and never touch the vanilla files.";
+const SKILL_LINE = "Own rule: always check the focus tree with the render tool before you report.";
+async function customize(project) {
+  const own = {
+    "notes/learned/what-we-learned.md": "# What we learned\n\n- The ERM focus tree needs a reload after each change.\n- Keep events under erm.*.\n",
+    ".claude/skills/erm-own-skill/SKILL.md": "---\nname: erm-own-skill\ndescription: The mod author's own skill\n---\n\nCheck erm events against the style guide.\n",
+    ".agents/skills/erm-own-skill/SKILL.md": "---\nname: erm-own-skill\ndescription: The mod author's own skill\n---\n\nCheck erm events against the style guide.\n",
+  };
+  for (const [path, text] of Object.entries(own)) { await mkdir(dirname(join(project, path)), { recursive: true }); await writeFile(join(project, path), text); }
+  const lock = await lockOf(project);
+  const edited = (await managedSample(project, lock, 2)).map((file) => file.path);
+  assert.equal(edited.length, 2, "two installed skills to edit");
+  for (const path of edited) await appendFile(join(project, path), `\n${SKILL_LINE}\n`);
+  const instructions = ["CLAUDE.md", "AGENTS.md"].filter((path) => existsSync(join(project, path)));
+  assert.ok(instructions.length > 0, "the project has CLAUDE.md or AGENTS.md");
+  for (const path of instructions) await appendFile(join(project, path), `\n${OWN_LINE}\n`);
+  const identity = ["-c", "user.name=Mod Author", "-c", "user.email=author@example.invalid"];
+  await git(project, ["add", "-A"]);
+  await git(project, [...identity, "commit", "-m", "My own notes, skill and instructions"]);
+  const ownHashes = {};
+  for (const path of Object.keys(own)) ownHashes[path] = await fileHash(join(project, path));
+  step("the user made the project their own and committed it", { ownFiles: Object.keys(own), editedSkills: edited, instructions });
+  return { ownHashes, edited, instructions };
+}
+async function resolveConflictsKeepingCurrent() {
+  const seen = [];
+  for (let round = 0; round < 40 && (await heading()) === "Resolve file conflicts"; round += 1) {
+    if (await session.isEnabled("button", "Apply")) break;
+    const text = await session.text();
+    seen.push(text.split("\n").find((line) => /\.(md|toml|json)$/.test(line.trim()))?.trim() ?? `conflict ${round + 1}`);
+    await session.click("button", "Keep current");
+    await pause(500);
+  }
+  return seen;
+}
+async function updateTo(project, target, custom, label) {
+  await stopApp(); await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  if (target !== "latest") {
+    await session.selectOption("Target version", "pinned_commit");
+    await session.fill("Commit", target);
+  }
+  await reanalyse();
+  await session.click("button", /^Check for updates/);
+  const refusal = await waitForReview(true, { conflicts: "keep" });
+  assert.equal(refusal, undefined, `${label}: the update was refused: ${refusal}`);
+  const conflicts = (await heading()) === "Resolve file conflicts" ? await resolveConflictsKeepingCurrent() : [];
+  await applyAndReady(true);
+  const changed = (await git(project, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
+  const diff = await git(project, ["diff", "--no-color", "-U2", "--", ...custom.edited, ...custom.instructions]);
+  (result.customizedDiffs ??= []).push({ label, conflicts, changed: changed.slice(0, 200), userFileDiff: diff.slice(0, 8000) });
+  for (const [path, hash] of Object.entries(custom.ownHashes)) {
+    softAssert(existsSync(join(project, path)), `${label}: the user's ${path} is gone`);
+    if (existsSync(join(project, path))) softAssert(await fileHash(join(project, path)) === hash, `${label}: the user's ${path} changed`);
+  }
+  for (const path of custom.edited) softAssert((await readFile(join(project, path), "utf8")).includes(SKILL_LINE), `${label}: the user's line in ${path} is gone`);
+  for (const path of custom.instructions) softAssert((await readFile(join(project, path), "utf8")).includes(OWN_LINE), `${label}: the user's line in ${path} is gone`);
+  step(`${label}: every own file is byte-identical and every own line survived`, { conflicts, filesChangedByUpdate: changed.length });
+  await git(project, ["add", "-A"]);
+  await git(project, ["-c", "user.name=Mod Author", "-c", "user.email=author@example.invalid", "commit", "--allow-empty", "-m", `After ${label}`]);
+}
+async function scenarioCustomizedUpdate() {
+  const imported = scenario === "customized-import";
+  const project = join(mods, imported ? "existing_repo_mod" : "custom_acceptance_mod");
+  const launcher = join(mods, "custom_acceptance_mod.mod");
+  planner = await startPlannerFixture({ projectName: imported ? "Existing Repo Mod" : "Custom Acceptance Mod" });
+  if (imported) {
+    await writeSyntheticMod(project);
+    await git(project, ["add", "-A"]);
+    await git(project, ["-c", "user.name=Mod Author", "-c", "user.email=author@example.invalid", "commit", "-m", "Before setup"]);
+    await launch();
+    await importExisting(project);
+    await chooseEnvironments("Claude Code", ["Codex"]);
+    await chooseImage(false);
+    await chooseWorkflows();
+    await chooseGit("preserve", { initialCommit: false });
+  } else {
+    await launch();
+    await createNew({ name: "Custom Acceptance Mod", project, launcher });
+    await next();
+    await chooseEnvironments("Claude Code", ["Codex"]);
+    await chooseImage(true);
+    await chooseWorkflows();
+    await chooseGit("initialize");
+  }
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  if (imported) {
+    await git(project, ["add", "-A"]);
+    await git(project, ["-c", "user.name=Mod Author", "-c", "user.email=author@example.invalid", "commit", "-m", "Setup installed"]);
+  }
+  const custom = await customize(project);
+  const pinned = process.env.E2E_OLDER_KIT ?? "9799c33ee0b1e5c9c5e2913b3ff7f93b40ce6175";
+  await updateTo(project, pinned, custom, "update to the older kit");
+  await updateTo(project, "latest", custom, "update back to the latest kit");
+  await assertMcpWorks(project);
+}
+
 // ---------------------------------------------------------------- run
 try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard }[scenario]();
+        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
+        "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);
       assert.equal(result.faults?.length ?? 0, 0, `Faults recorded during the run: ${(result.faults ?? []).join(" | ")}`);
       assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
