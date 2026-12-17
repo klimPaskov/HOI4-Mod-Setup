@@ -1647,7 +1647,7 @@ fn status_reads_sign_in_pacing_and_a_slowdown_and_bounds_the_text() {
     let fallback = status.fallback.as_ref().unwrap();
     assert!(fallback.active);
     assert_eq!(fallback.kind.as_deref(), Some("rate_limit"));
-    assert_eq!(fallback.reason.as_ref().unwrap().chars().count(), 200);
+    assert_eq!(fallback.reason.as_ref().unwrap().chars().count(), 400);
     assert_eq!(
         cli.arguments().last().unwrap(),
         &vec!["status".to_owned(), "--json".to_owned()]
@@ -1690,4 +1690,70 @@ fn ending_a_slowdown_runs_fallback_end_and_returns_the_new_status() {
         cli.arguments().last().unwrap(),
         &vec!["fallback".to_owned(), "end".to_owned(), "--json".to_owned()]
     );
+}
+
+/// The samples hoi4-imagegen documents in docs/reference.md, "Status for other
+/// programs" (release 1.0.0 branch, 767fe11), read as Setup reads them.
+#[test]
+fn the_documented_status_samples_parse_whole() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    let sign_in = [
+        (
+            r#"{"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "signed_in",
+        ),
+        (
+            r#"{"state": "expired", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "expired",
+        ),
+        (
+            r#"{"state": "none", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "none",
+        ),
+        (
+            r#"{"state": "revoked", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "revoked",
+        ),
+        (
+            r#"{"state": "waiting", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": "2026-12-10T12:58:00Z"}"#,
+            "waiting",
+        ),
+    ];
+    let rate = r#""pacing": {"limit": 1, "configured": 11, "learned_limit": null, "reason": "the ChatGPT-login route is climbing back after a rate limit (http_429) at 2026-12-10T11:59:00Z: 1 request(s) at once now, doubling after each clean batch"},
+  "fallback": {"active": true, "kind": "rate_limit", "since": "2026-12-10T11:59:00Z", "ends_at": "2026-12-10T12:01:00Z", "reason": "ChatGPT rate limit (http_429). Requests wait until 2026-12-10T12:01:00Z, then climbs back from 1 at once. It can be ended early"}"#;
+    let plan = r#""pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
+  "fallback": {"active": true, "kind": "plan_limit", "since": "2026-12-10T11:30:00Z", "ends_at": "2026-12-10T16:42:00Z", "reason": "ChatGPT plan limit reached (5-hour window): resets at 2026-12-10T16:42:00Z (UTC), in 4 h 42 min. It cannot be ended early"}"#;
+    for (object, state) in sign_in {
+        for hold in [rate, plan] {
+            *cli.json_answer.borrow_mut() = (
+                0,
+                format!("{{\n  \"schema\": 1,\n  \"version\": \"0.4.9\",\n  \"sign_in\": {object},\n  {hold}\n}}\n"),
+            );
+            let status = imagegen.status(&cli).unwrap().expect(state);
+            assert_eq!(status.sign_in.state, state);
+            let fallback = status.fallback.unwrap();
+            let pacing = status.pacing.unwrap();
+            assert!(fallback.active);
+            assert_eq!(pacing.configured, Some(11));
+            if hold == rate {
+                assert_eq!(fallback.kind.as_deref(), Some("rate_limit"));
+                assert_eq!(pacing.limit, Some(1));
+                assert!(pacing
+                    .reason
+                    .unwrap()
+                    .ends_with("doubling after each clean batch"));
+                assert!(fallback.reason.unwrap().ends_with("It can be ended early"));
+            } else {
+                assert_eq!(fallback.kind.as_deref(), Some("plan_limit"));
+                assert_eq!(fallback.ends_at.as_deref(), Some("2026-12-10T16:42:00Z"));
+                assert!(fallback
+                    .reason
+                    .unwrap()
+                    .ends_with("It cannot be ended early"));
+            }
+        }
+    }
 }

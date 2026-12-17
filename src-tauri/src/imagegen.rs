@@ -114,6 +114,9 @@ pub struct ImagegenPacing {
     /// Requests allowed at once right now.
     #[serde(default)]
     pub limit: Option<u32>,
+    /// The number the user set. The page shows the limit only below it.
+    #[serde(default)]
+    pub configured: Option<u32>,
     #[serde(default)]
     pub reason: Option<String>,
 }
@@ -132,7 +135,7 @@ pub struct ImagegenFallback {
 }
 
 const STATUS_SCHEMA: u32 = 1;
-const STATUS_TEXT_LIMIT: usize = 200;
+const STATUS_TEXT_LIMIT: usize = 400;
 
 impl ImagegenStatus {
     /// The status a release printed, or `None` for a release without the

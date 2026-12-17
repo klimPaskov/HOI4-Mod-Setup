@@ -4617,7 +4617,9 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   const signInLabel = busy ? "Waiting for the browser" : state ? IMAGEGEN_SIGN_IN_LABELS[state] : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking";
   const signedIn = state ? state === "signed_in" : status?.signed_in === true;
   const fallback = toolStatus?.fallback?.active ? toolStatus.fallback : undefined;
-  const limit = toolStatus?.pacing?.limit;
+  // The limit is news only when it is below the number the user set.
+  const configured = toolStatus?.pacing?.configured;
+  const limit = typeof toolStatus?.pacing?.limit === "number" && (typeof configured !== "number" || toolStatus.pacing.limit < configured) ? toolStatus.pacing.limit : undefined;
   return <div className="ready-check-list imagegen-sign-in">
     <CheckRow label="Image sign-in" status={signInLabel} tone={signedIn ? "pass" : state === "expired" || state === "revoked" ? "review" : "muted"} />
     {state === "waiting" && imagegenClock(toolStatus?.sign_in.waiting_until) && <p className="ready-panel-note muted">hoi4-imagegen opened the ChatGPT sign-in and waits until {imagegenClock(toolStatus?.sign_in.waiting_until)}.</p>}

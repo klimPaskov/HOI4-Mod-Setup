@@ -282,7 +282,7 @@ export interface ImagegenStatus {
   schema: number;
   version: string;
   sign_in: { state: "signed_in" | "expired" | "none" | "revoked" | "waiting"; waiting_until?: string | null };
-  pacing?: { limit?: number | null; reason?: string | null } | null;
+  pacing?: { limit?: number | null; configured?: number | null; reason?: string | null } | null;
   fallback?: { active: boolean; kind?: "rate_limit" | "plan_limit" | null; ends_at?: string | null; reason?: string | null } | null;
 }
 
