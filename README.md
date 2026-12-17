@@ -138,7 +138,7 @@ with your coding client.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
   [Blender](https://www.blender.org/) and the HOI4 mesh tools with the same one-tick install on Windows,
   Apple silicon Macs and Linux. It needs Python 3.11 to 3.13. It includes a humanoid motion library
-  (ticked by default). [Tripo](https://www.tripo3d.ai/) is recommended: it gives better, more reliable
+  (ticked by default). [Tripo](https://studio.tripo3d.ai/?utm_source=creator_invite&utm_medium=linkcopy&utm_campaign=referral_landing_page&invite_code=WZ7AIS&uid=2251799817726814) is recommended: it gives better, more reliable
   results and is tested more. [Meshy](https://www.meshy.ai/) is fully supported for every kind of model
   with an optional key.
 - **[Coding clients](docs/36_coding_environment_catalog.md)**: Claude Code, Codex, Cursor, and many
