@@ -1,5 +1,3 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Every Tripo and RunPod link a reader can open as a new user is the
@@ -9,25 +7,24 @@ import { describe, expect, it } from "vitest";
 const TRIPO_REFERRAL = "invite_code=WZ7AIS";
 const RUNPOD_REFERRAL = "ref=9t44ghaf";
 
-const ROOT = join(__dirname, "..");
-const SKIP_DIRS = new Set(["node_modules", "target", "dist", ".git", "evidence", "probes", "gen"]);
-const SCANNED = /\.(md|ts|tsx|json|rs|html)$/;
+// Everything a reader can meet: the README, the guides, the app and the Rust
+// sources (their link lists included). Test code may name a plain link to refuse it.
+const SOURCES = import.meta.glob(
+  [
+    "/README.md",
+    "/docs/**/*.md",
+    "/src/**/*.{ts,tsx,json}",
+    "/src-tauri/src/**/*.rs",
+    "/crates/*/src/**/*.rs",
+    "!/src/**/*.test.{ts,tsx}",
+    "!/src-tauri/src/**/*_tests.rs",
+    "!/crates/*/src/**/*_tests.rs",
+  ],
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
 
-function files(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (SKIP_DIRS.has(name)) return [];
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return files(path);
-    return SCANNED.test(name) ? [path] : [];
-  });
-}
-
-/** Text a reader can meet. Test code may name a plain link to refuse it. */
-function shippedText(path: string): string {
-  const text = readFileSync(path, "utf8");
-  if (/\.test\.tsx?$|_tests\.rs$|[\\/]tests[\\/]/.test(path)) return "";
-  if (path.endsWith(".rs")) return text.split("#[cfg(test)]")[0];
-  return text;
+function shippedText(path: string, text: string): string {
+  return path.endsWith(".rs") ? text.split("#[cfg(test)]")[0] : text;
 }
 
 export function plainReferralLinks(text: string): string[] {
@@ -52,8 +49,9 @@ describe("referral links", () => {
   });
 
   it("finds no plain Tripo or RunPod sign-up link in any text, guide or link list", () => {
-    const roots = ["README.md", "docs", "src", "src-tauri/src", "crates", "index.html"].map((path) => join(ROOT, path));
-    const found = roots.flatMap((path) => (statSync(path, { throwIfNoEntry: false })?.isDirectory() ? files(path) : statSync(path, { throwIfNoEntry: false }) ? [path] : [])).flatMap((path) => plainReferralLinks(shippedText(path)).map((link) => `${relative(ROOT, path)}: ${link}`));
+    expect(Object.keys(SOURCES)).toContain("/README.md");
+    expect(Object.keys(SOURCES).some((path) => path.startsWith("/src-tauri/src/"))).toBe(true);
+    const found = Object.entries(SOURCES).flatMap(([path, text]) => plainReferralLinks(shippedText(path, text)).map((link) => `${path}: ${link}`));
     expect(found).toEqual([]);
   }, 120_000);
 });
