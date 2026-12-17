@@ -2,7 +2,7 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -1264,6 +1264,30 @@ describe("HOI4 Agentic Setup wizard", () => {
       const future = screen.getByRole("switch", { name: /Future Windows workflow/ });
       expect(future).toBeDisabled();
       expect(screen.getByText("Not available on this computer")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, "userAgent", { configurable: true, value: originalUserAgent });
+    }
+  });
+
+  it("tells an Intel Mac that Agent Tools and 3D need Apple silicon", () => {
+    // The core drops the macOS route of these components on an Intel Mac, so the
+    // preview lists only Windows and Linux for them.
+    expect(unavailableHereSentence("workflow.3d", "macos")).toBe("Needs a Mac with Apple silicon.");
+    expect(unavailableHereSentence("mcp.hoi4_agent_tools", "macos")).toBe("Needs a Mac with Apple silicon.");
+    expect(unavailableHereSentence("workflow.3d", "linux")).toBe("Not available on this computer.");
+    expect(unavailableHereSentence("workflow.super_events", "macos")).toBe("Not available on this computer.");
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)" });
+    try {
+      const mesh = {
+        id: "workflow.3d", display_name: "3D models workflow", description: "Blender and the HOI4 mesh tools", category: "workflow", optional: true,
+        platforms: ["windows", "linux"], source: { kind: "tree", path: ".tools/3d_pipeline" }, destination: { path: ".tools/3d_pipeline/", ownership: "managed" },
+        dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [],
+        update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true },
+      };
+      render(<Workflows state={{ aiProvider: "codex", meshSelected: false, superEventsSelected: false, selectedComponents: [], manifestPreview: { components: [mesh] } } as unknown as WizardState} update={vi.fn()} />);
+      expect(screen.getByRole("switch", { name: /3D models workflow/ })).toBeDisabled();
+      expect(screen.getByText("Needs a Mac with Apple silicon.")).toBeInTheDocument();
     } finally {
       Object.defineProperty(navigator, "userAgent", { configurable: true, value: originalUserAgent });
     }
