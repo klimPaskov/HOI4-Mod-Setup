@@ -1,0 +1,18 @@
+{
+  "cost_estimate": {
+    "basis": "the test did not finish. RunPod bills any worker time a started job used at its published price. A started job is cancelled, so nothing more runs",
+    "price_per_hour_usd": 1.1,
+    "usd_high": null,
+    "usd_low": null
+  },
+  "error": {
+    "code": "auth_failed",
+    "message": "RunPod refused the API key (HTTP 401): Unauthorized",
+    "next_step": "Check the RunPod API key in HOI4 Agentic Setup or RUNPOD_API_KEY. It needs read and write access to serverless endpoints and read access to the catalogue."
+  },
+  "ok": false,
+  "route": "remote",
+  "schema": 1,
+  "seconds": 1.0,
+  "verified_on_real_runpod": false
+}

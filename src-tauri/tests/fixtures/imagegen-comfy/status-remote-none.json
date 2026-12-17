@@ -1,0 +1,23 @@
+{
+  "local": {
+    "endpoint": "http://127.0.0.1:8188",
+    "message": "no ComfyUI server answers at http://127.0.0.1:8188",
+    "missing": [],
+    "models": [],
+    "reachable": false
+  },
+  "remote": {
+    "endpoint_id": null,
+    "image": null,
+    "key_present": false,
+    "message": "no RunPod API key yet and no endpoint. Paste the key, then run comfy setup. The RunPod route is built from RunPod's documentation and recorded answers and is not verified on real RunPod.",
+    "price_per_hour_usd": null,
+    "provider": "runpod",
+    "state": "none",
+    "verified_on_real_runpod": false,
+    "workers_running": 0
+  },
+  "route": "remote",
+  "schema": 1,
+  "template": "sdxl"
+}

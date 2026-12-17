@@ -1169,6 +1169,14 @@ pub fn run() {
             move_image_generation_credential,
             remove_image_generation_credential,
             imagegen_sign_in_status,
+            imagegen_status,
+            imagegen_end_fallback,
+            imagegen_comfy_status,
+            imagegen_comfy_use,
+            imagegen_comfy_setup,
+            imagegen_comfy_test,
+            imagegen_comfy_stop,
+            imagegen_allow_setup_keychain,
             imagegen_sign_in,
             imagegen_login_risk_note,
             imagegen_doctor,
@@ -1550,6 +1558,118 @@ fn installed_imagegen(project_root: &str) -> Result<crate::imagegen::InstalledIm
         .ok_or_else(|| {
             "hoi4-imagegen is not installed in this project yet. Finish setup first.".to_string()
         })
+}
+
+/// hoi4-imagegen's sign-in, pacing and any slowdown (`status --json`), or
+/// `None` for a release without the command.
+#[tauri::command(async)]
+async fn imagegen_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen::ImagegenStatus>, String> {
+    run_blocking_command("imagegen-status", move || {
+        installed_imagegen(&project_root)?
+            .status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// End a rate-limit slowdown (`fallback end --json`).
+#[tauri::command(async)]
+async fn imagegen_end_fallback(
+    project_root: String,
+) -> Result<crate::imagegen::ImagegenStatus, String> {
+    run_blocking_command("imagegen-end-fallback", move || {
+        installed_imagegen(&project_root)?
+            .end_fallback(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// hoi4-imagegen's ComfyUI route (local server or RunPod), or `None` for a
+/// release without the command.
+#[tauri::command(async)]
+async fn imagegen_comfy_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen_comfy::ComfyStatus>, String> {
+    run_blocking_command("imagegen-comfy-status", move || {
+        installed_imagegen(&project_root)?
+            .comfy_status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Pick the local server (with its address) or RunPod. Starts nothing.
+#[tauri::command(async)]
+async fn imagegen_comfy_use(
+    project_root: String,
+    route: String,
+    endpoint: Option<String>,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-use", move || {
+        installed_imagegen(&project_root)?
+            .comfy_use(
+                &crate::imagegen::OsCliRunner,
+                &route,
+                endpoint.as_deref().map(str::trim),
+            )
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Create or reuse the RunPod endpoint, with no idle workers.
+#[tauri::command(async)]
+async fn imagegen_comfy_setup(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-setup", move || {
+        installed_imagegen(&project_root)?
+            .comfy_setup(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Make one small test picture on the chosen route.
+#[tauri::command(async)]
+async fn imagegen_comfy_test(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyTest, String> {
+    run_blocking_command("imagegen-comfy-test", move || {
+        installed_imagegen(&project_root)?
+            .comfy_test(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// On macOS, let hoi4-imagegen read the keys saved in Setup (it asks macOS once).
+#[tauri::command(async)]
+async fn imagegen_allow_setup_keychain(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ImagegenSetting, String> {
+    run_blocking_command("imagegen-allow-setup-keychain", move || {
+        installed_imagegen(&project_root)?
+            .allow_setup_keychain(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Cancel running ComfyUI jobs and let the RunPod workers go.
+#[tauri::command(async)]
+async fn imagegen_comfy_stop(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStop, String> {
+    run_blocking_command("imagegen-comfy-stop", move || {
+        installed_imagegen(&project_root)?
+            .comfy_stop(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
 }
 
 /// Whether hoi4-imagegen is signed in with ChatGPT (`login-status`).
@@ -1942,6 +2062,9 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://www.together.ai/models/flux-2-pro",
         "https://openrouter.ai/docs/guides/features/images",
         "https://docs.comfy.org/",
+        "https://runpod.io/?ref=9t44ghaf",
+        "https://console.runpod.io/user/credentials",
+        "https://console.runpod.io/user/billing",
         "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API",
         "https://github.com/lllyasviel/stable-diffusion-webui-forge",
         "https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/imagegen/SKILL.md",
@@ -11268,6 +11391,42 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         for choice in [true, false] {
             assert_eq!(arguments(old_kit, choice).last().unwrap(), "--quiet");
         }
+    }
+
+    #[test]
+    fn the_runpod_key_and_billing_pages_open_and_the_key_lands_where_hoi4_imagegen_reads_it() {
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/credentials"
+        ));
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/billing"
+        ));
+        assert!(!is_allowed_external_url(
+            "https://console.runpod.io/user/credentials?x=1"
+        ));
+        // New users get the referral link, never the plain home page.
+        assert!(is_allowed_external_url("https://runpod.io/?ref=9t44ghaf"));
+        assert!(!is_allowed_external_url("https://runpod.io/"));
+        // hoi4-imagegen's keyenv::setup_account("runpod_api_key") reads exactly this
+        // account (comfy-runpod, crates/imagegen-mcp/src/keyenv.rs). The agent's MCP
+        // server and the CLI both use it, so the key saved in the panel needs no second entry.
+        assert!(image_generation_credential_field_supported(
+            "hoi4_imagegen",
+            "runpod_api_key"
+        ));
+        let reference = crate::credentials::image_generation_credential_reference(
+            "hoi4_imagegen",
+            crate::imagegen_comfy::RUNPOD_KEY_FIELD,
+        )
+        .unwrap();
+        assert_eq!(
+            reference.reference,
+            "credential://image_generation_api_key/hoi4_imagegen_runpod_api_key"
+        );
+        assert_eq!(
+            crate::imagegen::credential_variable("runpod_api_key"),
+            "RUNPOD_API_KEY"
+        );
     }
 
     #[test]

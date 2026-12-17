@@ -17,6 +17,7 @@ pub mod flatten;
 pub mod git;
 pub mod imagegen;
 pub mod imagegen_actions;
+pub mod imagegen_comfy;
 #[cfg(test)]
 mod imagegen_tests;
 #[cfg(any(target_os = "linux", test))]
