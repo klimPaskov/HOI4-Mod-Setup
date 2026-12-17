@@ -4,6 +4,7 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
+- The MCP setup guide describes HOI4 Live Tools as it is: a Python server on Windows and, from 1.5.0, the native runtime on Apple silicon; the bootstrap runs with `--quiet --register none` and the app registers the launcher per project; installer exit code 5; `hoi4-live doctor`, `update` and `uninstall`. The kit still pins 1.4.2, because the remote manifest schema accepts only `X.Y.Z` release versions.
 - Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone. A project written by an earlier version that recorded it still opens, updates and repairs: the update reads the choice as off and removes the server entry Setup had registered for it. A source built before this change still installs.
 
 - The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Your installed app updates as before and keeps its settings and projects. Its install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
