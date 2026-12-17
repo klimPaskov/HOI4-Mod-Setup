@@ -49,14 +49,22 @@ update, repair, or remove its setup later.
 - Mac: [Apple silicon `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-arm64.dmg) · [Intel `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-x64.dmg) (Intel Mac: the agent tools arrive with Agent Tools 4.22.1)
 - Linux: [AppImage](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb) ([Linux guide](docs/LINUX.md))
 
-Open it, choose **Create new mod** or **Import existing mod**, and follow the steps. The app
-updates itself; [release notes](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest) list the
-signing details.
+Open it, choose **Create new mod** or **Import existing mod**, and follow the steps.
 
-**Windows or macOS shows a warning the first time?** The builds are free and not signed with a paid
-certificate, so this is expected. On Windows click **More info**, then **Run anyway**. On macOS open
-**System Settings**, **Privacy & Security**, and click **Open Anyway**. The
-[step-by-step guide](docs/RUN_ANYWAY.md) has the details.
+<p align="center">
+  <img src="docs/screenshots/04-components.png" width="720" alt="The Components step: the recommended parts are ticked, and each part shows its file count and size">
+</p>
+
+> [!TIP]
+> The app checks for a new version each time it starts and installs it by itself, on Windows, macOS
+> and both Linux packages. The [release notes](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest)
+> list the signing details.
+
+> [!NOTE]
+> **Windows or macOS shows a warning the first time?** The builds are free and not signed with a paid
+> certificate, so this is expected. On Windows click **More info**, then **Run anyway**. On macOS open
+> **System Settings**, **Privacy & Security**, and click **Open Anyway**. The
+> [step-by-step guide](docs/RUN_ANYWAY.md) has the details.
 
 What each system gets:
 
@@ -66,22 +74,35 @@ What each system gets:
 | hoi4-imagegen | Yes | Yes | Yes |
 | HOI4 Agent Tools | Yes | Apple silicon | Yes |
 | HOI4 Live Tools (experimental) | Yes | Yes | No |
-| 3D models workflow | Yes | No | No |
+| 3D models workflow | Yes | Apple silicon | Yes |
 
 An unavailable item shows as "Not available on this computer" and never blocks the rest of the setup.
 
-**Before the first run**, install what Setup cannot install for you: Python from python.org on
-Windows; on Linux a package-manager Node.js 22.19+ (or 24) at `/usr/bin/node` and `python3`; and
-the coding client you want to use. The [requirements](docs/USER_GUIDE.md#requirements) list the
-details. After setup, the kit's [first-run guide](https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
-shows how to check that your agent works.
+> [!IMPORTANT]
+> **Before the first run**, install what Setup cannot install for you:
+>
+> - **Git.** On Windows use [Git for Windows](https://git-scm.com/download/win), which also gives the
+>   project hooks their `sh`.
+> - **A coding client**, such as Claude Code or Codex, signed in to its own account. Setup and the tools
+>   are free, but most clients need a paid plan or API credit with their vendor.
+> - **Windows:** Python from [python.org](https://www.python.org/downloads/windows/).
+> - **Linux:** Node.js 22.19+ (or 24) from your package manager at `/usr/bin/node`, and `python3`.
+> - **For the 3D models workflow:** Python 3.11, 3.12 or 3.13, on every system.
+>
+> The [requirements](docs/USER_GUIDE.md#requirements) list the details. After setup, the kit's
+> [first-run guide](https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
+> shows how to check that your agent works.
 
 ## Web edition (lightweight)
 
-[**Open the web edition →**](https://klimpaskov.github.io/HOI4-Mod-Setup/app/) Nothing to install and
-nothing uploaded. Start a new mod or drop your mod's folder, review the result, and download a ZIP to
-unpack over a **copy** of your mod. When you want more later, download the extra pieces manually or use
-the desktop app for the fuller install.
+[**Open the web edition →**](https://klimpaskov.github.io/HOI4-Mod-Setup/app/) Nothing to install,
+and your mod's files never leave your computer. Start a new mod or drop your mod's folder, review the
+result, and download a ZIP to unpack over a **copy** of your mod. When you want more later, download the
+extra pieces manually or use the desktop app for the fuller install.
+
+<p align="center">
+  <img src="docs/screenshots/18-web-edition.png" width="720" alt="The web edition's first step: create a new mod or import an existing one">
+</p>
 
 ## Existing mods
 
@@ -107,8 +128,8 @@ with your coding client.
 - **[ComfyUI portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on Comfy Cloud, your own ComfyUI, or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
-  [Blender](https://www.blender.org/) and the HOI4 mesh tools, with the same steps on Windows, macOS and
-  Linux when the selected source version supports your system. It includes a humanoid motion library
+  [Blender](https://www.blender.org/) and the HOI4 mesh tools with the same one-tick install on Windows,
+  Apple silicon Macs and Linux. It needs Python 3.11 to 3.13. It includes a humanoid motion library
   (ticked by default). [Tripo](https://www.tripo3d.ai/) is recommended: it gives better, more reliable
   results and is tested more. [Meshy](https://www.meshy.ai/) is fully supported for every kind of model
   with an optional key.
@@ -124,9 +145,14 @@ with your coding client.
 ## Privacy
 
 No telemetry. Provider keys stay in Windows Credential Manager, macOS Keychain, or
-Linux Secret Service (desktop) or in the open tab's memory (web); secret values
+Linux Secret Service (desktop) or in the open tab's memory (web), and secret values
 are never written into your mod. The web edition lists every network request it
-makes under **Network**.
+makes under **Network requests**.
+
+> [!NOTE]
+> The optional setup assistant sends your mod's description to the AI provider you pick. The web
+> edition's free choice goes through a relay to a free model on OpenRouter, and free models may keep
+> what you send.
 
 ## License
 
