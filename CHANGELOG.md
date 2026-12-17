@@ -4,6 +4,7 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
+- When a project file is open in another program, such as an editor or a running MCP server, preparing an update, repair or removal says so and asks you to close it, instead of only saying the changes could not be prepared safely. Nothing is changed.
 - A new project's folder must carry its project ID. A folder typed with another name is named on the identity screen, Looks good stays off, and one click uses the matching folder. Before, the installation refused it only when it started.
 - Importing a mod that has its own `.gitignore` adds the managed rules to it and keeps every rule you wrote, instead of stopping on the file-conflict page.
 - A repair no longer adds a retired GPTImage entry to a project's lock that the install never wrote.

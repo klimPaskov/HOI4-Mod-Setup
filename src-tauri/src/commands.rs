@@ -916,6 +916,25 @@ fn planning_command_error(error: AppError) -> String {
     }
 }
 
+const FILE_IN_USE_MESSAGE: &str = "A project file is open in another program, such as an editor or a running MCP server. Close it and try again. Nothing was changed.";
+
+/// A file another program holds open with no sharing: Windows reports a
+/// sharing or lock violation (os error 32 or 33). The numbers are read on
+/// Windows only, because 32 is a broken pipe elsewhere.
+fn project_file_in_use(error: &AppError) -> bool {
+    if cfg!(windows) {
+        if let AppError::Io(io) = error {
+            if matches!(io.raw_os_error(), Some(32 | 33)) {
+                return true;
+            }
+        }
+    }
+    let lower = error.to_string().to_ascii_lowercase();
+    lower.contains("being used by another process")
+        || lower.contains("sharing violation")
+        || (cfg!(windows) && (lower.contains("os error 32") || lower.contains("os error 33")))
+}
+
 fn planning_user_message(error: AppError) -> String {
     match error {
         AppError::Credential(message) if message.starts_with("sign in with ChatGPT") => {
@@ -963,8 +982,12 @@ fn planning_user_message(error: AppError) -> String {
                     .into()
             }
         }
-        AppError::Transaction(_) | AppError::Io(_) | AppError::Merge(_) => {
-            "The changes could not be prepared safely. Nothing was changed; try again.".into()
+        error @ (AppError::Transaction(_) | AppError::Io(_) | AppError::Merge(_)) => {
+            if project_file_in_use(&error) {
+                FILE_IN_USE_MESSAGE.into()
+            } else {
+                "The changes could not be prepared safely. Nothing was changed; try again.".into()
+            }
         }
         AppError::PathSecurity(_) => {
             "A project path changed or is not safe to use. Check the project folder and try again."
@@ -8382,6 +8405,27 @@ mod tests {
     use tempfile::tempdir;
 
     static COMMAND_TEST_STATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    #[test]
+    fn a_file_held_open_by_another_program_is_named_in_the_planning_message() {
+        let held = AppError::Io(std::io::Error::other(
+            "The process cannot access the file because it is being used by another process.",
+        ));
+        assert_eq!(planning_user_message(held), FILE_IN_USE_MESSAGE);
+        let wrapped = AppError::Transaction(
+            "hash docs/guide.md: The process cannot access the file because it is being used by another process.".into(),
+        );
+        assert_eq!(planning_user_message(wrapped), FILE_IN_USE_MESSAGE);
+        if cfg!(windows) {
+            let raw = AppError::Io(std::io::Error::from_raw_os_error(32));
+            assert_eq!(planning_user_message(raw), FILE_IN_USE_MESSAGE);
+        }
+        let other = planning_user_message(AppError::Transaction("plan hash mismatch".into()));
+        assert!(
+            other.starts_with("The changes could not be prepared safely"),
+            "{other}"
+        );
+    }
 
     #[test]
     fn a_repair_keeps_the_retired_gptimage_state_out_of_a_lock_that_never_had_it() {
