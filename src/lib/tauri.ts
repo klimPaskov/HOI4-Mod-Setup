@@ -103,6 +103,7 @@ interface TauriCommandMap {
   open_external_url: { args: { url: string }; result: void };
   preview_gallery_page: { args: { projectRoot: string }; result: string | null };
   open_preview_gallery: { args: { projectRoot: string }; result: void };
+  open_third_party_licenses: { args: Record<string, never>; result: void };
   codex_logout: { args: Record<string, never>; result: void };
   codex_analyze: { args: { request: CodexAnalysisRequest; model: string; reasoningEffort: string }; result: CodexAnalysisResult };
   confirm_codex_analysis: { args: { record: CodexAnalysisRecord; confirmedFields: string[]; confirmedValues: unknown }; result: CodexAnalysisRecord };
@@ -372,6 +373,10 @@ export async function openExternalUrlResult(url: string): Promise<CommandResult<
  * while the agent has written none. */
 export async function previewGalleryPageResult(projectRoot: string): Promise<CommandResult<string | null>> {
   return invokeCommandResult("preview_gallery_page", { projectRoot });
+}
+
+export async function openThirdPartyLicensesResult(): Promise<CommandResult<void>> {
+  return invokeCommandResult("open_third_party_licenses", {});
 }
 
 export async function openPreviewGalleryResult(projectRoot: string): Promise<CommandResult<void>> {

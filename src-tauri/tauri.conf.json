@@ -39,6 +39,7 @@
       "icons/icon.ico"
     ],
     "targets": ["nsis", "dmg", "appimage", "deb"],
+    "resources": { "resources/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt" },
     "macOS": { "bundleName": "HOI4 Agentic Setup" },
     "linux": {
       "deb": {

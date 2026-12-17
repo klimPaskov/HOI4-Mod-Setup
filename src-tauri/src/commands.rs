@@ -1172,6 +1172,7 @@ pub fn run() {
             open_external_url,
             preview_gallery_page,
             open_preview_gallery,
+            open_third_party_licenses,
             codex_logout,
             codex_analyze,
             ai_analyze,
@@ -1901,6 +1902,28 @@ fn open_preview_gallery(project_root: String) -> Result<(), String> {
     let page = crate::preview_gallery::entry_page(&root)
         .ok_or_else(|| "Ask the agent for a preview or a prototype.".to_string())?;
     open_url_in_system_browser(crate::preview_gallery::opener_argument(&page))
+}
+
+/// Where the licence texts of the bundled third-party software are published,
+/// for a build that has no installed copy beside it (a development build).
+const THIRD_PARTY_LICENSES_ONLINE: &str =
+    "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
+
+/// Open the licence texts every installer carries. The path comes from the
+/// app's own resource folder, never from the renderer.
+#[tauri::command(async)]
+fn open_third_party_licenses(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let installed = app
+        .path()
+        .resource_dir()
+        .ok()
+        .map(|folder| folder.join("THIRD_PARTY_LICENSES.txt"))
+        .filter(|path| path.is_file());
+    match installed {
+        Some(path) => open_url_in_system_browser(crate::preview_gallery::opener_argument(&path)),
+        None => open_url_in_system_browser(THIRD_PARTY_LICENSES_ONLINE.to_string()),
+    }
 }
 
 fn is_allowed_external_url(url: &str) -> bool {

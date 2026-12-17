@@ -1,9 +1,11 @@
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { parseNativeBundles } from "./linux_packages.mjs";
+import { tmpdir } from "node:os";
+import { checkBundledLicenses } from "./check_bundled_licenses.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const packageMetadata = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
@@ -93,6 +95,12 @@ if (releaseBuild) {
     throw new Error("release build requires a clean checked-out worktree");
   }
 }
+// Every installer carries the licence texts of the third-party software inside the app.
+if (tauriBuild) {
+  const licences = spawnSync(process.execPath, [resolve(root, "scripts", "generate_third_party_licenses.mjs"), "--check"], { cwd: root, stdio: "inherit" });
+  if (licences.error) throw licences.error;
+  if (licences.status !== 0) process.exit(licences.status ?? 1);
+}
 if (tauriBuild && requestedBundle) {
   // Tauri can leave packages from an earlier local build in the target tree.
   // Clear only the requested generated bundle before rebuilding so stale
@@ -132,6 +140,13 @@ if (tauriBuild) {
     const selectedBundle = bundle ? resolve(bundleRoot, bundle) : bundleRoot;
     if (!existsSync(selectedBundle)) throw new Error(`Tauri build did not produce the requested ${bundle} bundle`);
     await cp(selectedBundle, bundle ? resolve(packageRoot, bundle) : packageRoot, { recursive: true, force: true });
+  }
+  const scratch = await mkdtemp(resolve(tmpdir(), "hoi4-licences-"));
+  try {
+    const checked = await checkBundledLicenses(bundleRoot, scratch);
+    console.log(`THIRD_PARTY_LICENSES.txt is inside ${checked.length} installer(s).`);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
   }
 }
 const noticeResult = spawnSync(process.execPath, [resolve(root, "scripts", "generate_third_party_notices.mjs"), resolve(root, "dist", "release", "THIRD_PARTY_NOTICES.md")], {
