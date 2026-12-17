@@ -86,6 +86,7 @@ interface TauriCommandMap {
   imagegen_comfy_use: { args: { projectRoot: string; route: "local" | "remote"; endpoint: string | null }; result: ComfyStatus };
   imagegen_comfy_setup: { args: { projectRoot: string }; result: ComfyStatus };
   imagegen_comfy_test: { args: { projectRoot: string }; result: ComfyTest };
+  imagegen_comfy_stop: { args: { projectRoot: string }; result: ComfyStop };
   imagegen_login_risk_note: { args: { projectRoot: string }; result: string };
   imagegen_sign_in: { args: { projectRoot: string }; result: ImagegenSignInStatus };
   imagegen_doctor: { args: { projectRoot: string }; result: string };
@@ -304,7 +305,7 @@ export interface ComfyStatus {
   schema: number;
   route: "local" | "remote" | "none";
   local: { endpoint: string; reachable: boolean; missing: string[]; message: string };
-  remote: { key_present: boolean; state: "none" | "creating" | "ready" | "idle" | "error"; workers_running: number; price_per_hour_usd?: number | null; verified_on_real_runpod: boolean; message: string };
+  remote: { key_present: boolean; state: "none" | "creating" | "ready" | "idle" | "error"; workers_running: number; price_per_hour_usd?: number | null; verified_on_real_runpod: boolean; message: string; spent_usd?: number | null; cap_usd?: number | null };
 }
 
 /** `hoi4-imagegen comfy test --json`. */
@@ -329,6 +330,20 @@ export async function imagegenComfyUse(projectRoot: string, route: "local" | "re
 
 export async function imagegenComfySetup(projectRoot: string): Promise<CommandResult<ComfyStatus>> {
   return invokeCommandResult("imagegen_comfy_setup", { projectRoot });
+}
+
+/** `hoi4-imagegen comfy stop --json`. */
+export interface ComfyStop {
+  schema: number;
+  ok: boolean;
+  cancelled: string[];
+  failed: { id: string; code: string; message?: string }[];
+  workers_running: number;
+  error?: { code: string; message: string; next_step: string } | null;
+}
+
+export async function imagegenComfyStop(projectRoot: string): Promise<CommandResult<ComfyStop>> {
+  return invokeCommandResult("imagegen_comfy_stop", { projectRoot });
 }
 
 export async function imagegenComfyTest(projectRoot: string): Promise<CommandResult<ComfyTest>> {

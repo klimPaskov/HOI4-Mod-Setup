@@ -59,6 +59,75 @@ pub struct ComfyRemote {
     pub verified_on_real_runpod: bool,
     #[serde(default)]
     pub message: String,
+    /// What RunPod work has cost so far, and the cap hoi4-imagegen stops at.
+    #[serde(default)]
+    pub spent_usd: Option<f64>,
+    #[serde(default)]
+    pub cap_usd: Option<f64>,
+}
+
+/// A job `comfy stop` could not cancel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComfyStopFailure {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub message: String,
+}
+
+/// `comfy stop --json`: cancels running jobs and lets the workers go.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ComfyStop {
+    pub schema: u32,
+    pub ok: bool,
+    #[serde(default)]
+    pub cancelled: Vec<String>,
+    #[serde(default)]
+    pub failed: Vec<ComfyStopFailure>,
+    #[serde(default)]
+    pub workers_running: u32,
+    /// Read from an error object or a plain string.
+    #[serde(default, deserialize_with = "lenient_error")]
+    pub error: Option<ComfyError>,
+}
+
+fn lenient_error<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<ComfyError>, D::Error> {
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(message) => Some(ComfyError {
+            code: String::new(),
+            message,
+            next_step: String::new(),
+        }),
+        serde_json::Value::Null => None,
+        other => serde_json::from_value(other).ok(),
+    })
+}
+
+impl ComfyStop {
+    /// A failed stop exits 1 and still answers with its JSON.
+    fn parse(result: &ProcessResult) -> Option<Self> {
+        let mut stop: Self = serde_json::from_value(json_answer(result)?).ok()?;
+        if stop.schema != SCHEMA || (!stop.ok && stop.error.is_none() && stop.failed.is_empty()) {
+            return None;
+        }
+        bound_list(&mut stop.cancelled);
+        stop.failed.truncate(LIST_LIMIT);
+        for job in stop.failed.iter_mut() {
+            job.id = bound(&job.id);
+            job.code = bound(&job.code);
+            job.message = bound(&job.message);
+        }
+        if let Some(error) = stop.error.as_mut() {
+            error.code = bound(&error.code);
+            error.message = bound(&error.message);
+            error.next_step = bound(&error.next_step);
+        }
+        Some(stop)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -164,6 +233,8 @@ impl ComfyStatus {
         bound_list(&mut status.local.missing);
         status.remote.message = bound(&status.remote.message);
         finite(&mut status.remote.price_per_hour_usd);
+        finite(&mut status.remote.spent_usd);
+        finite(&mut status.remote.cap_usd);
         Some(status)
     }
 }
@@ -277,5 +348,16 @@ impl InstalledImagegen {
         )?;
         let result = runner.run(&spec, None)?;
         ComfyTest::parse(&result).ok_or_else(|| failure("comfy test", &result))
+    }
+
+    /// `comfy stop --json`: cancel running jobs and let the RunPod workers go.
+    pub fn comfy_stop(&self, runner: &dyn CliRunner) -> Result<ComfyStop, AppError> {
+        let spec = self.spec(
+            &["comfy", "stop", "--json"],
+            STATUS_TIMEOUT_SECONDS,
+            Vec::new(),
+        )?;
+        let result = runner.run(&spec, None)?;
+        ComfyStop::parse(&result).ok_or_else(|| failure("comfy stop", &result))
     }
 }

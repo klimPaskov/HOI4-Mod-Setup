@@ -4,7 +4,7 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
-- The hoi4-imagegen step offers its ComfyUI route: a ComfyUI server on your computer or network (with its address), or ComfyUI on RunPod. The RunPod key is kept in the system credential store, "Set up RunPod" creates an endpoint that keeps no worker running, and "Make a test picture" reports the time and the estimated RunPod cost, or the error and what to do. Setup starts and stops nothing. The RunPod route is not yet checked on a real RunPod account.
+- The hoi4-imagegen step offers its ComfyUI route: a ComfyUI server on your computer or network (with its address), or ComfyUI on RunPod. The RunPod key is kept in the system credential store, "Set up RunPod" creates an endpoint that keeps no worker running, and "Make a test picture" reports the time and the estimated RunPod cost, or the error and what to do. "Stop RunPod work" cancels running jobs, and the panel shows what RunPod work has cost against its spend cap. The RunPod route is not tested on real RunPod yet.
 - Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone. A project written by an earlier version that recorded it still opens, updates and repairs: the update reads the choice as off and removes the server entry Setup had registered for it. A source built before this change still installs.
 
 - The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Your installed app updates as before and keeps its settings and projects. Its install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImagegenComfyPanel, ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
-import { imagegenComfySetup, imagegenComfyStatus, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential } from "./lib/tauri";
+import { imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential } from "./lib/tauri";
 import type { ComfyStatus, ComfyTest } from "./lib/tauri";
 import remoteNone from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-none.json";
 import remoteReady from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-ready.json";
@@ -14,7 +14,7 @@ import type { ImageGenerationProviderDefinition } from "./types";
 vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvidia/nemotron-3-super-120b-a12b:free" } }));
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn(), imagegenComfyStatus: vi.fn(async () => ({ value: null })), imagegenComfyUse: vi.fn(), imagegenComfySetup: vi.fn(), imagegenComfyTest: vi.fn(), storeImageGenerationCredential: vi.fn() };
+  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn(), imagegenComfyStatus: vi.fn(async () => ({ value: null })), imagegenComfyUse: vi.fn(), imagegenComfySetup: vi.fn(), imagegenComfyTest: vi.fn(), imagegenComfyStop: vi.fn(), storeImageGenerationCredential: vi.fn() };
 });
 
 afterEach(() => {
@@ -189,7 +189,7 @@ describe("hoi4-imagegen ComfyUI route", () => {
     // Nothing that can cost money is offered before the key and the endpoint exist.
     expect(screen.queryByRole("button", { name: "Set up RunPod" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Make a test picture" })).not.toBeInTheDocument();
-    expect(screen.getByText(/not yet checked on a real RunPod account/)).toBeInTheDocument();
+    expect(screen.getByText(/not tested on real RunPod yet/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("RunPod API key"), { target: { value: " rp_test_key " } });
     fireEvent.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(storeImageGenerationCredential).toHaveBeenCalledWith("hoi4_imagegen", "runpod_api_key", "rp_test_key"));
@@ -202,6 +202,29 @@ describe("hoi4-imagegen ComfyUI route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Make a test picture" }));
     expect(await screen.findByText(/RunPod cost about \$0\.002 to \$0\.014/)).toBeInTheDocument();
     expect(screen.getByText(/waited 38 s for a RunPod worker/)).toBeInTheDocument();
+  });
+
+  it("stops RunPod work, shows the spend against the cap, and shows a failed stop's message", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: { ...ready, remote: { ...ready.remote, spent_usd: 0.25, cap_usd: 1 } } });
+    vi.mocked(imagegenComfyStop).mockResolvedValueOnce({ value: { schema: 1, ok: true, cancelled: ["job-1"], failed: [], workers_running: 0 } });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/stop" />);
+    expect(await screen.findByText("Spent on RunPod so far: $0.25 of the $1.00 cap.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop RunPod work" }));
+    await waitFor(() => expect(imagegenComfyStop).toHaveBeenCalledWith("C:/mods/stop"));
+    expect(await screen.findByText("Stopped.")).toBeInTheDocument();
+    vi.mocked(imagegenComfyStop).mockResolvedValueOnce({ value: { schema: 1, ok: false, cancelled: [], failed: [{ id: "job-2", code: "cancel_refused" }], workers_running: 1, error: { code: "runpod_unreachable", message: "RunPod did not answer", next_step: "" } } });
+    fireEvent.click(screen.getByRole("button", { name: "Stop RunPod work" }));
+    expect(await screen.findByText("RunPod did not answer")).toBeInTheDocument();
+    vi.mocked(imagegenComfyStop).mockResolvedValueOnce({ value: { schema: 1, ok: false, cancelled: [], failed: [{ id: "job-3", code: "cancel_refused", message: "RunPod kept job-3 running" }], workers_running: 1 } });
+    fireEvent.click(screen.getByRole("button", { name: "Stop RunPod work" }));
+    expect(await screen.findByText("RunPod kept job-3 running")).toBeInTheDocument();
+  });
+
+  it("offers no Stop before a RunPod endpoint exists", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: none });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/nostop" />);
+    expect(await screen.findByText("Not saved")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop RunPod work" })).not.toBeInTheDocument();
   });
 
   it("shows a failed test with the next step", async () => {

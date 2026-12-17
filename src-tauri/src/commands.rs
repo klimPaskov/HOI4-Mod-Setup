@@ -1159,6 +1159,7 @@ pub fn run() {
             imagegen_comfy_use,
             imagegen_comfy_setup,
             imagegen_comfy_test,
+            imagegen_comfy_stop,
             imagegen_sign_in,
             imagegen_login_risk_note,
             imagegen_doctor,
@@ -1622,6 +1623,19 @@ async fn imagegen_comfy_test(
     run_blocking_command("imagegen-comfy-test", move || {
         installed_imagegen(&project_root)?
             .comfy_test(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Cancel running ComfyUI jobs and let the RunPod workers go.
+#[tauri::command(async)]
+async fn imagegen_comfy_stop(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStop, String> {
+    run_blocking_command("imagegen-comfy-stop", move || {
+        installed_imagegen(&project_root)?
+            .comfy_stop(&crate::imagegen::OsCliRunner)
             .map_err(command_error)
     })
     .await

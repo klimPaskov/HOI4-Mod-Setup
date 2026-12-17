@@ -1935,3 +1935,77 @@ fn comfy_use_passes_the_address_as_one_argument_and_refuses_anything_else() {
     let message = imagegen.comfy_setup(&cli).unwrap_err().to_string();
     assert!(message.contains("RunPod refused the API key"), "{message}");
 }
+
+#[test]
+fn comfy_stop_reports_cancelled_jobs_and_a_failure_with_its_message() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers.borrow_mut().insert(
+        "stop".into(),
+        (
+            0,
+            r#"{"schema":1,"ok":true,"cancelled":["job-1"],"failed":[],"workers_running":0}"#
+                .into(),
+        ),
+    );
+    let stopped = imagegen.comfy_stop(&cli).unwrap();
+    assert!(stopped.ok);
+    assert_eq!(stopped.cancelled, ["job-1"]);
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["comfy".to_owned(), "stop".to_owned(), "--json".to_owned()]
+    );
+    // A failed stop exits 1 and still answers. Its error may be an object or a string.
+    for error in [
+        r#"{"code":"runpod_unreachable","message":"RunPod did not answer","next_step":"Try again"}"#,
+        r#""RunPod did not answer""#,
+    ] {
+        cli.comfy_answers.borrow_mut().insert(
+            "stop".into(),
+            (1, format!(r#"{{"schema":1,"ok":false,"cancelled":[],"failed":[{{"id":"job-2","code":"cancel_refused"}}],"workers_running":1,"error":{error}}}"#)),
+        );
+        let failed = imagegen.comfy_stop(&cli).unwrap();
+        assert!(!failed.ok);
+        assert_eq!(
+            (
+                failed.failed[0].id.as_str(),
+                failed.failed[0].message.as_str()
+            ),
+            ("job-2", "")
+        );
+        assert_eq!(failed.error.unwrap().message, "RunPod did not answer");
+    }
+    // A spend and a cap in the status are read when present.
+    cli.comfy_answers.borrow_mut().insert(
+        "status".into(),
+        (
+            0,
+            comfy_sample("status-remote-ready").replace(
+                "\"price_per_hour_usd\": 1.1,",
+                "\"price_per_hour_usd\": 1.1, \"spent_usd\": 0.25, \"cap_usd\": 1.0,",
+            ),
+        ),
+    );
+    let status = imagegen.comfy_status(&cli).unwrap().unwrap();
+    assert_eq!(
+        (status.remote.spent_usd, status.remote.cap_usd),
+        (Some(0.25), Some(1.0))
+    );
+}
+
+#[test]
+fn a_failed_stop_with_only_failed_jobs_is_still_read() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers.borrow_mut().insert(
+        "stop".into(),
+        (1, r#"{"schema":1,"ok":false,"cancelled":["job-1"],"failed":[{"id":"job-2","code":"cancel_refused","message":"RunPod kept job-2 running"}],"workers_running":1}"#.into()),
+    );
+    let stop = imagegen.comfy_stop(&cli).unwrap();
+    assert!(!stop.ok && stop.error.is_none());
+    assert_eq!(stop.failed[0].message, "RunPod kept job-2 running");
+}
