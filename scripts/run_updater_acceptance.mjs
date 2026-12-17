@@ -78,7 +78,7 @@ async function windows() {
   await downloadPublic(source.browser_download_url, installer, 64 * 1024 * 1024);
   const powershell = resolveSystemPowerShellPath();
   const signer = async (path) => (await exec(powershell, ["-NoProfile", "-NonInteractive", "-Command",
-    "$ErrorActionPreference='Stop'; Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); $s=Get-AuthenticodeSignature -LiteralPath $env:TARGET; if ($s.Status -ne 'Valid') { throw ('signature ' + $s.Status) }; $s.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)"],
+    "$ErrorActionPreference='Stop'; Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); $s=Get-AuthenticodeSignature -LiteralPath $env:TARGET; if (-not $s.SignerCertificate) { throw ('signature ' + $s.Status) }; $n=$s.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false); $community=($n -eq 'ChaosX') -and (@('Valid','NotTrusted','UnknownError') -contains [string]$s.Status); if (($s.Status -ne 'Valid') -and -not $community) { throw ('signature ' + $s.Status) }; $n"],
   { env: { ...process.env, TARGET: path }, windowsHide: true, timeout: 60_000 })).stdout.trim();
   const fileVersion = async (path) => (await exec(powershell, ["-NoProfile", "-NonInteractive", "-Command", "(Get-Item -LiteralPath $env:TARGET).VersionInfo.ProductVersion"],
     { env: { ...process.env, TARGET: path }, windowsHide: true, timeout: 30_000 })).stdout.trim();

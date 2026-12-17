@@ -43,7 +43,7 @@ assert.ok(candidateDirectory, "Set HOI4_E2E_CANDIDATE_DIR to the same-workflow c
 inside(repository, candidateDirectory);
 const version = JSON.parse(await readFile(join(repository, "package.json"), "utf8")).version;
 const revision = process.env.HOI4_E2E_CANDIDATE_REVISION ?? process.env.GITHUB_SHA;
-const workRoot = await mkdtemp(join(process.env.RUNNER_TEMP ?? "/tmp", "hoi4-full-"));
+const workRoot = await mkdtemp(join(process.env.RUNNER_TEMP ?? "/tmp", "hoi4-mod-setup-installer-e2e-"));
 const profile = join(workRoot, "profile");
 const modsName = scenario === "paths" ? "Mods Ünï тест" : "mods";
 const mods = join(workRoot, modsName);
@@ -644,7 +644,7 @@ async function scenarioKeyboard() {
 async function managedSample(project, lock, count = 5) {
   const unchanged = [];
   for (const file of lock.files) {
-    if (file.external || file.preserved_local || !file.path.startsWith(".agents/skills/")) continue;
+    if (file.external || file.preserved_local || !/^\.(agents|claude)\/skills\//.test(file.path)) continue;
     const path = join(project, file.path);
     if (existsSync(path) && await fileHash(path) === file.installed_sha256) unchanged.push(file);
     if (unchanged.length >= count) break;
@@ -1264,6 +1264,8 @@ try {
         const latest = (await journals()).at(-1);
         if (latest) result.failureJournal = JSON.stringify({ state: latest.state, error: latest.error, last_checkpoint: latest.last_checkpoint, kind: latest.transaction_kind }).slice(0, 4000);
       } catch { /* best effort */ }
+      // The app's own diagnostics name the tool that failed, which the screen text only points to.
+      try { result.failureDiagnostics = (await readFile(join(profile, "data", "hoi4-mod-setup", "logs", "diagnostics.log"), "utf8")).slice(-6000); } catch { /* best effort */ }
       throw error;
     }
   });
