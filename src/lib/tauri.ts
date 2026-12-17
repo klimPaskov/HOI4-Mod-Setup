@@ -80,6 +80,8 @@ interface TauriCommandMap {
   store_image_generation_credential: { args: { provider: string; field: string; value: string }; result: CredentialReference };
   image_generation_credential_status: { args: { provider: string; field: string }; result: CredentialReference | null };
   imagegen_sign_in_status: { args: { projectRoot: string }; result: ImagegenSignInStatus };
+  imagegen_status: { args: { projectRoot: string }; result: ImagegenStatus | null };
+  imagegen_end_fallback: { args: { projectRoot: string }; result: ImagegenStatus };
   imagegen_login_risk_note: { args: { projectRoot: string }; result: string };
   imagegen_sign_in: { args: { projectRoot: string }; result: ImagegenSignInStatus };
   imagegen_doctor: { args: { projectRoot: string }; result: string };
@@ -273,6 +275,24 @@ export interface ImagegenSignInStatus {
 
 export async function imagegenSignInStatus(projectRoot: string): Promise<CommandResult<ImagegenSignInStatus>> {
   return invokeCommandResult("imagegen_sign_in_status", { projectRoot });
+}
+
+/** `hoi4-imagegen status --json`, schema 1: sign-in, pacing and any slowdown. */
+export interface ImagegenStatus {
+  schema: number;
+  version: string;
+  sign_in: { state: "signed_in" | "expired" | "none" | "revoked" | "waiting"; waiting_until?: string | null };
+  pacing?: { limit?: number | null; reason?: string | null } | null;
+  fallback?: { active: boolean; kind?: "rate_limit" | "plan_limit" | null; ends_at?: string | null; reason?: string | null } | null;
+}
+
+/** The status, or null for a hoi4-imagegen release without the command. */
+export async function imagegenStatus(projectRoot: string): Promise<CommandResult<ImagegenStatus | null>> {
+  return invokeCommandResult("imagegen_status", { projectRoot });
+}
+
+export async function imagegenEndFallback(projectRoot: string): Promise<CommandResult<ImagegenStatus>> {
+  return invokeCommandResult("imagegen_end_fallback", { projectRoot });
 }
 
 /** The risk note text the user must confirm before signing in. */

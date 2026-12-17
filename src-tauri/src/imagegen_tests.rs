@@ -183,6 +183,8 @@ struct FakeCli {
     doctor_echo: RefCell<String>,
     /// Replaces the `login-status` answer: (exit code, timed out, stdout).
     status_override: RefCell<Option<(Option<i32>, bool, String)>>,
+    /// The answer to `status --json` and `fallback end --json`: (exit code, stdout).
+    json_answer: RefCell<(i32, String)>,
 }
 
 impl FakeCli {
@@ -193,6 +195,8 @@ impl FakeCli {
             launches: RefCell::new(Vec::new()),
             doctor_echo: RefCell::new(String::new()),
             status_override: RefCell::new(None),
+            // A release without the command, like 0.4.9.
+            json_answer: RefCell::new((2, "error: unrecognized subcommand 'status'".to_owned())),
         }
     }
 
@@ -262,6 +266,7 @@ impl CliRunner for FakeCli {
                 },
             ),
             Some("doctor") => (0, self.doctor_echo.borrow().clone()),
+            Some("status") | Some("fallback") => self.json_answer.borrow().clone(),
             other => panic!("unexpected hoi4-imagegen arguments: {other:?}"),
         };
         Ok(ProcessResult {
@@ -1619,4 +1624,70 @@ fn every_hoi4_imagegen_v0_3_backend_key_is_accepted() {
         assert!(credential_field_allowed(field), "{field}");
         assert_eq!(credential_variable(field), variable);
     }
+}
+
+#[test]
+fn status_reads_sign_in_pacing_and_a_slowdown_and_bounds_the_text() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    // A release without the command answers nothing, and the page falls back to login-status.
+    assert_eq!(imagegen.status(&cli).unwrap(), None);
+    *cli.json_answer.borrow_mut() = (
+        0,
+        format!(
+            r#"{{"schema":1,"version":"1.0.0","sign_in":{{"state":"signed_in","method":"chatgpt_login","checked_at":"2026-12-17T10:00:00Z","waiting_until":null}},"pacing":{{"limit":2,"configured":4,"learned_limit":2,"reason":"climbing back after a rate limit, step 2 of 4"}},"fallback":{{"active":true,"kind":"rate_limit","since":"2026-12-17T09:50:00Z","ends_at":null,"reason":"{}"}},"later_field":true}}"#,
+            "x".repeat(500)
+        ),
+    );
+    let status = imagegen.status(&cli).unwrap().unwrap();
+    assert_eq!(status.sign_in.state, "signed_in");
+    assert_eq!(status.pacing.as_ref().unwrap().limit, Some(2));
+    let fallback = status.fallback.as_ref().unwrap();
+    assert!(fallback.active);
+    assert_eq!(fallback.kind.as_deref(), Some("rate_limit"));
+    assert_eq!(fallback.reason.as_ref().unwrap().chars().count(), 200);
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["status".to_owned(), "--json".to_owned()]
+    );
+    // An unknown kind is dropped, an unknown sign-in state or a newer schema is not trusted.
+    *cli.json_answer.borrow_mut() = (
+        0,
+        r#"{"schema":1,"sign_in":{"state":"waiting","waiting_until":"2026-12-17T11:00:00Z"},"fallback":{"active":true,"kind":"other"}}"#.to_owned(),
+    );
+    let status = imagegen.status(&cli).unwrap().unwrap();
+    assert_eq!(
+        status.sign_in.waiting_until.as_deref(),
+        Some("2026-12-17T11:00:00Z")
+    );
+    assert_eq!(status.fallback.unwrap().kind, None);
+    for text in [
+        r#"{"schema":2,"sign_in":{"state":"signed_in"}}"#,
+        r#"{"schema":1,"sign_in":{"state":"elsewhere"}}"#,
+        "not json",
+    ] {
+        *cli.json_answer.borrow_mut() = (0, text.to_owned());
+        assert_eq!(imagegen.status(&cli).unwrap(), None, "{text}");
+    }
+}
+
+#[test]
+fn ending_a_slowdown_runs_fallback_end_and_returns_the_new_status() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    assert!(imagegen.end_fallback(&cli).is_err());
+    *cli.json_answer.borrow_mut() = (
+        0,
+        r#"{"schema":1,"sign_in":{"state":"signed_in"},"pacing":{"limit":4},"fallback":{"active":false}}"#.to_owned(),
+    );
+    let status = imagegen.end_fallback(&cli).unwrap();
+    assert!(!status.fallback.unwrap().active);
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["fallback".to_owned(), "end".to_owned(), "--json".to_owned()]
+    );
 }

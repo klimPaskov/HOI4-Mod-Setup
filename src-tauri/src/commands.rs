@@ -1153,6 +1153,8 @@ pub fn run() {
             move_image_generation_credential,
             remove_image_generation_credential,
             imagegen_sign_in_status,
+            imagegen_status,
+            imagegen_end_fallback,
             imagegen_sign_in,
             imagegen_login_risk_note,
             imagegen_doctor,
@@ -1533,6 +1535,33 @@ fn installed_imagegen(project_root: &str) -> Result<crate::imagegen::InstalledIm
         .ok_or_else(|| {
             "hoi4-imagegen is not installed in this project yet. Finish setup first.".to_string()
         })
+}
+
+/// hoi4-imagegen's sign-in, pacing and any slowdown (`status --json`), or
+/// `None` for a release without the command.
+#[tauri::command(async)]
+async fn imagegen_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen::ImagegenStatus>, String> {
+    run_blocking_command("imagegen-status", move || {
+        installed_imagegen(&project_root)?
+            .status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// End a rate-limit slowdown (`fallback end --json`).
+#[tauri::command(async)]
+async fn imagegen_end_fallback(
+    project_root: String,
+) -> Result<crate::imagegen::ImagegenStatus, String> {
+    run_blocking_command("imagegen-end-fallback", move || {
+        installed_imagegen(&project_root)?
+            .end_fallback(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
 }
 
 /// Whether hoi4-imagegen is signed in with ChatGPT (`login-status`).

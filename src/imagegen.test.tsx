@@ -1,13 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
-import { imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus } from "./lib/tauri";
+import { imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus } from "./lib/tauri";
+import type { ImagegenStatus } from "./lib/tauri";
 import type { ImageGenerationProviderDefinition } from "./types";
 
 vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvidia/nemotron-3-super-120b-a12b:free" } }));
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn() };
+  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn() };
 });
 
 afterEach(() => {
@@ -111,5 +112,48 @@ describe("hoi4-imagegen sign-in step", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("not installed");
     expect(screen.getByText("Not signed in")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("hoi4-imagegen status", () => {
+  const status = (patch: Partial<ImagegenStatus>): ImagegenStatus => ({ schema: 1, version: "1.0.0", sign_in: { state: "signed_in" }, pacing: { limit: 4 }, fallback: { active: false }, ...patch });
+
+  it("shows the pacing and lets the user end a slowdown after a rate limit", async () => {
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: true, detail: "" } });
+    vi.mocked(imagegenStatus).mockResolvedValue({ value: status({ pacing: { limit: 1, reason: "Climbing back after a rate limit." }, fallback: { active: true, kind: "rate_limit", reason: "ChatGPT asked to slow down." } }) });
+    vi.mocked(imagegenEndFallback).mockResolvedValue({ value: status({}) });
+    render(<ImagegenSignIn projectRoot="C:/mods/slow" />);
+    expect(await screen.findByText("Slowdown after a rate limit")).toBeInTheDocument();
+    expect(screen.getByText("ChatGPT asked to slow down.")).toBeInTheDocument();
+    expect(screen.getByText("Images at a time")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "End the slowdown" }));
+    await waitFor(() => expect(imagegenEndFallback).toHaveBeenCalledWith("C:/mods/slow"));
+    await waitFor(() => expect(screen.queryByText("Slowdown after a rate limit")).not.toBeInTheDocument());
+    expect(screen.getByText("Signed in")).toBeInTheDocument();
+  });
+
+  it("shows when a plan limit ends and offers no button for it", async () => {
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: true, detail: "" } });
+    vi.mocked(imagegenStatus).mockResolvedValue({ value: status({ fallback: { active: true, kind: "plan_limit", ends_at: "2026-12-17T18:30:00Z" } }) });
+    render(<ImagegenSignIn projectRoot="C:/mods/plan" />);
+    expect(await screen.findByText("ChatGPT plan limit")).toBeInTheDocument();
+    expect(screen.getByText(/Your plan's image allowance is used up for now/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "End the slowdown" })).not.toBeInTheDocument();
+  });
+
+  it("says an expired sign-in plainly and offers to sign in again", async () => {
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: false, detail: "" } });
+    vi.mocked(imagegenStatus).mockResolvedValue({ value: status({ sign_in: { state: "expired" } }) });
+    render(<ImagegenSignIn projectRoot="C:/mods/expired" />);
+    expect(await screen.findByText("Sign-in expired")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in with ChatGPT" })).toBeInTheDocument();
+  });
+
+  it("keeps the old sign-in row for a release without the status command", async () => {
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: true, detail: "" } });
+    vi.mocked(imagegenStatus).mockResolvedValue({ value: null });
+    render(<ImagegenSignIn projectRoot="C:/mods/older" />);
+    expect(await screen.findByText("Signed in")).toBeInTheDocument();
+    expect(screen.queryByText("Images at a time")).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
+import type { ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
@@ -4534,12 +4535,50 @@ function RiskNote({ text }: { text: string }) {
 // screen only shows the status and the button.
 const autoSignInAttempted = new Set<string>();
 
+const IMAGEGEN_SIGN_IN_LABELS: Record<ImagegenStatus["sign_in"]["state"], string> = {
+  signed_in: "Signed in",
+  none: "Not signed in",
+  expired: "Sign-in expired",
+  revoked: "Signed out by ChatGPT",
+  waiting: "Waiting for the browser",
+};
+
+/** A time from hoi4-imagegen as the clock time on this computer. */
+export function imagegenClock(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? undefined : time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot: string; autoStart?: boolean }) {
   const [status, setStatus] = useState<{ signed_in: boolean; detail: string }>();
+  const [toolStatus, setToolStatus] = useState<ImagegenStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string>();
   const [riskNote, setRiskNote] = useState<string>();
   const running = useRef(false);
+
+  // Releases from 1.0.0 also report pacing and any slowdown. The page looks again when the
+  // window gets the focus back, since a slowdown starts and ends while Setup stays open.
+  useEffect(() => {
+    if (!isTauriRuntime() || !projectRoot) return;
+    let active = true;
+    const look = () => void imagegenStatus(projectRoot).then((result) => { if (active) setToolStatus(result.value ?? null); });
+    look();
+    window.addEventListener("focus", look);
+    return () => { active = false; window.removeEventListener("focus", look); };
+  }, [projectRoot, status]);
+  const endSlowdown = async () => {
+    setEnding(true);
+    try {
+      const result = await imagegenEndFallback(projectRoot);
+      if (result.value) setToolStatus(result.value);
+      else setError(result.error ?? "The slowdown could not be ended.");
+    } finally {
+      setEnding(false);
+    }
+  };
 
   // The program's own notice is shown as information beside the sign-in. Nothing waits on it:
   // a completed sign-in is the user's acceptance.
@@ -4574,8 +4613,25 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
     return () => { active = false; };
   }, [projectRoot, autoStart, signIn]);
   if (!isTauriRuntime() || !projectRoot) return null;
+  const state = toolStatus?.sign_in.state;
+  const signInLabel = busy ? "Waiting for the browser" : state ? IMAGEGEN_SIGN_IN_LABELS[state] : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking";
+  const signedIn = state ? state === "signed_in" : status?.signed_in === true;
+  const fallback = toolStatus?.fallback?.active ? toolStatus.fallback : undefined;
+  const limit = toolStatus?.pacing?.limit;
   return <div className="ready-check-list imagegen-sign-in">
-    <CheckRow label="Image sign-in" status={busy ? "Waiting for the browser" : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking"} tone={status?.signed_in ? "pass" : "muted"} />
+    <CheckRow label="Image sign-in" status={signInLabel} tone={signedIn ? "pass" : state === "expired" || state === "revoked" ? "review" : "muted"} />
+    {state === "waiting" && imagegenClock(toolStatus?.sign_in.waiting_until) && <p className="ready-panel-note muted">hoi4-imagegen opened the ChatGPT sign-in and waits until {imagegenClock(toolStatus?.sign_in.waiting_until)}.</p>}
+    {signedIn && typeof limit === "number" && <CheckRow label="Images at a time" status={String(limit)} tone="muted" />}
+    {signedIn && toolStatus?.pacing?.reason && <p className="ready-panel-note muted">{toolStatus.pacing.reason}</p>}
+    {fallback?.kind === "plan_limit" && <>
+      <CheckRow label="ChatGPT plan limit" status={imagegenClock(fallback.ends_at) ? `Until ${imagegenClock(fallback.ends_at)}` : "Reached"} tone="review" />
+      <p className="ready-panel-note muted">Your plan's image allowance is used up for now. Images start again {imagegenClock(fallback.ends_at) ? `at ${imagegenClock(fallback.ends_at)}` : "when the plan's window resets"}.</p>
+    </>}
+    {fallback?.kind === "rate_limit" && <>
+      <CheckRow label="Slowdown after a rate limit" status="On" tone="review" />
+      {fallback.reason && <p className="ready-panel-note muted">{fallback.reason}</p>}
+      <button type="button" className="button secondary ready-panel-action" disabled={ending} onClick={() => void endSlowdown()}>{ending ? "Ending the slowdown…" : "End the slowdown"}</button>
+    </>}
     {riskNote && !status?.signed_in && <RiskNote text={riskNote} />}
     {!status?.signed_in && !busy && status && <button type="button" className="button secondary ready-panel-action" onClick={() => void signIn()}>{error ? "Try again" : "Sign in with ChatGPT"}</button>}
     <p className="ready-panel-note muted">{status?.signed_in ? "hoi4-imagegen can make images with your ChatGPT plan." : busy ? riskNote ? "Your browser opens the ChatGPT sign-in. Finishing it accepts the notice above." : "Your browser opens the ChatGPT sign-in." : "Signing in to ChatGPT is optional. You can pick another backend later in Update and repair."}</p>
