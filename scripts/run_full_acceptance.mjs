@@ -871,7 +871,7 @@ async function reachReview(project, launcher, name) {
 async function nodeRow() {
   return session.waitUntil(async () => {
     const text = await session.text();
-    const match = text.match(/Node\.js for HOI4 Agent Tools\s*\n?\s*(Found|Installed by setup|Missing)/);
+    const match = text.match(/Node\.js for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
     return match ? { status: match[1], text: text.slice(text.indexOf("Node.js for HOI4 Agent Tools"), text.indexOf("Node.js for HOI4 Agent Tools") + 700) } : false;
   }, 120_000, "Node.js requirement row");
 }
