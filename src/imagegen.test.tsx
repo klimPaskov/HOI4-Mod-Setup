@@ -176,6 +176,8 @@ describe("hoi4-imagegen ComfyUI route", () => {
     vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: none });
     render(<ImagegenComfyPanel projectRoot="C:/mods/new" />);
     const keyLink = await screen.findByRole("link", { name: "Get a RunPod key" });
+    expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "https://runpod.io/?ref=9t44ghaf");
+    expect(screen.getByText(/Sign up with Google, and once you add \$10 RunPod gives you at least \$5 of credit/)).toBeInTheDocument();
     expect(keyLink).toHaveAttribute("href", "https://console.runpod.io/user/credentials");
     for (const line of ["Serverless: Read and write", "Network volumes: Read and write", "GPU catalogue: Read only. Everything else: None"]) expect(screen.getByText(line)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add credit on RunPod" })).toHaveAttribute("href", "https://console.runpod.io/user/billing");

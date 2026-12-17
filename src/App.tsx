@@ -4645,6 +4645,8 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
 
 
 /** RunPod's own pages, from docs.runpod.io (get-started/api-keys, references/billing-information). */
+/** The maintainer's RunPod referral link, for people without an account. */
+export const RUNPOD_SIGNUP_URL = "https://runpod.io/?ref=9t44ghaf";
 export const RUNPOD_KEY_URL = "https://console.runpod.io/user/credentials";
 export const RUNPOD_BILLING_URL = "https://console.runpod.io/user/billing";
 
@@ -4754,6 +4756,7 @@ export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
         </label>
         {key.trim() && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => void saveKey()}>{busy === "key" ? "Saving…" : "Save key"}</button>}
         {!status.remote.key_present && <div className="ready-panel-note muted">
+          <p>New to RunPod? <ExternalLink href={RUNPOD_SIGNUP_URL}>Create an account</ExternalLink> with this referral link. Sign up with Google, and once you add $10 RunPod gives you at least $5 of credit.</p>
           <p><ExternalLink href={RUNPOD_KEY_URL}>Get a RunPod key</ExternalLink>. Choose Create API Key, then Restricted, and set:</p>
           <ul className="runpod-key-scopes">
             <li>Serverless: Read and write</li>

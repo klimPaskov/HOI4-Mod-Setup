@@ -2045,6 +2045,7 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://www.together.ai/models/flux-2-pro",
         "https://openrouter.ai/docs/guides/features/images",
         "https://docs.comfy.org/",
+        "https://runpod.io/?ref=9t44ghaf",
         "https://console.runpod.io/user/credentials",
         "https://console.runpod.io/user/billing",
         "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API",
@@ -11317,6 +11318,9 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         assert!(!is_allowed_external_url(
             "https://console.runpod.io/user/credentials?x=1"
         ));
+        // New users get the referral link, never the plain home page.
+        assert!(is_allowed_external_url("https://runpod.io/?ref=9t44ghaf"));
+        assert!(!is_allowed_external_url("https://runpod.io/"));
         // hoi4-imagegen's keyenv::setup_account("runpod_api_key") reads exactly this
         // account (comfy-runpod, crates/imagegen-mcp/src/keyenv.rs). The agent's MCP
         // server and the CLI both use it, so the key saved in the panel needs no second entry.
