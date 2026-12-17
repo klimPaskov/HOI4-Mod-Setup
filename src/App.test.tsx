@@ -2557,7 +2557,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     enableTauriRuntime();
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Third-party licences" }));
+    fireEvent.click(screen.getByRole("link", { name: "Third-party licences" }));
 
     await waitFor(() => expect(openThirdPartyLicensesResult).toHaveBeenCalledTimes(1));
   });

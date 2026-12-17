@@ -1959,9 +1959,16 @@ function PhaseRail({ screen, maintenanceMode, mode }: { screen: ScreenId; mainte
       </div>;
     })}
     <ExternalLink className="rail-repo" href="https://github.com/klimPaskov/HOI4-Mod-Setup">Project on GitHub <span aria-hidden="true">↗</span></ExternalLink>
-    <button type="button" className="rail-repo rail-licences" onClick={() => { void openThirdPartyLicensesResult(); }}>Third-party licences</button>
+    <a className="rail-licences" href={THIRD_PARTY_LICENSES_ONLINE_URL} onClick={(event) => {
+      if (!isTauriRuntime()) return;
+      // The desktop app opens the copy installed beside it, and the online copy only when that is missing.
+      event.preventDefault();
+      void openThirdPartyLicensesResult();
+    }}>Third-party licences</a>
   </nav>;
 }
+
+const THIRD_PARTY_LICENSES_ONLINE_URL = "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
 
 function ExternalLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
   return <a

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 // Fails unless every installer the Tauri build produced carries THIRD_PARTY_LICENSES.txt.
 // Each format is opened with its own tool: dpkg-deb for .deb, the AppImage's own extractor,
-// the .app inside the macOS bundle, and 7-Zip for the NSIS installer.
+// the .app inside the macOS bundle or its mounted .dmg, and 7-Zip for the NSIS installer.
 const NAME = "THIRD_PARTY_LICENSES.txt";
 
 function output(command, args, options = {}) {
@@ -43,6 +43,18 @@ export async function checkBundledLicenses(bundleRoot, scratch) {
   for (const app of await files(join(bundleRoot, "macos"), /\.app$/)) {
     if (!existsSync(join(app, "Contents", "Resources", NAME))) throw new Error(`${app} has no Contents/Resources/${NAME}`);
     checked.push(app);
+  }
+  // Tauri removes the .app once the .dmg is built, so the disk image is mounted read-only and searched.
+  for (const [index, image] of (await files(join(bundleRoot, "dmg"), /\.dmg$/)).entries()) {
+    const mountPoint = resolve(scratch, `dmg-${index}`);
+    output("hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountPoint, image]);
+    try {
+      const apps = (await readdir(mountPoint)).filter((name) => name.endsWith(".app"));
+      if (!apps.some((name) => existsSync(join(mountPoint, name, "Contents", "Resources", NAME)))) throw new Error(`${image} has no .app with Contents/Resources/${NAME}`);
+    } finally {
+      output("hdiutil", ["detach", mountPoint, "-force"]);
+    }
+    checked.push(image);
   }
   for (const installer of await files(join(bundleRoot, "nsis"), /\.exe$/i)) {
     const sevenZip = process.env.SEVEN_ZIP ?? "7z";
