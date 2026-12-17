@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImagegenComfyPanel, ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
-import { imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential } from "./lib/tauri";
+import { imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential, openExternalUrlResult } from "./lib/tauri";
 import type { ComfyStatus, ComfyTest } from "./lib/tauri";
 import remoteNone from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-none.json";
 import remoteReady from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-ready.json";
@@ -14,7 +14,7 @@ import type { ImageGenerationProviderDefinition } from "./types";
 vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvidia/nemotron-3-super-120b-a12b:free" } }));
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn(), imagegenComfyStatus: vi.fn(async () => ({ value: null })), imagegenComfyUse: vi.fn(), imagegenComfySetup: vi.fn(), imagegenComfyTest: vi.fn(), imagegenComfyStop: vi.fn(), storeImageGenerationCredential: vi.fn() };
+  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn(), imagegenComfyStatus: vi.fn(async () => ({ value: null })), imagegenComfyUse: vi.fn(), imagegenComfySetup: vi.fn(), imagegenComfyTest: vi.fn(), imagegenComfyStop: vi.fn(), storeImageGenerationCredential: vi.fn(), openExternalUrlResult: vi.fn(async () => ({ value: undefined })) };
 });
 
 afterEach(() => {
@@ -171,6 +171,26 @@ describe("hoi4-imagegen ComfyUI route", () => {
   const none = remoteNone as ComfyStatus;
   const ready = remoteReady as ComfyStatus;
   const missing = localMissing as ComfyStatus;
+
+  it("takes someone new to RunPod from an empty panel to the key, its permissions and credit", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: none });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/new" />);
+    const keyLink = await screen.findByRole("link", { name: "Get a RunPod key" });
+    expect(keyLink).toHaveAttribute("href", "https://console.runpod.io/user/credentials");
+    for (const line of ["Serverless: Read and write", "Network volumes: Read and write", "GPU catalogue: Read only. Everything else: None"]) expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add credit on RunPod" })).toHaveAttribute("href", "https://console.runpod.io/user/billing");
+    expect(screen.getByText(/Pictures cost per second a RunPod worker runs, and stored models cost per month while they are kept/)).toBeInTheDocument();
+    fireEvent.click(keyLink);
+    await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://console.runpod.io/user/credentials"));
+    expect(screen.queryByText(/the agent for a picture/)).not.toBeInTheDocument();
+  });
+
+  it("says what comes next once RunPod is set up", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: ready });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/ready" />);
+    expect(await screen.findByText("RunPod is set up. When you ask the agent for a picture, it now makes it on RunPod with this key.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Get a RunPod key" })).not.toBeInTheDocument();
+  });
 
   it("shows nothing for a release without the comfy commands", async () => {
     vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: null });

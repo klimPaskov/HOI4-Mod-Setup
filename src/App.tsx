@@ -4644,6 +4644,10 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
 }
 
 
+/** RunPod's own pages, from docs.runpod.io (get-started/api-keys, references/billing-information). */
+export const RUNPOD_KEY_URL = "https://console.runpod.io/user/credentials";
+export const RUNPOD_BILLING_URL = "https://console.runpod.io/user/billing";
+
 const COMFY_STATE_LABELS: Record<ComfyStatus["remote"]["state"], string> = {
   none: "Not set up",
   creating: "Being created",
@@ -4744,6 +4748,15 @@ export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
           <input type="password" value={key} autoComplete="off" spellCheck={false} onChange={(event) => setKey(event.target.value)} />
         </label>
         {key.trim() && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => void saveKey()}>{busy === "key" ? "Saving…" : "Save key"}</button>}
+        {!status.remote.key_present && <div className="ready-panel-note muted">
+          <p><ExternalLink href={RUNPOD_KEY_URL}>Get a RunPod key</ExternalLink>. Choose Create API Key, then Restricted, and set:</p>
+          <ul className="runpod-key-scopes">
+            <li>Serverless: Read and write</li>
+            <li>Network volumes: Read and write</li>
+            <li>GPU catalogue: Read only. Everything else: None</li>
+          </ul>
+        </div>}
+        <p className="ready-panel-note muted">Pictures cost per second a RunPod worker runs, and stored models cost per month while they are kept. <ExternalLink href={RUNPOD_BILLING_URL}>Add credit on RunPod</ExternalLink>.</p>
         <CheckRow label="RunPod endpoint" status={COMFY_STATE_LABELS[status.remote.state]} tone={status.remote.state === "ready" || status.remote.state === "idle" ? "pass" : status.remote.state === "error" ? "review" : "muted"} />
         {status.remote.message && <p className="ready-panel-note muted">{status.remote.message}</p>}
         {usd(status.remote.spent_usd) && usd(status.remote.cap_usd) && <p className="ready-panel-note muted">Spent on RunPod so far: {usd(status.remote.spent_usd)} of the {usd(status.remote.cap_usd)} cap.</p>}
@@ -4754,6 +4767,7 @@ export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
           <p className="ready-panel-note muted">Creates a RunPod endpoint that keeps no worker running while it waits, so it costs nothing until a picture is made.</p>
         </>}
       </>}
+      {remote && (status.remote.state === "ready" || status.remote.state === "idle") && <p className="ready-panel-note" role="status">RunPod is set up. When you ask the agent for a picture, it now makes it on RunPod with this key.</p>}
       {(local || (remote && (status.remote.state === "ready" || status.remote.state === "idle"))) && <>
         {remote && <p className="ready-panel-note muted">A test runs one RunPod worker for up to a minute{price ? `, at ${price} per hour` : ""}. That usually costs a few cents or less.</p>}
         <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => { setTest(undefined); void run<ComfyTest>("test", () => imagegenComfyTest(projectRoot), setTest); }}>{busy === "test" ? "Making a test picture…" : "Make a test picture"}</button>

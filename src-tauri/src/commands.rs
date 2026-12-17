@@ -2031,6 +2031,8 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://www.together.ai/models/flux-2-pro",
         "https://openrouter.ai/docs/guides/features/images",
         "https://docs.comfy.org/",
+        "https://console.runpod.io/user/credentials",
+        "https://console.runpod.io/user/billing",
         "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API",
         "https://github.com/lllyasviel/stable-diffusion-webui-forge",
         "https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/imagegen/SKILL.md",
@@ -11288,6 +11290,39 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         for choice in [true, false] {
             assert_eq!(arguments(old_kit, choice).last().unwrap(), "--quiet");
         }
+    }
+
+    #[test]
+    fn the_runpod_key_and_billing_pages_open_and_the_key_lands_where_hoi4_imagegen_reads_it() {
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/credentials"
+        ));
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/billing"
+        ));
+        assert!(!is_allowed_external_url(
+            "https://console.runpod.io/user/credentials?x=1"
+        ));
+        // hoi4-imagegen's keyenv::setup_account("runpod_api_key") reads exactly this
+        // account (comfy-runpod, crates/imagegen-mcp/src/keyenv.rs). The agent's MCP
+        // server and the CLI both use it, so the key saved in the panel needs no second entry.
+        assert!(image_generation_credential_field_supported(
+            "hoi4_imagegen",
+            "runpod_api_key"
+        ));
+        let reference = crate::credentials::image_generation_credential_reference(
+            "hoi4_imagegen",
+            crate::imagegen_comfy::RUNPOD_KEY_FIELD,
+        )
+        .unwrap();
+        assert_eq!(
+            reference.reference,
+            "credential://image_generation_api_key/hoi4_imagegen_runpod_api_key"
+        );
+        assert_eq!(
+            crate::imagegen::credential_variable("runpod_api_key"),
+            "RUNPOD_API_KEY"
+        );
     }
 
     #[test]
