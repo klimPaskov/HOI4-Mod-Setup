@@ -2382,6 +2382,32 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(within(review).queryByText("descriptor_tags")).not.toBeInTheDocument();
   });
 
+  it("stops a project folder named differently from the project ID on the identity screen and offers the matching folder", async () => {
+    enableTauriRuntime();
+    const analysis = { ...semanticAnalysisFixture(), analysis_id: "analysis-leaf", component_recommendations: [] };
+    const record = { engine: "codex_app_server", auth_mode: "chatgpt", provider: "codex", model: "gpt-5.6-luna", analysis_id: "analysis-leaf", schema_version: "1.0.0", input_sha256: "a".repeat(64), output_sha256: "b".repeat(64), confirmed_fields: [], confirmed_at: "" };
+    vi.mocked(runCodexAnalysisResult).mockResolvedValue({ value: { analysis, record } as unknown as CodexAnalysisResult });
+    vi.mocked(confirmCodexAnalysis).mockResolvedValue({ ...record, confirmed_fields: analysis.proposals.map((proposal) => proposal.key), confirmed_at: "2026-10-03T00:00:00Z" } as never);
+
+    await renderAuthenticatedApp();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An alternate-history military mod." } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("10 suggested values");
+
+    // The installer creates the folder under the project ID, so another name would only fail at install time.
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/Paths Mod \u00fc" } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getAllByText(/The project folder must be named iron_dawn/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use C:/mods/iron_dawn" }));
+    expect(screen.getByLabelText("Project folder")).toHaveValue("C:/mods/iron_dawn");
+    expect(screen.queryByText(/The project folder must be named/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
+  });
+
   it("keeps edited suggestions and paths confirmable without rerunning analysis", async () => {
     enableTauriRuntime();
     const analysis = {
@@ -2415,10 +2441,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(within(summary).getByRole("heading", { name: "Iron Dawn Reforged" })).toBeInTheDocument();
     // No mod folder was found in this test, so the user picks a location first.
     expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
     const modId = within(summary).getByText("Project ID").parentElement!.querySelector("code")!.textContent;
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/mods/${modId}` } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
-    expect(within(summary).getByText("C:/mods/iron_dawn")).toBeInTheDocument();
+    expect(within(summary).getByText(`C:/mods/${modId}`)).toBeInTheDocument();
     // A typed folder that already exists is reported here, not at the last step.
     vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: true, launcher_descriptor_exists: false, parent_exists: true, parent: "C:/mods" } });
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/taken" } });
@@ -2427,10 +2453,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     // A folder whose parent is missing says which folder is missing.
     vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: false, launcher_descriptor_exists: false, parent_exists: false, parent: "C:/missing" } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/missing/${modId}.mod` } });
-    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/missing/iron_dawn" } });
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/missing/${modId}` } });
     expect((await screen.findAllByText(/The folder C:\/missing does not exist/)).length).toBeGreaterThan(0);
     // A launcher file named for another mod is refused as you type.
-    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/mods/${modId}` } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/other.mod" } });
     expect((await screen.findAllByText(/The launcher file must be named/)).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
@@ -2445,7 +2471,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await screen.findByRole("heading", { name: "Coding environments" });
 
     const edits = [
-      { label: "Project folder", field: "projectRoot", value: "C:/mods/iron_dawn_reforged" },
+      { label: "Project folder", field: "projectRoot", value: "C:\\mods\\iron_dawn_reforged" },
       { label: "Author", field: "author", value: "Mod team", disclosure: "Advanced project metadata" },
     ];
     for (const [index, edit] of edits.entries()) {

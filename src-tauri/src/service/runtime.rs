@@ -80,10 +80,28 @@ impl NodeRuntime {
     /// The runtime the desktop uses on Linux: `/usr/bin/node` and the
     /// per-user npm prefix under the XDG data directory.
     pub fn linux_system() -> Result<Self, AppError> {
-        let executable = Path::new("/usr/bin/node");
+        Self::linux_system_at(
+            Path::new("/usr/bin/node"),
+            crate::paths::linux_npm_prefix()?,
+        )
+    }
+
+    /// With no file at the system path at all, the registration still names
+    /// that fixed path, as the macOS route names its private Node before the
+    /// bootstrap installs it. The plan can then be reviewed: its requirement
+    /// row shows Node.js as missing, and the installation is refused before
+    /// any change (`ensure_mcp_node_supported`). Setup never starts the path
+    /// without verifying its publisher. A file that is there is verified now.
+    fn linux_system_at(executable: &Path, npm_prefix: PathBuf) -> Result<Self, AppError> {
+        if std::fs::symlink_metadata(executable).is_err() {
+            return Ok(Self {
+                executable: executable.to_path_buf(),
+                npm_prefix,
+            });
+        }
         let runtime = Self::verified(executable, PathBuf::new())?;
         Ok(Self {
-            npm_prefix: crate::paths::linux_npm_prefix()?,
+            npm_prefix,
             ..runtime
         })
     }
@@ -210,6 +228,23 @@ mod tests {
         // There is no discovery to fall back on.
         assert!(mcp_client_launch(&target(), Platform::Linux, None).is_err());
         assert!(mcp_client_launch(&target(), Platform::Macos, None).is_err());
+    }
+
+    #[test]
+    fn a_linux_plan_names_the_system_node_path_when_no_node_is_installed() {
+        // Issue 226: the review must show Node.js as missing and the install
+        // refuse with the next step, so a plan cannot fail first because
+        // /usr/bin/node is absent.
+        let directory = tempfile::tempdir().unwrap();
+        let missing = directory.path().join("usr-bin-node");
+        let prefix = directory.path().join("npm");
+        let runtime = NodeRuntime::linux_system_at(&missing, prefix.clone()).unwrap();
+        assert_eq!(runtime.executable(), missing.as_path());
+        assert_eq!(runtime.npm_prefix(), prefix.as_path());
+        // A file that is present is still verified before it is named.
+        let present = directory.path().join("node");
+        std::fs::write(&present, b"not a distro node").unwrap();
+        assert!(NodeRuntime::linux_system_at(&present, prefix).is_err());
     }
 
     #[test]

@@ -2140,6 +2140,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     : providerReady(state) ? "Choose Continue to begin." : `${providerConnectAction(state)} to continue.`;
   if (screen === "identity" && state.mode === "new" && !state.recoveryEntry) {
     if (state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable") return "Choose another location or name to continue.";
+    if (projectFolderNameMismatch(state)) return "Name the project folder after the project ID to continue.";
     if (state.projectPathStatus === "resolving") return "Finding the HOI4 mod folder…";
   }
   if (screen === "scan") return state.transactionError ?? "Reading project setup files.";
@@ -2273,6 +2274,20 @@ export function missingSetupRequirements(state: WizardState): SetupRequirement[]
   return checked.items.filter((item) => item.status === "missing");
 }
 
+/**
+ * The installer creates a new project's folder under its project ID and refuses any other folder name,
+ * so a folder typed by hand is checked here instead of failing when the installation starts.
+ */
+export function projectFolderNameMismatch(state: Pick<WizardState, "mode" | "recoveryEntry" | "identity">): { expected: string } | undefined {
+  if (state.mode !== "new" || state.recoveryEntry) return undefined;
+  const root = state.identity.projectRoot.trim().replace(/[\\/]+$/, "");
+  const projectId = state.identity.projectId.trim();
+  if (!root || !projectId) return undefined;
+  const cut = Math.max(root.lastIndexOf("/"), root.lastIndexOf("\\"));
+  if (root.slice(cut + 1) === projectId) return undefined;
+  return { expected: cut >= 0 ? `${root.slice(0, cut + 1)}${projectId}` : projectId };
+}
+
 function canAdvanceFromScreen(
   state: WizardState,
   scan: { scanComplete: boolean; scanError?: string; scanPartial: boolean; findings: ScanFinding[] },
@@ -2309,6 +2324,7 @@ function canAdvanceFromScreen(
           state.identity.projectRoot,
           state.identity.launcherDescriptorPath,
         ].every((value) => Boolean(value?.trim()))
+        && !projectFolderNameMismatch(state)
         && Boolean(state.identity.descriptorTags?.length)
         && Boolean(state.folderProfile?.length);
     case "scan":
@@ -3113,6 +3129,7 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
       setPreviewPending(false);
     }
   };
+  const folderNameMismatch = projectFolderNameMismatch(state);
   const chooseFolder = async () => {
     setFolderMessage(undefined);
     const selected = state.mode === "new" ? await onPickLauncherFolder() : await onPickProjectFolder();
@@ -3178,7 +3195,7 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
     <Field label="Supported game version" value={state.identity.supportedGameVersion} onChange={(value) => updateIdentity({ supportedGameVersion: value })} />
     <Field label="Default branch" value={state.identity.defaultBranch} onChange={(value) => updateIdentity({ defaultBranch: value })} />
     </details>
-  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}<details><summary>Launcher file location</summary><p className="muted">The launcher file is named <code>{state.identity.projectId || "your_mod_id"}.mod</code> and sits beside the project folder, in the same folder.</p><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div>;
+  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}{folderNameMismatch && <p className="callout review" role="status">{`The project folder must be named ${state.identity.projectId.trim()}, the project ID. `}<button type="button" className="text-button" onClick={() => updateIdentity({ projectRoot: folderNameMismatch.expected })}>{`Use ${folderNameMismatch.expected}`}</button></p>}<details><summary>Launcher file location</summary><p className="muted">The launcher file is named <code>{state.identity.projectId || "your_mod_id"}.mod</code> and sits beside the project folder, in the same folder.</p><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div>;
   if (reviewedIdentity) {
     return <div className="stack"><IdentitySummary state={state} onChangeLocation={() => void chooseFolder()} folderMessage={folderMessage} /><details className="panel identity-edit"><summary>Edit details</summary><div className="stack">{review}{editor}</div></details></div>;
   }

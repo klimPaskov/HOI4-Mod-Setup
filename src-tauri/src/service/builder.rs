@@ -627,7 +627,11 @@ pub(crate) fn build_plan_with(
         let mut operation_local_sha = local_sha;
         let had_existing_destination = operation_local_sha.is_some();
         let mut selected_choice = None;
-        if local_state == LocalState::Modified {
+        // The managed ignore block is merged into the user's own .gitignore,
+        // which keeps every rule the user wrote, so it is a merge to review in
+        // the plan and never a conflict that stops the import for a decision.
+        let lossless_merge = artifact.component_id == "git.ignore";
+        if local_state == LocalState::Modified && !lossless_merge {
             let options = allowed_choices(
                 path_file_kind(&artifact.destination),
                 crate::merge::MergeClassification::UserOwnedConflict,
