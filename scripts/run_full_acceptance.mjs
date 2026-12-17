@@ -1136,11 +1136,20 @@ const OWN_LINE = "Own instruction: write every event title in title case, and ne
 const SKILL_LINE = "Own rule: always check the focus tree with the render tool before you report.";
 async function customize(project) {
   const own = {
-    "notes/learned/what-we-learned.md": "# What we learned\n\n- The ERM focus tree needs a reload after each change.\n- Keep events under erm.*.\n",
+    // The kit's learning store (.tools/README.md, Learning store): the mod's lessons, their archive and kit candidates.
+    "docs/mod/lessons.md": "# Lessons\n\n- L1: The ERM focus tree needs a reload after each change.\n- L2: Keep events under erm.*.\n",
+    "docs/mod/lessons-archive.md": "# Archived lessons\n\n- L0: An early note.\n",
+    ".hoi4-agent/learning/kit-candidates.md": "# Kit candidates\n\n- K1: Focus trees need a reload after each change.\n",
+    "notes/learned/what-we-learned.md": "# What we learned\n\n- Keep events under erm.*.\n",
     ".claude/skills/erm-own-skill/SKILL.md": "---\nname: erm-own-skill\ndescription: The mod author's own skill\n---\n\nCheck erm events against the style guide.\n",
     ".agents/skills/erm-own-skill/SKILL.md": "---\nname: erm-own-skill\ndescription: The mod author's own skill\n---\n\nCheck erm events against the style guide.\n",
   };
-  for (const [path, text] of Object.entries(own)) { await mkdir(dirname(join(project, path)), { recursive: true }); await writeFile(join(project, path), text); }
+  for (const [path, text] of Object.entries(own)) {
+    const existed = existsSync(join(project, path));
+    await mkdir(dirname(join(project, path)), { recursive: true });
+    // A store file the kit already made keeps its text, and the user's lesson is added to it.
+    if (existed) await appendFile(join(project, path), `\n${text}`); else await writeFile(join(project, path), text);
+  }
   const lock = await lockOf(project);
   const edited = (await managedSample(project, lock, 2)).map((file) => file.path);
   assert.equal(edited.length, 2, "two installed skills to edit");
@@ -1226,7 +1235,8 @@ async function scenarioCustomizedUpdate() {
     await git(project, ["-c", "user.name=Mod Author", "-c", "user.email=author@example.invalid", "commit", "-m", "Setup installed"]);
   }
   const custom = await customize(project);
-  const pinned = process.env.E2E_OLDER_KIT ?? "9799c33ee0b1e5c9c5e2913b3ff7f93b40ce6175";
+  // The published kit release package-2026-12-05. An unreleased commit can fail its manifest check (run 50037471255).
+  const pinned = process.env.E2E_OLDER_KIT ?? "e33ab3592ed9dba285b224622620c59358404f7c";
   await updateTo(project, pinned, custom, "update to the older kit");
   await updateTo(project, "latest", custom, "update back to the latest kit");
   await assertMcpWorks(project);
