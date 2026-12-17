@@ -21,7 +21,7 @@ async function files(directory, pattern) {
 }
 
 async function search(directory, depth = 0) {
-  if (depth > 6 || !existsSync(directory)) return false;
+  if (depth > 8 || !existsSync(directory)) return false;
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.isFile() && entry.name === NAME) return true;
     if (entry.isDirectory() && await search(join(directory, entry.name), depth + 1)) return true;
@@ -36,7 +36,8 @@ export async function checkBundledLicenses(bundleRoot, scratch) {
     checked.push(deb);
   }
   for (const image of await files(join(bundleRoot, "appimage"), /\.AppImage$/)) {
-    output(image, ["--appimage-extract", `*${NAME}`], { cwd: scratch });
+    // The extractor matches a pattern against the full path inside the image, so the whole image is extracted.
+    output(image, ["--appimage-extract"], { cwd: scratch });
     if (!await search(resolve(scratch, "squashfs-root"))) throw new Error(`${image} has no ${NAME}`);
     checked.push(image);
   }
