@@ -3237,6 +3237,18 @@ function currentUiPlatform(): "windows" | "macos" | "linux" {
     : typeof navigator !== "undefined" && /linux/i.test(navigator.userAgent) ? "linux" : "windows";
 }
 
+// Setup drops these components' macOS route on a Mac that is not Apple silicon
+// (drop_routes_the_chip_lacks in the core crate). On macOS that is the only
+// reason they are unavailable, so the page can name it.
+const APPLE_SILICON_ONLY_COMPONENTS = ["mcp.hoi4_agent_tools.bootstrap", "mcp.hoi4_agent_tools", "workflow.3d"];
+
+/** The plain sentence for a component this computer cannot run. */
+export function unavailableHereSentence(componentId: string, platform: "windows" | "macos" | "linux" = currentUiPlatform()): string {
+  return platform === "macos" && APPLE_SILICON_ONLY_COMPONENTS.includes(componentId)
+    ? "Needs a Mac with Apple silicon."
+    : "Not available on this computer.";
+}
+
 export function manifestComponentSupportsPlatform(
   component: ManifestComponentPreview,
   platform: "windows" | "macos" | "linux" = currentUiPlatform(),
@@ -3258,7 +3270,7 @@ function manifestRow(component: ManifestComponentPreview, selected: boolean, pro
     id: component.id,
     title: component.id === "core.claude.instructions" && component.display_name === "Project instructions" ? "Project instructions (CLAUDE.md)" : component.display_name,
     detail: platformBlocked
-      ? `${manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`} Not available on this computer.`
+      ? `${manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`} ${unavailableHereSentence(component.id)}`
       : manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`,
     coding_environment: component.coding_environment,
     size: formatManifestSize(component),
@@ -4083,7 +4095,7 @@ function PortraitProviderSetup({
   const meshPlatformUnavailable = Boolean(meshComponent && !manifestComponentSupportsPlatform(meshComponent));
   const meshProviderUnavailable = Boolean(meshComponent && !providerSupportsComponent(meshComponent, state.manifestPreview?.components ?? [], state.aiProvider));
   const meshUnavailableReason = meshPlatformUnavailable
-    ? "Not available on this computer"
+    ? unavailableHereSentence("workflow.3d")
     : meshProviderUnavailable
       ? "This workflow requires Codex as the setup assistant."
       : "Unavailable in the selected source version";
