@@ -9,8 +9,10 @@ full setup; the web edition is a lighter, faster way to get the basics.
 
 Setup installs most tools for you. Install these yourself before the first run:
 
-- **Everywhere:** the coding client you want to use, and Git if you choose Git
-  setup.
+- **Everywhere:** the coding client you want to use, and Git. On Windows use
+  [Git for Windows](https://git-scm.com/download/win), which also gives the
+  project hooks their `sh`. The coding client needs its own account, and most
+  need a paid plan or API credit with their vendor.
 - **Windows:** Python 3.9 or newer from
   [python.org](https://www.python.org/downloads/windows/). The package scripts
   need it, and Setup accepts only the python.org build (it checks the
@@ -127,8 +129,8 @@ project files for a ChatGPT project.
 ![Choose the optional workflows](screenshots/05-integrations.png)
 
 - **3D models workflow** prepares Blender and the HOI4 mesh tools, with the same
-  steps on Windows, macOS and Linux when the selected source version supports
-  your system. macOS and Linux need Python 3.11, 3.12 or 3.13. Under the switch:
+  one-tick install on Windows, Apple silicon Macs and Linux when the selected source version supports
+  your system. It needs Python 3.11, 3.12 or 3.13 on every system. Under the switch:
   - **Humanoid motion library** (ticked by default) downloads ready-made
     humanoid animations, about 6 MB. Source versions without this feature skip
     it. Update and Repair keep your choice.
