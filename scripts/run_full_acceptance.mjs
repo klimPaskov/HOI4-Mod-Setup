@@ -76,7 +76,7 @@ async function next(name = "Next") {
   await session.click("button", name, { timeout: 180_000 });
 }
 async function at(title, timeout = 180_000) { await session.waitUntil(async () => (await heading()) === title, timeout, `screen "${title}" (now "${await heading()}")`); }
-async function errorsShown() { return (await session.alerts()).filter((text) => /could not|unavailable|failed|error|stopped/i.test(text)); }
+async function errorsShown() { return (await session.alerts()).filter((text) => /could not|unavailable|failed|error|stopped|already has|go back to/i.test(text)); }
 async function footerText() { return session.run("return document.querySelector('.footer-note, footer')?.innerText ?? '';"); }
 
 // ---------------------------------------------------------------- app install and launch
@@ -1092,7 +1092,8 @@ async function scenarioWorkflows() {
   result.workflowControls = await session.controls();
   const live = platform === "windows" ? /^HOI4 Live Tools/ : /^Clausewitz MCP/;
   const liveSwitch = (await session.controls()).find((name) => /^switch: (Live testing|HOI4 Live Tools|Clausewitz)/.test(name));
-  if (liveSwitch) switches.push(liveSwitch.replace(/^switch: /, "").split(" ").slice(0, 2).join(" "));
+  // A workflow this computer cannot run is shown switched off with its reason, so it is not chosen.
+  if (liveSwitch && !/Not available/i.test(liveSwitch)) switches.push(liveSwitch.replace(/^switch: /, "").split(" ").slice(0, 2).join(" "));
   let tripoChoice;
   if (switches.includes("3D models workflow")) {
     // The 3D step goes as far as it can without a sign-in or a paid call: the Tripo route choice, the
