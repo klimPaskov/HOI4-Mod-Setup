@@ -23,7 +23,8 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const repository = resolve(import.meta.dirname, "..");
 const output = resolve(repository, "test-results", `updater-${platform}`);
 await mkdir(output, { recursive: true });
-const workRoot = await mkdtemp(join(process.env.RUNNER_TEMP ?? "/tmp", "hoi4-updater-"));
+// The Windows installer cleanup removes registry state only under a root with this name.
+const workRoot = await mkdtemp(join(process.env.RUNNER_TEMP ?? "/tmp", "hoi4-mod-setup-installer-e2e-"));
 const profile = join(workRoot, "profile");
 for (const part of ["home", "config", "data", "cache", "state", "temp"]) await mkdir(join(profile, part), { recursive: true });
 const result = { platform, steps: [], success: false };
@@ -77,9 +78,16 @@ async function windows() {
   const source = asset(previous, "HOI4-Mod-Setup-windows-x64-setup.exe");
   await downloadPublic(source.browser_download_url, installer, 64 * 1024 * 1024);
   const powershell = resolveSystemPowerShellPath();
+  // Released installers carry the self-signed ChaosX community certificate. Only that exact certificate
+  // passes, with an intact signature that Windows reports as Valid or as an untrusted root.
+  const CHAOSX_THUMBPRINT = "780138345A5B7E1E043003C39213798E130FD95C";
   const signer = async (path) => (await exec(powershell, ["-NoProfile", "-NonInteractive", "-Command",
-    "$ErrorActionPreference='Stop'; Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); $s=Get-AuthenticodeSignature -LiteralPath $env:TARGET; if (-not $s.SignerCertificate) { throw ('signature ' + $s.Status) }; $n=$s.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false); $community=($n -eq 'ChaosX') -and (@('Valid','NotTrusted','UnknownError') -contains [string]$s.Status); if (($s.Status -ne 'Valid') -and -not $community) { throw ('signature ' + $s.Status) }; $n"],
-  { env: { ...process.env, TARGET: path }, windowsHide: true, timeout: 60_000 })).stdout.trim();
+    "$ErrorActionPreference='Stop'; Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); $s=Get-AuthenticodeSignature -LiteralPath $env:TARGET; if (-not $s.SignerCertificate) { throw ('signature ' + $s.Status) }; if ($s.SignerCertificate.Thumbprint -ne $env:EXPECTED_THUMBPRINT) { throw ('signer ' + $s.SignerCertificate.Thumbprint + ' is not the ChaosX certificate') }; if (-not (@('Valid','NotTrusted','UnknownError') -contains [string]$s.Status)) { throw ('signature ' + $s.Status) }; $s.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)"],
+  { env: { ...process.env, TARGET: path, EXPECTED_THUMBPRINT: CHAOSX_THUMBPRINT }, windowsHide: true, timeout: 60_000 })).stdout.trim();
+  // The check must refuse a file signed by anyone else: Node.js itself carries a valid OpenJS signature.
+  const refused = await signer(process.execPath).then(() => false, (error) => /is not the ChaosX certificate/.test(String(error.stderr ?? error.message)));
+  assert.ok(refused, "the signer check accepted a file that is not signed with the ChaosX certificate");
+  step("the signer check refuses a file signed with another certificate", { file: "node.exe" });
   const fileVersion = async (path) => (await exec(powershell, ["-NoProfile", "-NonInteractive", "-Command", "(Get-Item -LiteralPath $env:TARGET).VersionInfo.ProductVersion"],
     { env: { ...process.env, TARGET: path }, windowsHide: true, timeout: 30_000 })).stdout.trim();
   step("the previous installer is signed", { signer: await signer(installer) });
@@ -108,7 +116,13 @@ async function windows() {
   try {
     await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 90_000, "CDP");
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-    const page = await waitUntil(async () => browser.contexts().flatMap((context) => context.pages()).find((candidate) => /tauri\.localhost/.test(candidate.url())), 30_000, "page");
+    // A miss names the pages that were open, so a run that finds none says what the window showed.
+    const page = await waitUntil(async () => {
+      const pages = browser.contexts().flatMap((context) => context.pages());
+      const found = pages.find((candidate) => /tauri\.localhost/.test(candidate.url()));
+      if (!found) throw new Error(`open pages: ${pages.map((candidate) => candidate.url()).join(", ") || "none"}`);
+      return found;
+    }, 60_000, "page");
     // Watch the titlebar status until the app exits for the install.
     await waitUntil(async () => {
       if (!profileBefore && await page.locator("#screen-title").count().catch(() => 0)) profileBefore = await profileInventory();
