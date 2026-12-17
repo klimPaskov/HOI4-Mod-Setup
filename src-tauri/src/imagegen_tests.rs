@@ -185,6 +185,8 @@ struct FakeCli {
     status_override: RefCell<Option<(Option<i32>, bool, String)>>,
     /// The answer to `status --json` and `fallback end --json`: (exit code, stdout).
     json_answer: RefCell<(i32, String)>,
+    /// The answers to `comfy <step>`, by step: (exit code, stdout).
+    comfy_answers: RefCell<std::collections::HashMap<String, (i32, String)>>,
 }
 
 impl FakeCli {
@@ -197,6 +199,7 @@ impl FakeCli {
             status_override: RefCell::new(None),
             // A release without the command, like 0.4.9.
             json_answer: RefCell::new((2, "error: unrecognized subcommand 'status'".to_owned())),
+            comfy_answers: RefCell::new(std::collections::HashMap::new()),
         }
     }
 
@@ -267,6 +270,13 @@ impl CliRunner for FakeCli {
             ),
             Some("doctor") => (0, self.doctor_echo.borrow().clone()),
             Some("status") | Some("fallback") => self.json_answer.borrow().clone(),
+            // A release without the comfy commands answers like 0.4.9.
+            Some("comfy") => self
+                .comfy_answers
+                .borrow()
+                .get(spec.args.get(1).map(String::as_str).unwrap_or(""))
+                .cloned()
+                .unwrap_or((2, "error: unrecognized subcommand 'comfy'".to_owned())),
             other => panic!("unexpected hoi4-imagegen arguments: {other:?}"),
         };
         Ok(ProcessResult {
@@ -1756,4 +1766,172 @@ fn the_documented_status_samples_parse_whole() {
             }
         }
     }
+}
+
+// ---- ComfyUI route -----------------------------------------------------------
+
+fn comfy_sample(name: &str) -> String {
+    match name {
+        "status-local-missing-models" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-local-missing-models.json")
+        }
+        "status-local-reachable" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-local-reachable.json")
+        }
+        "status-remote-none" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-remote-none.json")
+        }
+        "status-remote-ready" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-remote-ready.json")
+        }
+        "test-error" => include_str!("../tests/fixtures/imagegen-comfy/test-error.json"),
+        "test-ok" => include_str!("../tests/fixtures/imagegen-comfy/test-ok.json"),
+        other => panic!("no sample {other}"),
+    }
+    .to_owned()
+}
+
+#[test]
+fn comfy_status_reads_every_documented_sample_and_older_releases_answer_none() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    assert_eq!(imagegen.comfy_status(&cli).unwrap(), None);
+    let answer = |name: &str| {
+        cli.comfy_answers
+            .borrow_mut()
+            .insert("status".into(), (0, comfy_sample(name)));
+        imagegen.comfy_status(&cli).unwrap().expect(name)
+    };
+    let missing = answer("status-local-missing-models");
+    assert_eq!(missing.route, "local");
+    assert!(missing.local.reachable);
+    assert_eq!(
+        missing.local.missing,
+        ["checkpoints/sd_xl_base_1.0.safetensors"]
+    );
+    let reachable = answer("status-local-reachable");
+    assert!(reachable.local.reachable && reachable.local.missing.is_empty());
+    let none = answer("status-remote-none");
+    assert_eq!(
+        (none.route.as_str(), none.remote.state.as_str()),
+        ("remote", "none")
+    );
+    assert!(!none.remote.key_present && !none.local.reachable);
+    let ready = answer("status-remote-ready");
+    assert_eq!(ready.remote.state, "ready");
+    assert!(ready.remote.key_present && !ready.remote.verified_on_real_runpod);
+    assert_eq!(ready.remote.workers_running, 1);
+    assert_eq!(ready.remote.price_per_hour_usd, Some(1.1));
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["comfy".to_owned(), "status".to_owned(), "--json".to_owned()]
+    );
+    // A newer schema, an unknown route or state, or a failed run is not trusted.
+    for text in [
+        comfy_sample("status-remote-ready").replace("\"schema\": 1", "\"schema\": 2"),
+        comfy_sample("status-remote-ready")
+            .replace("\"route\": \"remote\"", "\"route\": \"cloud\""),
+        comfy_sample("status-remote-ready").replace("\"state\": \"ready\"", "\"state\": \"busy\""),
+    ] {
+        cli.comfy_answers
+            .borrow_mut()
+            .insert("status".into(), (0, text));
+        assert_eq!(imagegen.comfy_status(&cli).unwrap(), None);
+    }
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("status".into(), (1, comfy_sample("status-remote-ready")));
+    assert_eq!(imagegen.comfy_status(&cli).unwrap(), None);
+}
+
+#[test]
+fn comfy_test_reads_a_result_and_an_error_and_names_the_next_step() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("test".into(), (0, comfy_sample("test-ok")));
+    let ok = imagegen.comfy_test(&cli).unwrap();
+    assert!(ok.ok && ok.error.is_none());
+    let cost = ok.cost_estimate.unwrap();
+    assert_eq!(
+        (cost.usd_low, cost.usd_high),
+        (Some(0.002292), Some(0.013903))
+    );
+    assert_eq!(ok.notes.len(), 1);
+    // A failed test exits nonzero and still answers with its error.
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("test".into(), (1, comfy_sample("test-error")));
+    let failed = imagegen.comfy_test(&cli).unwrap();
+    assert!(!failed.ok);
+    let error = failed.error.unwrap();
+    assert_eq!(error.code, "auth_failed");
+    assert!(error.next_step.starts_with("Check the RunPod API key"));
+    // No JSON at all is an error with the CLI's own words.
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("test".into(), (1, "no route chosen".into()));
+    let message = imagegen.comfy_test(&cli).unwrap_err().to_string();
+    assert!(message.contains("no route chosen"), "{message}");
+}
+
+#[test]
+fn comfy_use_passes_the_address_as_one_argument_and_refuses_anything_else() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("use".into(), (0, String::new()));
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("status".into(), (0, comfy_sample("status-local-reachable")));
+    let status = imagegen
+        .comfy_use(&cli, "local", Some("http://192.168.1.20:8188"))
+        .unwrap();
+    assert_eq!(status.route, "local");
+    assert!(cli.arguments().contains(&vec![
+        "comfy".to_owned(),
+        "use".to_owned(),
+        "local".to_owned(),
+        "--endpoint".to_owned(),
+        "http://192.168.1.20:8188".to_owned()
+    ]));
+    imagegen.comfy_use(&cli, "remote", None).unwrap();
+    assert!(cli.arguments().contains(&vec![
+        "comfy".to_owned(),
+        "use".to_owned(),
+        "remote".to_owned()
+    ]));
+    let launches = cli.arguments().len();
+    for endpoint in [
+        "--help",
+        "ftp://host:21",
+        "http://user:pw@host:8188",
+        "http://host:8188 --other",
+        "not a url",
+    ] {
+        assert!(
+            imagegen.comfy_use(&cli, "local", Some(endpoint)).is_err(),
+            "{endpoint}"
+        );
+    }
+    assert!(imagegen.comfy_use(&cli, "cloud", None).is_err());
+    assert_eq!(
+        cli.arguments().len(),
+        launches,
+        "nothing ran for a refused input"
+    );
+    // A failed step reports the CLI's words.
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("setup".into(), (1, "RunPod refused the API key".into()));
+    let message = imagegen.comfy_setup(&cli).unwrap_err().to_string();
+    assert!(message.contains("RunPod refused the API key"), "{message}");
 }

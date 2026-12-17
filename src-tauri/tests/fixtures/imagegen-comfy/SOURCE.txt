@@ -1,0 +1,2 @@
+Copied unchanged from hoi4-imagegen-mcp docs/samples/comfy at commit b53f75c.
+Its comfy_samples test produces each file from the real code paths.

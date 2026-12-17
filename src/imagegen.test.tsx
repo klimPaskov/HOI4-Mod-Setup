@@ -1,14 +1,20 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
-import { imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus } from "./lib/tauri";
+import { ImagegenComfyPanel, ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
+import { imagegenComfySetup, imagegenComfyStatus, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential } from "./lib/tauri";
+import type { ComfyStatus, ComfyTest } from "./lib/tauri";
+import remoteNone from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-none.json";
+import remoteReady from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-ready.json";
+import localMissing from "../src-tauri/tests/fixtures/imagegen-comfy/status-local-missing-models.json";
+import testOk from "../src-tauri/tests/fixtures/imagegen-comfy/test-ok.json";
+import testError from "../src-tauri/tests/fixtures/imagegen-comfy/test-error.json";
 import type { ImagegenStatus } from "./lib/tauri";
 import type { ImageGenerationProviderDefinition } from "./types";
 
 vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvidia/nemotron-3-super-120b-a12b:free" } }));
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn() };
+  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn(), imagegenComfyStatus: vi.fn(async () => ({ value: null })), imagegenComfyUse: vi.fn(), imagegenComfySetup: vi.fn(), imagegenComfyTest: vi.fn(), storeImageGenerationCredential: vi.fn() };
 });
 
 afterEach(() => {
@@ -157,5 +163,65 @@ describe("hoi4-imagegen status", () => {
     render(<ImagegenSignIn projectRoot="C:/mods/older" />);
     expect(await screen.findByText("Signed in")).toBeInTheDocument();
     expect(screen.queryByText("Images at a time")).not.toBeInTheDocument();
+  });
+});
+
+describe("hoi4-imagegen ComfyUI route", () => {
+  // The samples hoi4-imagegen produces from its real code paths.
+  const none = remoteNone as ComfyStatus;
+  const ready = remoteReady as ComfyStatus;
+  const missing = localMissing as ComfyStatus;
+
+  it("shows nothing for a release without the comfy commands", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: null });
+    const { container } = render(<ImagegenComfyPanel projectRoot="C:/mods/old" />);
+    await waitFor(() => expect(imagegenComfyStatus).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("saves the RunPod key, sets up the endpoint on request and reports the test cost", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValueOnce({ value: none }).mockResolvedValueOnce({ value: { ...none, remote: { ...none.remote, key_present: true } } });
+    vi.mocked(storeImageGenerationCredential).mockResolvedValue({ reference: "credential://image_generation_api_key/hoi4_imagegen_runpod_api_key" } as never);
+    vi.mocked(imagegenComfySetup).mockResolvedValue({ value: ready });
+    vi.mocked(imagegenComfyTest).mockResolvedValue({ value: testOk as ComfyTest });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/runpod" />);
+    expect(await screen.findByText("Not saved")).toBeInTheDocument();
+    // Nothing that can cost money is offered before the key and the endpoint exist.
+    expect(screen.queryByRole("button", { name: "Set up RunPod" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make a test picture" })).not.toBeInTheDocument();
+    expect(screen.getByText(/not yet checked on a real RunPod account/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("RunPod API key"), { target: { value: " rp_test_key " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(storeImageGenerationCredential).toHaveBeenCalledWith("hoi4_imagegen", "runpod_api_key", "rp_test_key"));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(screen.getByLabelText("Replace the RunPod API key")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Set up RunPod" }));
+    await waitFor(() => expect(imagegenComfySetup).toHaveBeenCalledWith("C:/mods/runpod"));
+    expect(await screen.findByText("Ready")).toBeInTheDocument();
+    expect(screen.getByText(/at \$1\.10 per hour/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Make a test picture" }));
+    expect(await screen.findByText(/RunPod cost about \$0\.002 to \$0\.014/)).toBeInTheDocument();
+    expect(screen.getByText(/waited 38 s for a RunPod worker/)).toBeInTheDocument();
+  });
+
+  it("shows a failed test with the next step", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: ready });
+    vi.mocked(imagegenComfyTest).mockResolvedValue({ value: testError as ComfyTest });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/refused" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Make a test picture" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("RunPod refused the API key (HTTP 401): Unauthorized. Check the RunPod API key");
+  });
+
+  it("names missing model files and switches the local address on request", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: missing });
+    vi.mocked(imagegenComfyUse).mockResolvedValue({ value: { ...missing, local: { ...missing.local, endpoint: "http://192.168.1.20:8188" } } });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/local" />);
+    expect(await screen.findByText("Models missing")).toBeInTheDocument();
+    expect(screen.getByText(/checkpoints\/sd_xl_base_1\.0\.safetensors/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use this address" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("ComfyUI address"), { target: { value: "http://192.168.1.20:8188" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this address" }));
+    await waitFor(() => expect(imagegenComfyUse).toHaveBeenCalledWith("C:/mods/local", "local", "http://192.168.1.20:8188"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Use this address" })).not.toBeInTheDocument());
   });
 });

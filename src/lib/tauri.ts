@@ -82,6 +82,10 @@ interface TauriCommandMap {
   imagegen_sign_in_status: { args: { projectRoot: string }; result: ImagegenSignInStatus };
   imagegen_status: { args: { projectRoot: string }; result: ImagegenStatus | null };
   imagegen_end_fallback: { args: { projectRoot: string }; result: ImagegenStatus };
+  imagegen_comfy_status: { args: { projectRoot: string }; result: ComfyStatus | null };
+  imagegen_comfy_use: { args: { projectRoot: string; route: "local" | "remote"; endpoint: string | null }; result: ComfyStatus };
+  imagegen_comfy_setup: { args: { projectRoot: string }; result: ComfyStatus };
+  imagegen_comfy_test: { args: { projectRoot: string }; result: ComfyTest };
   imagegen_login_risk_note: { args: { projectRoot: string }; result: string };
   imagegen_sign_in: { args: { projectRoot: string }; result: ImagegenSignInStatus };
   imagegen_doctor: { args: { projectRoot: string }; result: string };
@@ -293,6 +297,42 @@ export async function imagegenStatus(projectRoot: string): Promise<CommandResult
 
 export async function imagegenEndFallback(projectRoot: string): Promise<CommandResult<ImagegenStatus>> {
   return invokeCommandResult("imagegen_end_fallback", { projectRoot });
+}
+
+/** `hoi4-imagegen comfy status --json`, schema 1. Setup shows only these fields. */
+export interface ComfyStatus {
+  schema: number;
+  route: "local" | "remote" | "none";
+  local: { endpoint: string; reachable: boolean; missing: string[]; message: string };
+  remote: { key_present: boolean; state: "none" | "creating" | "ready" | "idle" | "error"; workers_running: number; price_per_hour_usd?: number | null; verified_on_real_runpod: boolean; message: string };
+}
+
+/** `hoi4-imagegen comfy test --json`. */
+export interface ComfyTest {
+  schema: number;
+  ok: boolean;
+  route: string;
+  seconds?: number | null;
+  cost_estimate?: { usd_low?: number | null; usd_high?: number | null; price_per_hour_usd?: number | null } | null;
+  error?: { code: string; message: string; next_step: string } | null;
+  notes?: string[];
+  verified_on_real_runpod: boolean;
+}
+
+export async function imagegenComfyStatus(projectRoot: string): Promise<CommandResult<ComfyStatus | null>> {
+  return invokeCommandResult("imagegen_comfy_status", { projectRoot });
+}
+
+export async function imagegenComfyUse(projectRoot: string, route: "local" | "remote", endpoint?: string): Promise<CommandResult<ComfyStatus>> {
+  return invokeCommandResult("imagegen_comfy_use", { projectRoot, route, endpoint: endpoint ?? null });
+}
+
+export async function imagegenComfySetup(projectRoot: string): Promise<CommandResult<ComfyStatus>> {
+  return invokeCommandResult("imagegen_comfy_setup", { projectRoot });
+}
+
+export async function imagegenComfyTest(projectRoot: string): Promise<CommandResult<ComfyTest>> {
+  return invokeCommandResult("imagegen_comfy_test", { projectRoot });
 }
 
 /** The risk note text the user must confirm before signing in. */

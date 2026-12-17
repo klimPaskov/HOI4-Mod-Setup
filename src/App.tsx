@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
-import type { ImagegenStatus } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenComfySetup, imagegenComfyStatus, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
+import type { ComfyStatus, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
@@ -4464,6 +4464,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
             <div className="workflow-provider-fields"><TripoSignIn state={state} when="now" terminalButton={nativeTerminal} onSignedIn={setTripoSignedIn} /></div>
           </div>}
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
+          {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
           <details>
@@ -4642,6 +4643,118 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   </div>;
 }
 
+
+const COMFY_STATE_LABELS: Record<ComfyStatus["remote"]["state"], string> = {
+  none: "Not set up",
+  creating: "Being created",
+  ready: "Ready",
+  idle: "Ready, no worker running",
+  error: "Needs attention",
+};
+
+function usd(value?: number | null): string | undefined {
+  if (typeof value !== "number") return undefined;
+  return value >= 0.1 ? `$${value.toFixed(2)}` : `$${value.toFixed(3)}`;
+}
+
+/** hoi4-imagegen's ComfyUI route: a server on this computer or network, or
+ * ComfyUI on RunPod. Setup records the choice and runs only the two steps the
+ * user presses. hoi4-imagegen starts and stops everything itself. */
+export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
+  const [status, setStatus] = useState<ComfyStatus | null>(null);
+  const [address, setAddress] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState<"use" | "key" | "setup" | "test">();
+  const [error, setError] = useState<string>();
+  const [test, setTest] = useState<ComfyTest>();
+
+  useEffect(() => {
+    if (!isTauriRuntime() || !projectRoot) return;
+    let active = true;
+    void imagegenComfyStatus(projectRoot).then((result) => {
+      if (!active || !result.value) return;
+      setStatus(result.value);
+      setAddress(result.value.local.endpoint || "http://127.0.0.1:8188");
+    });
+    return () => { active = false; };
+  }, [projectRoot]);
+  if (!isTauriRuntime() || !projectRoot || !status) return null;
+
+  const run = async <T,>(step: "use" | "key" | "setup" | "test", action: () => Promise<{ value?: T | null; error?: string }>, onValue: (value: T) => void) => {
+    setBusy(step);
+    setError(undefined);
+    try {
+      const result = await action();
+      if (result.value !== undefined && result.value !== null) onValue(result.value);
+      else setError(result.error ?? "hoi4-imagegen did not answer.");
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const choose = (route: "local" | "remote") => {
+    setTest(undefined);
+    void run("use", () => imagegenComfyUse(projectRoot, route, route === "local" ? address.trim() : undefined), setStatus);
+  };
+  const saveKey = async () => {
+    setBusy("key");
+    setError(undefined);
+    try {
+      const saved = await storeImageGenerationCredential("hoi4_imagegen", "runpod_api_key", key.trim());
+      if (!saved) { setError("The key could not be saved in this computer's credential store."); return; }
+      setKey("");
+      const result = await imagegenComfyStatus(projectRoot);
+      if (result.value) setStatus(result.value);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const remote = status.route === "remote";
+  const local = status.route === "local";
+  const price = usd(status.remote.price_per_hour_usd);
+  const cost = test?.cost_estimate;
+  const low = usd(cost?.usd_low);
+  const high = usd(cost?.usd_high);
+  return <details className="imagegen-comfy" open={status.route !== "none"}>
+    <summary>Use your own ComfyUI or RunPod</summary>
+    <div className="ready-check-list">
+      <div className="radio-group" role="radiogroup" aria-label="ComfyUI server">
+        <label className="radio-row"><input type="radio" name="comfy-route" checked={local} disabled={busy !== undefined} onChange={() => choose("local")} />ComfyUI on this computer or your network</label>
+        <label className="radio-row"><input type="radio" name="comfy-route" checked={remote} disabled={busy !== undefined} onChange={() => choose("remote")} />ComfyUI on RunPod, paid per second of use</label>
+      </div>
+      {local && <>
+        <label className="field"><span className="field-label">ComfyUI address</span>
+          <input type="url" value={address} spellCheck={false} onChange={(event) => setAddress(event.target.value)} />
+        </label>
+        {address.trim() !== status.local.endpoint && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined || !address.trim()} onClick={() => choose("local")}>Use this address</button>}
+        <CheckRow label="ComfyUI server" status={status.local.reachable ? status.local.missing.length ? "Models missing" : "Answers" : "Not answering"} tone={status.local.reachable && !status.local.missing.length ? "pass" : "review"} />
+        {status.local.message && <p className="ready-panel-note muted">{status.local.message}.</p>}
+        {status.local.missing.length > 0 && <p className="ready-panel-note muted">Missing model files: {status.local.missing.join(", ")}</p>}
+      </>}
+      {remote && <>
+        <CheckRow label="RunPod key" status={status.remote.key_present ? "Saved" : "Not saved"} tone={status.remote.key_present ? "pass" : "muted"} />
+        <label className="field"><span className="field-label">{status.remote.key_present ? "Replace the RunPod API key" : "RunPod API key"}</span>
+          <input type="password" value={key} autoComplete="off" spellCheck={false} onChange={(event) => setKey(event.target.value)} />
+        </label>
+        {key.trim() && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => void saveKey()}>{busy === "key" ? "Saving…" : "Save key"}</button>}
+        <CheckRow label="RunPod endpoint" status={COMFY_STATE_LABELS[status.remote.state]} tone={status.remote.state === "ready" || status.remote.state === "idle" ? "pass" : status.remote.state === "error" ? "review" : "muted"} />
+        {status.remote.message && <p className="ready-panel-note muted">{status.remote.message}</p>}
+        {status.remote.key_present && (status.remote.state === "none" || status.remote.state === "error") && <>
+          <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => void run("setup", () => imagegenComfySetup(projectRoot), setStatus)}>{busy === "setup" ? "Setting up RunPod…" : "Set up RunPod"}</button>
+          <p className="ready-panel-note muted">Creates a RunPod endpoint that keeps no worker running while it waits, so it costs nothing until a picture is made.</p>
+        </>}
+      </>}
+      {(local || (remote && (status.remote.state === "ready" || status.remote.state === "idle"))) && <>
+        {remote && <p className="ready-panel-note muted">A test runs one RunPod worker for up to a minute{price ? `, at ${price} per hour` : ""}. That usually costs a few cents or less.</p>}
+        <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => { setTest(undefined); void run<ComfyTest>("test", () => imagegenComfyTest(projectRoot), setTest); }}>{busy === "test" ? "Making a test picture…" : "Make a test picture"}</button>
+      </>}
+      {test?.ok && <p className="ready-panel-note" role="status">Test picture made{typeof test.seconds === "number" ? ` in ${Math.round(test.seconds)} s` : ""}.{low && high ? ` RunPod cost about ${low} to ${high}.` : ""}</p>}
+      {test && !test.ok && test.error && <p className="ready-panel-note" role="alert">{test.error.message}. {test.error.next_step}</p>}
+      {(test?.notes ?? []).map((note) => <p className="ready-panel-note muted" key={note}>{note}</p>)}
+      {remote && !status.remote.verified_on_real_runpod && <p className="ready-panel-note muted">The RunPod route is built from RunPod's documentation and is not yet checked on a real RunPod account.</p>}
+      {error && <p className="ready-panel-note" role="alert">{error}</p>}
+    </div>
+  </details>;
+}
 function readinessRow(report: ReadinessReport | null, ids: string[]): { status: string; tone: StatusTone } {
   if (!report) return { status: "Checking", tone: "info" };
   const checks = report.checks.filter((check) => ids.includes(check.id));

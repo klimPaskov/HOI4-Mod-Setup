@@ -211,7 +211,7 @@ impl InstalledImagegen {
         }
     }
 
-    fn spec(
+    pub(crate) fn spec(
         &self,
         arguments: &[&str],
         timeout_seconds: u64,

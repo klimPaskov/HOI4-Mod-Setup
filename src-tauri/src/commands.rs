@@ -1155,6 +1155,10 @@ pub fn run() {
             imagegen_sign_in_status,
             imagegen_status,
             imagegen_end_fallback,
+            imagegen_comfy_status,
+            imagegen_comfy_use,
+            imagegen_comfy_setup,
+            imagegen_comfy_test,
             imagegen_sign_in,
             imagegen_login_risk_note,
             imagegen_doctor,
@@ -1559,6 +1563,65 @@ async fn imagegen_end_fallback(
     run_blocking_command("imagegen-end-fallback", move || {
         installed_imagegen(&project_root)?
             .end_fallback(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// hoi4-imagegen's ComfyUI route (local server or RunPod), or `None` for a
+/// release without the command.
+#[tauri::command(async)]
+async fn imagegen_comfy_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen_comfy::ComfyStatus>, String> {
+    run_blocking_command("imagegen-comfy-status", move || {
+        installed_imagegen(&project_root)?
+            .comfy_status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Pick the local server (with its address) or RunPod. Starts nothing.
+#[tauri::command(async)]
+async fn imagegen_comfy_use(
+    project_root: String,
+    route: String,
+    endpoint: Option<String>,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-use", move || {
+        installed_imagegen(&project_root)?
+            .comfy_use(
+                &crate::imagegen::OsCliRunner,
+                &route,
+                endpoint.as_deref().map(str::trim),
+            )
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Create or reuse the RunPod endpoint, with no idle workers.
+#[tauri::command(async)]
+async fn imagegen_comfy_setup(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-setup", move || {
+        installed_imagegen(&project_root)?
+            .comfy_setup(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Make one small test picture on the chosen route.
+#[tauri::command(async)]
+async fn imagegen_comfy_test(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyTest, String> {
+    run_blocking_command("imagegen-comfy-test", move || {
+        installed_imagegen(&project_root)?
+            .comfy_test(&crate::imagegen::OsCliRunner)
             .map_err(command_error)
     })
     .await
