@@ -3212,6 +3212,19 @@ fn reviewed_gptimage_cleanup_action() -> ExternalAction {
     }
 }
 
+/// Only a lock that records the retired GPTImage route needs its
+/// `not_selected` state, which the hash-bound cleanup reads. Writing it into
+/// every other lock made each repair add an entry the install never wrote.
+fn lock_records_gptimage(
+    components: &[LockComponent],
+    optional_workflows: &BTreeMap<String, OptionalWorkflowLock>,
+) -> bool {
+    components
+        .iter()
+        .any(|component| component.id == IMAGEGEN_GPTIMAGE_COMPONENT_ID)
+        || optional_workflows.contains_key(IMAGEGEN_GPTIMAGE_COMPONENT_ID)
+}
+
 fn gptimage_bootstrap_outcome(
     state: &str,
     evidence: impl Into<String>,
@@ -7661,7 +7674,9 @@ fn build_maintenance_plan_blocking(
     if gptimage_installed_with_receipt {
         external_actions.push(reviewed_gptimage_cleanup_action());
     }
-    optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(), "not_selected".into());
+    if lock_records_gptimage(&lock.components, &lock.optional_workflows) {
+        optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(), "not_selected".into());
+    }
     let external_actions_reviewed = external_actions.is_empty();
     if let Some(record) = codex_analysis.as_ref() {
         validate_analysis_source_binding(record, &plan_source)?;
@@ -8367,6 +8382,42 @@ mod tests {
     use tempfile::tempdir;
 
     static COMMAND_TEST_STATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    #[test]
+    fn a_repair_keeps_the_retired_gptimage_state_out_of_a_lock_that_never_had_it() {
+        assert!(!lock_records_gptimage(&[], &BTreeMap::new()));
+        let component = LockComponent {
+            id: IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(),
+            version: None,
+            state: "ready".into(),
+            source_revision: None,
+            validation: None,
+        };
+        assert!(lock_records_gptimage(
+            std::slice::from_ref(&component),
+            &BTreeMap::new()
+        ));
+        let workflows = BTreeMap::from([(
+            IMAGEGEN_GPTIMAGE_COMPONENT_ID.to_string(),
+            OptionalWorkflowLock {
+                state: "not_selected".into(),
+                reason: None,
+                credential_reference: None,
+            },
+        )]);
+        assert!(lock_records_gptimage(&[], &workflows));
+        // The maintenance plan writes the state only behind this check.
+        let source = include_str!("commands.rs");
+        let start = source.find("fn build_maintenance_plan_blocking(").unwrap();
+        let body = &source[start..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let insert = body
+            .find("optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into()")
+            .unwrap();
+        assert!(body[..insert]
+            .trim_end()
+            .ends_with("if lock_records_gptimage(&lock.components, &lock.optional_workflows) {"));
+    }
 
     #[test]
     fn app_info_lists_all_supported_desktop_platforms() {
