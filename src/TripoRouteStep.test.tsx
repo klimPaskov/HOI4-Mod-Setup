@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TripoRouteStep } from "./App";
 import { tripoMcpCheck } from "./lib/tauri";
-import { effectiveTripoRoute, installedTripoRoute, tripoCheckLabel, tripoCheckTone, tripoClients, tripoSignInConfirmed, TRIPO_SIGN_IN, tripoSignInLine, withoutTripoRoute } from "./tripo-route";
+import { effectiveTripoRoute, installedTripoRoute, KIT_MCP_ROUTE_FILE, kitShipsTripoMcp, tripoCheckLabel, tripoCheckTone, tripoClients, tripoSignInConfirmed, TRIPO_SIGN_IN, tripoSignInLine, withoutTripoRoute } from "./tripo-route";
 import type { WizardState } from "./types";
 
 vi.mock("./lib/tauri", async () => {
@@ -34,6 +34,19 @@ describe("Tripo route sub-step", () => {
     expect(screen.getByText("The agent makes the model, rig and animations by direct tool calls. Uses Tripo credits for steps the website gives free.")).toBeInTheDocument();
     expect(screen.getByText(/^Cheaper\. Free preset animations and free retries\. The agent drives your browser \(Claude in Chrome\) or guides you\./)).toBeInTheDocument();
     expect(screen.getByText(/Slower, and needs Chrome/)).toBeInTheDocument();
+  });
+
+  it("offers only the website route when the kit has no MCP route", () => {
+    const kit = (files: string[]) => ({ components: [{ id: "workflow.3d", expected_files: files.map((path) => ({ path })) }] });
+    const without = stateFor("claude_code", [], { manifestPreview: kit([".tools/3d_pipeline/lib/tripo.py"]) } as unknown as Partial<WizardState>);
+    render(<TripoRouteStep state={without} update={vi.fn()} />);
+    expect(screen.getByRole("radio", { name: /Tripo MCP/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Tripo website/ })).toBeChecked();
+    expect(screen.getByText(/This version of the kit has only the website route/)).toBeInTheDocument();
+    expect(effectiveTripoRoute({ ...without, tripoRoute: "mcp" })).toBe("website");
+    const withRoute = stateFor("claude_code", [], { manifestPreview: kit([KIT_MCP_ROUTE_FILE]) } as unknown as Partial<WizardState>);
+    expect(effectiveTripoRoute(withRoute)).toBe("mcp");
+    expect(kitShipsTripoMcp(undefined)).toBe(true);
   });
 
   it("states the cost difference honestly", () => {

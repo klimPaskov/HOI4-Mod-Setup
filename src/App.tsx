@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
-import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "./identity";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult } from "./lib/tauri";
+import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
+import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
 import type { AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState } from "./types";
@@ -14,7 +15,7 @@ import { ChoiceIcon, Metric } from "./ui/shared";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
 import tripoSignup from "./tripo-signup.json";
-import { effectiveTripoRoute, installedTripoRoute, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_COST_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
+import { effectiveTripoRoute, installedTripoRoute, kitShipsTripoMcp, TRIPO_KIT_LACKS_MCP_NOTE, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_COST_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
 import type { TripoSignInWhen } from "./tripo-route";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
@@ -651,7 +652,8 @@ export default function App() {
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [activeTransactionId, setActiveTransactionId] = useState<string>();
   const [appUpdate, setAppUpdate] = useState<AppUpdateStatus | null>(null);
-  const [appUpdateState, setAppUpdateState] = useState<"idle" | "installing" | "error">("idle");
+  // An update is offered, never installed on its own: installing restarts the app.
+  const [appUpdateState, setAppUpdateState] = useState<"idle" | "installing" | "error" | "later">("idle");
   const appUpdateInstallStarted = useRef(false);
   const codexAccountReadPending = useRef(false);
   const providerAccountReads = useRef(new Set<string>());
@@ -688,10 +690,6 @@ export default function App() {
     void checkForAppUpdate().then((result) => {
       if (!active || !result.value?.available) return;
       setAppUpdate(result.value);
-      if (!appUpdateInstallStarted.current) {
-        appUpdateInstallStarted.current = true;
-        void installAvailableAppUpdate();
-      }
     });
     return () => { active = false; };
   }, []);
@@ -742,6 +740,47 @@ export default function App() {
       if (account) setState((current) => JSON.stringify([current.aiProvider, current.aiModel, current.aiReasoningEffort, current.aiEndpoint]) === requestKey ? { ...current, aiAccount: account } : current);
     }).finally(() => { providerAccountReads.current.delete(requestKey); });
   }, [state.screen, state.codexAccount, state.aiProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint, state.aiAccount, state.aiProfiles]);
+
+  // A typed or picked folder is checked here, so a folder that already exists, one
+  // whose parent is missing, or a launcher file in the wrong place is reported at
+  // the identity step and not after every other choice is made.
+  useEffect(() => {
+    if (!isTauriRuntime() || state.mode !== "new" || !state.projectPathsOverridden || state.recoveryEntry) return;
+    const { projectRoot, projectId } = state.identity;
+    const launcherPath = state.identity.launcherDescriptorPath ?? "";
+    if (!projectRoot.trim()) return;
+    const rule = launcherRuleProblem(projectRoot, launcherPath, projectId);
+    if (rule) {
+      setState((current) => ({ ...current, projectPathStatus: "unavailable", projectPathMessage: rule }));
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void checkProjectLocation(projectRoot, launcherPath).then((result) => {
+        if (!active) return;
+        const check = result.value;
+        const message = !check
+          ? result.error ?? "The project folder could not be checked."
+          : check.project_exists
+            ? "A folder already exists there. To change an existing mod, go back and choose Import existing mod. Otherwise type a folder that does not exist yet."
+            : check.launcher_descriptor_exists
+              ? "A launcher file with this name already exists. Change the project ID or the launcher location."
+              : !check.parent_exists
+                ? `The folder ${check.parent} does not exist, so the project cannot be created in it. Create it or choose another location.`
+                : undefined;
+        setState((current) => {
+          if (current.identity.projectRoot !== projectRoot) return current;
+          return message
+            ? { ...current, projectPathStatus: "unavailable", projectPathMessage: message }
+            : { ...current, projectPathStatus: "manual", projectPathMessage: "Using your project location." };
+        });
+      });
+    }, 400);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [state.mode, state.projectPathsOverridden, state.recoveryEntry, state.identity.projectRoot, state.identity.launcherDescriptorPath, state.identity.projectId]);
 
   useEffect(() => {
     if (!isTauriRuntime() || state.mode !== "new" || state.projectPathsOverridden) return;
@@ -1910,20 +1949,27 @@ export default function App() {
         : state.screen === "identity" && state.recoveryEntry
           ? { title: "Choose an installed project", supporting: "Pick a mod this app has set up to check, repair or update it." }
           : screenCopy[state.screen];
+  // Installing restarts the app, so it waits while a step that writes files runs.
+  const appWorkRunning = installationPending || maintenancePending || recoveryPending || planPreparationPending || semanticAnalysisPending;
   const appUpdateMessage = appUpdateState === "error"
     ? "Update failed. Try again."
     : appUpdateState === "installing"
-      ? `Installing version ${appUpdate?.availableVersion}…`
-      : `Version ${appUpdate?.availableVersion} is available`;
+      ? `Installing version ${appUpdate?.availableVersion}. The app restarts when it is done…`
+      : appWorkRunning
+        ? `Version ${appUpdate?.availableVersion} is available. Update after the current step finishes.`
+        : `Version ${appUpdate?.availableVersion} is available.`;
   return (
     <div className="app-shell">
       <header className="titlebar">
         <img className="brand-mark" src={appIcon} alt="" aria-hidden="true" />
         <span className="brand-name">HOI4 Agentic Setup</span>
-        {appUpdate && <div className="app-update" role="status" aria-live="polite">
+        {appUpdate && appUpdateState !== "later" && <div className="app-update" role="status" aria-live="polite">
           <span className="app-update-message">{appUpdateMessage}</span>
-          {appUpdateState === "error" && <button className="button update-button" type="button" onClick={() => void applyAppUpdate()}>
-            Retry update
+          {appUpdateState !== "installing" && <button className="button update-button" type="button" disabled={appWorkRunning} onClick={() => void applyAppUpdate()}>
+            {appUpdateState === "error" ? "Retry update" : "Update now"}
+          </button>}
+          {appUpdateState !== "installing" && <button className="button secondary update-button" type="button" onClick={() => setAppUpdateState("later")}>
+            Later
           </button>}
         </div>}
       </header>
@@ -1959,8 +2005,16 @@ function PhaseRail({ screen, maintenanceMode, mode }: { screen: ScreenId; mainte
       </div>;
     })}
     <ExternalLink className="rail-repo" href="https://github.com/klimPaskov/HOI4-Mod-Setup">Project on GitHub <span aria-hidden="true">↗</span></ExternalLink>
+    <a className="rail-licences" href={THIRD_PARTY_LICENSES_ONLINE_URL} onClick={(event) => {
+      if (!isTauriRuntime()) return;
+      // The desktop app opens the copy installed beside it, and the online copy only when that is missing.
+      event.preventDefault();
+      void openThirdPartyLicensesResult();
+    }}>Third-party licences</a>
   </nav>;
 }
+
+const THIRD_PARTY_LICENSES_ONLINE_URL = "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
 
 function ExternalLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
   return <a
@@ -2086,6 +2140,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     : providerReady(state) ? "Choose Continue to begin." : `${providerConnectAction(state)} to continue.`;
   if (screen === "identity" && state.mode === "new" && !state.recoveryEntry) {
     if (state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable") return "Choose another location or name to continue.";
+    if (projectFolderNameMismatch(state)) return "Name the project folder after the project ID to continue.";
     if (state.projectPathStatus === "resolving") return "Finding the HOI4 mod folder…";
   }
   if (screen === "scan") return state.transactionError ?? "Reading project setup files.";
@@ -2219,6 +2274,20 @@ export function missingSetupRequirements(state: WizardState): SetupRequirement[]
   return checked.items.filter((item) => item.status === "missing");
 }
 
+/**
+ * The installer creates a new project's folder under its project ID and refuses any other folder name,
+ * so a folder typed by hand is checked here instead of failing when the installation starts.
+ */
+export function projectFolderNameMismatch(state: Pick<WizardState, "mode" | "recoveryEntry" | "identity">): { expected: string } | undefined {
+  if (state.mode !== "new" || state.recoveryEntry) return undefined;
+  const root = state.identity.projectRoot.trim().replace(/[\\/]+$/, "");
+  const projectId = state.identity.projectId.trim();
+  if (!root || !projectId) return undefined;
+  const cut = Math.max(root.lastIndexOf("/"), root.lastIndexOf("\\"));
+  if (root.slice(cut + 1) === projectId) return undefined;
+  return { expected: cut >= 0 ? `${root.slice(0, cut + 1)}${projectId}` : projectId };
+}
+
 function canAdvanceFromScreen(
   state: WizardState,
   scan: { scanComplete: boolean; scanError?: string; scanPartial: boolean; findings: ScanFinding[] },
@@ -2255,6 +2324,7 @@ function canAdvanceFromScreen(
           state.identity.projectRoot,
           state.identity.launcherDescriptorPath,
         ].every((value) => Boolean(value?.trim()))
+        && !projectFolderNameMismatch(state)
         && Boolean(state.identity.descriptorTags?.length)
         && Boolean(state.folderProfile?.length);
     case "scan":
@@ -3059,6 +3129,7 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
       setPreviewPending(false);
     }
   };
+  const folderNameMismatch = projectFolderNameMismatch(state);
   const chooseFolder = async () => {
     setFolderMessage(undefined);
     const selected = state.mode === "new" ? await onPickLauncherFolder() : await onPickProjectFolder();
@@ -3124,7 +3195,7 @@ export function Identity({ state, update, updateIdentity, updateDescription, onP
     <Field label="Supported game version" value={state.identity.supportedGameVersion} onChange={(value) => updateIdentity({ supportedGameVersion: value })} />
     <Field label="Default branch" value={state.identity.defaultBranch} onChange={(value) => updateIdentity({ defaultBranch: value })} />
     </details>
-  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}<details><summary>Launcher file location</summary><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div>;
+  </div><Field label="Project folder" value={state.identity.projectRoot} placeholder="Finding the HOI4 mod folder…" onChange={(value) => { updateIdentity({ projectRoot: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Change location" onAction={() => void chooseFolder()} mono />{state.projectPathMessage && <p className={state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable" ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}{folderMessage && <p className="muted" role="status">{folderMessage}</p>}{folderNameMismatch && <p className="callout review" role="status">{`The project folder must be named ${state.identity.projectId.trim()}, the project ID. `}<button type="button" className="text-button" onClick={() => updateIdentity({ projectRoot: folderNameMismatch.expected })}>{`Use ${folderNameMismatch.expected}`}</button></p>}<details><summary>Launcher file location</summary><p className="muted">The launcher file is named <code>{state.identity.projectId || "your_mod_id"}.mod</code> and sits beside the project folder, in the same folder.</p><Field label="Launcher descriptor path" value={state.identity.launcherDescriptorPath ?? ""} placeholder="Filled automatically" onChange={(value) => { updateIdentity({ launcherDescriptorPath: value }); update({ projectPathsOverridden: true, projectPathStatus: "manual", projectPathMessage: "Using your project location." }); }} action="Choose mod folder" onAction={() => void chooseLauncherFolder()} mono /></details></section><GeneratedFilesPreview state={state} ready={previewReady} pending={previewPending} selected={selectedPreview} message={previewMessage} onPreview={showPreview} /></div>;
   if (reviewedIdentity) {
     return <div className="stack"><IdentitySummary state={state} onChangeLocation={() => void chooseFolder()} folderMessage={folderMessage} /><details className="panel identity-edit"><summary>Edit details</summary><div className="stack">{review}{editor}</div></details></div>;
   }
@@ -3237,6 +3308,18 @@ function currentUiPlatform(): "windows" | "macos" | "linux" {
     : typeof navigator !== "undefined" && /linux/i.test(navigator.userAgent) ? "linux" : "windows";
 }
 
+// Setup drops these components' macOS route on a Mac that is not Apple silicon
+// (drop_routes_the_chip_lacks in the core crate). On macOS that is the only
+// reason they are unavailable, so the page can name it.
+const APPLE_SILICON_ONLY_COMPONENTS = ["mcp.hoi4_agent_tools.bootstrap", "mcp.hoi4_agent_tools", "workflow.3d"];
+
+/** The plain sentence for a component this computer cannot run. */
+export function unavailableHereSentence(componentId: string, platform: "windows" | "macos" | "linux" = currentUiPlatform()): string {
+  return platform === "macos" && APPLE_SILICON_ONLY_COMPONENTS.includes(componentId)
+    ? "Needs a Mac with Apple silicon."
+    : "Not available on this computer.";
+}
+
 export function manifestComponentSupportsPlatform(
   component: ManifestComponentPreview,
   platform: "windows" | "macos" | "linux" = currentUiPlatform(),
@@ -3258,7 +3341,7 @@ function manifestRow(component: ManifestComponentPreview, selected: boolean, pro
     id: component.id,
     title: component.id === "core.claude.instructions" && component.display_name === "Project instructions" ? "Project instructions (CLAUDE.md)" : component.display_name,
     detail: platformBlocked
-      ? `${manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`} Not available on this computer.`
+      ? `${manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`} ${unavailableHereSentence(component.id)}`
       : manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`,
     coding_environment: component.coding_environment,
     size: formatManifestSize(component),
@@ -3923,7 +4006,8 @@ function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch:
 export function TripoRouteStep({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const { supported, unsupported } = tripoClients(state);
   const route = effectiveTripoRoute(state);
-  const mcpUnavailable = supported.length === 0;
+  const kitLacksMcp = !kitShipsTripoMcp(state.manifestPreview);
+  const mcpUnavailable = supported.length === 0 || kitLacksMcp;
   // On a new install the tripo entry exists only after Setup installs, so
   // the sign-in waits for the last screen. In Update and repair it can
   // happen here.
@@ -3939,6 +4023,7 @@ export function TripoRouteStep({ state, update }: { state: WizardState; update: 
         </label>;
       })}
     </div>
+    {kitLacksMcp && <p className="workflow-resource-note">{TRIPO_KIT_LACKS_MCP_NOTE}</p>}
     <p className="workflow-resource-note">{TRIPO_COST_NOTE}</p>
     {unsupported.length > 0 && <ul className="tripo-unsupported" role="list" aria-label="Clients on the website route">
       {unsupported.map((id) => {
@@ -4083,7 +4168,7 @@ function PortraitProviderSetup({
   const meshPlatformUnavailable = Boolean(meshComponent && !manifestComponentSupportsPlatform(meshComponent));
   const meshProviderUnavailable = Boolean(meshComponent && !providerSupportsComponent(meshComponent, state.manifestPreview?.components ?? [], state.aiProvider));
   const meshUnavailableReason = meshPlatformUnavailable
-    ? "Not available on this computer"
+    ? unavailableHereSentence("workflow.3d")
     : meshProviderUnavailable
       ? "This workflow requires Codex as the setup assistant."
       : "Unavailable in the selected source version";
@@ -4463,6 +4548,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
             <div className="workflow-provider-fields"><TripoSignIn state={state} when="now" terminalButton={nativeTerminal} onSignedIn={setTripoSignedIn} /></div>
           </div>}
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
+          {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
           <details>
@@ -4534,12 +4620,50 @@ function RiskNote({ text }: { text: string }) {
 // screen only shows the status and the button.
 const autoSignInAttempted = new Set<string>();
 
+const IMAGEGEN_SIGN_IN_LABELS: Record<ImagegenStatus["sign_in"]["state"], string> = {
+  signed_in: "Signed in",
+  none: "Not signed in",
+  expired: "Sign-in expired",
+  revoked: "Signed out by ChatGPT",
+  waiting: "Waiting for the browser",
+};
+
+/** A time from hoi4-imagegen as the clock time on this computer. */
+export function imagegenClock(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? undefined : time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot: string; autoStart?: boolean }) {
   const [status, setStatus] = useState<{ signed_in: boolean; detail: string }>();
+  const [toolStatus, setToolStatus] = useState<ImagegenStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string>();
   const [riskNote, setRiskNote] = useState<string>();
   const running = useRef(false);
+
+  // Releases from 1.0.0 also report pacing and any slowdown. The page looks again when the
+  // window gets the focus back, since a slowdown starts and ends while Setup stays open.
+  useEffect(() => {
+    if (!isTauriRuntime() || !projectRoot) return;
+    let active = true;
+    const look = () => void imagegenStatus(projectRoot).then((result) => { if (active) setToolStatus(result.value ?? null); });
+    look();
+    window.addEventListener("focus", look);
+    return () => { active = false; window.removeEventListener("focus", look); };
+  }, [projectRoot, status]);
+  const endSlowdown = async () => {
+    setEnding(true);
+    try {
+      const result = await imagegenEndFallback(projectRoot);
+      if (result.value) setToolStatus(result.value);
+      else setError(result.error ?? "The slowdown could not be ended.");
+    } finally {
+      setEnding(false);
+    }
+  };
 
   // The program's own notice is shown as information beside the sign-in. Nothing waits on it:
   // a completed sign-in is the user's acceptance.
@@ -4574,8 +4698,27 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
     return () => { active = false; };
   }, [projectRoot, autoStart, signIn]);
   if (!isTauriRuntime() || !projectRoot) return null;
+  const state = toolStatus?.sign_in.state;
+  const signInLabel = busy ? "Waiting for the browser" : state ? IMAGEGEN_SIGN_IN_LABELS[state] : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking";
+  const signedIn = state ? state === "signed_in" : status?.signed_in === true;
+  const fallback = toolStatus?.fallback?.active ? toolStatus.fallback : undefined;
+  // The limit is news only when it is below the number the user set.
+  const configured = toolStatus?.pacing?.configured;
+  const limit = typeof toolStatus?.pacing?.limit === "number" && (typeof configured !== "number" || toolStatus.pacing.limit < configured) ? toolStatus.pacing.limit : undefined;
   return <div className="ready-check-list imagegen-sign-in">
-    <CheckRow label="Image sign-in" status={busy ? "Waiting for the browser" : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking"} tone={status?.signed_in ? "pass" : "muted"} />
+    <CheckRow label="Image sign-in" status={signInLabel} tone={signedIn ? "pass" : state === "expired" || state === "revoked" ? "review" : "muted"} />
+    {state === "waiting" && imagegenClock(toolStatus?.sign_in.waiting_until) && <p className="ready-panel-note muted">hoi4-imagegen opened the ChatGPT sign-in and waits until {imagegenClock(toolStatus?.sign_in.waiting_until)}.</p>}
+    {signedIn && typeof limit === "number" && <CheckRow label="Images at a time" status={String(limit)} tone="muted" />}
+    {signedIn && toolStatus?.pacing?.reason && <p className="ready-panel-note muted">{toolStatus.pacing.reason}</p>}
+    {fallback?.kind === "plan_limit" && <>
+      <CheckRow label="ChatGPT plan limit" status={imagegenClock(fallback.ends_at) ? `Until ${imagegenClock(fallback.ends_at)}` : "Reached"} tone="review" />
+      <p className="ready-panel-note muted">Your plan's image allowance is used up for now. Images start again {imagegenClock(fallback.ends_at) ? `at ${imagegenClock(fallback.ends_at)}` : "when the plan's window resets"}.</p>
+    </>}
+    {fallback?.kind === "rate_limit" && <>
+      <CheckRow label="Slowdown after a rate limit" status="On" tone="review" />
+      {fallback.reason && <p className="ready-panel-note muted">{fallback.reason}</p>}
+      <button type="button" className="button secondary ready-panel-action" disabled={ending} onClick={() => void endSlowdown()}>{ending ? "Ending the slowdown…" : "End the slowdown"}</button>
+    </>}
     {riskNote && !status?.signed_in && <RiskNote text={riskNote} />}
     {!status?.signed_in && !busy && status && <button type="button" className="button secondary ready-panel-action" onClick={() => void signIn()}>{error ? "Try again" : "Sign in with ChatGPT"}</button>}
     <p className="ready-panel-note muted">{status?.signed_in ? "hoi4-imagegen can make images with your ChatGPT plan." : busy ? riskNote ? "Your browser opens the ChatGPT sign-in. Finishing it accepts the notice above." : "Your browser opens the ChatGPT sign-in." : "Signing in to ChatGPT is optional. You can pick another backend later in Update and repair."}</p>
@@ -4584,6 +4727,152 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   </div>;
 }
 
+
+/** RunPod's own pages, from docs.runpod.io (get-started/api-keys, references/billing-information). */
+/** The maintainer's RunPod referral link, for people without an account. */
+export const RUNPOD_SIGNUP_URL = "https://runpod.io/?ref=9t44ghaf";
+export const RUNPOD_KEY_URL = "https://console.runpod.io/user/credentials";
+export const RUNPOD_BILLING_URL = "https://console.runpod.io/user/billing";
+
+const COMFY_STATE_LABELS: Record<ComfyStatus["remote"]["state"], string> = {
+  none: "Not set up",
+  creating: "Being created",
+  ready: "Ready",
+  idle: "Ready, no worker running",
+  error: "Needs attention",
+};
+
+function usd(value?: number | null): string | undefined {
+  if (typeof value !== "number") return undefined;
+  return value >= 0.1 ? `$${value.toFixed(2)}` : `$${value.toFixed(3)}`;
+}
+
+/** hoi4-imagegen's ComfyUI route: a server on this computer or network, or
+ * ComfyUI on RunPod. Setup records the choice and runs only the two steps the
+ * user presses. hoi4-imagegen starts and stops everything itself. */
+export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
+  const [status, setStatus] = useState<ComfyStatus | null>(null);
+  const [address, setAddress] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState<"use" | "key" | "setup" | "test" | "stop">();
+  const [stopped, setStopped] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [test, setTest] = useState<ComfyTest>();
+
+  useEffect(() => {
+    if (!isTauriRuntime() || !projectRoot) return;
+    let active = true;
+    void imagegenComfyStatus(projectRoot).then((result) => {
+      if (!active || !result.value) return;
+      setStatus(result.value);
+      setAddress(result.value.local.endpoint || "http://127.0.0.1:8188");
+    });
+    return () => { active = false; };
+  }, [projectRoot]);
+  if (!isTauriRuntime() || !projectRoot || !status) return null;
+
+  const run = async <T,>(step: "use" | "key" | "setup" | "test" | "stop", action: () => Promise<{ value?: T | null; error?: string }>, onValue: (value: T) => void) => {
+    setBusy(step);
+    setError(undefined);
+    try {
+      const result = await action();
+      if (result.value !== undefined && result.value !== null) onValue(result.value);
+      else setError(result.error ?? "hoi4-imagegen did not answer.");
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const choose = (route: "local" | "remote") => {
+    setTest(undefined);
+    void run("use", () => imagegenComfyUse(projectRoot, route, route === "local" ? address.trim() : undefined), setStatus);
+  };
+  const saveKey = async () => {
+    setBusy("key");
+    setError(undefined);
+    try {
+      const saved = await storeImageGenerationCredential("hoi4_imagegen", "runpod_api_key", key.trim());
+      if (!saved) { setError("The key could not be saved in this computer's credential store."); return; }
+      setKey("");
+      // macOS lets hoi4-imagegen read Setup's keychain items only once this is on.
+      if (currentUiPlatform() === "macos") {
+        const allowed = await imagegenAllowSetupKeychain(projectRoot);
+        if (allowed.error) setError(`The key is saved, but hoi4-imagegen could not be allowed to read it: ${allowed.error}`);
+      }
+      const result = await imagegenComfyStatus(projectRoot);
+      if (result.value) setStatus(result.value);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const stop = () => {
+    setStopped(undefined);
+    void run<ComfyStop>("stop", () => imagegenComfyStop(projectRoot), (result) => {
+      setStopped(result.ok ? "Stopped." : result.error?.message || result.failed.find((job) => job.message)?.message || "RunPod did not stop every job.");
+      void imagegenComfyStatus(projectRoot).then((next) => { if (next.value) setStatus(next.value); });
+    });
+  };
+  const remote = status.route === "remote";
+  const local = status.route === "local";
+  const price = usd(status.remote.price_per_hour_usd);
+  const cost = test?.cost_estimate;
+  const low = usd(cost?.usd_low);
+  const high = usd(cost?.usd_high);
+  return <details className="imagegen-comfy" open={status.route !== "none"}>
+    <summary>Make pictures with ComfyUI on RunPod</summary>
+    <div className="ready-check-list">
+      <div className="radio-group" role="radiogroup" aria-label="ComfyUI server">
+        <label className="radio-row"><input type="radio" name="comfy-route" checked={remote} disabled={busy !== undefined} onChange={() => choose("remote")} />ComfyUI on RunPod, paid per second of use</label>
+        <label className="radio-row"><input type="radio" name="comfy-route" checked={local} disabled={busy !== undefined} onChange={() => choose("local")} />Advanced: your own ComfyUI server</label>
+      </div>
+      {local && <>
+        <label className="field"><span className="field-label">ComfyUI address</span>
+          <input type="url" value={address} spellCheck={false} onChange={(event) => setAddress(event.target.value)} />
+        </label>
+        {address.trim() !== status.local.endpoint && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined || !address.trim()} onClick={() => choose("local")}>Use this address</button>}
+        <CheckRow label="ComfyUI server" status={status.local.reachable ? status.local.missing.length ? "Models missing" : "Answers" : "Not answering"} tone={status.local.reachable && !status.local.missing.length ? "pass" : "review"} />
+        {status.local.message && <p className="ready-panel-note muted">{status.local.message}.</p>}
+        {status.local.missing.length > 0 && <p className="ready-panel-note muted">Missing model files: {status.local.missing.join(", ")}</p>}
+      </>}
+      {remote && <>
+        <CheckRow label="RunPod key" status={status.remote.key_present ? "Saved" : "Not saved"} tone={status.remote.key_present ? "pass" : "muted"} />
+        <label className="field"><span className="field-label">{status.remote.key_present ? "Replace the RunPod API key" : "RunPod API key"}</span>
+          <input type="password" value={key} autoComplete="off" spellCheck={false} onChange={(event) => setKey(event.target.value)} />
+        </label>
+        {key.trim() && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => void saveKey()}>{busy === "key" ? "Saving…" : "Save key"}</button>}
+        {!status.remote.key_present && <div className="ready-panel-note muted">
+          <p>New to RunPod? <ExternalLink href={RUNPOD_SIGNUP_URL}>Create an account</ExternalLink> with this referral link. Sign up with Google, and once you add $10 RunPod gives you at least $5 of credit.</p>
+          <p><ExternalLink href={RUNPOD_KEY_URL}>Get a RunPod key</ExternalLink>. Choose Create API Key, then Restricted, and set:</p>
+          <ul className="runpod-key-scopes">
+            <li>Serverless: Read and write</li>
+            <li>Network volumes: Read and write</li>
+            <li>GPU catalogue: Read only. Everything else: None</li>
+          </ul>
+        </div>}
+        {currentUiPlatform() === "macos" && <p className="ready-panel-note muted">After you save the key, macOS asks once whether hoi4-imagegen may read it. Choose Always Allow. It asks again after each hoi4-imagegen update.</p>}
+        <p className="ready-panel-note muted">Pictures cost per second a RunPod worker runs, and stored models cost per month while they are kept. <ExternalLink href={RUNPOD_BILLING_URL}>Add credit on RunPod</ExternalLink>.</p>
+        <CheckRow label="RunPod endpoint" status={COMFY_STATE_LABELS[status.remote.state]} tone={status.remote.state === "ready" || status.remote.state === "idle" ? "pass" : status.remote.state === "error" ? "review" : "muted"} />
+        {status.remote.message && <p className="ready-panel-note muted">{status.remote.message}</p>}
+        {usd(status.remote.spent_usd) && usd(status.remote.cap_usd) && <p className="ready-panel-note muted">Spent on RunPod so far: {usd(status.remote.spent_usd)} of the {usd(status.remote.cap_usd)} cap.</p>}
+        {status.remote.key_present && status.remote.state !== "none" && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={stop}>{busy === "stop" ? "Stopping…" : "Stop RunPod work"}</button>}
+        {stopped && <p className="ready-panel-note" role="status">{stopped}</p>}
+        {status.remote.key_present && (status.remote.state === "none" || status.remote.state === "error") && <>
+          <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => void run("setup", () => imagegenComfySetup(projectRoot), setStatus)}>{busy === "setup" ? "Setting up RunPod…" : "Set up RunPod"}</button>
+          <p className="ready-panel-note muted">Creates a RunPod endpoint that keeps no worker running while it waits, so it costs nothing until a picture is made.</p>
+        </>}
+      </>}
+      {remote && (status.remote.state === "ready" || status.remote.state === "idle") && <p className="ready-panel-note" role="status">RunPod is set up. When you ask the agent for a picture, it now makes it on RunPod with this key.</p>}
+      {(local || (remote && (status.remote.state === "ready" || status.remote.state === "idle"))) && <>
+        {remote && <p className="ready-panel-note muted">A test runs one RunPod worker for up to a minute{price ? `, at ${price} per hour` : ""}. That usually costs a few cents or less.</p>}
+        <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => { setTest(undefined); void run<ComfyTest>("test", () => imagegenComfyTest(projectRoot), setTest); }}>{busy === "test" ? "Making a test picture…" : "Make a test picture"}</button>
+      </>}
+      {test?.ok && <p className="ready-panel-note" role="status">Test picture made{typeof test.seconds === "number" ? ` in ${Math.round(test.seconds)} s` : ""}.{low && high ? ` RunPod cost about ${low} to ${high}.` : ""}</p>}
+      {test && !test.ok && test.error && <p className="ready-panel-note" role="alert">{test.error.message}. {test.error.next_step}</p>}
+      {(test?.notes ?? []).map((note) => <p className="ready-panel-note muted" key={note}>{note}</p>)}
+      {remote && !status.remote.verified_on_real_runpod && <p className="ready-panel-note muted">RunPod: not tested on real RunPod yet.</p>}
+      {error && <p className="ready-panel-note" role="alert">{error}</p>}
+    </div>
+  </details>;
+}
 function readinessRow(report: ReadinessReport | null, ids: string[]): { status: string; tone: StatusTone } {
   if (!report) return { status: "Checking", tone: "info" };
   const checks = report.checks.filter((check) => ids.includes(check.id));

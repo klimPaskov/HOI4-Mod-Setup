@@ -183,6 +183,10 @@ struct FakeCli {
     doctor_echo: RefCell<String>,
     /// Replaces the `login-status` answer: (exit code, timed out, stdout).
     status_override: RefCell<Option<(Option<i32>, bool, String)>>,
+    /// The answer to `status --json` and `fallback end --json`: (exit code, stdout).
+    json_answer: RefCell<(i32, String)>,
+    /// The answers to `comfy <step>`, by step: (exit code, stdout).
+    comfy_answers: RefCell<std::collections::HashMap<String, (i32, String)>>,
 }
 
 impl FakeCli {
@@ -193,6 +197,9 @@ impl FakeCli {
             launches: RefCell::new(Vec::new()),
             doctor_echo: RefCell::new(String::new()),
             status_override: RefCell::new(None),
+            // A release without the command, like 0.4.9.
+            json_answer: RefCell::new((2, "error: unrecognized subcommand 'status'".to_owned())),
+            comfy_answers: RefCell::new(std::collections::HashMap::new()),
         }
     }
 
@@ -262,6 +269,20 @@ impl CliRunner for FakeCli {
                 },
             ),
             Some("doctor") => (0, self.doctor_echo.borrow().clone()),
+            Some("status") | Some("fallback") => self.json_answer.borrow().clone(),
+            // A release without the comfy commands answers like 0.4.9.
+            Some("config") => self
+                .comfy_answers
+                .borrow()
+                .get("config")
+                .cloned()
+                .unwrap_or((2, "error: unrecognized subcommand 'config'".to_owned())),
+            Some("comfy") => self
+                .comfy_answers
+                .borrow()
+                .get(spec.args.get(1).map(String::as_str).unwrap_or(""))
+                .cloned()
+                .unwrap_or((2, "error: unrecognized subcommand 'comfy'".to_owned())),
             other => panic!("unexpected hoi4-imagegen arguments: {other:?}"),
         };
         Ok(ProcessResult {
@@ -1619,4 +1640,414 @@ fn every_hoi4_imagegen_v0_3_backend_key_is_accepted() {
         assert!(credential_field_allowed(field), "{field}");
         assert_eq!(credential_variable(field), variable);
     }
+}
+
+#[test]
+fn status_reads_sign_in_pacing_and_a_slowdown_and_bounds_the_text() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    // A release without the command answers nothing, and the page falls back to login-status.
+    assert_eq!(imagegen.status(&cli).unwrap(), None);
+    *cli.json_answer.borrow_mut() = (
+        0,
+        format!(
+            r#"{{"schema":1,"version":"1.0.0","sign_in":{{"state":"signed_in","method":"chatgpt_login","checked_at":"2026-12-17T10:00:00Z","waiting_until":null}},"pacing":{{"limit":2,"configured":4,"learned_limit":2,"reason":"climbing back after a rate limit, step 2 of 4"}},"fallback":{{"active":true,"kind":"rate_limit","since":"2026-12-17T09:50:00Z","ends_at":null,"reason":"{}"}},"later_field":true}}"#,
+            "x".repeat(500)
+        ),
+    );
+    let status = imagegen.status(&cli).unwrap().unwrap();
+    assert_eq!(status.sign_in.state, "signed_in");
+    assert_eq!(status.pacing.as_ref().unwrap().limit, Some(2));
+    let fallback = status.fallback.as_ref().unwrap();
+    assert!(fallback.active);
+    assert_eq!(fallback.kind.as_deref(), Some("rate_limit"));
+    assert_eq!(fallback.reason.as_ref().unwrap().chars().count(), 400);
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["status".to_owned(), "--json".to_owned()]
+    );
+    // An unknown kind is dropped, an unknown sign-in state or a newer schema is not trusted.
+    *cli.json_answer.borrow_mut() = (
+        0,
+        r#"{"schema":1,"sign_in":{"state":"waiting","waiting_until":"2026-12-17T11:00:00Z"},"fallback":{"active":true,"kind":"other"}}"#.to_owned(),
+    );
+    let status = imagegen.status(&cli).unwrap().unwrap();
+    assert_eq!(
+        status.sign_in.waiting_until.as_deref(),
+        Some("2026-12-17T11:00:00Z")
+    );
+    assert_eq!(status.fallback.unwrap().kind, None);
+    for text in [
+        r#"{"schema":2,"sign_in":{"state":"signed_in"}}"#,
+        r#"{"schema":1,"sign_in":{"state":"elsewhere"}}"#,
+        "not json",
+    ] {
+        *cli.json_answer.borrow_mut() = (0, text.to_owned());
+        assert_eq!(imagegen.status(&cli).unwrap(), None, "{text}");
+    }
+}
+
+#[test]
+fn ending_a_slowdown_runs_fallback_end_and_returns_the_new_status() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    assert!(imagegen.end_fallback(&cli).is_err());
+    *cli.json_answer.borrow_mut() = (
+        0,
+        r#"{"schema":1,"sign_in":{"state":"signed_in"},"pacing":{"limit":4},"fallback":{"active":false}}"#.to_owned(),
+    );
+    let status = imagegen.end_fallback(&cli).unwrap();
+    assert!(!status.fallback.unwrap().active);
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["fallback".to_owned(), "end".to_owned(), "--json".to_owned()]
+    );
+}
+
+/// The samples hoi4-imagegen documents in docs/reference.md, "Status for other
+/// programs" (release 1.0.0 branch, 767fe11), read as Setup reads them.
+#[test]
+fn the_documented_status_samples_parse_whole() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    let sign_in = [
+        (
+            r#"{"state": "signed_in", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "signed_in",
+        ),
+        (
+            r#"{"state": "expired", "method": "chatgpt_login", "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "expired",
+        ),
+        (
+            r#"{"state": "none", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "none",
+        ),
+        (
+            r#"{"state": "revoked", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": null}"#,
+            "revoked",
+        ),
+        (
+            r#"{"state": "waiting", "method": null, "checked_at": "2026-12-10T12:00:00Z", "waiting_until": "2026-12-10T12:58:00Z"}"#,
+            "waiting",
+        ),
+    ];
+    let rate = r#""pacing": {"limit": 1, "configured": 11, "learned_limit": null, "reason": "the ChatGPT-login route is climbing back after a rate limit (http_429) at 2026-12-10T11:59:00Z: 1 request(s) at once now, doubling after each clean batch"},
+  "fallback": {"active": true, "kind": "rate_limit", "since": "2026-12-10T11:59:00Z", "ends_at": "2026-12-10T12:01:00Z", "reason": "ChatGPT rate limit (http_429). Requests wait until 2026-12-10T12:01:00Z, then climbs back from 1 at once. It can be ended early"}"#;
+    let plan = r#""pacing": {"limit": 11, "configured": 11, "learned_limit": null, "reason": null},
+  "fallback": {"active": true, "kind": "plan_limit", "since": "2026-12-10T11:30:00Z", "ends_at": "2026-12-10T16:42:00Z", "reason": "ChatGPT plan limit reached (5-hour window): resets at 2026-12-10T16:42:00Z (UTC), in 4 h 42 min. It cannot be ended early"}"#;
+    for (object, state) in sign_in {
+        for hold in [rate, plan] {
+            *cli.json_answer.borrow_mut() = (
+                0,
+                format!("{{\n  \"schema\": 1,\n  \"version\": \"0.4.9\",\n  \"sign_in\": {object},\n  {hold}\n}}\n"),
+            );
+            let status = imagegen.status(&cli).unwrap().expect(state);
+            assert_eq!(status.sign_in.state, state);
+            let fallback = status.fallback.unwrap();
+            let pacing = status.pacing.unwrap();
+            assert!(fallback.active);
+            assert_eq!(pacing.configured, Some(11));
+            if hold == rate {
+                assert_eq!(fallback.kind.as_deref(), Some("rate_limit"));
+                assert_eq!(pacing.limit, Some(1));
+                assert!(pacing
+                    .reason
+                    .unwrap()
+                    .ends_with("doubling after each clean batch"));
+                assert!(fallback.reason.unwrap().ends_with("It can be ended early"));
+            } else {
+                assert_eq!(fallback.kind.as_deref(), Some("plan_limit"));
+                assert_eq!(fallback.ends_at.as_deref(), Some("2026-12-10T16:42:00Z"));
+                assert!(fallback
+                    .reason
+                    .unwrap()
+                    .ends_with("It cannot be ended early"));
+            }
+        }
+    }
+}
+
+// ---- ComfyUI route -----------------------------------------------------------
+
+fn comfy_sample(name: &str) -> String {
+    match name {
+        "status-local-missing-models" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-local-missing-models.json")
+        }
+        "status-local-reachable" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-local-reachable.json")
+        }
+        "status-remote-none" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-remote-none.json")
+        }
+        "status-remote-ready" => {
+            include_str!("../tests/fixtures/imagegen-comfy/status-remote-ready.json")
+        }
+        "test-error" => include_str!("../tests/fixtures/imagegen-comfy/test-error.json"),
+        "test-ok" => include_str!("../tests/fixtures/imagegen-comfy/test-ok.json"),
+        other => panic!("no sample {other}"),
+    }
+    .to_owned()
+}
+
+#[test]
+fn comfy_status_reads_every_documented_sample_and_older_releases_answer_none() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    assert_eq!(imagegen.comfy_status(&cli).unwrap(), None);
+    let answer = |name: &str| {
+        cli.comfy_answers
+            .borrow_mut()
+            .insert("status".into(), (0, comfy_sample(name)));
+        imagegen.comfy_status(&cli).unwrap().expect(name)
+    };
+    let missing = answer("status-local-missing-models");
+    assert_eq!(missing.route, "local");
+    assert!(missing.local.reachable);
+    assert_eq!(
+        missing.local.missing,
+        ["checkpoints/sd_xl_base_1.0.safetensors"]
+    );
+    let reachable = answer("status-local-reachable");
+    assert!(reachable.local.reachable && reachable.local.missing.is_empty());
+    let none = answer("status-remote-none");
+    assert_eq!(
+        (none.route.as_str(), none.remote.state.as_str()),
+        ("remote", "none")
+    );
+    assert!(!none.remote.key_present && !none.local.reachable);
+    let ready = answer("status-remote-ready");
+    assert_eq!(ready.remote.state, "ready");
+    assert!(ready.remote.key_present && !ready.remote.verified_on_real_runpod);
+    assert_eq!(ready.remote.workers_running, 1);
+    assert_eq!(ready.remote.price_per_hour_usd, Some(1.1));
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["comfy".to_owned(), "status".to_owned(), "--json".to_owned()]
+    );
+    // A newer schema, an unknown route or state, or a failed run is not trusted.
+    for text in [
+        comfy_sample("status-remote-ready").replace("\"schema\": 1", "\"schema\": 2"),
+        comfy_sample("status-remote-ready")
+            .replace("\"route\": \"remote\"", "\"route\": \"cloud\""),
+        comfy_sample("status-remote-ready").replace("\"state\": \"ready\"", "\"state\": \"busy\""),
+    ] {
+        cli.comfy_answers
+            .borrow_mut()
+            .insert("status".into(), (0, text));
+        assert_eq!(imagegen.comfy_status(&cli).unwrap(), None);
+    }
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("status".into(), (1, comfy_sample("status-remote-ready")));
+    assert_eq!(imagegen.comfy_status(&cli).unwrap(), None);
+}
+
+#[test]
+fn comfy_test_reads_a_result_and_an_error_and_names_the_next_step() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("test".into(), (0, comfy_sample("test-ok")));
+    let ok = imagegen.comfy_test(&cli).unwrap();
+    assert!(ok.ok && ok.error.is_none());
+    let cost = ok.cost_estimate.unwrap();
+    assert_eq!(
+        (cost.usd_low, cost.usd_high),
+        (Some(0.002292), Some(0.013903))
+    );
+    assert_eq!(ok.notes.len(), 1);
+    // A failed test exits nonzero and still answers with its error.
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("test".into(), (1, comfy_sample("test-error")));
+    let failed = imagegen.comfy_test(&cli).unwrap();
+    assert!(!failed.ok);
+    let error = failed.error.unwrap();
+    assert_eq!(error.code, "auth_failed");
+    assert!(error.next_step.starts_with("Check the RunPod API key"));
+    // No JSON at all is an error with the CLI's own words.
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("test".into(), (1, "no route chosen".into()));
+    let message = imagegen.comfy_test(&cli).unwrap_err().to_string();
+    assert!(message.contains("no route chosen"), "{message}");
+}
+
+#[test]
+fn comfy_use_passes_the_address_as_one_argument_and_refuses_anything_else() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("use".into(), (0, String::new()));
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("status".into(), (0, comfy_sample("status-local-reachable")));
+    let status = imagegen
+        .comfy_use(&cli, "local", Some("http://192.168.1.20:8188"))
+        .unwrap();
+    assert_eq!(status.route, "local");
+    assert!(cli.arguments().contains(&vec![
+        "comfy".to_owned(),
+        "use".to_owned(),
+        "local".to_owned(),
+        "--endpoint".to_owned(),
+        "http://192.168.1.20:8188".to_owned()
+    ]));
+    imagegen.comfy_use(&cli, "remote", None).unwrap();
+    assert!(cli.arguments().contains(&vec![
+        "comfy".to_owned(),
+        "use".to_owned(),
+        "remote".to_owned()
+    ]));
+    let launches = cli.arguments().len();
+    for endpoint in [
+        "--help",
+        "ftp://host:21",
+        "http://user:pw@host:8188",
+        "http://host:8188 --other",
+        "not a url",
+    ] {
+        assert!(
+            imagegen.comfy_use(&cli, "local", Some(endpoint)).is_err(),
+            "{endpoint}"
+        );
+    }
+    assert!(imagegen.comfy_use(&cli, "cloud", None).is_err());
+    assert_eq!(
+        cli.arguments().len(),
+        launches,
+        "nothing ran for a refused input"
+    );
+    // A failed step reports the CLI's words.
+    cli.comfy_answers
+        .borrow_mut()
+        .insert("setup".into(), (1, "RunPod refused the API key".into()));
+    let message = imagegen.comfy_setup(&cli).unwrap_err().to_string();
+    assert!(message.contains("RunPod refused the API key"), "{message}");
+}
+
+#[test]
+fn comfy_stop_reports_cancelled_jobs_and_a_failure_with_its_message() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers.borrow_mut().insert(
+        "stop".into(),
+        (
+            0,
+            r#"{"schema":1,"ok":true,"cancelled":["job-1"],"failed":[],"workers_running":0}"#
+                .into(),
+        ),
+    );
+    let stopped = imagegen.comfy_stop(&cli).unwrap();
+    assert!(stopped.ok);
+    assert_eq!(stopped.cancelled, ["job-1"]);
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &vec!["comfy".to_owned(), "stop".to_owned(), "--json".to_owned()]
+    );
+    // A failed stop exits 1 and still answers. Its error may be an object or a string.
+    for error in [
+        r#"{"code":"runpod_unreachable","message":"RunPod did not answer","next_step":"Try again"}"#,
+        r#""RunPod did not answer""#,
+    ] {
+        cli.comfy_answers.borrow_mut().insert(
+            "stop".into(),
+            (1, format!(r#"{{"schema":1,"ok":false,"cancelled":[],"failed":[{{"id":"job-2","code":"cancel_refused"}}],"workers_running":1,"error":{error}}}"#)),
+        );
+        let failed = imagegen.comfy_stop(&cli).unwrap();
+        assert!(!failed.ok);
+        assert_eq!(
+            (
+                failed.failed[0].id.as_str(),
+                failed.failed[0].message.as_str()
+            ),
+            ("job-2", "")
+        );
+        assert_eq!(failed.error.unwrap().message, "RunPod did not answer");
+    }
+    // A spend and a cap in the status are read when present.
+    cli.comfy_answers.borrow_mut().insert(
+        "status".into(),
+        (
+            0,
+            comfy_sample("status-remote-ready").replace(
+                "\"price_per_hour_usd\": 1.1,",
+                "\"price_per_hour_usd\": 1.1, \"spent_usd\": 0.25, \"cap_usd\": 1.0,",
+            ),
+        ),
+    );
+    let status = imagegen.comfy_status(&cli).unwrap().unwrap();
+    assert_eq!(
+        (status.remote.spent_usd, status.remote.cap_usd),
+        (Some(0.25), Some(1.0))
+    );
+}
+
+#[test]
+fn a_failed_stop_with_only_failed_jobs_is_still_read() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers.borrow_mut().insert(
+        "stop".into(),
+        (1, r#"{"schema":1,"ok":false,"cancelled":["job-1"],"failed":[{"id":"job-2","code":"cancel_refused","message":"RunPod kept job-2 running"}],"workers_running":1}"#.into()),
+    );
+    let stop = imagegen.comfy_stop(&cli).unwrap();
+    assert!(!stop.ok && stop.error.is_none());
+    assert_eq!(stop.failed[0].message, "RunPod kept job-2 running");
+}
+
+#[test]
+fn allowing_the_setup_keychain_runs_config_set_and_refuses_a_wrong_answer() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers.borrow_mut().insert(
+        "config".into(),
+        (
+            0,
+            r#"{"schema":1,"ok":true,"setting":"setup-keychain","value":"on","source":"settings"}"#
+                .into(),
+        ),
+    );
+    let setting = imagegen.allow_setup_keychain(&cli).unwrap();
+    assert_eq!(
+        (setting.value.as_str(), setting.source.as_str()),
+        ("on", "settings")
+    );
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &["config", "set", "setup-keychain", "on", "--json"]
+            .map(str::to_owned)
+            .to_vec()
+    );
+    cli.comfy_answers.borrow_mut().insert(
+        "config".into(),
+        (1, r#"{"schema":1,"ok":false,"error":{"code":"bad_setting","message":"unknown setting","next_step":""}}"#.into()),
+    );
+    assert!(imagegen.allow_setup_keychain(&cli).is_err());
+    // A release without the config command fails with its own words.
+    cli.comfy_answers.borrow_mut().remove("config");
+    let message = imagegen.allow_setup_keychain(&cli).unwrap_err().to_string();
+    assert!(message.contains("unrecognized subcommand"), "{message}");
 }

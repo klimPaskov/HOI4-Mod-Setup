@@ -2,9 +2,9 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
-import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
@@ -14,7 +14,7 @@ vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvi
 
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn() };
+  return { ...actual, applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), checkProjectLocation: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn(), openThirdPartyLicensesResult: vi.fn() };
 });
 
 // jsdom has no canvas; the context image rendering is exercised in images.test.ts.
@@ -56,6 +56,7 @@ beforeEach(() => {
   vi.mocked(buildMaintenancePlanResult).mockResolvedValue({ value: null, error: "Plan fixture stopped." });
   vi.mocked(startCodexLogin).mockResolvedValue(null);
   vi.mocked(suggestProjectPaths).mockResolvedValue(null);
+  vi.mocked(checkProjectLocation).mockResolvedValue({ value: { project_exists: false, launcher_descriptor_exists: false, parent_exists: true, parent: "C:/mods" } });
   vi.mocked(waitForCodexLoginResult).mockResolvedValue({ value: null });
   vi.mocked(checkForAppUpdate).mockResolvedValue({ value: null });
   vi.mocked(installAppUpdate).mockResolvedValue({ value: undefined });
@@ -668,19 +669,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       label: "Saving file 1 of 2",
     });
   });
-  it("shows and automatically installs an available signed update on startup", async () => {
-    enableTauriRuntime();
-    vi.mocked(checkForAppUpdate).mockResolvedValue({
-      value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
-    });
-
-    render(<App />);
-
-    expect(await screen.findByText("Installing version 0.2.0…")).toBeInTheDocument();
-    await waitFor(() => expect(installAppUpdate).toHaveBeenCalledTimes(1));
-  });
-
-  it("does not start duplicate startup update installs", async () => {
+  it("offers an available signed update and installs it only when asked", async () => {
     enableTauriRuntime();
     vi.mocked(checkForAppUpdate).mockResolvedValue({
       value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
@@ -688,7 +677,55 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     render(<StrictMode><App /></StrictMode>);
 
+    expect(await screen.findByText("Version 0.2.0 is available.")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(installAppUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    expect(await screen.findByText(/Installing version 0\.2\.0\. The app restarts when it is done/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Update now" })).not.toBeInTheDocument();
     await waitFor(() => expect(installAppUpdate).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps Update now off while a step runs, because installing restarts the app", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkForAppUpdate).mockResolvedValue({
+      value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
+    });
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity },
+      screen: "update", projectPathsOverridden: true,
+    };
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "descriptor.name", category: "descriptor", label: "Name", value: "Example", status: "accepted", confidence: 1, evidencePath: "descriptor.mod", evidenceExcerpt: "name=\"Example\"" }],
+      scanId: "update-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-15T00:00:00Z",
+    } as never);
+    let finish: ((response: Awaited<ReturnType<typeof runCodexAnalysisResult>>) => void) | undefined;
+    vi.mocked(runCodexAnalysisResult).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Update now" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan the project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run Codex reanalysis" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Update now" })).toBeDisabled();
+      expect(document.querySelector(".app-update-message")).toHaveTextContent("Version 0.2.0 is available. Update after the current step finishes.");
+    });
+    await act(async () => finish?.({ value: null, error: "stopped" } as never));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Update now" })).toBeEnabled());
+    expect(installAppUpdate).not.toHaveBeenCalled();
+  });
+
+  it("puts an update off for this session with Later", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkForAppUpdate).mockResolvedValue({
+      value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
+    });
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Later" }));
+    expect(screen.queryByText("Version 0.2.0 is available.")).not.toBeInTheDocument();
+    expect(installAppUpdate).not.toHaveBeenCalled();
   });
 
   it("does not interrupt setup when the background update check is offline", async () => {
@@ -741,6 +778,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(installAppUpdate).mockResolvedValue({ value: null, error: "signature rejected" });
 
     render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Update now" }));
     expect(await screen.findByText("Update failed. Try again.")).toBeInTheDocument();
     expect(installAppUpdate).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Retry update" })).toBeEnabled();
@@ -1226,6 +1264,30 @@ describe("HOI4 Agentic Setup wizard", () => {
       const future = screen.getByRole("switch", { name: /Future Windows workflow/ });
       expect(future).toBeDisabled();
       expect(screen.getByText("Not available on this computer")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, "userAgent", { configurable: true, value: originalUserAgent });
+    }
+  });
+
+  it("tells an Intel Mac that Agent Tools and 3D need Apple silicon", () => {
+    // The core drops the macOS route of these components on an Intel Mac, so the
+    // preview lists only Windows and Linux for them.
+    expect(unavailableHereSentence("workflow.3d", "macos")).toBe("Needs a Mac with Apple silicon.");
+    expect(unavailableHereSentence("mcp.hoi4_agent_tools", "macos")).toBe("Needs a Mac with Apple silicon.");
+    expect(unavailableHereSentence("workflow.3d", "linux")).toBe("Not available on this computer.");
+    expect(unavailableHereSentence("workflow.super_events", "macos")).toBe("Not available on this computer.");
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)" });
+    try {
+      const mesh = {
+        id: "workflow.3d", display_name: "3D models workflow", description: "Blender and the HOI4 mesh tools", category: "workflow", optional: true,
+        platforms: ["windows", "linux"], source: { kind: "tree", path: ".tools/3d_pipeline" }, destination: { path: ".tools/3d_pipeline/", ownership: "managed" },
+        dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [],
+        update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true },
+      };
+      render(<Workflows state={{ aiProvider: "codex", meshSelected: false, superEventsSelected: false, selectedComponents: [], manifestPreview: { components: [mesh] } } as unknown as WizardState} update={vi.fn()} />);
+      expect(screen.getByRole("switch", { name: /3D models workflow/ })).toBeDisabled();
+      expect(screen.getByText("Needs a Mac with Apple silicon.")).toBeInTheDocument();
     } finally {
       Object.defineProperty(navigator, "userAgent", { configurable: true, value: originalUserAgent });
     }
@@ -2320,6 +2382,32 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(within(review).queryByText("descriptor_tags")).not.toBeInTheDocument();
   });
 
+  it("stops a project folder named differently from the project ID on the identity screen and offers the matching folder", async () => {
+    enableTauriRuntime();
+    const analysis = { ...semanticAnalysisFixture(), analysis_id: "analysis-leaf", component_recommendations: [] };
+    const record = { engine: "codex_app_server", auth_mode: "chatgpt", provider: "codex", model: "gpt-5.6-luna", analysis_id: "analysis-leaf", schema_version: "1.0.0", input_sha256: "a".repeat(64), output_sha256: "b".repeat(64), confirmed_fields: [], confirmed_at: "" };
+    vi.mocked(runCodexAnalysisResult).mockResolvedValue({ value: { analysis, record } as unknown as CodexAnalysisResult });
+    vi.mocked(confirmCodexAnalysis).mockResolvedValue({ ...record, confirmed_fields: analysis.proposals.map((proposal) => proposal.key), confirmed_at: "2026-10-03T00:00:00Z" } as never);
+
+    await renderAuthenticatedApp();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An alternate-history military mod." } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("10 suggested values");
+
+    // The installer creates the folder under the project ID, so another name would only fail at install time.
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/Paths Mod \u00fc" } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getAllByText(/The project folder must be named iron_dawn/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use C:/mods/iron_dawn" }));
+    expect(screen.getByLabelText("Project folder")).toHaveValue("C:/mods/iron_dawn");
+    expect(screen.queryByText(/The project folder must be named/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
+  });
+
   it("keeps edited suggestions and paths confirmable without rerunning analysis", async () => {
     enableTauriRuntime();
     const analysis = {
@@ -2353,9 +2441,26 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(within(summary).getByRole("heading", { name: "Iron Dawn Reforged" })).toBeInTheDocument();
     // No mod folder was found in this test, so the user picks a location first.
     expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
-    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
-    expect(within(summary).getByText("C:/mods/iron_dawn")).toBeInTheDocument();
+    const modId = within(summary).getByText("Project ID").parentElement!.querySelector("code")!.textContent;
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/mods/${modId}` } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
+    expect(within(summary).getByText(`C:/mods/${modId}`)).toBeInTheDocument();
+    // A typed folder that already exists is reported here, not at the last step.
+    vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: true, launcher_descriptor_exists: false, parent_exists: true, parent: "C:/mods" } });
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/taken" } });
+    expect((await screen.findAllByText(/A folder already exists there/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    // A folder whose parent is missing says which folder is missing.
+    vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: false, launcher_descriptor_exists: false, parent_exists: false, parent: "C:/missing" } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/missing/${modId}.mod` } });
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/missing/${modId}` } });
+    expect((await screen.findAllByText(/The folder C:\/missing does not exist/)).length).toBeGreaterThan(0);
+    // A launcher file named for another mod is refused as you type.
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/mods/${modId}` } });
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/other.mod" } });
+    expect((await screen.findAllByText(/The launcher file must be named/)).length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled());
     // One click confirms the edited suggestions and moves on.
     expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
@@ -2366,8 +2471,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await screen.findByRole("heading", { name: "Coding environments" });
 
     const edits = [
-      { label: "Project folder", field: "projectRoot", value: "C:/mods/iron_dawn_reforged" },
-      { label: "Launcher descriptor path", field: "launcherDescriptorPath", value: "C:/mods/iron_dawn_reforged.mod", disclosure: "Launcher file location" },
+      { label: "Project folder", field: "projectRoot", value: "C:\\mods\\iron_dawn_reforged" },
       { label: "Author", field: "author", value: "Mod team", disclosure: "Advanced project metadata" },
     ];
     for (const [index, edit] of edits.entries()) {
@@ -2375,7 +2479,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       await screen.findByRole("heading", { name: "Project identity" });
       if (edit.disclosure) fireEvent.click(screen.getByText(edit.disclosure));
       fireEvent.change(screen.getByLabelText(edit.label), { target: { value: edit.value } });
-      for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview).toBeDisabled();
+      for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview, `edit ${index} ${edit.label}`).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
       await screen.findByRole("heading", { name: "Coding environments" });
       await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(index + 2));
@@ -2551,6 +2655,15 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("link", { name: /Project on GitHub/i }));
 
     await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://github.com/klimPaskov/HOI4-Mod-Setup"));
+  });
+
+  it("opens the installed third-party licence texts from the sidebar", async () => {
+    enableTauriRuntime();
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("link", { name: "Third-party licences" }));
+
+    await waitFor(() => expect(openThirdPartyLicensesResult).toHaveBeenCalledTimes(1));
   });
 
   it("offers the Discord link in the footer through the desktop browser bridge", async () => {

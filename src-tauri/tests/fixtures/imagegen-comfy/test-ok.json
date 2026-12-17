@@ -1,0 +1,21 @@
+{
+  "cost_estimate": {
+    "basis": "RunPod bills worker seconds at its published price for the endpoint's GPU pool (read from RunPod's catalogue by comfy setup). The low figure counts the run only, the high one adds the wait, which holds a cold start. The bill on RunPod is the real cost",
+    "price_per_hour_usd": 1.1,
+    "seconds_running": 7.5,
+    "seconds_waiting": 38.0,
+    "usd_high": 0.013903,
+    "usd_low": 0.002292
+  },
+  "error": null,
+  "notes": [
+    "waited 38 s for a RunPod worker (a cold start when no worker was up)"
+  ],
+  "ok": true,
+  "picture": "last-test.png",
+  "picture_bytes": 67,
+  "route": "remote",
+  "schema": 1,
+  "seconds": 1.0,
+  "verified_on_real_runpod": false
+}
