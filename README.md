@@ -46,7 +46,7 @@ Shows every change before writing it, can undo a setup that stops part way, and 
 remove its setup later.
 
 - Windows: [`.exe` installer](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-windows-x64-setup.exe)
-- Mac: [Apple silicon `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-arm64.dmg) · [Intel `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-x64.dmg) (on an Intel Mac, HOI4 Agent Tools and the 3D workflow are not available yet)
+- Mac: [Apple silicon `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-arm64.dmg) · [Intel `.dmg`](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-x64.dmg) (HOI4 Agent Tools and the 3D workflow need Apple silicon)
 - Linux: [AppImage](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb) ([Linux guide](docs/LINUX.md))
 
 > [!IMPORTANT]
@@ -94,7 +94,8 @@ What each system gets:
 | HOI4 Live Tools (experimental) | Yes | Yes | No |
 | 3D models workflow | Yes | Apple silicon | Yes |
 
-An unavailable item shows as "Not available on this computer" and never blocks the rest of the setup.
+An item this computer cannot run says why ("Not available on this computer", or on an Intel Mac "Needs a Mac
+with Apple silicon") and never blocks the rest of the setup.
 
 ## Web edition (lightweight)
 
