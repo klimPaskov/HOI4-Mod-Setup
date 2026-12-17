@@ -1265,7 +1265,10 @@ try {
         if (latest) result.failureJournal = JSON.stringify({ state: latest.state, error: latest.error, last_checkpoint: latest.last_checkpoint, kind: latest.transaction_kind }).slice(0, 4000);
       } catch { /* best effort */ }
       // The app's own diagnostics name the tool that failed, which the screen text only points to.
-      try { result.failureDiagnostics = (await readFile(join(profile, "data", "hoi4-mod-setup", "logs", "diagnostics.log"), "utf8")).slice(-6000); } catch { /* best effort */ }
+      // Linux keeps it under the app id, Windows under the product name.
+      for (const folder of ["hoi4-mod-setup", "HOI4 Mod Setup"]) {
+        try { result.failureDiagnostics = (await readFile(join(profile, "data", folder, "logs", "diagnostics.log"), "utf8")).slice(-6000); break; } catch { /* best effort */ }
+      }
       throw error;
     }
   });
