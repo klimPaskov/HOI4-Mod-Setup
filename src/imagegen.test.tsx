@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImagegenComfyPanel, ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
-import { imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential, openExternalUrlResult } from "./lib/tauri";
+import { imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential, openExternalUrlResult } from "./lib/tauri";
 import type { ComfyStatus, ComfyTest } from "./lib/tauri";
 import remoteNone from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-none.json";
 import remoteReady from "../src-tauri/tests/fixtures/imagegen-comfy/status-remote-ready.json";
@@ -14,7 +14,7 @@ import type { ImageGenerationProviderDefinition } from "./types";
 vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvidia/nemotron-3-super-120b-a12b:free" } }));
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn(), imagegenComfyStatus: vi.fn(async () => ({ value: null })), imagegenComfyUse: vi.fn(), imagegenComfySetup: vi.fn(), imagegenComfyTest: vi.fn(), imagegenComfyStop: vi.fn(), storeImageGenerationCredential: vi.fn(), openExternalUrlResult: vi.fn(async () => ({ value: undefined })) };
+  return { ...actual, isTauriRuntime: () => true, imagegenSignIn: vi.fn(), imagegenSignInStatus: vi.fn(), imagegenLoginRiskNote: vi.fn(), imagegenStatus: vi.fn(async () => ({ value: null })), imagegenEndFallback: vi.fn(), imagegenComfyStatus: vi.fn(async () => ({ value: null })), imagegenComfyUse: vi.fn(), imagegenComfySetup: vi.fn(), imagegenComfyTest: vi.fn(), imagegenComfyStop: vi.fn(), imagegenAllowSetupKeychain: vi.fn(async () => ({ value: { schema: 1, ok: true, setting: "setup-keychain", value: "on", source: "settings" } })), storeImageGenerationCredential: vi.fn(), openExternalUrlResult: vi.fn(async () => ({ value: undefined })) };
 });
 
 afterEach(() => {
@@ -190,6 +190,42 @@ describe("hoi4-imagegen ComfyUI route", () => {
     render(<ImagegenComfyPanel projectRoot="C:/mods/ready" />);
     expect(await screen.findByText("RunPod is set up. When you ask the agent for a picture, it now makes it on RunPod with this key.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Get a RunPod key" })).not.toBeInTheDocument();
+  });
+
+  it("lists RunPod first, your own server second as an advanced choice, and chooses neither in advance", async () => {
+    // A fresh install reports route none even while a local server answers.
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: { ...none, route: "none", local: { ...none.local, reachable: true } } });
+    render(<ImagegenComfyPanel projectRoot="C:/mods/fresh" />);
+    const radios = await screen.findAllByRole("radio");
+    expect(radios.map((radio) => radio.closest("label")?.textContent)).toEqual(["ComfyUI on RunPod, paid per second of use", "Advanced: your own ComfyUI server"]);
+    for (const radio of radios) expect(radio).not.toBeChecked();
+    expect(imagegenComfyUse).not.toHaveBeenCalled();
+  });
+
+  it("on a Mac lets hoi4-imagegen read the saved key and says macOS asks once", async () => {
+    const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
+    try {
+      vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: none });
+      vi.mocked(storeImageGenerationCredential).mockResolvedValue({ reference: "credential://image_generation_api_key/hoi4_imagegen_runpod_api_key" } as never);
+      render(<ImagegenComfyPanel projectRoot="C:/mods/mac" />);
+      expect(await screen.findByText(/macOS asks once whether hoi4-imagegen may read it. Choose Always Allow/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("RunPod API key"), { target: { value: "rp_test_key" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+      await waitFor(() => expect(imagegenAllowSetupKeychain).toHaveBeenCalledWith("C:/mods/mac"));
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
+  it("does not touch the keychain setting off a Mac", async () => {
+    vi.mocked(imagegenComfyStatus).mockResolvedValue({ value: none });
+    vi.mocked(storeImageGenerationCredential).mockResolvedValue({ reference: "credential://image_generation_api_key/hoi4_imagegen_runpod_api_key" } as never);
+    render(<ImagegenComfyPanel projectRoot="C:/mods/win" />);
+    fireEvent.change(await screen.findByLabelText("RunPod API key"), { target: { value: "rp_test_key" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(storeImageGenerationCredential).toHaveBeenCalled());
+    expect(imagegenAllowSetupKeychain).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Choose Always Allow/)).not.toBeInTheDocument();
   });
 
   it("shows nothing for a release without the comfy commands", async () => {

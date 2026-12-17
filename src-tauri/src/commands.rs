@@ -1160,6 +1160,7 @@ pub fn run() {
             imagegen_comfy_setup,
             imagegen_comfy_test,
             imagegen_comfy_stop,
+            imagegen_allow_setup_keychain,
             imagegen_sign_in,
             imagegen_login_risk_note,
             imagegen_doctor,
@@ -1623,6 +1624,19 @@ async fn imagegen_comfy_test(
     run_blocking_command("imagegen-comfy-test", move || {
         installed_imagegen(&project_root)?
             .comfy_test(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// On macOS, let hoi4-imagegen read the keys saved in Setup (it asks macOS once).
+#[tauri::command(async)]
+async fn imagegen_allow_setup_keychain(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ImagegenSetting, String> {
+    run_blocking_command("imagegen-allow-setup-keychain", move || {
+        installed_imagegen(&project_root)?
+            .allow_setup_keychain(&crate::imagegen::OsCliRunner)
             .map_err(command_error)
     })
     .await

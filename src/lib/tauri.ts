@@ -87,6 +87,7 @@ interface TauriCommandMap {
   imagegen_comfy_setup: { args: { projectRoot: string }; result: ComfyStatus };
   imagegen_comfy_test: { args: { projectRoot: string }; result: ComfyTest };
   imagegen_comfy_stop: { args: { projectRoot: string }; result: ComfyStop };
+  imagegen_allow_setup_keychain: { args: { projectRoot: string }; result: { schema: number; ok: boolean; setting: string; value: string; source: string } };
   imagegen_login_risk_note: { args: { projectRoot: string }; result: string };
   imagegen_sign_in: { args: { projectRoot: string }; result: ImagegenSignInStatus };
   imagegen_doctor: { args: { projectRoot: string }; result: string };
@@ -344,6 +345,10 @@ export interface ComfyStop {
 
 export async function imagegenComfyStop(projectRoot: string): Promise<CommandResult<ComfyStop>> {
   return invokeCommandResult("imagegen_comfy_stop", { projectRoot });
+}
+
+export async function imagegenAllowSetupKeychain(projectRoot: string): Promise<CommandResult<{ schema: number; ok: boolean; setting: string; value: string; source: string }>> {
+  return invokeCommandResult("imagegen_allow_setup_keychain", { projectRoot });
 }
 
 export async function imagegenComfyTest(projectRoot: string): Promise<CommandResult<ComfyTest>> {

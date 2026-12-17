@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult } from "./lib/tauri";
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
@@ -4707,6 +4707,11 @@ export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
       const saved = await storeImageGenerationCredential("hoi4_imagegen", "runpod_api_key", key.trim());
       if (!saved) { setError("The key could not be saved in this computer's credential store."); return; }
       setKey("");
+      // macOS lets hoi4-imagegen read Setup's keychain items only once this is on.
+      if (currentUiPlatform() === "macos") {
+        const allowed = await imagegenAllowSetupKeychain(projectRoot);
+        if (allowed.error) setError(`The key is saved, but hoi4-imagegen could not be allowed to read it: ${allowed.error}`);
+      }
       const result = await imagegenComfyStatus(projectRoot);
       if (result.value) setStatus(result.value);
     } finally {
@@ -4727,11 +4732,11 @@ export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
   const low = usd(cost?.usd_low);
   const high = usd(cost?.usd_high);
   return <details className="imagegen-comfy" open={status.route !== "none"}>
-    <summary>Use your own ComfyUI or RunPod</summary>
+    <summary>Make pictures with ComfyUI on RunPod</summary>
     <div className="ready-check-list">
       <div className="radio-group" role="radiogroup" aria-label="ComfyUI server">
-        <label className="radio-row"><input type="radio" name="comfy-route" checked={local} disabled={busy !== undefined} onChange={() => choose("local")} />ComfyUI on this computer or your network</label>
         <label className="radio-row"><input type="radio" name="comfy-route" checked={remote} disabled={busy !== undefined} onChange={() => choose("remote")} />ComfyUI on RunPod, paid per second of use</label>
+        <label className="radio-row"><input type="radio" name="comfy-route" checked={local} disabled={busy !== undefined} onChange={() => choose("local")} />Advanced: your own ComfyUI server</label>
       </div>
       {local && <>
         <label className="field"><span className="field-label">ComfyUI address</span>
@@ -4756,6 +4761,7 @@ export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
             <li>GPU catalogue: Read only. Everything else: None</li>
           </ul>
         </div>}
+        {currentUiPlatform() === "macos" && <p className="ready-panel-note muted">After you save the key, macOS asks once whether hoi4-imagegen may read it. Choose Always Allow. It asks again after each hoi4-imagegen update.</p>}
         <p className="ready-panel-note muted">Pictures cost per second a RunPod worker runs, and stored models cost per month while they are kept. <ExternalLink href={RUNPOD_BILLING_URL}>Add credit on RunPod</ExternalLink>.</p>
         <CheckRow label="RunPod endpoint" status={COMFY_STATE_LABELS[status.remote.state]} tone={status.remote.state === "ready" || status.remote.state === "idle" ? "pass" : status.remote.state === "error" ? "review" : "muted"} />
         {status.remote.message && <p className="ready-panel-note muted">{status.remote.message}</p>}

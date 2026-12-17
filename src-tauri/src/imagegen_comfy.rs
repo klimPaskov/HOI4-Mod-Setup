@@ -361,3 +361,47 @@ impl InstalledImagegen {
         ComfyStop::parse(&result).ok_or_else(|| failure("comfy stop", &result))
     }
 }
+
+/// `config set setup-keychain on --json`: on macOS hoi4-imagegen reads the keys
+/// saved in Setup only once this is on, because macOS asks the user first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImagegenSetting {
+    pub schema: u32,
+    pub ok: bool,
+    #[serde(default)]
+    pub setting: String,
+    #[serde(default)]
+    pub value: String,
+    /// `env`, `settings` or `default`. An environment variable wins.
+    #[serde(default)]
+    pub source: String,
+}
+
+impl InstalledImagegen {
+    /// Let hoi4-imagegen, and the agent's MCP server, read the keys saved in
+    /// Setup's credential store on macOS. Returns the setting now in force.
+    pub fn allow_setup_keychain(
+        &self,
+        runner: &dyn CliRunner,
+    ) -> Result<ImagegenSetting, AppError> {
+        let spec = self.spec(
+            &["config", "set", "setup-keychain", "on", "--json"],
+            STATUS_TIMEOUT_SECONDS,
+            Vec::new(),
+        )?;
+        let result = runner.run(&spec, None)?;
+        let setting = (result.status_code == Some(0))
+            .then(|| json_answer(&result))
+            .flatten()
+            .and_then(|value| serde_json::from_value::<ImagegenSetting>(value).ok())
+            .filter(|setting| {
+                setting.schema == SCHEMA && setting.ok && setting.setting == "setup-keychain"
+            })
+            .ok_or_else(|| failure("config set setup-keychain", &result))?;
+        Ok(ImagegenSetting {
+            value: bound(&setting.value),
+            source: bound(&setting.source),
+            ..setting
+        })
+    }
+}

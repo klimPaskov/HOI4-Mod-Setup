@@ -271,6 +271,12 @@ impl CliRunner for FakeCli {
             Some("doctor") => (0, self.doctor_echo.borrow().clone()),
             Some("status") | Some("fallback") => self.json_answer.borrow().clone(),
             // A release without the comfy commands answers like 0.4.9.
+            Some("config") => self
+                .comfy_answers
+                .borrow()
+                .get("config")
+                .cloned()
+                .unwrap_or((2, "error: unrecognized subcommand 'config'".to_owned())),
             Some("comfy") => self
                 .comfy_answers
                 .borrow()
@@ -2008,4 +2014,40 @@ fn a_failed_stop_with_only_failed_jobs_is_still_read() {
     let stop = imagegen.comfy_stop(&cli).unwrap();
     assert!(!stop.ok && stop.error.is_none());
     assert_eq!(stop.failed[0].message, "RunPod kept job-2 running");
+}
+
+#[test]
+fn allowing_the_setup_keychain_runs_config_set_and_refuses_a_wrong_answer() {
+    let dir = project();
+    let root = root(&dir);
+    let imagegen = installed(&root);
+    let cli = FakeCli::reporting("0.2.0");
+    cli.comfy_answers.borrow_mut().insert(
+        "config".into(),
+        (
+            0,
+            r#"{"schema":1,"ok":true,"setting":"setup-keychain","value":"on","source":"settings"}"#
+                .into(),
+        ),
+    );
+    let setting = imagegen.allow_setup_keychain(&cli).unwrap();
+    assert_eq!(
+        (setting.value.as_str(), setting.source.as_str()),
+        ("on", "settings")
+    );
+    assert_eq!(
+        cli.arguments().last().unwrap(),
+        &["config", "set", "setup-keychain", "on", "--json"]
+            .map(str::to_owned)
+            .to_vec()
+    );
+    cli.comfy_answers.borrow_mut().insert(
+        "config".into(),
+        (1, r#"{"schema":1,"ok":false,"error":{"code":"bad_setting","message":"unknown setting","next_step":""}}"#.into()),
+    );
+    assert!(imagegen.allow_setup_keychain(&cli).is_err());
+    // A release without the config command fails with its own words.
+    cli.comfy_answers.borrow_mut().remove("config");
+    let message = imagegen.allow_setup_keychain(&cli).unwrap_err().to_string();
+    assert!(message.contains("unrecognized subcommand"), "{message}");
 }
