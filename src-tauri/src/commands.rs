@@ -2611,7 +2611,9 @@ fn check_project_location_paths(
     if path_has_link_component(root)
         || (!launcher.as_os_str().is_empty() && path_has_link_component(launcher))
     {
-        return Err("The folder contains a symlink or junction, which Setup does not follow.".into());
+        return Err(
+            "The folder contains a symlink or junction, which Setup does not follow.".into(),
+        );
     }
     let parent = root
         .parent()
@@ -11723,10 +11725,18 @@ developer_instructions = "Work on the named files."
         let dir = tempfile::tempdir().unwrap();
         let existing = dir.path().join("mod_one");
         std::fs::create_dir(&existing).unwrap();
-        let found = check_project_location_paths(existing.to_str().unwrap(), dir.path().join("mod_one.mod").to_str().unwrap()).unwrap();
+        let found = check_project_location_paths(
+            existing.to_str().unwrap(),
+            dir.path().join("mod_one.mod").to_str().unwrap(),
+        )
+        .unwrap();
         assert!(found.project_exists && found.parent_exists && !found.launcher_descriptor_exists);
         let fresh = dir.path().join("mod_two");
-        let fresh_check = check_project_location_paths(fresh.to_str().unwrap(), dir.path().join("mod_two.mod").to_str().unwrap()).unwrap();
+        let fresh_check = check_project_location_paths(
+            fresh.to_str().unwrap(),
+            dir.path().join("mod_two.mod").to_str().unwrap(),
+        )
+        .unwrap();
         assert!(!fresh_check.project_exists && fresh_check.parent_exists);
         let orphan = dir.path().join("missing_parent").join("mod_three");
         let orphan_check = check_project_location_paths(orphan.to_str().unwrap(), "").unwrap();
@@ -11736,7 +11746,9 @@ developer_instructions = "Work on the named files."
 
     #[test]
     fn a_scan_mismatch_tells_the_user_to_import_or_pick_a_new_folder() {
-        let message = planning_user_message(AppError::PathSecurity("project plan is not bound to the latest scan of this root".into()));
+        let message = planning_user_message(AppError::PathSecurity(
+            "project plan is not bound to the latest scan of this root".into(),
+        ));
         assert!(message.contains("Import existing mod"));
         assert!(!message.contains("changed or is not safe"));
     }
