@@ -82,7 +82,7 @@ After setup, the kit's [first-run guide](https://github.com/klimPaskov/Agentic-H
 shows how to check that your agent works.
 
 > [!TIP]
-> The app looks for a new version each time it starts and installs it by itself.
+> The app looks for a new version each time it starts and tells you when one is out. Choose **Update now** to install it (the app restarts) or **Later**. It never updates while an install or repair is running.
 
 What each system gets:
 

@@ -299,8 +299,10 @@ stays in place, including `descriptor.mod`, the launcher file, `thumbnail.png`,
 `README.md`, and any documents or images you added through the app, which are
 left as they are and no longer managed. Removal needs no AI assistant.
 
-The app checks for updates when it opens and installs a newer signed version
-automatically. If an update fails, you can keep using the app and retry.
+The app checks for updates when it opens. When a newer signed version is out,
+the title bar says so with **Update now** and **Later**. Update now installs it
+and restarts the app, so it waits until a running install, repair or update has
+finished. If an update fails, you can keep using the app and retry.
 
 ## Existing mods: import, reimport, update
 
