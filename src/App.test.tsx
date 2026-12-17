@@ -668,19 +668,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       label: "Saving file 1 of 2",
     });
   });
-  it("shows and automatically installs an available signed update on startup", async () => {
-    enableTauriRuntime();
-    vi.mocked(checkForAppUpdate).mockResolvedValue({
-      value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
-    });
-
-    render(<App />);
-
-    expect(await screen.findByText("Installing version 0.2.0…")).toBeInTheDocument();
-    await waitFor(() => expect(installAppUpdate).toHaveBeenCalledTimes(1));
-  });
-
-  it("does not start duplicate startup update installs", async () => {
+  it("offers an available signed update and installs it only when asked", async () => {
     enableTauriRuntime();
     vi.mocked(checkForAppUpdate).mockResolvedValue({
       value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
@@ -688,7 +676,55 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     render(<StrictMode><App /></StrictMode>);
 
+    expect(await screen.findByText("Version 0.2.0 is available.")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(installAppUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }));
+    expect(await screen.findByText(/Installing version 0\.2\.0\. The app restarts when it is done/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Update now" })).not.toBeInTheDocument();
     await waitFor(() => expect(installAppUpdate).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps Update now off while a step runs, because installing restarts the app", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkForAppUpdate).mockResolvedValue({
+      value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
+    });
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity },
+      screen: "update", projectPathsOverridden: true,
+    };
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "descriptor.name", category: "descriptor", label: "Name", value: "Example", status: "accepted", confidence: 1, evidencePath: "descriptor.mod", evidenceExcerpt: "name=\"Example\"" }],
+      scanId: "update-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-15T00:00:00Z",
+    } as never);
+    let finish: ((response: Awaited<ReturnType<typeof runCodexAnalysisResult>>) => void) | undefined;
+    vi.mocked(runCodexAnalysisResult).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Update now" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan the project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run Codex reanalysis" }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Update now" })).toBeDisabled();
+      expect(document.querySelector(".app-update-message")).toHaveTextContent("Version 0.2.0 is available. Update after the current step finishes.");
+    });
+    await act(async () => finish?.({ value: null, error: "stopped" } as never));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Update now" })).toBeEnabled());
+    expect(installAppUpdate).not.toHaveBeenCalled();
+  });
+
+  it("puts an update off for this session with Later", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkForAppUpdate).mockResolvedValue({
+      value: { currentVersion: "0.1.1", availableVersion: "0.2.0", available: true },
+    });
+
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Later" }));
+    expect(screen.queryByText("Version 0.2.0 is available.")).not.toBeInTheDocument();
+    expect(installAppUpdate).not.toHaveBeenCalled();
   });
 
   it("does not interrupt setup when the background update check is offline", async () => {
@@ -741,6 +777,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(installAppUpdate).mockResolvedValue({ value: null, error: "signature rejected" });
 
     render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Update now" }));
     expect(await screen.findByText("Update failed. Try again.")).toBeInTheDocument();
     expect(installAppUpdate).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Retry update" })).toBeEnabled();

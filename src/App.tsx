@@ -651,7 +651,8 @@ export default function App() {
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [activeTransactionId, setActiveTransactionId] = useState<string>();
   const [appUpdate, setAppUpdate] = useState<AppUpdateStatus | null>(null);
-  const [appUpdateState, setAppUpdateState] = useState<"idle" | "installing" | "error">("idle");
+  // An update is offered, never installed on its own: installing restarts the app.
+  const [appUpdateState, setAppUpdateState] = useState<"idle" | "installing" | "error" | "later">("idle");
   const appUpdateInstallStarted = useRef(false);
   const codexAccountReadPending = useRef(false);
   const providerAccountReads = useRef(new Set<string>());
@@ -688,10 +689,6 @@ export default function App() {
     void checkForAppUpdate().then((result) => {
       if (!active || !result.value?.available) return;
       setAppUpdate(result.value);
-      if (!appUpdateInstallStarted.current) {
-        appUpdateInstallStarted.current = true;
-        void installAvailableAppUpdate();
-      }
     });
     return () => { active = false; };
   }, []);
@@ -1910,20 +1907,27 @@ export default function App() {
         : state.screen === "identity" && state.recoveryEntry
           ? { title: "Choose an installed project", supporting: "Pick a mod this app has set up to check, repair or update it." }
           : screenCopy[state.screen];
+  // Installing restarts the app, so it waits while a step that writes files runs.
+  const appWorkRunning = installationPending || maintenancePending || recoveryPending || planPreparationPending || semanticAnalysisPending;
   const appUpdateMessage = appUpdateState === "error"
     ? "Update failed. Try again."
     : appUpdateState === "installing"
-      ? `Installing version ${appUpdate?.availableVersion}…`
-      : `Version ${appUpdate?.availableVersion} is available`;
+      ? `Installing version ${appUpdate?.availableVersion}. The app restarts when it is done…`
+      : appWorkRunning
+        ? `Version ${appUpdate?.availableVersion} is available. Update after the current step finishes.`
+        : `Version ${appUpdate?.availableVersion} is available.`;
   return (
     <div className="app-shell">
       <header className="titlebar">
         <img className="brand-mark" src={appIcon} alt="" aria-hidden="true" />
         <span className="brand-name">HOI4 Agentic Setup</span>
-        {appUpdate && <div className="app-update" role="status" aria-live="polite">
+        {appUpdate && appUpdateState !== "later" && <div className="app-update" role="status" aria-live="polite">
           <span className="app-update-message">{appUpdateMessage}</span>
-          {appUpdateState === "error" && <button className="button update-button" type="button" onClick={() => void applyAppUpdate()}>
-            Retry update
+          {appUpdateState !== "installing" && <button className="button update-button" type="button" disabled={appWorkRunning} onClick={() => void applyAppUpdate()}>
+            {appUpdateState === "error" ? "Retry update" : "Update now"}
+          </button>}
+          {appUpdateState !== "installing" && <button className="button secondary update-button" type="button" onClick={() => setAppUpdateState("later")}>
+            Later
           </button>}
         </div>}
       </header>
