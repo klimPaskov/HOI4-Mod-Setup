@@ -104,7 +104,8 @@ export default function ReviewStep(props: Props) {
   const skipped = count("unchanged") + count("modified") + count("release") + own.length;
   const writes = entries.filter((entry) => entry.action === "create" || entry.action === "update" || entry.action === "restore");
   // The components whose files go into the ZIP, by their names.
-  const chosenComponents = [...new Set(writes.map((entry) => entry.component_id))].sort((left, right) => (summary?.componentNames?.[left] ?? left).localeCompare(summary?.componentNames?.[right] ?? right));
+  const nameOf = (id: string) => componentName(id, summary?.componentNames);
+  const chosenComponents = [...new Set(writes.map((entry) => entry.component_id))].sort((left, right) => nameOf(left).localeCompare(nameOf(right)));
   const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} addsAgents={entries.some((item) => item.path === "AGENTS.md" && item.action === "create")} />;
   return (
     <div className="stack">
@@ -119,7 +120,7 @@ export default function ReviewStep(props: Props) {
               <dd>
                 <details className="web-component-names">
                   <summary className="details">{chosenComponents.length} components</summary>
-                  <ul>{chosenComponents.map((id) => <li key={id}>{summary.componentNames?.[id] ?? id}</li>)}</ul>
+                  <ul>{chosenComponents.map((id) => <li key={id}>{nameOf(id)}</li>)}</ul>
                 </details>
               </dd>
             </div>
@@ -197,4 +198,28 @@ function ComparisonView({ comparison, onClose }: { comparison: Comparison; onClo
       )}
     </section>
   );
+}
+
+/** Files Setup writes itself have no entry in the kit's component list. */
+const GENERATED_COMPONENT_NAMES: Record<string, string> = {
+  "project.descriptor": "Mod descriptor",
+  "project.state": "Setup record",
+  "project.thumbnail": "Thumbnail",
+  "project.readme": "README",
+  "project.visual_direction": "Visual direction notes",
+  "project.context_reference": "Your context documents",
+  "image_generation.config": "Image generator settings",
+  "image_generation.project_config": "Image generation project settings",
+  "image_generation.guidance": "Image generation guide",
+  "git.ignore": "Git ignore rules",
+  "codex.config": "Codex settings",
+  "runtime.opencode.config": "OpenCode settings",
+};
+
+/** A component's name for the reader, never a raw id. */
+export function componentName(id: string, names?: Record<string, string>): string {
+  const known = names?.[id] ?? GENERATED_COMPONENT_NAMES[id];
+  if (known) return known;
+  const words = id.replace(/[._]+/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : id;
 }
