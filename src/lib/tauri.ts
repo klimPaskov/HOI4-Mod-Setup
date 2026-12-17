@@ -101,6 +101,8 @@ interface TauriCommandMap {
   provider_account_pending: { args: { provider: AiProviderId }; result: string | null };
   open_codex_login_url: { args: { url: string }; result: void };
   open_external_url: { args: { url: string }; result: void };
+  preview_gallery_page: { args: { projectRoot: string }; result: string | null };
+  open_preview_gallery: { args: { projectRoot: string }; result: void };
   codex_logout: { args: Record<string, never>; result: void };
   codex_analyze: { args: { request: CodexAnalysisRequest; model: string; reasoningEffort: string }; result: CodexAnalysisResult };
   confirm_codex_analysis: { args: { record: CodexAnalysisRecord; confirmedFields: string[]; confirmedValues: unknown }; result: CodexAnalysisRecord };
@@ -364,6 +366,16 @@ export async function openCodexLoginUrlResult(url: string): Promise<CommandResul
 
 export async function openExternalUrlResult(url: string): Promise<CommandResult<void>> {
   return invokeCommandResult("open_external_url", { url });
+}
+
+/** The page that opens the kit's preview gallery in the project, or null
+ * while the agent has written none. */
+export async function previewGalleryPageResult(projectRoot: string): Promise<CommandResult<string | null>> {
+  return invokeCommandResult("preview_gallery_page", { projectRoot });
+}
+
+export async function openPreviewGalleryResult(projectRoot: string): Promise<CommandResult<void>> {
+  return invokeCommandResult("open_preview_gallery", { projectRoot });
 }
 
 export async function logoutCodex(): Promise<boolean> {
