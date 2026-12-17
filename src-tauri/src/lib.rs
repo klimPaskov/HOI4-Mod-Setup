@@ -31,6 +31,7 @@ pub use hoi4_setup_core::models;
 pub use hoi4_setup_core::native_mcp;
 pub mod paths;
 pub mod portraits;
+pub mod preview_gallery;
 pub mod process;
 mod project_profile;
 pub mod python_lookup;
