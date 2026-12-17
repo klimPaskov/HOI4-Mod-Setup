@@ -1,6 +1,6 @@
 # Open-source license decision
 
-HOI4 Mod Setup uses the Apache License 2.0. The project owner selected it on
+HOI4 Agentic Setup uses the Apache License 2.0. The project owner selected it on
 2026-07-28. The complete, unmodified license text is in `LICENSE`.
 
 ## Selected license

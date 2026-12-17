@@ -199,5 +199,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" \
             --prerelease \
-            --title "HOI4 Mod Setup ${preview_tag}" \
+            --title "HOI4 Agentic Setup ${preview_tag}" \
             --notes-file publication-assets/PREVIEW_RELEASE_NOTES.md

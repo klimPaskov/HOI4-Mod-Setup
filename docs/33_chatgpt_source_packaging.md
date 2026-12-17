@@ -1,6 +1,6 @@
 # ChatGPT source packaging
 
-Accepted product decision (2026-10-18): HOI4 Mod Setup does not package
+Accepted product decision (2026-10-18): HOI4 Agentic Setup does not package
 ChatGPT project sources. It has no packaging screen, export command, Review or
 Update callout, or flattened-folder option, and new installation plans never
 prepare a `chatgpt_project_sources/` folder. This supersedes the earlier

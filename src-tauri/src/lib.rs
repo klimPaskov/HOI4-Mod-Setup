@@ -1,4 +1,4 @@
-//! Platform-neutral domain core for HOI4 Mod Setup.
+//! Platform-neutral domain core for HOI4 Agentic Setup.
 //!
 //! The React surface is intentionally a client of these types and commands.
 //! It never receives filesystem or credential authority directly.
@@ -31,6 +31,7 @@ pub use hoi4_setup_core::models;
 pub use hoi4_setup_core::native_mcp;
 pub mod paths;
 pub mod portraits;
+pub mod preview_gallery;
 pub mod process;
 mod project_profile;
 pub mod python_lookup;
@@ -43,6 +44,7 @@ pub mod security;
 pub mod service;
 pub mod source;
 pub mod transaction;
+pub mod tripo_check;
 
 pub use models::*;
 

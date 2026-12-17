@@ -2,8 +2,9 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, liveTestingSelectionValid, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
-import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, checkProjectLocation, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics } from "./lib/tauri";
+import App, { recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
+import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
@@ -129,7 +130,7 @@ function semanticAnalysisFixture() {
   };
 }
 
-describe("HOI4 Mod Setup wizard", () => {
+describe("HOI4 Agentic Setup wizard", () => {
   it("starts new projects with the Atlantis Rising example", () => {
     expect(initialState.sourceMode).toBe("latest");
     expect(initialState.pinnedRef).toBe("");
@@ -404,7 +405,7 @@ describe("HOI4 Mod Setup wizard", () => {
   });
 
   it("copies recent diagnostics for a failure report", async () => {
-    vi.mocked(readDiagnostics).mockResolvedValue("HOI4 Mod Setup 0.6.2 on Windows\nanalysis proposal \"script_prefix\" is invalid");
+    vi.mocked(readDiagnostics).mockResolvedValue("HOI4 Agentic Setup 0.6.2 on Windows\nanalysis proposal \"script_prefix\" is invalid");
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<CopyDiagnosticsButton />);
@@ -442,7 +443,7 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(fixture.codexAccount?.email).toBeUndefined();
     expect(fixture.meshKeyDraft).toBeFalsy();
     expect(fixture.manifestPreview?.components.find((item) => item.id === "mcp.hoi4_agent_tools")?.platforms).toEqual(["windows"]);
-    expect(fixture.manifestPreview?.components.find((item) => item.id === "workflow.3d")?.platforms).toEqual(["windows"]);
+    expect(fixture.manifestPreview?.components.find((item) => item.id === "workflow.3d")?.platforms).toEqual(["all"]);
   });
 
   it("provides a sanitized coding-environment visual regression state", () => {
@@ -534,7 +535,7 @@ describe("HOI4 Mod Setup wizard", () => {
       onManageExisting={vi.fn()}
     />);
 
-    expect(screen.getByText("Blocking conflict · unsafe git configuration")).toBeInTheDocument();
+    expect(screen.getAllByText("Blocking conflict · unsafe git configuration").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Git configuration changed during inspection.").length).toBeGreaterThan(0);
   });
 
@@ -764,7 +765,7 @@ describe("HOI4 Mod Setup wizard", () => {
 
   it("starts in the Project phase and exposes the two supported entry routes", () => {
     render(<App />);
-    expect(screen.getAllByText("HOI4 Mod Setup").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("HOI4 Agentic Setup").length).toBeGreaterThan(0);
     expect(screen.getByText("Project")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /import existing mod/i })).toBeInTheDocument();
@@ -1426,7 +1427,7 @@ describe("HOI4 Mod Setup wizard", () => {
       source: { kind: "tree", path: ".claude/skills" }, destination: { path: ".claude/skills/", ownership: "managed" }, dependencies: ["workflow.live_testing"], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [],
       update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true },
     };
-    const state = { ...readyState(), liveTesting: { provider: "none", linux_ready: false, wsl_distribution: "", ssh_host: "" }, manifestPreview: { components: [liveTesting, liveTools], profiles: [] }, selectedComponents: [], meshSelected: false, superEventsSelected: false } as unknown as WizardState;
+    const state = { ...readyState(), liveTesting: { provider: "none" }, manifestPreview: { components: [liveTesting, liveTools], profiles: [] }, selectedComponents: [], meshSelected: false, superEventsSelected: false } as unknown as WizardState;
     function ControlledWorkflows() {
       const [current, setCurrent] = useState(state);
       return <><Workflows state={current} update={(patch) => setCurrent((value) => ({ ...value, ...patch }))} /><output aria-label="selected workflows">{current.selectedComponents.join(",")}</output><output aria-label="live testing provider">{current.liveTesting.provider}</output></>;
@@ -1488,10 +1489,10 @@ describe("HOI4 Mod Setup wizard", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = {
       ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity },
       projectPathsOverridden: true, screen: "update", scanContext: undefined,
-      liveTesting: { provider: "clausewitz_mcp", linux_ready: false, wsl_distribution: "", ssh_host: "" },
+      liveTesting: { provider: "hoi4_live_tools" },
     };
     vi.mocked(scanProject).mockResolvedValue({
-      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"], live_testing: { provider: "none", linux_ready: false, wsl_distribution: "", ssh_host: "" } }) }],
+      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"], live_testing: { provider: "none" } }) }],
       scanId: "live", projectRoot: "C:\mods\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-14T00:00:00Z",
     } as never);
     render(<App />);
@@ -2028,6 +2029,26 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
   });
 
+  it("names the review and its action after the maintenance task, without install-only rows", () => {
+    const plan = {
+      plan_id: "maintenance-plan",
+      conflicts: [],
+      operations: [{ id: "o1", component_id: "core.skills", action: "delete_managed", destination: ".claude/skills/a/SKILL.md", local_state: "unmodified", rollback: "restore_backup" }],
+      transaction: { stages: [], backup_root: "b", staging_root: "s", project_root_mode: "existing", project_root_identity: "x" },
+      approvals: { dry_run_reviewed: false, external_actions_reviewed: false, git_remote_approved: false, push_approved: false },
+    };
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", mode: "existing", maintenanceMode: "remove", plan: plan as never };
+    render(<App />);
+
+    expect(screen.getByRole("heading", { name: "Review the removal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove components" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Start installation" })).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Maintenance phases" })).toBeInTheDocument();
+    expect(screen.getByText("Remove files")).toBeInTheDocument();
+    expect(screen.queryByText("Add development tools")).not.toBeInTheDocument();
+    expect(screen.queryByText("Online Git")).not.toBeInTheDocument();
+  });
+
   it("shows a concise all-resolved conflict status while retaining prior choices", () => {
     const state = {
       ...initialState,
@@ -2334,7 +2355,7 @@ describe("HOI4 Mod Setup wizard", () => {
     // No mod folder was found in this test, so the user picks a location first.
     expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/iron_dawn" } });
-    const modId = within(summary).getByText("Mod ID").parentElement!.querySelector("code")!.textContent;
+    const modId = within(summary).getByText("Project ID").parentElement!.querySelector("code")!.textContent;
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
     expect(within(summary).getByText("C:/mods/iron_dawn")).toBeInTheDocument();
     // A typed folder that already exists is reported here, not at the last step.
@@ -2447,8 +2468,8 @@ describe("HOI4 Mod Setup wizard", () => {
         sourceMode: "latest" as const,
         pinnedRef: "",
         selectedComponents: [],
-        codexAnalysis: { ...semanticAnalysisFixture(), component_recommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }] } as unknown as WizardState["codexAnalysis"],
-        semanticComponentRecommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }],
+        codexAnalysis: { ...semanticAnalysisFixture(), component_recommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }, { component_id: "workflow.3d", recommendation: "not_recommended", reason: "No custom models needed." }] } as unknown as WizardState["codexAnalysis"],
+        semanticComponentRecommendations: [{ component_id: "core.skills", recommendation: "recommended", reason: "Keep the workflow skills." }, { component_id: "workflow.3d", recommendation: "not_recommended", reason: "No custom models needed." }],
       } as WizardState);
       return <><Components state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} /><output aria-label="selected components">{state.selectedComponents.join(",")}</output></>;
     }
@@ -2456,6 +2477,8 @@ describe("HOI4 Mod Setup wizard", () => {
     render(<ControlledComponents />);
     const summary = await screen.findByRole("region", { name: "Setup assistant recommendations" });
     expect(within(summary).getByText("HOI4 Skills")).toBeInTheDocument();
+    expect(screen.queryByText(/not recommended/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("No custom models needed.")).not.toBeInTheDocument();
     expect(within(summary).getByText("Keep the workflow skills.")).toBeInTheDocument();
     expect(screen.getByLabelText("selected components")).toHaveTextContent("");
   });
@@ -2542,9 +2565,18 @@ describe("HOI4 Mod Setup wizard", () => {
     enableTauriRuntime();
     render(<App />);
 
-    fireEvent.click(screen.getByRole("link", { name: /HOI4 Mod Setup/i }));
+    fireEvent.click(screen.getByRole("link", { name: /Project on GitHub/i }));
 
     await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://github.com/klimPaskov/HOI4-Mod-Setup"));
+  });
+
+  it("offers the Discord link in the footer through the desktop browser bridge", async () => {
+    enableTauriRuntime();
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("link", { name: /Join the Discord/i }));
+
+    await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://discord.gg/rAXesGcT2t"));
   });
 
   it("offers no repository to preserve for a brand-new mod and folds branch details", () => {
@@ -3015,6 +3047,24 @@ describe("HOI4 Mod Setup wizard", () => {
     expect(checkInstallationRequirements).toHaveBeenCalledTimes(2);
   });
 
+  it("blocks installation while Git is missing and names it in plain words", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "git.project", label: "Git", status: "missing", detail: "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState,
+      screen: "dry-run",
+      aiProvider: "codex",
+      plan: { plan_id: "git-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+
+    expect(await screen.findByText(/Git is not installed/)).toBeInTheDocument();
+    expect(screen.getByText("Missing")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /start installation/i })).toBeDisabled();
+  });
+
   it("says a missing Node.js must be installed first, and does not call a Node.js that setup installs missing", async () => {
     enableTauriRuntime();
     const plan = { plan_id: "node-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never;
@@ -3024,7 +3074,7 @@ describe("HOI4 Mod Setup wizard", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
     const { unmount } = render(<App />);
     expect(await screen.findByText(/not installed at \/usr\/bin\/node/)).toBeInTheDocument();
-    expect(screen.getByText("Node.js for HOI4 Agent Tools is missing. Install it and choose Check again, or turn off HOI4 Agent Tools.")).toBeInTheDocument();
+    expect(screen.getByText("Node.js for HOI4 Agent Tools is missing. Install it and choose Check again, or go Back and turn off HOI4 Agent Tools.")).toBeInTheDocument();
     unmount();
 
     vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
@@ -3306,46 +3356,54 @@ describe("HOI4 Mod Setup wizard", () => {
 
 
 describe("live testing selection", () => {
-  it("uses native Linux without WSL or SSH fields and blocks Live Tools", () => {
+  it("offers Off and HOI4 Live Tools only, and blocks Live Tools on Linux", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
     render(<LiveTestingSetup state={state} update={vi.fn()} />);
-    expect(screen.getByText(/Clausewitz MCP runs directly on Linux/)).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /WSL distribution|SSH host/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /^Clausewitz MCP/ })).toBeChecked();
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
-    expect(liveTestingSelectionValid({ ...state, liveTesting: { ...state.liveTesting, linux_ready: true } })).toBe(true);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
-  it("defaults to deferred Clausewitz and clears the workflow when disabled", () => {
+  it("starts off and selecting HOI4 Live Tools selects its components", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
     const update = vi.fn();
     render(<LiveTestingSetup state={state} update={update} />);
-    expect(screen.getByRole("radio", { name: /^Clausewitz MCP/ })).toBeChecked();
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /^None/ }));
-    expect(update.mock.calls[0][0].liveTesting.provider).toBe("none");
-    expect(update.mock.calls[0][0].selectedComponents).not.toContain("workflow.live_testing");
+    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /^HOI4 Live/ }));
+    expect(update.mock.calls[0][0].liveTesting).toEqual({ provider: "hoi4_live_tools" });
+    expect(update.mock.calls[0][0].selectedComponents).toEqual(expect.arrayContaining(["workflow.live_testing", "workflow.live_tools"]));
   });
-  it("requires an SSH alias only when the Linux route is confirmed on macOS", () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh Mac OS X");
-    expect(liveTestingSelectionValid(initialState)).toBe(true);
-    const ready = { ...initialState, liveTesting: { ...initialState.liveTesting, linux_ready: true } };
-    expect(liveTestingSelectionValid(ready)).toBe(false);
-    expect(liveTestingSelectionValid({ ...ready, liveTesting: { ...ready.liveTesting, ssh_host: "linux-game" } })).toBe(true);
-    expect(liveTestingSelectionValid({ ...ready, liveTesting: { ...ready.liveTesting, ssh_host: "user@host" } })).toBe(false);
-  });
-  it("rejects unsafe WSL distribution names", () => {
+  it("clears the workflow when switched off", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
-    expect(liveTestingSelectionValid({ ...initialState, liveTesting: { ...initialState.liveTesting, wsl_distribution: "Ubuntu; command" } })).toBe(false);
-    expect(liveTestingSelectionValid(initialState)).toBe(true);
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = { ...documentationFixture(initialState)!, liveTesting: { provider: "hoi4_live_tools" }, selectedComponents: ["core.agents", "workflow.live_testing", "workflow.live_tools"] };
+    const update = vi.fn();
+    render(<LiveTestingSetup state={state} update={update} />);
+    expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /^None|^Off/ }));
+    expect(update.mock.calls[0][0].liveTesting.provider).toBe("none");
+    expect(update.mock.calls[0][0].selectedComponents).toEqual(["core.agents"]);
+  });
+  it("reads a project that recorded the retired option as off", () => {
+    expect(offeredLiveTesting({ provider: RETIRED_LIVE_PROVIDER, ...RETIRED_LIVE_KEYS } as never)).toEqual({ provider: "none" });
+    expect(offeredLiveTesting({ provider: "hoi4_live_tools" })).toEqual({ provider: "hoi4_live_tools" });
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = { ...documentationFixture(initialState)!, liveTesting: { provider: RETIRED_LIVE_PROVIDER } };
+    render(<LiveTestingSetup state={state} update={vi.fn()} />);
+    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
   });
   it("keeps a failed live runtime installation as a to-do", () => {
     const state: WizardState = {
       ...initialState,
       selectedComponents: ["workflow.live_testing", "workflow.live_tools"],
-      liveTesting: { provider: "hoi4_live_tools", linux_ready: false, wsl_distribution: "", ssh_host: "" },
+      liveTesting: { provider: "hoi4_live_tools" },
       readiness: {
         coreReady: true,
         openInCodex: false,
@@ -3558,5 +3616,31 @@ describe("recovery guidance", () => {
     expect(recoveryNextStep(wingetFailure, true, "windows")).not.toMatch(/Copy diagnostics/);
     expect(recoveryNextStep("npm was not found", true, "linux")).toContain("/usr/bin/node");
     expect(recoveryNextStep("something else", false)).toMatch(/Copy diagnostics/);
+  });
+});
+
+describe("3D workflow sub-steps", () => {
+  const meshManifest = { components: [{ id: "workflow.3d", platforms: ["windows", "macos", "linux"], dependencies: [], optional: true }] } as unknown as SourceManifestPreview;
+  const wizardState = { aiProvider: "codex", meshSelected: true, superEventsSelected: false, selectedComponents: ["workflow.3d"], manifestPreview: meshManifest } as unknown as WizardState;
+
+  it("ticks the motion library by default and records unticking it", () => {
+    const update = vi.fn();
+    render(<Workflows state={wizardState} update={update} />);
+    const toggle = screen.getByRole("switch", { name: /humanoid motion library/i });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(update).toHaveBeenCalledWith({ meshMotionLibrary: false });
+  });
+
+  it("recommends Tripo with the shared invite link and keeps Meshy fully supported", () => {
+    render(<Workflows state={wizardState} update={vi.fn()} />);
+    expect(screen.getByRole("link", { name: /maintainer's invite link/i })).toHaveAttribute("href", expect.stringContaining("invite_code=WZ7AIS"));
+    expect(screen.getByText(/Meshy is fully supported for every kind of model/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/old Meshy|deprecated/i);
+  });
+
+  it("hides the sub-steps while the workflow is off", () => {
+    render(<Workflows state={{ ...wizardState, meshSelected: false }} update={vi.fn()} />);
+    expect(screen.queryByRole("switch", { name: /humanoid motion library/i })).not.toBeInTheDocument();
   });
 });

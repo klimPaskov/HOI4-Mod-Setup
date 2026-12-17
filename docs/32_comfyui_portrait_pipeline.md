@@ -1,6 +1,6 @@
 # ComfyUI HOI4 portrait pipeline
 
-The portrait workflow is optional for generic projects and a required capability for Chaos Redux. HOI4 Mod Setup owns provider selection, non-secret configuration, source revision evidence, readiness, and repair planning. It does not own portrait generation or any provider secret.
+The portrait workflow is optional for generic projects and a required capability for Chaos Redux. HOI4 Agentic Setup owns provider selection, non-secret configuration, source revision evidence, readiness, and repair planning. It does not own portrait generation or any provider secret.
 
 ## Canonical source
 
@@ -16,7 +16,7 @@ Chaos Redux is the required-workflow exception: its persisted provider is RunPod
 
 Generic projects can select Cloud, Local, RunPod, or Disabled. Disabled is a real persisted choice, not an error state. When disabled, the generic package keeps source-based portrait handling and removes portrait provider components, marker sections, Cloud MCP configuration, and ComfyUI-specific instructions. When a provider is enabled, the generated project receives the complete portrait-production contract, the explicit provider router, only the selected provider skill, the bounded portrait subagent, and the non-secret provider configuration containing the exact upstream revision. The router owns the Cloud, Local, and user-run RunPod selection boundary and never silently switches routes. Non-selected provider skills are not installed and are removed during provider changes when their managed files are unmodified.
 
-When the optional workflow is enabled in HOI4 Mod Setup, its expanded panel shows the minimum recommendation: **16 GB VRAM and 25 GB storage**. This is the app's minimum planning requirement and does not make the optional provider workflow a blocker for core project readiness. The current upstream model manifest contains eight pinned files totaling about 19.42 GB decimal. A 24 GB GPU is the practical target; 18 GB may work with aggressive offloading, and 16 GB is limited to slower reduced-resolution tests. A RunPod workspace should use a 30 GB volume for the repository, ComfyUI files, caches, and outputs.
+When the optional workflow is enabled in HOI4 Agentic Setup, its expanded panel shows the minimum recommendation: **16 GB VRAM and 25 GB storage**. This is the app's minimum planning requirement and does not make the optional provider workflow a blocker for core project readiness. The current upstream model manifest contains eight pinned files totaling about 19.42 GB decimal. A 24 GB GPU is the practical target; 18 GB may work with aggressive offloading, and 16 GB is limited to slower reduced-resolution tests. A RunPod workspace should use a 30 GB volume for the repository, ComfyUI files, caches, and outputs.
 
 The persisted shape is the `portrait_pipeline` object in project state, installation plans, and installation locks. It contains `enabled`, `provider`, `provider_status`, `workflow_repository`, `workflow_branch`, `workflow_commit`, `preferred_workflow`, local route fields, RunPod route fields, and `mcp_registered`. It never contains an API key, access token, password, cookie, or account metadata. Provider credentials remain in the OS vault or a scoped process environment.
 

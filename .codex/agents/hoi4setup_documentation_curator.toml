@@ -1,5 +1,5 @@
 name = "hoi4setup_documentation_curator"
-description = "Documentation-only curator for product requirements, architecture, schemas, README, contributor docs, release docs, decisions, handoffs, and source-of-truth consistency in the HOI4 Mod Setup repository."
+description = "Documentation-only curator for product requirements, architecture, schemas, README, contributor docs, release docs, decisions, handoffs, and source-of-truth consistency in the HOI4 Agentic Setup repository."
 model = "gpt-5.6-luna"
 model_reasoning_effort = "max"
 sandbox_mode = "workspace-write"

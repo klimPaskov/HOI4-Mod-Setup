@@ -1,6 +1,6 @@
-# HOI4 Mod Setup repo-local skills
+# HOI4 Agentic Setup repo-local skills
 
-These are living development skills for the HOI4 Mod Setup application repository. Update the owning skill in the same pull request when a repeated workflow, command, path, invariant, platform rule, validation step, or common recovery method changes.
+These are living development skills for the HOI4 Agentic Setup application repository. Update the owning skill in the same pull request when a repeated workflow, command, path, invariant, platform rule, validation step, or common recovery method changes.
 
 | Skill | Primary surface |
 | --- | --- |

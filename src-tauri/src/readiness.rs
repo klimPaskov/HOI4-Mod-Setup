@@ -947,19 +947,21 @@ pub fn evaluate(input: &ReadinessInput) -> ReadinessReport {
         "Selected component dependencies are complete and supported.",
         "manifest",
     );
-    if let Some(selection) = input.live_testing.as_ref() {
-        if selection.provider != "none" {
-            let configured = if selection.provider == "hoi4_live_tools" {
-                matches!(input.live_testing_runtime_state.as_str(), "ready")
-            } else {
-                selection.linux_ready
-            };
+    // A project written by an earlier release can still record a live testing
+    // option that no longer exists. It is read as "none" and gets no row.
+    if let Some(selection) = input
+        .live_testing
+        .as_ref()
+        .map(crate::live_testing::normalize)
+    {
+        if selection.provider == "hoi4_live_tools" {
+            let configured = matches!(input.live_testing_runtime_state.as_str(), "ready");
             checks.push(ReadinessCheck {
-                    id: "workflow.live_testing".into(), category: "workflow".into(), label: "Live testing".into(),
-                    status: if configured { "pass" } else { "warn" }.into(), blocking: false,
-                    message: Some(if configured { "Provider configured. Gameplay has not been verified." } else if selection.provider == "hoi4_live_tools" { "HOI4 Live Tools runtime installation is incomplete. Gameplay has not been verified." } else { "Todo: confirm the compatible Linux game and server before registering Clausewitz MCP." }.into()),
-                    evidence: vec![ReadinessEvidence {kind: "provider_state".into(), value: json!({"provider":selection.provider,"linux_ready":selection.linux_ready,"gameplay_verified":false}), path: Some(".hoi4-mod-setup/install.lock.json".into())}],
-                });
+                id: "workflow.live_testing".into(), category: "workflow".into(), label: "Live testing".into(),
+                status: if configured { "pass" } else { "warn" }.into(), blocking: false,
+                message: Some(if configured { "Provider configured. Gameplay has not been verified." } else { "HOI4 Live Tools runtime installation is incomplete. Gameplay has not been verified." }.into()),
+                evidence: vec![ReadinessEvidence {kind: "provider_state".into(), value: json!({"provider":selection.provider,"gameplay_verified":false}), path: Some(".hoi4-mod-setup/install.lock.json".into())}],
+            });
         }
     }
     add_workflow_3d_check(&mut checks, &input.workflow_3d_state);
@@ -2695,7 +2697,6 @@ mod live_provider_readiness_tests {
             let report = evaluate(&ReadinessInput {
                 live_testing: Some(LiveTestingSelection {
                     provider: "hoi4_live_tools".into(),
-                    ..Default::default()
                 }),
                 live_testing_runtime_state: state.into(),
                 ..Default::default()
@@ -2712,23 +2713,21 @@ mod live_provider_readiness_tests {
     }
 
     #[test]
-    fn live_readiness_distinguishes_confirmation_from_gameplay_verification() {
-        for (ready, expected) in [(false, "warn"), (true, "pass")] {
+    fn a_recorded_option_that_no_longer_exists_gets_no_live_testing_row() {
+        for provider in crate::live_testing::retired_provider_ids().chain(["none"]) {
             let report = evaluate(&ReadinessInput {
                 live_testing: Some(LiveTestingSelection {
-                    linux_ready: ready,
-                    ..Default::default()
+                    provider: provider.into(),
                 }),
                 ..Default::default()
             });
-            let row = report
-                .checks
-                .iter()
-                .find(|check| check.id == "workflow.live_testing")
-                .unwrap();
-            assert_eq!(row.status, expected);
-            assert!(!row.blocking);
-            assert_eq!(row.evidence[0].value["gameplay_verified"], false);
+            assert!(
+                report
+                    .checks
+                    .iter()
+                    .all(|check| check.id != "workflow.live_testing"),
+                "{provider}"
+            );
         }
     }
 

@@ -120,7 +120,7 @@ export function findingDisplayValue(key: string, raw: string): string {
     }
     case "managed_setup":
       if (!record) break;
-      return record.present === true ? record.valid === false ? "Found, needs repair" : "Installed by HOI4 Mod Setup" : "Not installed yet";
+      return record.present === true ? record.valid === false ? "Found, needs repair" : "Installed by HOI4 Agentic Setup" : "Not installed yet";
     case "server_ids":
       return Array.isArray(value) && value.length ? value.join(", ") : "None";
     case "absolute_path_files":

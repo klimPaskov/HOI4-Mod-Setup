@@ -54,7 +54,7 @@ const manifestComponents = [
   component("mcp.hoi4_agent_tools", "HOI4 Agent Tools MCP", "HOI4 modding tools", "mcp", 0, true, ["windows"]),
   component("docs.mcp_integration", "HOI4 Agent Tools integration guide", "Capability, evidence, recovery, and troubleshooting contract", "documentation", 1),
   component("wiki.snapshot", "HOI4 wiki (kit)", "A local reference installed under hoi4_wiki/", "documentation", 586),
-  component("workflow.3d", "3D models workflow", "Optional Meshy and bounded Blender adapter workflow", "workflow", 10, true, ["windows"]),
+  component("workflow.3d", "3D models workflow", "Optional Meshy and bounded Blender adapter workflow", "workflow", 10, true),
   component("workflow.super_events", "Super Events workflow", "Reusable event popup, templates, examples, and assets", "workflow", 9, true),
   component("workflow.live_testing", "Live testing", "Choose a provider for testing the running game", "workflow", 2, true),
   component("workflow.portraits.core", "Complete portrait production contract", "Grounded source, generated portraits, processing, wiring, manifest, and handoff contract.", "skill", 1, true),
@@ -114,9 +114,8 @@ const manifest = {
     { id: "opencode", display_name: "OpenCode", description: "Project instructions, skills, agents, and MCP" },
   ],
   live_testing: (sourceManifest as unknown as SourceManifestPreview).live_testing ?? {
-    default_provider: "clausewitz_mcp",
+    default_provider: "none",
     providers: [
-      { id: "clausewitz_mcp", display_name: "Clausewitz MCP", description: "Linux game and server; configure now or later.", requirements: ["Native Linux HOI4 1.19.2 and a separately prepared server."], supported_platforms: ["windows", "macos", "linux"], supported_coding_environments: ["claude_code", "codex", "cursor", "qoder", "opencode"], experimental: false, route: { kind: "linux_stdio", server_id: "clausewitz_mcp" }, guidance: ["WSL on Windows; Linux and SSH on macOS."], supported_game_version: "1.19.2", attribution: { author: "smerss", url: "https://github.com/smerss/Clausewitz-MCP", license: "See upstream license", license_url: "https://github.com/smerss/Clausewitz-MCP/blob/main/LICENSE" } },
       { id: "hoi4_live_tools", display_name: "HOI4 Live Tools (experimental)", description: "Slower and not fully tested; runs on Windows and macOS.", requirements: ["Windows or macOS; Python and the public Live Tools package."], supported_platforms: ["windows", "macos"], supported_coding_environments: ["claude_code", "codex", "cursor", "qoder", "opencode"], experimental: true, route: { kind: "local_package", component_id: "workflow.live_tools" }, guidance: ["The app that starts the server on macOS needs Screen Recording and Accessibility permission."] },
       { id: "none", display_name: "None", description: "Disable live testing.", requirements: [], supported_platforms: ["all"], supported_coding_environments: [], experimental: false, route: { kind: "none" }, guidance: [] },
     ],
@@ -337,7 +336,8 @@ export function documentationFixture(base: WizardState): WizardState {
     projectPathStatus: "ready",
     projectPathMessage: "The project folder and launcher file were found automatically.",
     codexAccount: { available: true, authenticated: true, auth_mode: "chatgpt", usage_limited: false },
-    aiAccount: { available: true, authenticated: true, provider: "claude_account", model: "claude-haiku-5-5", auth_mode: "claude_account", usage_limited: false },
+    // The assistant the app starts with is ready, as in the real app, so Continue and Next are not disabled for a fixture-only reason.
+    aiAccount: { available: true, authenticated: true, provider: base.aiProvider, model: base.aiModel, auth_mode: base.aiProvider === "claude_account" ? "claude_account" : "api_key", usage_limited: false },
     manifestPreview: manifest,
     components: manifestComponents.map((item) => ({
       id: item.id,

@@ -3199,7 +3199,7 @@ fn detect_managed_installation(
                     "managed_installation_detector",
                     LOCK_RELATIVE,
                     1.0,
-                    Some("No HOI4 Mod Setup installation lock was found."),
+                    Some("No HOI4 Agentic Setup installation lock was found."),
                 ),
                 None,
             ));

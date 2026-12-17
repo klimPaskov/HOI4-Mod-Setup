@@ -33,6 +33,8 @@ interface Props {
   onRemoveDocument: (id: string) => void;
   onRemoveImage: (id: string) => void;
   onThumbnail: (image: ContextImageEntry) => void;
+  /** The image the project's thumbnail was made from, if any. */
+  thumbnailId?: string | null;
   assistantName: string;
   disabled: boolean;
 }
@@ -40,7 +42,7 @@ interface Props {
 const DOCUMENT_TYPES = ".md,.markdown,.txt,.csv,.json,.yml,.yaml,.toml,.lua,.py,.js,.ts,.gui,.gfx,.asset,.mod,.html,.xml";
 
 export default function ContextPanel(props: Props) {
-  const { documents, images, refused, onAddDocuments, onAddImages, onDocument, onImage, onRemoveDocument, onRemoveImage, onThumbnail, assistantName, disabled } = props;
+  const { documents, images, refused, onAddDocuments, onAddImages, onDocument, onImage, onRemoveDocument, onRemoveImage, onThumbnail, thumbnailId = null, assistantName, disabled } = props;
   const pick = (handler: (files: File[]) => void) => (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
@@ -70,7 +72,7 @@ export default function ContextPanel(props: Props) {
                 {document.redacted && <span className="status status-review">Some lines were left out</span>}
                 {document.truncated && <span className="status status-info">Long; the start is used</span>}
                 <label className="check-row web-inline"><input type="checkbox" checked={include} onChange={(event) => onDocument(document.id, { include: event.target.checked })} /> Send to {assistantName || "the assistant"}</label>
-                <label className="check-row web-inline"><input type="checkbox" checked={keepCopy} disabled={!document.copyable} onChange={(event) => onDocument(document.id, { keepCopy: event.target.checked })} /> Keep a copy in docs/reference</label>
+                <label className="check-row web-inline"><input type="checkbox" checked={keepCopy} disabled={!document.copyable} title={document.copyable ? undefined : "This kind of file cannot be copied into the project."} onChange={(event) => onDocument(document.id, { keepCopy: event.target.checked })} /> Keep a copy in docs/reference</label>
                 <button type="button" className="text-button" onClick={() => onRemoveDocument(document.id)}>Remove</button>
               </li>
             ))}
@@ -82,8 +84,8 @@ export default function ContextPanel(props: Props) {
               <li key={image.id} className="web-attachment">
                 <img src={image.dataUrl} alt="" width={48} height={48} className="web-attachment-preview" />
                 <span className="mono web-path">{image.name}</span>
-                <button type="button" className="text-button" onClick={() => onThumbnail(image)}>Use as thumbnail</button>
-                <label className="check-row web-inline"><input type="checkbox" checked={image.keep} disabled={!image.reference} onChange={(event) => onImage(image.id, { keep: event.target.checked })} /> Keep in docs/visual_direction</label>
+                <button type="button" className="text-button" onClick={() => onThumbnail(image)}>{thumbnailId === image.id ? "Thumbnail set" : "Use as thumbnail"}</button>
+                <label className="check-row web-inline"><input type="checkbox" checked={image.keep} disabled={!image.reference} title={image.reference ? undefined : "This image could not be shrunk to a reference copy."} onChange={(event) => onImage(image.id, { keep: event.target.checked })} /> Keep in docs/visual_direction</label>
                 <button type="button" className="text-button" onClick={() => onRemoveImage(image.id)}>Remove</button>
               </li>
             ))}

@@ -1,4 +1,4 @@
-// The HOI4 Mod Setup web edition. A dropped folder stays in this browser
+// The HOI4 Agentic Setup web edition. A dropped folder stays in this browser
 // tab; the setup core runs as WebAssembly in a worker, downloads only the
 // selected files from GitHub at one exact commit, verifies each against the
 // manifest, and returns a ZIP for the user to unpack.
@@ -12,11 +12,14 @@ import type { CoreClient } from "./core-client";
 import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
+import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
+import { ChoiceIcon } from "../ui/shared";
+import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
 import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
 import type { NetworkRecord, ResolvedSource, SourceMode } from "./github";
-import { availableImageProviders, defaultImageChoice, isLoopbackUrl, imageChoiceProblem, liveTestingProblem, NO_LIVE_TESTING, NO_PORTRAITS, normalizeImageChoice, portraitProblem } from "./integrations";
+import { availableImageProviders, defaultImageChoice, isLoopbackUrl, imageChoiceProblem, NO_LIVE_TESTING, NO_PORTRAITS, normalizeImageChoice, portraitProblem } from "./integrations";
 import ContextPanel from "./parts/ContextPanel";
 import type { ContextDocumentEntry, ContextImageEntry } from "./parts/ContextPanel";
 import { nextSteps, nextStepsMarkdown } from "./next-steps";
@@ -41,7 +44,7 @@ const STEP_LABELS: Record<Step, string> = {
 };
 /** Need a desktop installer or launcher: the 3D workflow runs Meshy through
  * the app, and Live Tools installs its MCP server. */
-const DESKTOP_ONLY_COMPONENTS = new Set(["workflow.3d", "workflow.live_tools"]);
+const DESKTOP_ONLY_IDS = new Set(Object.keys(DESKTOP_ONLY_COMPONENTS));
 /** Chosen on the Integrations step, not as separate components. */
 const HIDDEN_COMPONENT_PREFIXES = ["workflow.portraits", "imagegen.", "workflow.live_testing"];
 /** Shown although another optional component depends on it. */
@@ -133,6 +136,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [scan, setScan] = useState<ScanSummary | null>(null);
   const [busy, setBusy] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The error came from the step's main button, so Try again can repeat it.
+  const [retryable, setRetryable] = useState(false);
+  const mainButton = useRef(false);
   const [sourceMode, setSourceMode] = useState<SourceMode>("latest");
   const [sourceRef, setSourceRef] = useState("");
   const [source, setSource] = useState<ResolvedSource | null>(null);
@@ -143,6 +149,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [identity, setIdentity] = useState<Identity>({ displayName: "", projectId: "", description: "", author: "", primaryNamespace: "", scriptPrefix: "", descriptorTags: [] });
   const [edited, setEdited] = useState<Set<keyof Identity>>(new Set());
   const [thumbnail, setThumbnail] = useState<string | null>(null);
+  // The added image the thumbnail was made from, so its row can say so.
+  const [thumbnailId, setThumbnailId] = useState<string | null>(null);
   const [assistantId, setAssistantId] = useState(BROWSER_PROVIDERS[0].id);
   const assistantProvider = BROWSER_PROVIDERS.find((item) => item.id === assistantId) ?? BROWSER_PROVIDERS[0];
   const [assistantModel, setAssistantModel] = useState(BROWSER_PROVIDERS[0].defaultModel);
@@ -150,6 +158,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [assistantEndpoint, setAssistantEndpoint] = useState(BROWSER_PROVIDERS[0].endpoint);
   // The key lives only in this component's memory and is never stored.
   const [apiKey, setApiKey] = useState("");
+  const [showKey, setShowKey] = useState(false);
   // OpenRouter sign-in: a pending popup can be cancelled; the returned key is
   // kept like a typed one.
   const [signInAbort, setSignInAbort] = useState<AbortController | null>(null);
@@ -184,7 +193,6 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [additional, setAdditional] = useState<Set<string>>(new Set());
   const [imageChoice, setImageChoice] = useState<ImageChoice | null>(null);
   const [portrait, setPortrait] = useState<PortraitChoice>(NO_PORTRAITS);
-  const [live, setLive] = useState<LiveTestingChoice>(NO_LIVE_TESTING);
   const [maintenance, setMaintenance] = useState<MaintenanceChoice | null>(null);
   const [entries, setEntries] = useState<ExportEntry[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
@@ -197,6 +205,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [network, setNetwork] = useState<NetworkRecord[]>(networkLog);
   const [dragging, setDragging] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const stepList = useRef<HTMLOListElement>(null);
+
+  // On narrow screens the steps are one scrolling row; keep the current one in it.
+  useEffect(() => {
+    const list = stepList.current;
+    const current = list?.querySelector<HTMLElement>("[aria-current=step]");
+    if (list && current) list.scrollLeft = current.offsetLeft - list.offsetLeft - 8;
+  }, [step]);
   const seededAnalysis = useRef<string | null>(null);
 
   useEffect(() => onNetworkLog(setNetwork), []);
@@ -213,10 +229,17 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     return () => window.removeEventListener("beforeunload", warn);
   }, [workInProgress]);
   useEffect(() => headingRef.current?.focus(), [step]);
+  // An error belongs to the step it happened on.
+  useEffect(() => {
+    setError(null);
+    setAssistantFailed(false);
+  }, [step]);
 
   const existingSetup = scan?.existing_setup?.valid ? scan.existing_setup : null;
 
   const run = useCallback(async (label: string, task: () => Promise<void>) => {
+    // Read before the first await: the footer sets it only while its handler runs.
+    const fromMainButton = mainButton.current;
     setError(null);
     setAssistantFailed(false);
     setBusy({ label, done: 0, total: 0 });
@@ -224,6 +247,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       await task();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      setRetryable(fromMainButton);
     } finally {
       setBusy(null);
     }
@@ -380,11 +404,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setImages([]);
     setRefused([]);
     setThumbnail(null);
+    setThumbnailId(null);
     setOptional(new Set());
     setAdditional(new Set());
     setImageChoice(null);
     setPortrait(NO_PORTRAITS);
-    setLive(NO_LIVE_TESTING);
     setEntries(null);
     setDecisions({});
     setComparison(null);
@@ -421,6 +445,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     if (!file) return;
     try {
       setThumbnail(await renderCoverPng(await readDataUrl(file), 512));
+      setThumbnailId(null);
     } catch (cause) {
       showError(cause);
     }
@@ -480,6 +505,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
   const takeThumbnail = (image: ContextImageEntry) => run("Making the thumbnail", async () => {
     setThumbnail(await renderCoverPng(image.dataUrl, 512));
+    setThumbnailId(image.id);
   });
 
   const assistantName = provenance ? (BROWSER_PROVIDERS.find((item) => item.id === provenance.provider)?.label ?? provenance.provider).replace(/ API key$/, "") : "";
@@ -545,7 +571,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     }
   };
   const usesAssistant = !(kind === "existing" && existingSetup && maintenance);
-  const startProblem = kind === null ? "Choose a new mod or an existing mod folder." : kind === "existing" && !scan ? "Choose the mod folder." : usesAssistant ? assistantProblem : null;
+  // A source version other than the latest needs its commit or release named.
+  const sourceProblem = sourceMode !== "latest" && !sourceRef.trim() && (usesAssistant || maintenance === "update")
+    ? sourceMode === "pinned_commit" ? "Enter the commit ID under Setup source, or choose the latest version." : "Enter the release tag under Setup source, or choose the latest version."
+    : null;
+  const startProblem = kind === null ? "Choose a new mod or an existing mod folder." : kind === "existing" && !scan ? "Choose the mod folder." : usesAssistant ? assistantProblem ?? sourceProblem : sourceProblem;
   const briefProblem = !identity.displayName.trim() ? "Enter the mod name." : !brief.trim() ? "Describe the mod in a sentence or two." : null;
 
   const contextEvidence = (): ApprovedEvidence[] => documents.filter((entry) => entry.include).map(({ document }) => ({
@@ -676,8 +706,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     const recordedPortrait = existingSetup.portrait_pipeline;
     const portraitChoice: PortraitChoice = recordedPortrait?.enabled ? { provider: recordedPortrait.provider as PortraitChoice["provider"], preferredWorkflow: recordedPortrait.preferred_workflow, localComfyuiRoot: recordedPortrait.local_comfyui_root, localServerUrl: recordedPortrait.local_server_url, runpodUrl: recordedPortrait.runpod_url, runpodWorkspace: recordedPortrait.runpod_workspace } : NO_PORTRAITS;
     setPortrait(portraitChoice);
-    const recordedLive = existingSetup.live_testing;
-    setLive(recordedLive && recordedLive.provider === "clausewitz_mcp" ? recordedLive : NO_LIVE_TESTING);
+    // HOI4 Live Tools installs a server, which only the desktop app does, so
+    // no live testing choice is carried into a web plan. That also covers a
+    // project written by an earlier release that recorded an option which no
+    // longer exists.
     if (choice === "repair") {
       await prepareWith(current, {
         profileComponents: profile?.components ?? [],
@@ -686,7 +718,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         additionalIds,
         image: existingSetup.image_generation ? { primary_provider: existingSetup.image_generation.primary_provider, additional_providers: existingSetup.image_generation.additional_providers ?? [], route_settings: existingSetup.image_generation.route_settings ?? {} } : defaultImageChoice(current),
         portraitChoice,
-        liveChoice: recordedLive && recordedLive.provider === "clausewitz_mcp" ? recordedLive : NO_LIVE_TESTING,
+        liveChoice: NO_LIVE_TESTING,
         mode: "repair",
       });
       return;
@@ -704,7 +736,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       seededAnalysis.current = seedKey;
       const recommendedIds = new Set((analysis?.component_recommendations ?? []).filter((item) => item.recommendation !== "not_recommended").map((item) => item.component_id));
       const currentProfile = current.profiles.find((item) => item.id === profileId) ?? current.profiles.find((item) => item.default) ?? current.profiles[0];
-      setOptional(seededOptionalIds(optionalComponentsFor(current, currentProfile), recommendedIds, DESKTOP_ONLY_COMPONENTS, platform));
+      setOptional(seededOptionalIds(optionalComponentsFor(current, currentProfile), recommendedIds, DESKTOP_ONLY_IDS, platform));
     }
     setStep("components");
   });
@@ -725,8 +757,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const effectiveImage = useMemo(() => normalizeImageChoice(imageChoice ?? defaultImageChoice(preview), imageProviders), [imageChoice, imageProviders, preview]);
   const portraitsAvailable = Boolean(preview?.components.some((component) => component.id === "workflow.portraits.core"));
   const liveProviders = preview?.live_testing?.providers ?? [];
-  const hasIntegrations = imageProviders.length > 0 || portraitsAvailable || liveProviders.some((provider) => provider.id === "clausewitz_mcp");
-  const integrationsProblem = liveTestingProblem(live, platform) ?? portraitProblem(portrait) ?? imageChoiceProblem(effectiveImage, imageProviders);
+  // Until the source is read the step list assumes the Integrations step, so the
+  // list does not grow by one while the user moves through it.
+  const hasIntegrations = preview ? imageProviders.length > 0 || portraitsAvailable || liveProviders.some((provider) => provider.id === "hoi4_live_tools") : true;
+  const integrationsProblem = portraitProblem(portrait) ?? imageChoiceProblem(effectiveImage, imageProviders);
 
   const conventionSuggestions = useMemo(() => {
     if (!analysis) return [] as Array<[string, string]>;
@@ -753,7 +787,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
   /** Select, download and verify, adapt, and compare: the reviewed result. */
   const prepareWith = async (current: SourcePreview, plan: Plan) => {
-    const selected = [...plan.profileComponents, ...plan.optionalIds].filter((id) => !DESKTOP_ONLY_COMPONENTS.has(id));
+    const selected = [...plan.profileComponents, ...plan.optionalIds].filter((id) => !DESKTOP_ONLY_IDS.has(id));
     const hasImageCatalog = Boolean(current.image_generation);
     const selection = await client().call("select", {
       request: {
@@ -833,7 +867,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       additionalIds: [...additional],
       image: effectiveImage,
       portraitChoice: portrait,
-      liveChoice: live,
+      liveChoice: NO_LIVE_TESTING,
       mode: kind === "existing" && existingSetup && maintenance ? maintenance : "setup",
     });
   });
@@ -889,6 +923,24 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const stepIndex = steps.indexOf(step);
   const previous = stepIndex > 0 ? steps[stepIndex - 1] : null;
 
+  const problem = step === "start" ? startProblem : step === "describe" ? briefProblem : step === "details" ? identityProblem : step === "integrations" ? integrationsProblem : null;
+
+  // A page can open a folder only where the browser supports it, and dragging
+  // a folder needs a pointer that can drag.
+  const touch = window.matchMedia?.("(pointer: coarse)").matches === true;
+  const canPickFolder = "webkitdirectory" in HTMLInputElement.prototype;
+  const canDropFolder = !touch && typeof DataTransferItem !== "undefined" && "webkitGetAsEntry" in DataTransferItem.prototype;
+
+  /** Run a footer action as the step's main button, so a failure can be retried. */
+  const asMain = (action: () => void) => () => {
+    mainButton.current = true;
+    try {
+      action();
+    } finally {
+      mainButton.current = false;
+    }
+  };
+
   const startContinue = () => {
     if (maintaining && maintenance) startMaintenance(maintenance);
     else if (kind === "existing") analyze();
@@ -898,20 +950,28 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     }
   };
 
+  const mainAction: (() => void) | null = step === "start" ? (startProblem === null ? startContinue : null)
+    : step === "describe" ? (briefProblem === null ? analyze : null)
+    : step === "details" ? (identityProblem === null ? goToComponents : null)
+    : step === "components" ? (hasIntegrations ? null : prepare)
+    : step === "integrations" ? (integrationsProblem === null ? prepare : null)
+    : step === "review" ? download : null;
+
   return (
     <div className="app-shell web-shell">
       <header className="titlebar">
         <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
-        <span className="brand-name">HOI4 Mod Setup</span>
+        <span className="brand-name">HOI4 Agentic Setup</span>
         <span className="web-badge">Web edition</span>
-        <a className="web-header-link external-link" href="https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest">Desktop app</a>
+        <a className="web-header-link external-link" href="https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest" target="_blank" rel="noreferrer noopener">Desktop app</a>
       </header>
       <div className="workspace">
         <nav className="phase-rail" aria-label="Setup steps">
           <div className="rail-label">Setup</div>
-          <ol className="web-steps">
+          {stepIndex >= 0 && <p className="web-step-summary" aria-hidden="true">Step {stepIndex + 1} of {steps.length}: {STEP_LABELS[step]}</p>}
+          <ol className="web-steps" ref={stepList}>
             {steps.map((item, index) => (
-              <li key={item} className={`phase-item${index === stepIndex ? " active" : ""}${index < stepIndex ? " complete" : ""}`} aria-current={index === stepIndex ? "step" : undefined}>
+              <li key={item} className={`phase-item${index === stepIndex ? " active" : ""}${index < stepIndex ? " completed" : ""}`} aria-current={index === stepIndex ? "step" : undefined}>
                 <span className="phase-number" aria-hidden="true">{index < stepIndex ? "✓" : index + 1}</span>
                 {STEP_LABELS[item]}
               </li>
@@ -922,12 +982,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         <main className="main-viewport">
           <div className="content-scroll">
             {step === "start" && (
-              <Screen title="Prepare a mod in your browser" sentence="Your files stay on this computer. Nothing is uploaded." headingRef={headingRef}>
+              <Screen phase="Project" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your files stay on this computer. Nothing is uploaded.`} headingRef={headingRef}>
                 <div className="choice-grid">
                   <button type="button" className={`choice-card${kind === "new" ? " selected" : ""}`} aria-pressed={kind === "new"} onClick={chooseNew} disabled={busy !== null}>
-                    <span className="choice-icon" aria-hidden="true">+</span>
-                    <strong className="web-card-title">New mod</strong>
-                    <span className="muted">Start an empty mod with both descriptors and a thumbnail.</span>
+                    <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" />
+                    <h2>{WELCOME_CHOICES.new.title}</h2>
+                    <p>{WELCOME_CHOICES.new.detail}</p>
                   </button>
                   <div
                     className={`choice-card web-dropzone${dragging ? " dragging" : ""}${kind === "existing" ? " selected" : ""}`}
@@ -935,13 +995,21 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     onDragLeave={() => setDragging(false)}
                     onDrop={onDrop}
                   >
-                    <span className="choice-icon" aria-hidden="true">⇩</span>
-                    <strong className="web-card-title">Existing mod</strong>
-                    <span className="muted">Drop the mod folder here, or</span>
-                    <label className="button web-pick">
-                      Choose folder
-                      <input type="file" className="visually-hidden" onChange={onPick} disabled={busy !== null} {...{ webkitdirectory: "", directory: "" }} />
-                    </label>
+                    <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" />
+                    <h2>{WELCOME_CHOICES.existing.title}</h2>
+                    <p>{WELCOME_CHOICES.existing.detail}</p>
+                    {canPickFolder ? (
+                      <>
+                        {canDropFolder && <p>Drop the mod folder here, or</p>}
+                        <label className="button web-pick">
+                          Choose folder
+                          <input type="file" className="visually-hidden" onChange={onPick} disabled={busy !== null} {...{ webkitdirectory: "", directory: "" }} />
+                        </label>
+                        {touch && <p>Phones and tablets often cannot choose a whole folder. A computer works best.</p>}
+                      </>
+                    ) : (
+                      <p className="status-review">{canDropFolder ? "Drop the mod folder here. This browser cannot open a folder chooser." : "This browser cannot open a folder. Use a computer's browser, or the desktop app."}</p>
+                    )}
                   </div>
                 </div>
                 {folder && scan && (
@@ -975,7 +1043,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <section className="panel form-panel web-assistant" aria-labelledby="assistant-title">
                     <h2 id="assistant-title" className="panel-title">Setup assistant</h2>
                     <p className="muted">{assistantProvider.free
-                      ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. No account or key is needed: HOI4 Mod Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit."
+                      ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit."
                       : assistantProvider.local
                       ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. Requests go only to the model server on this computer."
                       : `It fills in the mod's details and recommends components; you review everything before the ZIP is made. Your API key stays in this tab's memory, is sent only to ${new URL(assistantProvider.endpoint).host}, and is forgotten when you close or reload the page.`}</p>
@@ -992,16 +1060,23 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                           <input className="text-input mono" value={assistantEndpoint} onChange={(event) => { setAssistantEndpoint(event.target.value); resetAnalysis(); }} />
                         </label>
                       ) : (
+                        <div className="field">
+                          <label className="field-label" htmlFor="web-api-key">API key</label>
+                          <div className="web-key-row">
+                            <input id="web-api-key" className="text-input mono" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
+                            <button type="button" className="text-button" aria-pressed={showKey} aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide" : "Show"}</button>
+                          </div>
+                        </div>
+                      )}
+                      {assistantProvider.free ? (
+                        <p className="web-fixed-model"><span className="field-label">Model</span> <span className="mono">{assistantModel}</span></p>
+                      ) : (
                         <label className="field">
-                          <span className="field-label">API key</span>
-                          <input className="text-input mono" type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
+                          <span className="field-label">Model</span>
+                          <input className="text-input mono" list="assistant-models" value={assistantModel} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }} />
+                          <datalist id="assistant-models">{modelChoices(assistantProvider).map((model) => <option key={model} value={model} />)}</datalist>
                         </label>
                       )}
-                      <label className="field">
-                        <span className="field-label">Model</span>
-                        <input className="text-input mono" list="assistant-models" value={assistantModel} readOnly={assistantProvider.free} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }} />
-                        <datalist id="assistant-models">{modelChoices(assistantProvider).map((model) => <option key={model} value={model} />)}</datalist>
-                      </label>
                       {assistantProvider.efforts.length > 1 && (
                         <label className="field">
                           <span className="field-label">Reasoning effort</span>
@@ -1028,7 +1103,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     onImage={(id, change) => setImages((current) => current.map((image) => image.id === id ? { ...image, ...change } : image))}
                     onRemoveDocument={(id) => { setDocuments((current) => current.filter((entry) => entry.document.id !== id)); resetAnalysis(); }}
                     onRemoveImage={(id) => setImages((current) => current.filter((image) => image.id !== id))}
-                    onThumbnail={takeThumbnail} assistantName={assistantLabel} disabled={busy !== null} />
+                    onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantLabel} disabled={busy !== null} />
                 )}
                 {!maintaining && (
                   <details className="web-source">
@@ -1040,7 +1115,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "describe" && (
-              <Screen title="Describe the mod" sentence={`${assistantLabel} fills in the ID, namespace, prefix, tags, and starter folders from this.`} headingRef={headingRef}>
+              <Screen phase="Project" title={SCREEN_COPY.description.title} sentence={`${assistantLabel} fills in the ID, namespace, prefix, tags, and starter folders from this.`} headingRef={headingRef}>
                 <div className="panel form-panel">
                   <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} />
                   <label className="field">
@@ -1054,12 +1129,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   onImage={(id, change) => setImages((current) => current.map((image) => image.id === id ? { ...image, ...change } : image))}
                   onRemoveDocument={(id) => { setDocuments((current) => current.filter((entry) => entry.document.id !== id)); resetAnalysis(); }}
                   onRemoveImage={(id) => setImages((current) => current.filter((image) => image.id !== id))}
-                  onThumbnail={takeThumbnail} assistantName={assistantLabel} disabled={busy !== null} />
+                  onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantLabel} disabled={busy !== null} />
               </Screen>
             )}
 
             {step === "details" && (analysis || byHand) && (
-              <Screen title={analysis ? "Review the details" : "Fill in the details"} sentence={!analysis
+              <Screen phase="Project" title={analysis ? SCREEN_COPY.identity.title : "Fill in the details"} sentence={!analysis
                 ? kind === "existing" ? "Values found in the folder are filled in. Add or change the rest." : "The mod ID, namespace, prefix, and tags follow from the name. Check them and change anything you like."
                 : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${assistantName} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
                 {analysis && <section className="panel web-assistant-result" aria-label={`${assistantName} summary`}>
@@ -1109,14 +1184,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       {thumbnail ? "Change image" : "Use an image as the thumbnail"}
                       <input type="file" accept="image/png,image/jpeg,image/webp" className="visually-hidden" onChange={chooseThumbnail} />
                     </label>
-                    {thumbnail && <button type="button" className="text-button" onClick={() => setThumbnail(null)}>Remove</button>}
+                    {thumbnail && <button type="button" className="text-button" onClick={() => { setThumbnail(null); setThumbnailId(null); }}>Remove</button>}
                   </div>
                 </div>
               </Screen>
             )}
 
             {step === "components" && preview && (
-              <Screen title="Choose components" sentence={`Agentic HOI4 Modding at ${preview.revision.slice(0, 12)}.`} headingRef={headingRef}>
+              <Screen phase="Components" title={SCREEN_COPY.components.title} sentence={`Agentic HOI4 Modding at ${preview.revision.slice(0, 12)}.`} headingRef={headingRef}>
                 <div className="two-column">
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
@@ -1127,11 +1202,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       </label>
                     ))}
                     {optionalComponents.map((component) => {
-                      const desktopOnly = DESKTOP_ONLY_COMPONENTS.has(component.id);
+                      const desktopOnly = DESKTOP_ONLY_IDS.has(component.id);
                       return (
                         <label key={component.id} className="check-row">
                           <input type="checkbox" disabled={desktopOnly} checked={optional.has(component.id)} onChange={(event) => setOptional((current) => { const next = new Set(current); if (event.target.checked) next.add(component.id); else next.delete(component.id); return next; })} />
-                          <span>{component.display_name}{desktopOnly && <span className="muted"> — desktop app only</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info"> · Recommended by {assistantName}</span>}</span>
+                          <span>{component.display_name}{desktopOnly && <span className="web-desktop-only"> — {DESKTOP_ONLY_COMPONENTS[component.id]}</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info"> · Recommended by {assistantName}</span>}</span>
                         </label>
                       );
                     })}
@@ -1172,55 +1247,62 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "integrations" && preview && (
-              <Screen title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
-                <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} live={live} onLive={setLive} platform={platform} />
+              <Screen phase="Integrations" title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
+                <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} />
               </Screen>
             )}
 
             {step === "review" && entries && (
-              <Screen title="Review the changes" sentence={splitConflicts(entries, keepOwnFiles, descriptorValid).decide.length > 0 ? "Your folder already has different versions of some of these files. Choose which to keep; your choice goes into the ZIP." : undefined} headingRef={headingRef}>
-                <ReviewStep keepOwnFiles={keepOwnFiles} descriptorValid={descriptorValid} entries={entries} decisions={decisions} onDecision={(path, decision) => setDecisions((current) => ({ ...current, [path]: decision }))} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} onMerge={previewMerge} onCompare={compare} comparison={comparison} onCloseComparison={() => setComparison(null)} existing={kind === "existing"} removal={removal} layout={layout} onLayout={setLayout} busy={busy !== null} />
+              <Screen phase="Review" title={SCREEN_COPY.dryRun.title} sentence={splitConflicts(entries, keepOwnFiles, descriptorValid).decide.length > 0 ? "Your folder already has different versions of some of these files. Choose which to keep; your choice goes into the ZIP." : undefined} headingRef={headingRef}>
+                <ReviewStep summary={kind === "new" ? { name: identity.displayName.trim(), id: identity.projectId, componentNames: Object.fromEntries((preview?.components ?? []).map((component) => [component.id, component.display_name])) } : undefined} keepOwnFiles={keepOwnFiles} descriptorValid={descriptorValid} entries={entries} decisions={decisions} onDecision={(path, decision) => setDecisions((current) => ({ ...current, [path]: decision }))} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} onMerge={previewMerge} onCompare={compare} comparison={comparison} onCloseComparison={() => setComparison(null)} existing={kind === "existing"} removal={removal} layout={layout} onLayout={setLayout} busy={busy !== null} />
               </Screen>
             )}
 
             {step === "done" && (
-              <Screen title="Your ZIP is ready" headingRef={headingRef}>
+              <Screen phase="Ready" title="Your ZIP is ready" headingRef={headingRef}>
                 <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} />
               </Screen>
             )}
-
+          </div>
+          <div className="web-bottom">
+          {(busy || error) && <div className="web-status">
             {busy && (
               <div className="web-progress" role="status" aria-live="polite">
                 <span>{busy.label}{busy.total > 0 ? ` (${busy.done} of ${busy.total})` : "…"}</span>
-                <progress max={busy.total || undefined} value={busy.total ? busy.done : undefined} />
+                <progress max={busy.total || undefined} ref={(element) => { if (element && busy.total) element.value = busy.done; }} />
               </div>
             )}
             {error && (
               <div className="web-error-row">
                 <p className="web-error status-block" role="alert"><span className="status-symbol" aria-hidden="true">!</span> {error}</p>
+                {retryable && mainAction && <button type="button" className="button" disabled={busy !== null} onClick={asMain(mainAction)}>Try again</button>}
                 {assistantFailed && (step === "describe" || step === "details") && <button type="button" className="button" disabled={busy !== null} onClick={() => { setError(null); setStep("start"); }}>Choose another assistant</button>}
                 {/* The only way to type the details: offered once the assistant has failed. */}
                 {assistantFailed && canFillInMyself && (step === "start" || step === "describe") && <button type="button" className="button" disabled={busy !== null} onClick={fillInMyself}>Fill in myself</button>}
                 <CopyDetails error={error} step={STEP_LABELS[step]} revision={source?.revision ?? null} network={network} />
               </div>
             )}
-          </div>
+          </div>}
           <footer className="footer-bar">
-            <span className="footer-note">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`}>{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span>
+            <span className="footer-note">
+              <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
+              {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}
+              <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
+            <a className="external-link footer-discord" href={DISCORD.url} target="_blank" rel="noreferrer noopener">{DISCORD.label} <span aria-hidden="true">↗</span></a>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
-              {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={startContinue}>Continue</button>}
-              {step === "describe" && <button type="button" className="button primary" disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={analyze}>Continue</button>}
-              {step === "details" && <button type="button" className="button primary" disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={goToComponents}>Continue</button>}
+              {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
+              {step === "describe" && <button type="button" className="button primary" disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={asMain(analyze)}>Continue</button>}
+              {step === "details" && <button type="button" className="button primary" disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={asMain(goToComponents)}>Continue</button>}
               {step === "components" && (hasIntegrations
                 ? <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={() => setStep("integrations")}>Continue</button>
-                : <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={prepare}>Download and review</button>)}
-              {step === "integrations" && <button type="button" className="button primary" disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={prepare}>Download and review</button>}
-              {step === "review" && <button type="button" className="button primary" disabled={busy !== null} onClick={download}>Download ZIP</button>}
+                : <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={asMain(prepare)}>Download and review</button>)}
+              {step === "integrations" && <button type="button" className="button primary" disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={asMain(prepare)}>Download and review</button>}
+              {step === "review" && <button type="button" className="button primary" disabled={busy !== null} onClick={asMain(download)}>Download ZIP</button>}
               {step === "done" && <button type="button" className="button" onClick={startOver}>Prepare another mod</button>}
             </div>
           </footer>
-          {(step === "start" ? startProblem : step === "describe" ? briefProblem : step === "details" ? identityProblem : step === "integrations" ? integrationsProblem : null) && <p className="visually-hidden" aria-live="polite">{step === "start" ? startProblem : step === "describe" ? briefProblem : step === "details" ? identityProblem : integrationsProblem}</p>}
+          </div>
         </main>
       </div>
     </div>
@@ -1271,11 +1353,12 @@ function UpdateSource(props: { mode: SourceMode; reference: string; onMode: (mod
   );
 }
 
-function Screen({ title, sentence, children, headingRef }: { title: string; sentence?: string; children: ReactNode; headingRef: RefObject<HTMLHeadingElement | null> }) {
+function Screen({ phase, title, sentence, children, headingRef }: { phase: string; title: string; sentence?: string; children: ReactNode; headingRef: RefObject<HTMLHeadingElement | null> }) {
   return (
     <>
       <div className="screen-heading">
         <div>
+          <div className="eyebrow">{phase.toUpperCase()}</div>
           <h1 ref={headingRef} tabIndex={-1} className="web-title">{title}</h1>
           {sentence && <p className="muted web-sentence">{sentence}</p>}
         </div>
@@ -1298,9 +1381,10 @@ function TextField({ label, value, onChange, mono, badge }: { label: string; val
  * revision, and recent request addresses. Never a key or file contents. */
 function CopyDetails({ error, step, revision, network }: { error: string; step: string; revision: string | null; network: NetworkRecord[] }) {
   const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState<string | null>(null);
   const copy = async () => {
     const lines = [
-      `HOI4 Mod Setup web edition`,
+      `HOI4 Agentic Setup web edition`,
       `Step: ${step}`,
       `Source revision: ${revision ?? "not resolved"}`,
       `Error: ${error}`,
@@ -1313,17 +1397,29 @@ function CopyDetails({ error, step, revision, network }: { error: string; step: 
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
       setCopied(true);
+      setManual(null);
     } catch {
       setCopied(false);
+      setManual(lines.join("\n"));
     }
   };
-  return <button type="button" className="text-button" onClick={copy}>{copied ? "Copied" : "Copy details"}</button>;
+  return (
+    <>
+      <button type="button" className="text-button" onClick={copy}>{copied ? "Copied" : "Copy details"}</button>
+      {manual !== null && (
+        <label className="field web-manual-copy">
+          <span className="field-label">The browser did not allow copying. Select this text and copy it.</span>
+          <textarea className="brief-input mono" readOnly rows={5} value={manual} onFocus={(event) => event.target.select()} />
+        </label>
+      )}
+    </>
+  );
 }
 
 function NetworkPanel({ records }: { records: NetworkRecord[] }) {
   return (
     <details className="web-network">
-      <summary className="details">Network ({records.length})</summary>
+      <summary className="details">Network requests ({records.length})</summary>
       <p className="muted">Every request this page made. Your mod files are never sent.</p>
       <ul>
         {records.slice(-200).map((record, index) => {

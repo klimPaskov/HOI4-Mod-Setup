@@ -247,7 +247,7 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: ${{ vars.HOI4_MOD_SETUP_WINDOWS_TIMESTAMP_URL }}
           timestamp-digest: SHA256
-          description: HOI4 Mod Setup
+          description: HOI4 Agentic Setup
           description-url: https://github.com/klimPaskov/HOI4-Mod-Setup
       - name: Sign community build as ChaosX
         if: ${{ vars.HOI4_MOD_SETUP_RELEASE_SIGNING_CONFIGURED != 'true' }}
@@ -276,7 +276,7 @@ jobs:
             Sort-Object FullName -Descending |
             Select-Object -First 1
           if (-not $signTool) { throw "signtool.exe is unavailable on the Windows runner" }
-          & $signTool.FullName sign /fd SHA256 /f $pfxPath /p $pfxPassword /d "HOI4 Mod Setup" /du "https://github.com/klimPaskov/HOI4-Mod-Setup" $env:WINDOWS_PACKAGE
+          & $signTool.FullName sign /fd SHA256 /f $pfxPath /p $pfxPassword /d "HOI4 Agentic Setup" /du "https://github.com/klimPaskov/HOI4-Mod-Setup" $env:WINDOWS_PACKAGE
           if ($LASTEXITCODE -ne 0) { throw "ChaosX Authenticode signing failed" }
           $certificate.Dispose()
           Remove-Variable pfxPassword -ErrorAction SilentlyContinue
@@ -417,7 +417,7 @@ jobs:
           grep -Fqx "Authority=${SIGNING_IDENTITY}" <<<"$signature_details"
           codesign --verify --deep --strict --verbose=2 "$MACOS_APP"
           rm -f "$MACOS_PACKAGE"
-          /usr/bin/hdiutil create -volname "HOI4 Mod Setup" -srcfolder "$(dirname "$MACOS_APP")" -ov -format UDZO "$MACOS_PACKAGE"
+          /usr/bin/hdiutil create -volname "HOI4 Agentic Setup" -srcfolder "$(dirname "$MACOS_APP")" -ov -format UDZO "$MACOS_PACKAGE"
           xcrun notarytool submit "$MACOS_PACKAGE" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
           xcrun stapler staple "$MACOS_PACKAGE"
           xcrun stapler validate "$MACOS_PACKAGE"
@@ -433,7 +433,7 @@ jobs:
           codesign --force --deep --sign - "$MACOS_APP"
           codesign --verify --deep --strict --verbose=2 "$MACOS_APP"
           rm -f "$MACOS_PACKAGE"
-          /usr/bin/hdiutil create -volname "HOI4 Mod Setup" -srcfolder "$(dirname "$MACOS_APP")" -ov -format UDZO "$MACOS_PACKAGE"
+          /usr/bin/hdiutil create -volname "HOI4 Agentic Setup" -srcfolder "$(dirname "$MACOS_APP")" -ov -format UDZO "$MACOS_PACKAGE"
           echo "MACOS_SIGNING_LEVEL=community" >> "$GITHUB_ENV"
           echo "MACOS_SIGNATURE_METHOD=codesign-ad-hoc" >> "$GITHUB_ENV"
       - name: Check the disk image holds the app and an Applications shortcut
@@ -695,7 +695,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --draft \
-            --title "HOI4 Mod Setup ${GITHUB_REF_NAME#v}" \
+            --title "HOI4 Agentic Setup ${GITHUB_REF_NAME#v}" \
             --notes-file publication-assets/RELEASE_NOTES.md
           [[ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '(.isDraft and (.isPrerelease | not))')" == "true" ]]
           expected_names="$(printf '%s\n' \

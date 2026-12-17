@@ -353,7 +353,7 @@
 - UI-42: Configure later on the Meshy step advances without storing, replacing, or deleting a credential.
 - UI-43: The reviewed transaction and final readiness report own optional 3D health state; Ready does not expose a duplicate 3D check button.
 - UI-44: Semantic and plan preparation show a live bounded percentage and estimated time, stop below 100 percent until the real result arrives, and never freeze the interface.
-- UI-45: Ready links flattened ChatGPT sources directly to `https://chatgpt.com`, opens the selected project through the typed Codex action, and links the application name to the public HOI4 Mod Setup repository.
+- UI-45: Ready links flattened ChatGPT sources directly to `https://chatgpt.com`, opens the selected project through the typed Codex action, and links the application name to the public HOI4 Agentic Setup repository.
 - UI-46: Update, repair, removal, and recovery controls produce visible review or recovery state rather than silently starting a mutation.
 - UI-05: The same fact is not repeated across several interface regions.
 - UI-06: Ordinary controls do not receive copy that only restates their label.
@@ -418,7 +418,7 @@
 - LNX-03: API keys use an unlocked Secret Service and never fall back to plaintext.
 - LNX-04: Selected coding clients receive native project registrations and complete skills/agent projections.
 - LNX-05: The exact HOI4 Agent Tools npm release and platform-specific tree, entry and contained-link evidence are verified before its real handshake.
-- LNX-06: Clausewitz is the live-testing default and runs directly on Linux; only compatible-game/server readiness remains required.
+- LNX-06: Linux shows HOI4 Live Tools as unavailable and registers no live testing server.
 - LNX-07: Linux AppImage and deb are built, launched and installed in dedicated CI; their updater artifacts receive protected release signatures.
 - LNX-08: A fresh scratch install passes for Claude Code and Codex with every registered server starting and every selected skill present.
 - LNX-09: Windows and macOS, old manifest majors, user-modified file preservation, rollback and maintenance remain covered.

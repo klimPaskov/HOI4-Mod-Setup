@@ -1,6 +1,6 @@
 # Detailed coding-agent implementation prompt
 
-Implement **HOI4 Mod Setup**, a production Windows and macOS desktop application that prepares Hearts of Iron IV mod projects for agentic development with a selected AI provider. Codex is the default.
+Implement **HOI4 Agentic Setup**, a production Windows and macOS desktop application that prepares Hearts of Iron IV mod projects for agentic development with a selected AI provider. Codex is the default.
 
 Read every document, schema, example, Mermaid diagram, UI reference, source audit, and acceptance criterion in this package before coding. Maintain a requirement-to-code matrix.
 

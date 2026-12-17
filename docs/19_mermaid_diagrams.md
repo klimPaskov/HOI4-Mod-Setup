@@ -6,7 +6,7 @@ Standalone Mermaid files are under `diagrams/`.
 
 ```mermaid
 flowchart LR
-  U[Mod author] --> UI[HOI4 Mod Setup]
+  U[Mod author] --> UI[HOI4 Agentic Setup]
   UI --> APP[codex app-server]
   APP --> CHATGPT[ChatGPT account and Codex usage]
   UI --> SCAN[Deterministic read-only scanner]

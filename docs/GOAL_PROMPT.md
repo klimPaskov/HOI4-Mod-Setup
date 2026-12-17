@@ -1,6 +1,6 @@
-# HOI4 Mod Setup goal prompt
+# HOI4 Agentic Setup goal prompt
 
-Build **HOI4 Mod Setup**, a Windows, macOS and Linux desktop wizard that
+Build **HOI4 Agentic Setup**, a Windows, macOS and Linux desktop wizard that
 creates launcher-ready Hearts of Iron IV mods and prepares provider-neutral
 agentic projects.
 
@@ -16,7 +16,7 @@ Providers only analyze read-only inputs. Rust owns facts, validation,
 schema checks, evidence, rendering, transactions, and readiness. Suggestions
 cannot write or enter a plan; generated `CLAUDE.md`, `AGENTS.md`, README,
 components, MCP tooling, and later coding clients remain provider-neutral. The
-runtime uses the authoritative
+runtime uses the
 `docs/schemas/codex-analysis.schema.json`, assigns the analysis UUID, accepts
 empty evidence references only for genuinely inferred suggestions, rejects
 unknown references, and retries only completed correctable serialization or

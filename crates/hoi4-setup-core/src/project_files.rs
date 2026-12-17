@@ -41,7 +41,7 @@ pub fn project_readme(identity: &ProjectIdentity, description: &str) -> Result<S
         ));
     }
     Ok(format!(
-        "# {}\n\n{}\n\n## Local development\n\nThis project was prepared by HOI4 Mod Setup for provider-neutral agentic development. The AI used during setup does not select or restrict the development client used later.\n\n- Project ID: `{}`\n- Supported game version: `{}`\n- Workshop identity: none assigned\n",
+        "# {}\n\n{}\n\n## Local development\n\nThis project was prepared by HOI4 Agentic Setup for provider-neutral agentic development. The AI used during setup does not select or restrict the development client used later.\n\n- Project ID: `{}`\n- Supported game version: `{}`\n- Workshop identity: none assigned\n",
         identity.display_name,
         description.trim(),
         identity.project_id,

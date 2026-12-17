@@ -217,7 +217,7 @@ const downloadBullets = [...summaries].sort((left, right) => installRank(left) -
   return `- ${label}: ${packageLink}`;
 });
 await writeFile(resolve(outputRoot, "PREVIEW_RELEASE_NOTES.md"), [
-  `# HOI4 Mod Setup ${previewTag}`,
+  `# HOI4 Agentic Setup ${previewTag}`,
   "",
   "Download the installer for your computer:",
   "",

@@ -8,7 +8,7 @@ Linux uses XDG config/data/cache and Downloads directories, bounded native/Flatp
 
 HOI4 Agent Tools has one release/version and registry integrity, with separate Windows and Linux installed-tree evidence. Linux's two npm internal symlinks are an exact closed map: verify their literal targets, require contained regular destinations, recreate only those links in the private runtime, and rehash before spawn. Arbitrary package symlinks remain rejected. Coding-client registration uses declared platform targets, not command-name guessing.
 
-The live-testing wizard defaults to Clausewitz on all supported platforms. Native Linux registers `~/tools/Clausewitz-MCP/.venv/bin/python` with the absolute pinned server path directly. It has no WSL distribution or SSH alias. Compatible native Linux HOI4 1.19.2 and server readiness still require confirmation; registration alone does not verify gameplay. Windows-only 3D and Live Tools routes remain unavailable on Linux.
+The live-testing step offers HOI4 Live Tools only, which has no Linux route, so Linux shows it as unavailable and registers no live testing server. Windows-only 3D routes remain unavailable on Linux.
 
 Release authority stays behind the existing exact annotated-tag, CI, platform, signing and curation gates. Linux packages have updater signatures, not an invented Linux OS signing claim. Dedicated CI performs native desktop and package lifecycle smokes with isolated profiles; local Ubuntu acceptance exercises the real MCP installers, scratch projects and credential-store roundtrip.
 

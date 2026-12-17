@@ -23,7 +23,7 @@ experimental until the completion gate below passes.
 ## Decision
 
 1. The provider CLI owns interactive login, OAuth or OIDC state, token storage,
-   refresh, and logout. HOI4 Mod Setup never reads or copies provider tokens,
+   refresh, and logout. HOI4 Agentic Setup never reads or copies provider tokens,
    authorization codes, account identifiers, email, plan, usage, or rate-limit
    data.
 2. The package is fetched only after the user explicitly chooses **Sign in**.

@@ -6,7 +6,7 @@ sandbox_mode = "workspace-write"
 nickname_candidates = ["Source Auditor", "Manifest Auditor", "Download Auditor"]
 
 developer_instructions = """
-Read and follow AGENTS.md. Read the parent prompt, the source-manifest skill, named schemas, examples, tests, source adapter files, and the exact handoff path. Work only inside the HOI4 Mod Setup repository.
+Read and follow AGENTS.md. Read the parent prompt, the source-manifest skill, named schemas, examples, tests, source adapter files, and the exact handoff path. Work only inside the HOI4 Agentic Setup repository.
 
 Scope: inspect only source resolution, manifest, selective-download, checksum, wiki, component, and MCP evidence surfaces named by the parent, plus the requested audit handoff.
 

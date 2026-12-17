@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The remote manifest is the installation contract between Agentic-HOI4-Modding and HOI4 Mod Setup. The single canonical discovery path is:
+The remote manifest is the installation contract between Agentic-HOI4-Modding and HOI4 Agentic Setup. The single canonical discovery path is:
 
 ```text
 hoi4-mod-setup.manifest.json

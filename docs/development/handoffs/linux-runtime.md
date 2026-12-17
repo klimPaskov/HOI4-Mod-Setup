@@ -9,7 +9,7 @@ Windows/macOS signing boundaries remain active. No project scan or path
 resolution creates a directory, and no secret enters a project, plan, lock,
 source manifest, diagnostic preview, or Git artifact.
 
-The parent owns platform/schema integration, native Clausewitz selection,
+The parent owns platform/schema integration,
 readiness/UI, release packaging, source-pin adoption, and final full-suite gates.
 
 ## Files and ownership
@@ -120,7 +120,7 @@ source-installed isolated XDG npm prefix; it never invokes a tool.
 The parent must rerun final full Windows/Linux suites on the combined exact
 revision, native packaging/install/updater gates, and synthetic lifecycle
 scratch tests. Native desktop browser/device-code completion, real launcher
-and game loading, and Clausewitz gameplay/ptrace permissions were not exercised
+and game loading, and gameplay/ptrace permissions were not exercised
 here. No game-readiness claim is made. Other Linux distro security routes and
 user-installed arbitrary Python/Node binaries are unsupported until audited.
 

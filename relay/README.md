@@ -1,6 +1,6 @@
 # Free assistant relay
 
-HOI4 Mod Setup's default setup assistant needs no account. The app sends one
+HOI4 Agentic Setup's default setup assistant needs no account. The app sends one
 structured chat request to this Cloudflare Worker, which forwards it to a
 single free OpenRouter model with the maintainer's key. The key is stored as a
 Worker secret and never reaches the app, the web page, or this repository.

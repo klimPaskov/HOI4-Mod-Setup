@@ -13,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "HOI4 Mod Setup",
+        "title": "HOI4 Agentic Setup",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
@@ -39,7 +39,13 @@
       "icons/icon.ico"
     ],
     "targets": ["nsis", "dmg", "appimage", "deb"],
-    "linux": { "deb": { "depends": ["libsecret-tools"] } }
+    "macOS": { "bundleName": "HOI4 Agentic Setup" },
+    "linux": {
+      "deb": {
+        "depends": ["libsecret-tools"],
+        "desktopTemplate": "linux/main.desktop"
+      }
+    }
   },
   "plugins": {
     "updater": {

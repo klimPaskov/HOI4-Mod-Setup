@@ -433,10 +433,9 @@ fn live_selection(
     manifest: &RemoteManifest,
     platform: Platform,
 ) -> Result<LiveTestingSelection, AppError> {
-    let selection = choice.unwrap_or(LiveTestingSelection {
-        provider: "none".into(),
-        ..Default::default()
-    });
+    // A choice recorded by an earlier release can name a retired option. It
+    // becomes "none".
+    let selection = hoi4_setup_core::live_testing::normalize(&choice.unwrap_or_default());
     if selection.provider == "hoi4_live_tools" {
         return Err(AppError::InvalidInput(
             "HOI4 Live Tools installs a server; set it up with the desktop app".into(),
@@ -497,13 +496,17 @@ mod tests {
     #[test]
     fn image_portrait_and_live_choices_add_their_components() {
         let mut source = source();
+        // A choice recorded by an earlier release names the retired option.
+        let retired = hoi4_setup_core::live_testing::retired_provider_ids()
+            .next()
+            .unwrap();
         let request = json!({
             "selectedComponents": [],
             "primaryCodingEnvironment": "claude_code",
             "platform": "linux",
             "imageGeneration": {"primary_provider": "openai_api", "additional_providers": []},
             "portrait": {"provider": "cloud"},
-            "liveTesting": {"provider": "clausewitz_mcp", "linux_ready": true, "wsl_distribution": "", "ssh_host": ""},
+            "liveTesting": {"provider": retired, "linux_ready": true, "wsl_distribution": "", "ssh_host": ""},
         });
         let result: Value =
             serde_json::from_str(&source.select_json(&request.to_string()).unwrap()).unwrap();
@@ -514,7 +517,10 @@ mod tests {
             "the adapter route's component is installed"
         );
         assert!(has("workflow.portraits.cloud") && has("workflow.portraits.config"));
-        assert!(has("workflow.live_testing"));
+        assert!(
+            !has("workflow.live_testing") && !has("workflow.live_tools"),
+            "a retired live testing choice installs nothing"
+        );
         let chosen = source.chosen.as_ref().unwrap();
         assert!(chosen.portrait.enabled && chosen.image.primary_provider == "openai_api");
 
@@ -522,7 +528,7 @@ mod tests {
             "selectedComponents": ["workflow.3d"],
             "primaryCodingEnvironment": "claude_code",
             "platform": "windows",
-            "liveTesting": {"provider": "hoi4_live_tools", "linux_ready": false, "wsl_distribution": "", "ssh_host": ""},
+            "liveTesting": {"provider": "hoi4_live_tools"},
         });
         assert!(source.select_json(&desktop_only.to_string()).is_err());
         let unknown_image = json!({

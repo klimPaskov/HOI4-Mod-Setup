@@ -68,6 +68,6 @@ Report repository present or intentionally skipped, branch, clean or dirty, remo
 
 ## Distinction from the application source repository
 
-The rules above describe Git actions that HOI4 Mod Setup may perform inside a user's mod project.
+The rules above describe Git actions that HOI4 Agentic Setup may perform inside a user's mod project.
 
-Development of HOI4 Mod Setup itself follows `docs/26_open_source_github_workflow.md`, `CONTRIBUTING.md`, and `RELEASING.md`. The application source repository uses protected `main`, pull requests, CI, CODEOWNERS, dependency updates, and tag-based releases. Those maintainer rules must never be applied automatically to a user's mod project.
+Development of HOI4 Agentic Setup itself follows `docs/26_open_source_github_workflow.md`, `CONTRIBUTING.md`, and `RELEASING.md`. The application source repository uses protected `main`, pull requests, CI, CODEOWNERS, dependency updates, and tag-based releases. Those maintainer rules must never be applied automatically to a user's mod project.

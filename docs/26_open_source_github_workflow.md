@@ -1,6 +1,6 @@
 # Open-source Git and GitHub workflow
 
-This document covers the source repository for HOI4 Mod Setup. It is separate from the Git setup that the application can perform inside a user's mod project.
+This document covers the source repository for HOI4 Agentic Setup. It is separate from the Git setup that the application can perform inside a user's mod project.
 
 ## Repository identity
 
@@ -44,7 +44,7 @@ git switch -c main
 git add .
 git status --short
 git diff --cached --check
-git commit -m "chore: bootstrap HOI4 Mod Setup"
+git commit -m "chore: bootstrap HOI4 Agentic Setup"
 ```
 
 Create the GitHub repository through the GitHub website, or use GitHub CLI only after reviewing the local commit:
@@ -351,7 +351,7 @@ After the release pull request merges:
 ```bash
 git switch main
 git pull --ff-only
-git tag -a vX.Y.Z -m "HOI4 Mod Setup vX.Y.Z"
+git tag -a vX.Y.Z -m "HOI4 Agentic Setup vX.Y.Z"
 git push origin vX.Y.Z
 ```
 

@@ -190,7 +190,7 @@ plus manual instructions.
 
 This is a development-client handoff. It depends on core readiness and the
 selected client's installed integration, not on which setup assistant produced
-the semantic analysis. Opening Codex does not require HOI4 Mod Setup to repeat
+the semantic analysis. Opening Codex does not require HOI4 Agentic Setup to repeat
 or retain the setup-time App Server account session.
 
 The Tauri command returns a typed non-error result for the opener-unavailable
@@ -258,5 +258,5 @@ Claude Code and Codex handoff opens a verified desktop terminal in the project
 folder with an explicit manual-start instruction. Other coding clients retain
 manual folder instructions. Terminal absence leaves readiness usable.
 Windows-only 3D and HOI4 Live Tools routes remain unavailable on Linux.
-Clausewitz runs directly on the native Linux host; the application never changes
-ptrace permissions, installs another operating system, or requests root access.
+The application never changes ptrace permissions, installs another operating
+system, or requests root access.

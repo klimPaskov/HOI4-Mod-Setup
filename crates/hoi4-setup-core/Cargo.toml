@@ -1,8 +1,8 @@
 [package]
 name = "hoi4-setup-core"
 version = "0.1.0"
-description = "Portable setup core shared by the HOI4 Mod Setup desktop app and its web edition"
-authors = ["HOI4 Mod Setup contributors"]
+description = "Portable setup core shared by the HOI4 Agentic Setup desktop app and its web edition"
+authors = ["HOI4 Agentic Setup contributors"]
 license = "Apache-2.0"
 edition = "2021"
 rust-version = "1.90"

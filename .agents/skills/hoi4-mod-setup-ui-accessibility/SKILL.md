@@ -268,7 +268,7 @@ Conflict review is the exception. It may show a three-way comparison and more co
   Existing-project selection displays only a launcher descriptor discovered
   from the selected root's immediate parent.
 
-On native Linux, the live-testing screen keeps Clausewitz selected, explains that no WSL/VM/SSH environment is needed, hides remote fields, and requires only normal compatible-game/server readiness confirmation. Windows-only providers remain disabled with an honest status.
+On native Linux, the live-testing screen shows Off selected and HOI4 Live Tools disabled with an honest status, and has no remote fields.
 
 The description step's **Expand description** button
 (`src/DescriptionWand.tsx`, shared by desktop and web) is disabled until there
@@ -327,10 +327,10 @@ identity documents, private projects, or secret values.
 Update this skill when phase grouping, screen structure, disclosure rules, component conventions, accessibility target, interaction states, screenshot process, or visual regression workflow changes.
 
 Live testing uses the shared `workflow.live_testing` opt-in and a separate
-provider step immediately after Optional workflows. Clausewitz MCP requires
-explicit Linux readiness confirmation, supports deferred configuration, and
-credits smerss. Only safe WSL distribution names and SSH host aliases are
-collected. When the manifest provides HOI4 Live Tools, show its provider state
-and Windows-only unsupported status honestly; selecting it restores the
-dependency/provider pairing. Maintenance restores the non-secret selection and
-Ready distinguishes registration from verified gameplay.
+step immediately after Optional workflows. The step offers HOI4 Live Tools and
+Off only, on the desktop and in the web edition (where Live Tools is shown as
+desktop only). Show its state and unsupported status honestly; selecting it
+restores the dependency/provider pairing. A project written by an earlier
+release that recorded a choice this release no longer offers reads as Off.
+Maintenance restores the non-secret selection and Ready distinguishes
+registration from verified gameplay.

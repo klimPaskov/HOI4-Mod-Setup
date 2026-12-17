@@ -1,12 +1,27 @@
 # Changelog
 
-HOI4 Mod Setup follows semantic versioning.
+HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
 - A project folder typed for a new mod is checked at the identity step: a folder that already exists, a missing parent folder and a launcher file in the wrong place are reported there, with what to do. Before, the plan step refused it at the very end with a generic path message. The launcher field now says it is a file named `<id>.mod` beside the project folder.
+- Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone. A project written by an earlier version that recorded it still opens, updates and repairs: the update reads the choice as off and removes the server entry Setup had registered for it. A source built before this change still installs.
+
+- The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). Your installed app updates as before and keeps its settings and projects. Its install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
+- Install flow audit: a key field has a placeholder and a Show button; choosing "Push to an existing remote" shows its remote fields right there (and the footer says what is missing) instead of a hidden "Remote settings" section; a project folder that is taken or missing is shown inside the card and the footer says why Looks good is off; the file-conflict page and a missing Node.js say what to do while their button is off, and Start installation stays off until Node.js is found.
+- Install flow audit: the small label above each title matches the sidebar step, the sidebar link says "Project on GitHub" instead of repeating the app name, and the title bar statuses that repeated the page (Recommended, Before installation, Ready for agentic development) are gone.
+- Install flow audit: the running step stays in view on the install screen, the finished screen says the window can be closed, suggested identity values no longer repeat a confidence figure, the backend list has a disclosure arrow and no two-letter badges, and "Manage an existing project" is a button.
+- The 3D models workflow has the same steps on Windows, macOS and Linux, wherever the selected source version supports the system.
+- New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with the maintainer's invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
 - The Meshy runtime check works with a runtime installed by npm 11 or newer. It leaves out only what npm itself writes (`node_modules/.package-lock.json` and the `.bin` command shims), which is also not copied for the run. Every package file is still checked.
 - A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
+- The 3D step now connects your coding client to Tripo's own MCP server by default, shows how to sign in, and checks the connection. You can pick the Tripo website instead: it is cheaper in Tripo credits but slower and needs Chrome.
+- Web edition: every error that came from the step's main button, such as the GitHub rate limit, now has **Try again**. An error is dropped when you leave the step it belongs to.
+- Web edition: the step list is seven steps from the first screen on (it used to grow from six to seven), and on a phone it is a short bar with "Step 5 of 7" instead of a row cut off at the edge.
+- Web edition: the review of a new mod names the mod, its ID, the number of files and their size, and leaves out the Update, Skip and Conflicts counters that mean nothing for a new ZIP.
+- Web edition: a long command in the download steps is a block that scrolls sideways and has a **Copy** button. Controls that are off now say why (a merge that has no preview yet, a document that cannot be copied, the description wand without a note). The free assistant's privacy note is in the footer on a phone, and the desktop link opens in a new tab so a setup in progress is not lost.
+- Web edition: a GitHub server error reads "GitHub had a problem answering (status 500). Wait a minute and try again." instead of a raw request address.
+- Web edition: a click audit drives every control of every screen and error state in Chromium, Firefox and WebKit (`tests/web/web-click-audit.spec.ts`).
 
 ## 0.9.8 - 2026-12-04
 
@@ -22,6 +37,11 @@ HOI4 Mod Setup follows semantic versioning.
 - Web edition: checkboxes sit beside their labels again.
 - Web edition: when the setup assistant cannot be reached or is rate limited, the message says what to do and a button leads back to the assistant choice.
 - Web edition: if the setup assistant fails, **Fill in myself** appears beside the error, so you can type the mod details and still get your ZIP.
+- Web edition: the retry message no longer says to go back to the first step when you are already on it.
+- Web edition: controls a browser cannot use now say so: desktop-only workflows give the reason, the free assistant's model is plain text, a browser that cannot open a folder is told what to do, and **Copy details** shows the text when copying is refused.
+- A parity check fails when the desktop app gains a screen, command or setup assistant that the web edition neither has nor explains.
+- Web edition: the start screen, headings and review counts now match the desktop app (**Create new mod**, **Import existing mod**, **Create / Update / Skip / Conflicts**), from shared code.
+- Web edition: finished steps are marked, the reason **Continue** is off is shown, progress and errors no longer cover the form, the review list uses the full width, and the step list stays on one line on tablets and phones.
 - A new ignored live test, `live_keep_new_mod_for_benchmarks`, builds one fresh mod like Create new mod does and keeps it in the folder named by `HOI4_MOD_SETUP_KEEP_MOD_DIR`, so a benchmark can start every prompt from the same mod. Nothing changes in the installed app.
 
 ## 0.9.7 - 2026-11-28
@@ -238,13 +258,11 @@ stand in for those results.
 - Resolve native and Flatpak Steam libraries, XDG Paradox mod paths, settings, cache and Downloads.
 - Store Linux API keys in Secret Service and verify native system tools and official coding-client identities before execution.
 - Install the pinned Agent Tools package with separate Linux integrity evidence, then register native routes for all five coding clients.
-- Keep Clausewitz as the live-testing default and run its pinned server directly on Linux without WSL or SSH fields.
 - Consume the tested schema-5 Agentic package while preserving older manifest compatibility, transaction safety and Windows/macOS routes.
 
 ## 0.4.1 - 2026-10-13
 
 - Refresh the tested Agentic HOI4 Modding package, HOI4 Agent Tools, GPTImage and Meshy pins, with exact source and package integrity checks.
-- Keep Clausewitz MCP preselected after choosing live testing; HOI4 Live Tools remains the experimental alternative.
 - Include the package's current reference-tool workflow, split guidance and specialist model-tier verification.
 - Add real scratch installations for Claude Code and Codex, checking every selected skill and starting every registered server without paid tool calls.
 - Fix GPTImage installation plans to use the declared bootstrap script while preserving the reviewed arguments, hashes and process allowlist.
@@ -255,7 +273,7 @@ stand in for those results.
 
 - Choose an image-generation provider after choosing your coding clients. ChatGPT through GPTImage is the default; hosted APIs, local image tools, Codex image generation and manual art are available. Keep API keys in the operating-system credential store.
 - Change image and live-testing providers through update or repair. Review the changed tools and instructions while preserving your custom files and registrations.
-- Choose Clausewitz MCP, experimental HOI4 Live Tools, or manual live testing. Clausewitz MCP by smerss needs native Linux HOI4 1.19.2 and manual setup; follow the new Windows WSL and macOS Linux guide. Unconfirmed setup remains a to-do.
+- Choose experimental HOI4 Live Tools or manual live testing. Unconfirmed setup remains a to-do.
 - Use the tested Agentic package release by default for new projects, and keep coding-agent choice independent from the setup assistant.
 
 - Use the resolved package's coding-environment default when a fresh planning request omits the primary client, while preserving the legacy Codex default for older installations.

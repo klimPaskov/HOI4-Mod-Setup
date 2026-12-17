@@ -516,10 +516,7 @@ pub fn adapt_image_generation_client_config_with_launch(
     let normalized = destination.replace('\\', "/").to_ascii_lowercase();
     let route = coding_environment::mcp_route_for_path(destination);
     let environment = route.map(|(client, _)| client.id);
-    let disabled = LiveTestingSelection {
-        provider: "none".into(),
-        ..Default::default()
-    };
+    let disabled = LiveTestingSelection::default();
     let live_selection = if environment.is_some_and(|id| {
         !coding_environment::selected_environment_ids(coding_environments)
             .iter()
@@ -751,9 +748,8 @@ pub fn image_client_config_update(
         .windows(b"hoi4_image".len())
         .any(|window| window == b"hoi4_image");
     let has_live_route = crate::live_testing::route(live_selection, platform)?.is_some();
-    let has_managed_live_route = source_bytes
-        .windows(b"clausewitz_linux".len())
-        .any(|w| w == b"clausewitz_linux")
+    let has_managed_live_route = crate::live_testing::retired_server_ids()
+        .any(|id| source_bytes.windows(id.len()).any(|w| w == id.as_bytes()))
         || source_bytes
             .windows(b"hoi4-live".len())
             .any(|w| w == b"hoi4-live");

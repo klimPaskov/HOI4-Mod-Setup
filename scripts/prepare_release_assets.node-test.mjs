@@ -96,7 +96,7 @@ test(`curates ${signing} installers, release notes, and complete updater metadat
       releaseNotes.split("\n").filter((line) => /^- (Windows|Mac|Linux)/.test(line)).map((line) => line.split(":")[0]),
       ["- Windows", "- Mac (Apple silicon)", "- Mac (Intel)", "- Linux x64 (AppImage)", "- Linux x64 (Debian/Ubuntu)"],
     );
-    for (const feature of ["hoi4-imagegen with one checkbox", "separate from the setup assistant", "Update and repair", "Clausewitz MCP by smerss", "native Linux HOI4 1.19.2", "you prepare yourself", "installs on Windows and macOS", "README", "Quickstart"]) assert.ok(releaseNotes.includes(feature), feature);
+    for (const feature of ["hoi4-imagegen with one checkbox", "separate from the setup assistant", "Update and repair", "HOI4 Live Tools is experimental", "installs on Windows and macOS", "README", "Quickstart"]) assert.ok(releaseNotes.includes(feature), feature);
     assert.doesNotMatch(releaseNotes, /supports Windows only|scaffold is incomplete|Choose a main image provider/);
     for (const step of ["**More info**, then **Run anyway**", "**Privacy & Security**", "**Open Anyway**", "docs/RUN_ANYWAY.md"]) assert.ok(releaseNotes.includes(step), step);
     assert.equal(releaseNotes.includes("community certificate named ChaosX"), signing === "community");

@@ -1,6 +1,6 @@
 # Public repository inventory
 
-HOI4 Mod Setup keeps one authoritative public repository layout. The former
+HOI4 Agentic Setup keeps one authoritative public repository layout. The former
 bootstrap mirror was removed once the repository became the distributable
 source, eliminating duplicate community files, skills, workflows, scripts, and
 screenshots.

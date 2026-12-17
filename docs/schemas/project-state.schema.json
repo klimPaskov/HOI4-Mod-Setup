@@ -29,7 +29,8 @@
     "platform": {
       "enum": [
         "windows",
-        "macos", "linux"
+        "macos",
+        "linux"
       ]
     },
     "wizard": {
@@ -85,7 +86,8 @@
           "provider": {
             "enum": [
               "windows_credential_manager",
-              "macos_keychain", "linux_secret_service"
+              "macos_keychain",
+              "linux_secret_service"
             ]
           },
           "reference": {
@@ -346,31 +348,29 @@
       ],
       "additionalProperties": false,
       "required": [
-        "provider",
-        "linux_ready",
-        "wsl_distribution",
-        "ssh_host"
+        "provider"
       ],
       "properties": {
         "provider": {
-          "enum": [
-            "clausewitz_mcp",
-            "hoi4_live_tools",
-            "none"
-          ]
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "description": "hoi4_live_tools or none. Any other value was written by an earlier release and is read as none."
         },
         "linux_ready": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Written by earlier releases. Read and ignored."
         },
         "wsl_distribution": {
           "type": "string",
           "maxLength": 64,
-          "pattern": "^[A-Za-z0-9_.-]*$"
+          "pattern": "^[A-Za-z0-9_.-]*$",
+          "description": "Written by earlier releases. Read and ignored."
         },
         "ssh_host": {
           "type": "string",
           "maxLength": 128,
-          "pattern": "^([A-Za-z0-9][A-Za-z0-9_.-]*)?$"
+          "pattern": "^([A-Za-z0-9][A-Za-z0-9_.-]*)?$",
+          "description": "Written by earlier releases. Read and ignored."
         }
       }
     },

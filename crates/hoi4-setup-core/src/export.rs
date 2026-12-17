@@ -434,7 +434,7 @@ fn changes_summary(summary: &Summary<'_>) -> String {
         }
     };
     let mut text = format!(
-        "# Changes from HOI4 Mod Setup\n\nExtract this archive over your mod folder. Files not listed here are untouched.\n\n## Added\n\n{}\n",
+        "# Changes from HOI4 Agentic Setup\n\nExtract this archive over your mod folder. Files not listed here are untouched.\n\n## Added\n\n{}\n",
         list(&summary.created)
     );
     for (title, paths) in [
@@ -692,6 +692,7 @@ pub fn build_export(request: ExportRequest<'_>) -> Result<Vec<u8>, AppError> {
             components: inputs.components,
             files: locked,
             merge_choices: choices,
+            three_d_motion_library: None,
             optional_workflows: inputs.optional_workflows,
             portrait_pipeline: inputs.portrait_pipeline,
             image_generation: inputs.image_generation,
@@ -1055,6 +1056,7 @@ mod tests {
             components: inputs.components,
             files,
             merge_choices: Vec::new(),
+            three_d_motion_library: None,
             optional_workflows: BTreeMap::new(),
             portrait_pipeline: None,
             image_generation: None,

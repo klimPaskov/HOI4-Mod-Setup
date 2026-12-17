@@ -42,4 +42,4 @@ await updateJson("src-tauri/tauri.conf.json");
 await updateCargoToml();
 await updateCargoLock("Cargo.lock");
 await updateCargoLock("fuzz/Cargo.lock");
-console.log(`Set HOI4 Mod Setup version to ${version}.`);
+console.log(`Set HOI4 Agentic Setup version to ${version}.`);

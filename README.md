@@ -1,11 +1,15 @@
 <p align="center">
-  <img src="docs/images/app-icon.png" width="96" height="96" alt="HOI4 Mod Setup">
+  <img src="docs/images/app-icon.png" width="96" height="96" alt="HOI4 Agentic Setup">
 </p>
 
-<h1 align="center">HOI4 Mod Setup</h1>
+<h1 align="center">HOI4 Agentic Setup</h1>
 
 <p align="center">
   Prepare a new or existing <em>Hearts of Iron IV</em> mod for AI-assisted development.
+</p>
+
+<p align="center">
+  <sub>Formerly HOI4 Mod Setup. Downloads, links, and installed apps keep working.</sub>
 </p>
 
 <p align="center">
@@ -25,7 +29,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=qdFbLO92dQI"><img src="docs/images/setup-app-demo-thumbnail.png" alt="Watch the HOI4 Mod Setup video: One App, All HOI4 Tools"></a>
+  <a href="https://www.youtube.com/watch?v=qdFbLO92dQI"><img src="docs/images/setup-app-demo-thumbnail.png" alt="Watch the HOI4 Agentic Setup video: One App, All HOI4 Tools"></a>
 </p>
 
 Project instructions, skills, subagents, HOI4 tools, and an offline wiki for Claude Code, Codex,
@@ -63,7 +67,6 @@ What each system gets:
 | HOI4 Agent Tools | Yes | Apple silicon | Yes |
 | HOI4 Live Tools (experimental) | Yes | Yes | No |
 | 3D models workflow | Yes | No | No |
-| Clausewitz MCP live testing | Through WSL | Through SSH to Linux | Native |
 
 An unavailable item shows as "Not available on this computer" and never blocks the rest of the setup.
 
@@ -100,15 +103,15 @@ with your coding client.
   and edits graphical assets, then processes, validates, and exports them as DDS. Setup installs it
   with one checkbox and offers the ChatGPT sign-in. Sign-in, providers, and troubleshooting are in its README.
 - **[HOI4 Live Tools](https://github.com/klimPaskov/HOI4-Live-Tools)** is an experimental MCP server
-  that lets your AI client test the mod and play the game. Windows and macOS; slower and not fully tested. The alternative is
-  [Clausewitz MCP](https://github.com/smerss/Clausewitz-MCP) by smerss, which needs native Linux.
+  that lets your AI client test the mod and play the game. Windows and macOS; slower and not fully tested.
 - **[ComfyUI portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on Comfy Cloud, your own ComfyUI, or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
-  [Blender](https://www.blender.org/) and the HOI4 mesh tools on Windows. Models are made in
-  [Tripo](https://www.tripo3d.ai/)'s web app in your own browser, which needs no API key. The
-  workflow can also prepare [Meshy](https://www.meshy.ai/) for old Meshy jobs when you add a Meshy key; no key
-  is needed otherwise, and a missing key never leaves the workflow incomplete.
+  [Blender](https://www.blender.org/) and the HOI4 mesh tools, with the same steps on Windows, macOS and
+  Linux when the selected source version supports your system. It includes a humanoid motion library
+  (ticked by default). [Tripo](https://www.tripo3d.ai/) is recommended: it gives better, more reliable
+  results and is tested more. [Meshy](https://www.meshy.ai/) is fully supported for every kind of model
+  with an optional key.
 - **[Coding clients](docs/36_coding_environment_catalog.md)**: Claude Code, Codex, Cursor, and many
   more each get their own native package. You pick one primary client and any others.
 

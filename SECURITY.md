@@ -1,6 +1,6 @@
 # Security policy
 
-HOI4 Mod Setup reads and writes development repositories, downloads workflow files, manages optional credentials, and can run verified external tools. Security reports should be handled privately.
+HOI4 Agentic Setup reads and writes development repositories, downloads workflow files, manages optional credentials, and can run verified external tools. Security reports should be handled privately.
 
 ## Reporting a vulnerability
 
@@ -51,7 +51,7 @@ Production third-party actions are pinned to reviewed immutable revisions.
 
 ## ChatGPT authentication
 
-HOI4 Mod Setup delegates authentication to Codex App Server. Reports involving copied tokens, account leakage, protocol logs with login URLs or device codes, API-key fallback, or semantic-analysis write access are security issues and should be reported privately.
+HOI4 Agentic Setup delegates authentication to Codex App Server. Reports involving copied tokens, account leakage, protocol logs with login URLs or device codes, API-key fallback, or semantic-analysis write access are security issues and should be reported privately.
 
 ## Codex token ownership
 

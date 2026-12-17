@@ -274,8 +274,8 @@ await Promise.all([
   mkdir(resolve(testProject, "common"), { recursive: true }),
   mkdir(resolve(testProject, "events"), { recursive: true }),
   mkdir(resolve(testProject, "localisation", "english"), { recursive: true }),
-  writeFile(resolve(testProject, "descriptor.mod"), 'name = "HOI4 Mod Setup MCP smoke"\nsupported_version = "1.17.*"\npicture = "thumbnail.png"\n', { encoding: "utf8", flag: "wx" }),
-  writeFile(resolve(testProject, "README.md"), "# HOI4 Mod Setup MCP smoke\n", { encoding: "utf8", flag: "wx" }),
+  writeFile(resolve(testProject, "descriptor.mod"), 'name = "HOI4 Agentic Setup MCP smoke"\nsupported_version = "1.17.*"\npicture = "thumbnail.png"\n', { encoding: "utf8", flag: "wx" }),
+  writeFile(resolve(testProject, "README.md"), "# HOI4 Agentic Setup MCP smoke\n", { encoding: "utf8", flag: "wx" }),
   copyFile(resolve(root, "src-tauri", "icons", "icon.png"), resolve(testProject, "thumbnail.png")),
 ]);
 const resolvedRoot = await realpath(tempRoot);

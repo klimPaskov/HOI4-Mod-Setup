@@ -256,10 +256,10 @@
     "The wiki snapshot has a distribution marker but no formal source or license metadata was verified.",
     "Exact-commit content must be authoritative because repository directory views and cached listings can lag or differ.",
     "The canonical core profile includes docs.runtimes, and the optional Claude Code instructions source uses agents_adaptation_v1 with a single-authority choice.",
-    "The manifest image and live-testing catalogs bind selected route guidance and MCP registrations. Clausewitz is pinned to its reviewed Linux HOI4 1.19.2 source; Live Tools remains experimental and Windows verified.",
+    "The manifest image and live-testing catalogs bind selected route guidance and MCP registrations. Live Tools remains experimental and Windows verified.",
     "The refreshed package verifies specialist tiers and efforts, provides the current nested reference-tool workflow, vendors GPTImage reference discovery at dfb4948b6877b5b7febf73e1342fcfacd862a1ed, and pins Meshy 0.6.2 and Blender dbbf836ad4b1025f14a2b3b504c43903f39e0b04.",
     "The GPTImage bootstrap uses separate empty user and global npm configuration files. A fresh actual npm install from exact source blobs returned ready without credentials.",
-    "Manifest major 5 binds the native Linux npm prefix, exact Linux tree/entry and only two contained package links; all five selected client registrations use native Node with an absolute verified entry. Clausewitz is native on Linux without a WSL or SSH environment."
+    "Manifest major 5 binds the native Linux npm prefix, exact Linux tree/entry and only two contained package links; all five selected client registrations use native Node with an absolute verified entry."
   ],
   "verification_limits": [
     "Every current manifest-declared skill and subagent path was re-inventoried with immutable Git-blob evidence. Changed contract surfaces, including the published MCP 4.0.3 package, Claude Code instruction template, docs.runtimes profile addition, portrait router, and bounded 3D adapter, were inspected; unchanged workflow prose relies on the prior full-read audit plus current path, size, and SHA-256 verification.",
