@@ -19,6 +19,10 @@ on:
         description: "Kit branch, tag or commit to install from"
         required: true
         default: main
+      setup_ref:
+        description: "Setup tag, branch or commit whose tests run (for example v0.9.8, to check that a released Setup still installs from a kit change)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -36,6 +40,8 @@ jobs:
       KIT_REF: ${{ github.event.inputs.kit_ref || 'main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.setup_ref || github.ref }}
       - name: Install Linux dependencies
         run: bash scripts/install_linux_dependencies.sh
       - name: Configure Rust
