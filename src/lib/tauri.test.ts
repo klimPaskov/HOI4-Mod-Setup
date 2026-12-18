@@ -195,8 +195,8 @@ describe("typed scanner bridge", () => {
     });
     const portrait = {
       enabled: true,
-      provider: "cloud",
-      providerStatus: "needs_authorization",
+      provider: "local",
+      providerStatus: "needs_hardware",
       workflowRepository: "https://github.com/klimPaskov/comfyui-hoi4-portraits",
       workflowBranch: "codex/portrait-pipeline",
       workflowCommit: "b47222a77f2f6454704530865aa1441fad48bdd3",
@@ -205,7 +205,7 @@ describe("typed scanner bridge", () => {
       localServerUrl: "http://127.0.0.1:8188",
       runpodUrl: "",
       runpodWorkspace: "/workspace/comfyui-hoi4-portraits",
-      mcpRegistered: true,
+      mcpRegistered: false,
     } as NonNullable<WizardState["portraitPipeline"]>;
 
     await evaluateReadiness("C:/mods/example", "example", "not_selected", portrait);
@@ -213,8 +213,8 @@ describe("typed scanner bridge", () => {
 
     expect(invoke).toHaveBeenNthCalledWith(1, "evaluate_readiness", {
       input: expect.objectContaining({
-        portrait_provider: "cloud",
-        portrait_provider_status: "needs_authorization",
+        portrait_provider: "local",
+        portrait_provider_status: "needs_hardware",
       }),
     });
     expect(invoke).toHaveBeenNthCalledWith(2, "build_maintenance_plan", {

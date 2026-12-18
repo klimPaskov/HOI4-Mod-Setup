@@ -149,7 +149,7 @@ export interface CodingEnvironmentSelection {
 
 export type WorkflowState = "not_selected" | "selected_pending" | "ready" | "incomplete" | "planned_unavailable" | "unsupported_platform";
 
-export type PortraitProviderId = "cloud" | "local" | "runpod" | "disabled";
+export type PortraitProviderId = "local" | "runpod" | "disabled";
 export type PortraitProviderStatus = "not_selected" | "ready" | "needs_authorization" | "needs_subscription" | "needs_huggingface_access" | "needs_models" | "needs_workflow_install" | "needs_hardware" | "needs_runpod" | "unreachable" | "temporarily_unavailable";
 
 export interface PortraitPipelineState {

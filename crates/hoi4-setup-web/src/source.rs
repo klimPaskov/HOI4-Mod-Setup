@@ -497,6 +497,7 @@ mod tests {
     fn image_portrait_and_live_choices_add_their_components() {
         let mut source = source();
         // A choice recorded by an earlier release names the retired option.
+        // A saved Comfy Cloud portrait choice reads as disabled.
         let retired = hoi4_setup_core::live_testing::retired_provider_ids()
             .next()
             .unwrap();
@@ -505,7 +506,7 @@ mod tests {
             "primaryCodingEnvironment": "claude_code",
             "platform": "linux",
             "imageGeneration": {"primary_provider": "openai_api", "additional_providers": []},
-            "portrait": {"provider": "cloud"},
+            "portrait": {"provider": "local"},
             "liveTesting": {"provider": retired, "linux_ready": true, "wsl_distribution": "", "ssh_host": ""},
         });
         let result: Value =
@@ -516,7 +517,8 @@ mod tests {
             has("imagegen.runtime"),
             "the adapter route's component is installed"
         );
-        assert!(has("workflow.portraits.cloud") && has("workflow.portraits.config"));
+        assert!(has("workflow.portraits.local") && has("workflow.portraits.config"));
+        assert!(!has("workflow.portraits.cloud"));
         assert!(
             !has("workflow.live_testing") && !has("workflow.live_tools"),
             "a retired live testing choice installs nothing"

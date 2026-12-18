@@ -73,12 +73,6 @@ pub(crate) fn source_request_from_state(state: &Value) -> Result<SourceRequest, 
 
 pub(crate) fn portrait_component_ids(provider: &str) -> Option<[&'static str; 4]> {
     match provider {
-        "cloud" => Some([
-            "workflow.portraits.core",
-            "workflow.portraits.cloud",
-            "workflow.portraits.subagent",
-            "workflow.portraits.config",
-        ]),
         "local" => Some([
             "workflow.portraits.core",
             "workflow.portraits.local",
@@ -568,19 +562,25 @@ pub(crate) fn portrait_pipeline_from_state(
     const BRANCH: &str = "codex/portrait-pipeline";
     const COMMIT: &str = "b47222a77f2f6454704530865aa1441fad48bdd3";
     let draft = state.get("portraitPipeline");
-    let enabled = draft
+    let mut enabled = draft
         .and_then(|value| value.get("enabled"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let provider = draft
+    let mut provider = draft
         .and_then(|value| value.get("provider"))
         .and_then(Value::as_str)
-        .unwrap_or(if enabled { "cloud" } else { "disabled" })
+        .unwrap_or("disabled")
         .trim()
         .to_ascii_lowercase();
-    if !matches!(provider.as_str(), "cloud" | "local" | "runpod" | "disabled") {
+    // A choice saved by an earlier release can name the retired provider. It
+    // reads as disabled.
+    if provider == hoi4_setup_core::portrait::RETIRED_PROVIDER {
+        provider = "disabled".into();
+        enabled = false;
+    }
+    if !matches!(provider.as_str(), "local" | "runpod" | "disabled") {
         return Err(AppError::InvalidInput(
-            "portrait provider must be Cloud, Local, RunPod, or Disabled".into(),
+            "portrait provider must be Local, RunPod, or Disabled".into(),
         ));
     }
     if provider == "disabled" && enabled {
@@ -598,8 +598,6 @@ pub(crate) fn portrait_pipeline_from_state(
         .and_then(Value::as_str)
         .unwrap_or(if provider == "disabled" {
             "not_selected"
-        } else if provider == "cloud" {
-            "needs_authorization"
         } else if provider == "local" {
             "needs_hardware"
         } else {
@@ -696,7 +694,7 @@ pub(crate) fn portrait_pipeline_from_state(
         runpod_url,
         runpod_workspace: string_field(draft.unwrap_or(&Value::Null), "runpodWorkspace")
             .unwrap_or_else(|| "/workspace/comfyui-hoi4-portraits".into()),
-        mcp_registered: provider == "cloud" && enabled,
+        mcp_registered: false,
     })
 }
 

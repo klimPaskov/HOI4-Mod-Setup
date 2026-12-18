@@ -131,7 +131,7 @@ the dependency closure or add Super Events-specific guidance to `CLAUDE.md` or
 its `AGENTS.md` projection.
 
 The third row asks whether the user wants the HOI4 portrait workflow. When
-enabled, show the provider choice **Comfy Cloud**, **Local ComfyUI**, or
+enabled, show the provider choice **Local ComfyUI** or
 **RunPod**; Disabled is the explicit generic-project default. Persist the
 choice and show only the provider-specific setup state needed for the selected
 route. Restore the selected provider after import or reopening an installed
@@ -262,7 +262,7 @@ Declined produces no 3D-only operations. Unsupported platform state is shown bef
 
 ## Portrait workflow
 
-Use the persisted provider state, local discovery/setup, Cloud MCP registration,
+Use the persisted provider state, local discovery/setup,
 RunPod browser guidance, source/prompt archive, provider readiness, and
 source-based fallback described in `docs/32_comfyui_portrait_pipeline.md`.
 Portrait readiness is optional for core AI readiness but a selected provider

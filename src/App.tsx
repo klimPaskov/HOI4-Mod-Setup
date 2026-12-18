@@ -499,13 +499,14 @@ function managedInstallationDetails(findings: ScanFinding[]): { present: boolean
       detectedCodingEnvironments,
       imageGeneration: value.image_generation,
       liveTesting: value.live_testing ? offeredLiveTesting(value.live_testing) : (installedComponents.has("workflow.live_tools") ? { provider: "hoi4_live_tools" } : undefined),
+      // A project that recorded the retired Comfy Cloud provider reads as off.
       portraitPipeline: value.portrait_provider ? {
-        enabled: value.portrait_enabled !== false,
-        provider: value.portrait_provider,
-        providerStatus: value.portrait_provider_status ?? "not_selected",
+        enabled: value.portrait_enabled !== false && (value.portrait_provider as string) !== "cloud",
+        provider: ((value.portrait_provider as string) === "cloud" ? "disabled" : value.portrait_provider) as PortraitProviderId,
+        providerStatus: (value.portrait_provider as string) === "cloud" ? "not_selected" : value.portrait_provider_status ?? "not_selected",
         workflowCommit: value.portrait_workflow_commit ?? PORTRAIT_COMMIT,
         preferredWorkflow: value.portrait_preferred_workflow ?? "source",
-        mcpRegistered: value.portrait_mcp_registered === true,
+        mcpRegistered: false,
         localComfyuiRoot: portraitRoutes.local_root ?? "",
         localServerUrl: portraitRoutes.local_server_url ?? "http://127.0.0.1:8188",
         runpodUrl: portraitRoutes.runpod_url ?? "",
@@ -3895,23 +3896,21 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
     update({ ...patch, selectedComponents, maintenanceOptionalSelections, ...(id === "workflow.live_tools" ? { liveTesting } : {}) });
   };
   const portrait = state.portraitPipeline ?? DEFAULT_PORTRAIT_PIPELINE;
-  const portraitComponents = manifestComponents.filter((component) => ["workflow.portraits.cloud", "workflow.portraits.local", "workflow.portraits.runpod"].includes(component.id));
+  const portraitComponents = manifestComponents.filter((component) => ["workflow.portraits.local", "workflow.portraits.runpod"].includes(component.id));
   const portraitAvailable = portraitComponents.some((component) => manifestComponentSupportsPlatform(component));
   const portraitPlatformUnavailable = portraitComponents.length > 0 && !portraitAvailable;
   const choosePortraitProvider = (provider: PortraitProviderId) => {
     const enabled = provider !== "disabled";
     const providerStatus: PortraitProviderStatus = provider === "disabled"
       ? "not_selected"
-      : provider === "cloud"
-        ? "needs_authorization"
-        : provider === "local"
-          ? "needs_hardware"
-          : "needs_runpod";
+      : provider === "local"
+        ? "needs_hardware"
+        : "needs_runpod";
     const selectedComponents = enabled
       ? Array.from(new Set([...state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits")), ...portraitComponentIdsFor(provider)]))
       : state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits"));
     update({
-      portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: provider === "cloud" && enabled },
+      portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: false },
       selectedComponents,
       transactionError: undefined,
     });
@@ -4177,14 +4176,14 @@ function PortraitProviderSetup({
       <ToggleRow label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
       {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
-      <ToggleRow label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
+      <ToggleRow label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
       {portraitAvailable && portrait.enabled && <div className="workflow-provider-panel">
         <p className="workflow-resource-note">{PORTRAIT_RESOURCE_REQUIREMENT}</p>
         <span className="field-label" id="portrait-provider-label">Portrait provider</span>
         <div className="radio-row" role="radiogroup" aria-labelledby="portrait-provider-label">
-          {(["cloud", "local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}>
+          {(["local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}>
             <input type="radio" name="portrait-provider" checked={portrait.provider === provider} onChange={() => choosePortraitProvider(provider)} />
-            <span><strong>{provider === "cloud" ? "Comfy Cloud" : provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "cloud" ? "Runs in Comfy's cloud. You sign in with Comfy yourself." : provider === "local" ? "Runs on this computer with your own ComfyUI and models" : "Runs on a RunPod server you rent. Setup gives the install steps"}</small></span>
+            <span><strong>{provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "local" ? "Runs on this computer with your own ComfyUI and models" : "Runs on a RunPod server you rent. Setup gives the install steps"}</small></span>
           </label>)}
         </div>
         {portrait.provider === "local" && <div className="workflow-provider-fields">
@@ -4206,7 +4205,6 @@ function PortraitProviderSetup({
           <Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono />
           <div className="workflow-provider-summary"><Status label="RunPod setup deferred" tone="review" /><span>Open the pod URL after the pinned workflow package is installed and visible.</span><small>Run the pinned install script: <code>{runpodInstall}</code></small></div>
         </div>}
-        {portrait.provider === "cloud" && <div className="workflow-provider-summary"><Status label="Cloud MCP registered" tone="pass" /><span>You sign in with Comfy and subscribe to its Builder plan there.</span><code>https://cloud.comfy.org/mcp</code></div>}
         {portrait.provider !== "runpod" && <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Provider ready" : "Setup deferred"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Current portrait workflow commit: <code>{portrait.workflowCommit.slice(0, 12)}</code></span></div>}
       </div>}
       {genericWorkflowComponents.map((component) => {
@@ -4481,7 +4479,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   const liveStatus = !liveSelected ? "Not selected" : !report ? "Checking" : liveCheck?.status === "pass" ? "Configured" : "To-do";
 
   const portraits = readinessRow(report, ["workflow.portraits"]);
-  const portraitProviderLabel = portraitPipeline.provider === "cloud" ? "Comfy Cloud" : portraitPipeline.provider === "local" ? "Local ComfyUI" : portraitPipeline.provider === "runpod" ? "RunPod" : "Disabled";
+  const portraitProviderLabel = portraitPipeline.provider === "local" ? "Local ComfyUI" : portraitPipeline.provider === "runpod" ? "RunPod" : "Disabled";
   const runMcpCheck = async () => {
     const result = await runMcpHealthCheck(state.identity.projectRoot);
     if (!result) {
@@ -4911,22 +4909,14 @@ function MaintenanceWorkflowOptions({ state, update }: { state: WizardState; upd
     const enabled = provider !== "disabled";
     const providerStatus: PortraitProviderStatus = provider === "disabled"
       ? "not_selected"
-      : provider === "cloud"
-        ? "needs_authorization"
-        : provider === "local"
-          ? "needs_hardware"
-          : "needs_runpod";
+      : provider === "local"
+        ? "needs_hardware"
+        : "needs_runpod";
     const selectedComponents = enabled
       ? Array.from(new Set([...state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits")), ...portraitComponentIdsFor(provider)]))
       : state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits"));
-    update({ portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: provider === "cloud" && enabled }, selectedComponents });
+    update({ portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: false }, selectedComponents });
   };
-  /*
-  const portraitLabel = state.portraitPipeline.provider === "cloud" ? "Comfy Cloud" : state.portraitPipeline.provider === "local" ? "Local ComfyUI" : state.portraitPipeline.provider === "runpod" ? "RunPod" : "Disabled";
-  return <section className="panel maintenance-workflow-panel"><PanelTitle title="Optional workflows" /><ToggleRow label="3D models workflow" detail={meshInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={meshInstalled || state.meshSelected} disabled={meshInstalled} onChange={(checked) => update({ meshSelected: checked })} /><ToggleRow label="Super Events workflow" detail={superEventsInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={superEventsInstalled || state.superEventsSelected} disabled={superEventsInstalled} onChange={(checked) => update({ superEventsSelected: checked })} /><ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={state.portraitPipeline.enabled} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />{state.portraitPipeline.enabled && <div className="workflow-provider-panel"><span className="field-label" id="maintenance-portrait-provider-label">Portrait provider</span><div className="radio-row" role="radiogroup" aria-labelledby="maintenance-portrait-provider-label">{(["cloud", "local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}><input type="radio" name="maintenance-portrait-provider" checked={state.portraitPipeline.provider === provider} onChange={() => choosePortraitProvider(provider)} /><span><strong>{provider === "cloud" ? "Comfy Cloud" : provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "cloud" ? "Official MCP route" : provider === "local" ? "Loopback ComfyUI route" : "Existing pod and browser route"}</small></span></label>)}</div>}{state.portraitPipeline.provider === "local" && state.portraitPipeline.enabled && <div className="workflow-provider-fields"><Field label="Local ComfyUI folder" value={state.portraitPipeline.localComfyuiRoot} onChange={(value) => update({ portraitPipeline: { ...state.portraitPipeline, localComfyuiRoot: value } })} placeholder="Optional configured folder" mono /><Field label="Local server" value={state.portraitPipeline.localServerUrl} onChange={(value) => update({ portraitPipeline: { ...state.portraitPipeline, localServerUrl: value } })} mono /></div>}{state.portraitPipeline.provider === "runpod" && state.portraitPipeline.enabled && <div className="workflow-provider-fields"><Field label="RunPod URL" value={state.portraitPipeline.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...state.portraitPipeline, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono /></div>}<div className="workflow-provider-summary"><Status label={state.portraitPipeline.providerStatus === "ready" ? "Provider ready" : "Setup deferred"} tone={state.portraitPipeline.providerStatus === "ready" ? "pass" : "review"} /><span>Changes are persisted by the next reviewed update or repair plan.</span></div></div>}{state.meshSelected && (!meshInstalled || keyNeedsConfiguration) && <div className="maintenance-key"><p className="muted">A Meshy key is optional for the file repair. Store it now if you want the workflow ready to run.</p><label className="field-label" htmlFor="maintenance-meshy-key">Meshy API key</label><div className="input-with-action"><input id="maintenance-meshy-key" className="text-input" type="password" autoComplete="off" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} /><button type="button" className="input-action" onClick={() => void storeKey()} disabled={!state.meshKeyDraft}>Store</button></div><span className="muted">Stored in the operating-system credential vault.</span></div>}</section>;
-}
-
-  */
   return <PortraitMaintenanceSetup state={state} update={update} portraitInstalled={portraitInstalled} choosePortraitProvider={choosePortraitProvider} meshInstalled={meshInstalled} superEventsInstalled={superEventsInstalled} keyNeedsConfiguration={keyNeedsConfiguration} storeKey={storeKey} />;
 }
 
@@ -4950,7 +4940,7 @@ function PortraitMaintenanceSetup({
   storeKey: () => Promise<void>;
 }) {
   const portrait = state.portraitPipeline ?? DEFAULT_PORTRAIT_PIPELINE;
-  const portraitLabel = portrait.provider === "cloud" ? "Comfy Cloud" : portrait.provider === "local" ? "Local ComfyUI" : portrait.provider === "runpod" ? "RunPod" : "Disabled";
+  const portraitLabel = portrait.provider === "local" ? "Local ComfyUI" : portrait.provider === "runpod" ? "RunPod" : "Disabled";
   return <section className="panel maintenance-workflow-panel">
     <PanelTitle title="Optional workflows" />
     <ToggleRow label="3D models workflow" detail={meshInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={meshInstalled || state.meshSelected} disabled={meshInstalled} onChange={(checked) => update({ meshSelected: checked })} />
@@ -4958,14 +4948,14 @@ function PortraitMaintenanceSetup({
     {meshInstalled && <div className="workflow-provider-panel"><TripoRouteStep state={state} update={update} /></div>}
     {state.meshSelected && (!meshInstalled || keyNeedsConfiguration) && <div className="maintenance-key"><p className="muted">A Meshy key is optional for the file repair. Store it now if you want the workflow ready to run.</p><label className="field-label" htmlFor="maintenance-meshy-key">Meshy API key</label><div className="input-with-action"><input id="maintenance-meshy-key" className="text-input" type="password" autoComplete="off" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} /><button type="button" className="input-action" onClick={() => void storeKey()} disabled={!state.meshKeyDraft}>Store</button></div><span className="muted">Stored in the operating-system credential vault.</span></div>}
     <ToggleRow label="Super Events workflow" detail={superEventsInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={superEventsInstalled || state.superEventsSelected} disabled={superEventsInstalled} onChange={(checked) => update({ superEventsSelected: checked })} />
-    <ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={portrait.enabled} onChange={(checked) => choosePortraitProvider(checked ? "cloud" : "disabled")} />
+    <ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={portrait.enabled} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
     {portrait.enabled && <div className="workflow-provider-panel">
       <p className="workflow-resource-note">{PORTRAIT_RESOURCE_REQUIREMENT}</p>
       <span className="field-label" id="maintenance-portrait-provider-label">Portrait provider</span>
       <div className="radio-row" role="radiogroup" aria-labelledby="maintenance-portrait-provider-label">
-        {(["cloud", "local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}>
+        {(["local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}>
           <input type="radio" name="maintenance-portrait-provider" checked={portrait.provider === provider} onChange={() => choosePortraitProvider(provider)} />
-          <span><strong>{provider === "cloud" ? "Comfy Cloud" : provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "cloud" ? "Official MCP route" : provider === "local" ? "Loopback ComfyUI route" : "Existing pod and browser route"}</small></span>
+          <span><strong>{provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "local" ? "Loopback ComfyUI route" : "Existing pod and browser route"}</small></span>
         </label>)}
       </div>
       {portrait.provider === "local" && <div className="workflow-provider-fields">

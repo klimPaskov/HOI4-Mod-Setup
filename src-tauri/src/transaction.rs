@@ -9201,6 +9201,18 @@ pub fn installer_mcp_server_ids(lock: &InstallationLock) -> Vec<String> {
         // exists is still Setup's to remove.
         other => ids.extend(crate::live_testing::retired_server_id(other).map(String::from)),
     }
+    // The route the retired Comfy Cloud portrait provider registered. It is
+    // Setup's to remove only when the lock records that provider.
+    if lock.components.iter().any(|component| {
+        component.id == hoi4_setup_core::portrait::RETIRED_COMPONENT
+            || component.id.ends_with(".portrait_cloud_skill")
+    }) || lock
+        .portrait_pipeline
+        .as_ref()
+        .is_some_and(|portrait| portrait.provider == hoi4_setup_core::portrait::RETIRED_PROVIDER)
+    {
+        ids.push(hoi4_setup_core::portrait::RETIRED_SERVER_ID.into());
+    }
     // The 3D workflow's Tripo MCP route. The client keeps its own sign-in.
     if lock
         .components
@@ -10590,6 +10602,145 @@ my tweak
                 && operation.action == OperationAction::DeleteManaged
                 && operation.resolution.as_deref() == Some("obsolete_managed_remove")
         }));
+    }
+
+    #[test]
+    fn an_update_removes_only_what_the_retired_comfy_cloud_route_installed() {
+        let project = tempdir().unwrap();
+        let skill_paths = [
+            (
+                "workflow.portraits.cloud",
+                ".claude/skills/hoi4-comfyui-cloud/SKILL.md",
+            ),
+            (
+                "runtime.codex.portrait_cloud_skill",
+                ".agents/skills/hoi4-comfyui-cloud/SKILL.md",
+            ),
+            (
+                "runtime.qwen.portrait_cloud_skill",
+                ".qwen/skills/hoi4-comfyui-cloud/SKILL.md",
+            ),
+        ];
+        let mut lock: InstallationLock = serde_json::from_str(include_str!(
+            "../../docs/examples/installation-lock.example.json"
+        ))
+        .unwrap();
+        let template = lock.files[0].clone();
+        let mut files = Vec::new();
+        let mut components = Vec::new();
+        let write = |path: &str, bytes: &[u8]| {
+            let full = project.path().join(path);
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, bytes).unwrap();
+        };
+        for (component, path) in skill_paths {
+            // The Qwen copy was edited by the user.
+            let installed = b"cloud skill";
+            write(
+                path,
+                if component.contains("qwen") {
+                    b"edited by the user"
+                } else {
+                    installed
+                },
+            );
+            let mut file = template.clone();
+            file.component_id = component.into();
+            file.path = path.into();
+            file.source_path = path.into();
+            file.ownership = Ownership::Managed;
+            file.installer_created = true;
+            file.preserved_local = false;
+            file.external = false;
+            file.installed_sha256 = sha256_bytes(installed);
+            file.source_sha256 = sha256_bytes(installed);
+            file.installed_size = Some(installed.len() as u64);
+            files.push(file);
+            components.push(component);
+        }
+        // A skill of the user's own route, kept as it is.
+        let local_path = ".claude/skills/hoi4-comfyui-local/SKILL.md";
+        write(local_path, b"local skill");
+        let mut local = template.clone();
+        local.component_id = "workflow.portraits.local".into();
+        local.path = local_path.into();
+        local.source_path = local_path.into();
+        local.ownership = Ownership::Managed;
+        local.installer_created = true;
+        local.preserved_local = false;
+        local.external = false;
+        local.installed_sha256 = sha256_bytes(b"local skill");
+        local.source_sha256 = sha256_bytes(b"local skill");
+        local.installed_size = Some(11);
+        files.push(local.clone());
+        // The merged client file holds the cloud route and a user server.
+        let mcp = br#"{"mcpServers":{"comfy_cloud_portraits":{"url":"https://cloud.comfy.org/mcp"},"my_own_tool":{"command":"mine"}}}"#;
+        write(".mcp.json", mcp);
+        let mut merged = template.clone();
+        merged.component_id = "workflow.portraits.cloud".into();
+        merged.path = ".mcp.json".into();
+        merged.source_path = ".mcp.json".into();
+        merged.ownership = Ownership::Merged;
+        merged.installer_created = false;
+        merged.preserved_local = false;
+        merged.external = false;
+        merged.installed_sha256 = sha256_bytes(mcp);
+        merged.source_sha256 = sha256_bytes(mcp);
+        merged.installed_size = Some(mcp.len() as u64);
+        files.push(merged);
+        lock.files = files;
+        lock.components = components
+            .iter()
+            .map(|id| LockComponent {
+                id: (*id).into(),
+                version: None,
+                state: "ready".into(),
+                source_revision: None,
+                validation: None,
+            })
+            .collect();
+        lock.live_testing = None;
+
+        // The new plan no longer ships the cloud files nor the merged file.
+        let operations = update_operations(&lock, &[local], project.path()).unwrap();
+        let by_path = |path: &str| {
+            operations
+                .iter()
+                .find(|operation| {
+                    operation.destination == path && operation.id.contains("obsolete")
+                })
+                .unwrap_or_else(|| panic!("no removal for {path}"))
+        };
+        for path in [skill_paths[0].1, skill_paths[1].1] {
+            assert_eq!(
+                by_path(path).action,
+                OperationAction::DeleteManaged,
+                "{path}"
+            );
+        }
+        // The edited copy follows the normal edited-file rule.
+        let edited = by_path(skill_paths[2].1);
+        assert_eq!(edited.action, OperationAction::Skip);
+        assert_eq!(edited.resolution.as_deref(), Some("obsolete_review"));
+        // The user's own server stays, only the cloud entry goes.
+        let mcp_operation = by_path(".mcp.json");
+        assert_eq!(mcp_operation.action, OperationAction::Replace);
+        assert_eq!(mcp_operation.resolution.as_deref(), Some(MCP_ROUTE_REMOVAL));
+        let prepared = prepare_mcp_route_removal(
+            project.path(),
+            mcp_operation,
+            &installer_mcp_server_ids(&lock),
+        )
+        .unwrap();
+        let rewritten = String::from_utf8(prepared.bytes).unwrap();
+        assert!(rewritten.contains("my_own_tool"));
+        assert!(!rewritten.contains("comfy_cloud_portraits"));
+        // Nothing of the local route is touched.
+        assert!(!operations
+            .iter()
+            .any(|operation| operation.destination == local_path
+                && operation.action != OperationAction::Skip
+                && operation.action != OperationAction::Replace));
     }
 
     #[test]

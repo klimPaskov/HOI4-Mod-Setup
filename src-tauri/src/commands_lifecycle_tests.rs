@@ -141,7 +141,7 @@ mod offline_lifecycle {
                 json!(["workflow.3d", "workflow.super_events"])
             },
             "liveTesting": {"provider": if Platform::current() == Platform::Windows { "hoi4_live_tools" } else { "none" }},
-            "portraitPipeline": test_portrait_config("cloud", true),
+            "portraitPipeline": test_portrait_config("local", true),
             "folderProfile": ["events", "common", "localisation/english", "gfx", "interface", "docs"],
             "conventions": {"agents_profile": "default", "localisation_convention": "english", "documentation_convention": "markdown"},
             "identity": {"displayName": "Atlantis Rising", "projectId": "atlantis_rising", "author": "Fixture",
@@ -890,7 +890,7 @@ mod offline_lifecycle {
             "mcp.hoi4_agent_tools",
             "workflow.3d",
             "workflow.super_events",
-            "workflow.portraits.cloud",
+            "workflow.portraits.local",
             if Platform::current() == Platform::Windows {
                 "workflow.live_tools"
             } else {
@@ -1057,6 +1057,14 @@ mod offline_lifecycle {
             crate::source::parse_manifest(bytes, Some("7e50711580a3fa377f1acb834bb19a51128eacd2"))
                 .unwrap();
         assert_eq!(manifest.schema_version, "2.0.0");
+        // This manifest still lists Comfy Cloud portraits. It is read and the
+        // retired component is ignored.
+        assert!(include_str!("../../docs/fixtures/v0.3.5-manifest.json")
+            .contains("workflow.portraits.cloud"));
+        assert!(!manifest
+            .components
+            .iter()
+            .any(|component| component.id == "workflow.portraits.cloud"));
         assert!(manifest
             .components
             .iter()

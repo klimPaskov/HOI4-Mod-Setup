@@ -205,7 +205,7 @@ fn validate_portrait_pipeline(value: &Value) -> Result<(), AppError> {
         .get("provider")
         .and_then(Value::as_str)
         .ok_or_else(|| AppError::Serialization("portrait_pipeline provider is missing".into()))?;
-    if !matches!(provider, "cloud" | "local" | "runpod" | "disabled") {
+    if !matches!(provider, "local" | "runpod" | "disabled") {
         return Err(AppError::InvalidInput(
             "portrait_pipeline uses an unsupported provider".into(),
         ));
@@ -252,7 +252,7 @@ fn validate_portrait_pipeline(value: &Value) -> Result<(), AppError> {
         .get("mcp_registered")
         .and_then(Value::as_bool)
         .ok_or_else(|| AppError::Serialization("portrait_pipeline MCP state is missing".into()))?;
-    if mcp_registered != (enabled && provider == "cloud") {
+    if mcp_registered {
         return Err(AppError::InvalidInput(
             "portrait_pipeline MCP state does not match its provider".into(),
         ));
@@ -519,7 +519,13 @@ fn normalize_legacy_portrait_workflow(value: &mut Value) {
     else {
         return;
     };
-    if pipeline.get("preferred_workflow").and_then(Value::as_str) == Some("text_to_image") {
+    // A state written by an earlier release can name the retired Comfy Cloud
+    // provider. It reads as disabled, and its route is no longer registered.
+    let retired = pipeline.get("provider").and_then(Value::as_str)
+        == Some(hoi4_setup_core::portrait::RETIRED_PROVIDER);
+    if retired
+        || pipeline.get("preferred_workflow").and_then(Value::as_str) == Some("text_to_image")
+    {
         // The old route generated non-sourced portraits through ComfyUI. It
         // cannot be mapped to a sourced workflow without changing the asset
         // classification, so disable the optional provider and leave native
@@ -530,7 +536,11 @@ fn normalize_legacy_portrait_workflow(value: &mut Value) {
             "provider_status".into(),
             Value::String("not_selected".into()),
         );
-        pipeline.insert("preferred_workflow".into(), Value::String("source".into()));
+        if !retired
+            || pipeline.get("preferred_workflow").and_then(Value::as_str) == Some("text_to_image")
+        {
+            pipeline.insert("preferred_workflow".into(), Value::String("source".into()));
+        }
         pipeline.insert("mcp_registered".into(), Value::Bool(false));
     }
 }
@@ -851,7 +861,7 @@ mod tests {
 
     #[test]
     fn portrait_state_migration_rejects_secrets_and_unverified_revision() {
-        let mut secret = portrait_state("cloud", true, true);
+        let mut secret = portrait_state("local", true, false);
         secret["api_key"] = json!("never-persist");
         assert!(migrate_state(json!({
             "schema_version": "1.0.0",
@@ -859,7 +869,7 @@ mod tests {
         }))
         .is_err());
 
-        let mut unverified = portrait_state("cloud", true, true);
+        let mut unverified = portrait_state("local", true, false);
         unverified["workflow_commit"] = json!("a".repeat(40));
         assert!(migrate_state(json!({
             "schema_version": "1.0.0",
@@ -880,6 +890,21 @@ mod tests {
             "portrait_pipeline": Value::Null
         }))
         .is_ok());
+    }
+
+    #[test]
+    fn retired_comfy_cloud_portrait_state_reads_as_disabled() {
+        let migrated = migrate_state(json!({
+            "schema_version": "1.0.0",
+            "portrait_pipeline": portrait_state("cloud", true, true)
+        }))
+        .unwrap();
+        let pipeline = &migrated["portrait_pipeline"];
+        assert_eq!(pipeline["enabled"], false);
+        assert_eq!(pipeline["provider"], "disabled");
+        assert_eq!(pipeline["provider_status"], "not_selected");
+        assert_eq!(pipeline["mcp_registered"], false);
+        assert_eq!(pipeline["preferred_workflow"], "source");
     }
 
     #[test]

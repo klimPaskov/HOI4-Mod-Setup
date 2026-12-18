@@ -1757,7 +1757,6 @@ describe("HOI4 Agentic Setup wizard", () => {
         components: [
           { id: "workflow.3d" },
           { id: "workflow.super_events" },
-          { id: "workflow.portraits.cloud" },
           { id: "workflow.portraits.local" },
           { id: "workflow.portraits.runpod" },
         ],
@@ -1897,11 +1896,11 @@ describe("HOI4 Agentic Setup wizard", () => {
     rerender(<Ready state={{ ...readyState(), readiness: { openInCodex: false, coreReady: false, blockingCheckIds: ["descriptor.project"], checks: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.queryByRole("link", { name: /portrait workflow/i })).not.toBeInTheDocument();
 
-    rerender(<Ready state={{ ...readyState(), portraitPipeline: { enabled: true, provider: "cloud" } } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
+    rerender(<Ready state={{ ...readyState(), portraitPipeline: { enabled: true, provider: "local" } } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
     const links = screen.getAllByRole("link", { name: "Portrait production source and setup guidance" });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "https://github.com/klimPaskov/comfyui-hoi4-portraits");
-    expect(screen.getByText(/Comfy Cloud: Not reported/i)).toBeInTheDocument();
+    expect(screen.getByText(/Local ComfyUI: Not reported/i)).toBeInTheDocument();
   });
 
   it("keeps optional ChatGPT source status out of Ready and its details", () => {

@@ -106,7 +106,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
           <h2 id="portraits-title" className="panel-title">Portrait workflow</h2>
           <p className="muted">Leader portraits with ComfyUI. Credentials stay with the provider.</p>
           <div className="web-radio-group" role="radiogroup" aria-label="Portrait provider">
-            {([["disabled", "Off"], ["cloud", "Comfy Cloud"], ["local", "ComfyUI on this computer"], ["runpod", "RunPod"]] as Array<[PortraitChoice["provider"], string]>).map(([value, label]) => (
+            {([["disabled", "Off"], ["local", "ComfyUI on this computer"], ["runpod", "RunPod"]] as Array<[PortraitChoice["provider"], string]>).map(([value, label]) => (
               <label key={value} className="radio-row">
                 <input type="radio" name="portrait-provider" checked={portrait.provider === value} onChange={() => onPortrait({ ...portrait, provider: value })} />
                 {label}

@@ -11177,7 +11177,7 @@ mod tests {
             local_server_url: "http://127.0.0.1:8188".into(),
             runpod_url: String::new(),
             runpod_workspace: "/workspace/comfyui-hoi4-portraits".into(),
-            mcp_registered: enabled && provider == "cloud",
+            mcp_registered: false,
         }
     }
 
@@ -11877,20 +11877,20 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
                 "selectedComponents": ["core.skills"],
                 "portraitPipeline": {
                     "enabled": true,
-                    "provider": "cloud"
+                    "provider": "local"
                 }
             }),
             "codex",
         );
         for component in [
             "workflow.portraits.core",
-            "workflow.portraits.cloud",
+            "workflow.portraits.local",
             "workflow.portraits.subagent",
             "workflow.portraits.config",
         ] {
             assert!(enabled.iter().any(|id| id == component));
         }
-        assert!(!enabled.iter().any(|id| id == "workflow.portraits.local"));
+        assert!(!enabled.iter().any(|id| id == "workflow.portraits.cloud"));
         assert!(!enabled.iter().any(|id| id == "workflow.portraits.runpod"));
 
         for provider in ["local", "runpod"] {
@@ -11904,7 +11904,7 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
             assert!(selected
                 .iter()
                 .any(|id| id == &format!("workflow.portraits.{provider}")));
-            for other in ["cloud", "local", "runpod"] {
+            for other in ["local", "runpod"] {
                 if other != provider {
                     assert!(!selected
                         .iter()

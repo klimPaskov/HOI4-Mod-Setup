@@ -145,7 +145,7 @@ export interface LiveTestingChoice {
 }
 
 export interface PortraitChoice {
-  provider: "disabled" | "cloud" | "local" | "runpod";
+  provider: "disabled" | "local" | "runpod";
   preferredWorkflow?: string;
   localComfyuiRoot?: string;
   localServerUrl?: string;
