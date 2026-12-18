@@ -678,7 +678,8 @@ const NODE_DOWNLOAD_PAGE: &str = "https://nodejs.org/en/download";
 /// not help, and the failure would come only after the project changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum McpNode {
-    Supported(String),
+    /// The version and the file that was found.
+    Supported(String, PathBuf),
     Absent,
     Unsupported(String),
 }
@@ -774,7 +775,7 @@ fn classify_mcp_node(
     for candidate in candidates {
         match probe(candidate) {
             Ok((version, arch)) if mcp_node_version_supported(&version, &arch) => {
-                return McpNode::Supported(version);
+                return McpNode::Supported(version, candidate.clone());
             }
             Ok((version, arch)) => {
                 first_unsupported.get_or_insert(format!("Node.js {version} ({arch})"));
@@ -804,7 +805,10 @@ fn mcp_unsupported_node_message(found: &str, platform: Platform) -> String {
 
 fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
     let (status, detail) = match node {
-        McpNode::Supported(version) => ("ready", format!("Node.js {version} was found.")),
+        McpNode::Supported(version, path) => (
+            "ready",
+            format!("Node.js {version} was found ({}).", path.display()),
+        ),
         McpNode::Absent if platform == Platform::Linux => (
             "missing",
             format!(
@@ -9007,7 +9011,10 @@ mod tests {
                 ],
                 node_probe(&mixed)
             ),
-            McpNode::Supported("v24.22.0".into())
+            McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("C:/Users/u/AppData/Local/Programs/nodejs/node.exe")
+            )
         );
         // A build that is not the signed nodejs.org one is described, never run.
         let unsigned = [(
@@ -9020,9 +9027,106 @@ mod tests {
         );
     }
 
+    /// Remove components asked about CLAUDE.md, AGENTS.md and .gitignore that
+    /// nobody edited, because every merged file was a question. After an
+    /// install with Claude Code and Codex, one edited skill file is the only one.
+    #[test]
+    fn removal_after_a_claude_code_and_codex_install_asks_only_about_the_edited_file() {
+        let root = tempdir().unwrap();
+        let mut lock: InstallationLock = serde_json::from_str(include_str!(
+            "../../docs/examples/installation-lock.example.json"
+        ))
+        .unwrap();
+        let template = lock.files[0].clone();
+        let gitignore = hoi4_setup_core::project_files::merge_gitignore(None);
+        let codex = "[mcp_servers.hoi4_agent_tools]\ncommand = \"node\"\n";
+        let entries: [(&str, &str, Ownership, &str); 6] = [
+            (
+                "CLAUDE.md",
+                "project.claude",
+                Ownership::Merged,
+                "claude rules\n",
+            ),
+            (
+                "AGENTS.md",
+                "project.agents",
+                Ownership::Merged,
+                "agent rules\n",
+            ),
+            (
+                ".gitignore",
+                "git.ignore",
+                Ownership::Merged,
+                gitignore.as_str(),
+            ),
+            (
+                ".codex/config.toml",
+                "codex.config",
+                Ownership::Merged,
+                codex,
+            ),
+            (
+                ".claude/skills/a/SKILL.md",
+                "skills.a",
+                Ownership::Managed,
+                "skill a\n",
+            ),
+            (
+                ".claude/skills/b/SKILL.md",
+                "skills.b",
+                Ownership::Managed,
+                "skill b\n",
+            ),
+        ];
+        lock.files = entries
+            .iter()
+            .map(|(path, component, ownership, content)| {
+                let mut file = template.clone();
+                file.path = (*path).into();
+                file.component_id = (*component).into();
+                file.external = false;
+                file.preserved_local = false;
+                file.ownership = *ownership;
+                file.installer_created = true;
+                file.installed_sha256 = sha256_bytes(content.as_bytes());
+                file.source_sha256 = file.installed_sha256.clone();
+                let full = root.path().join(path);
+                std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+                std::fs::write(full, content).unwrap();
+                file
+            })
+            .collect();
+        std::fs::write(root.path().join(".claude/skills/b/SKILL.md"), "edited\n").unwrap();
+        let operations =
+            crate::transaction::managed_removal_operations(&lock, root.path()).unwrap();
+        let conflicts = maintenance_conflicts(&operations, &[], &HashMap::new());
+        assert_eq!(
+            conflicts
+                .iter()
+                .map(|c| c.path.as_str())
+                .collect::<Vec<_>>(),
+            vec![".claude/skills/b/SKILL.md"]
+        );
+        let deleted = operations
+            .iter()
+            .filter(|operation| operation.action == OperationAction::DeleteManaged)
+            .count();
+        assert_eq!(deleted, 5, "{operations:#?}");
+    }
+
     #[test]
     fn the_node_requirement_names_what_was_found_and_the_next_step() {
-        let ready = node_requirement(&McpNode::Supported("v24.22.0".into()), Platform::Windows);
+        let ready = node_requirement(
+            &McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("C:/Program Files/nodejs/node.exe"),
+            ),
+            Platform::Windows,
+        );
+        assert_eq!(
+            ready.detail,
+            "Node.js v24.22.0 was found (C:/Program Files/nodejs/node.exe)."
+        );
         assert_eq!(
             (ready.id.as_str(), ready.status.as_str()),
             (NODE_REQUIREMENT_ID, "ready")
@@ -9070,7 +9174,10 @@ mod tests {
         for allowed in [
             None,
             Some(McpNode::Absent),
-            Some(McpNode::Supported("v24.22.0".into())),
+            Some(McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("/usr/bin/node"),
+            )),
         ] {
             assert!(ensure_mcp_node_supported(allowed, Platform::Windows).is_ok());
         }
@@ -9126,7 +9233,10 @@ mod tests {
             assert!(message.ends_with("Nothing was changed."), "{message}");
         }
         assert!(ensure_mcp_node_supported(
-            Some(McpNode::Supported("v24.22.0".into())),
+            Some(McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("/usr/bin/node")
+            )),
             Platform::Linux
         )
         .is_ok());
