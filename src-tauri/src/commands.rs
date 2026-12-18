@@ -17,6 +17,7 @@ use crate::credentials::{
     ScopedSecretEnvironment, MESHY_ENVIRONMENT_NAME,
 };
 use crate::descriptors::generated_artifacts as render_generated_artifacts;
+use crate::mcp::{classify_mcp_node, mcp_node_candidates, probe_mcp_node, McpNode};
 use crate::merge::FileKind;
 use crate::models::{CredentialReference, *};
 use crate::paths::{
@@ -670,124 +671,6 @@ const MCP_IN_USE_MESSAGE: &str = "This setup needs to reinstall HOI4 Agent Tools
 const NODE_REQUIREMENT_ID: &str = "node.hoi4_agent_tools";
 const NODE_DOWNLOAD_PAGE: &str = "https://nodejs.org/en/download";
 
-/// The Node.js the Windows MCP bootstrap would use. It searches `node` on
-/// Path, then `%ProgramFiles%/nodejs` and `%LOCALAPPDATA%/Programs/nodejs`,
-/// takes the first supported one, installs the official Node.js 24 zip
-/// when none is installed, and fails when only unsupported ones are. The
-/// client command runs the first `node` on Path, so a second Node.js would
-/// not help, and the failure would come only after the project changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum McpNode {
-    /// The version and the file that was found.
-    Supported(String, PathBuf),
-    Absent,
-    Unsupported(String),
-}
-
-/// HOI4 Agent Tools' engines range: Node.js 22.19+ in major 22, or 24, as
-/// native x64 (the bootstrap's own check).
-fn mcp_node_version_supported(version: &str, arch: &str) -> bool {
-    let Some(captures) = regex::Regex::new(r"^v(22|24)\.([0-9]+)\.([0-9]+)$")
-        .expect("static Node.js version regex")
-        .captures(version)
-    else {
-        return false;
-    };
-    arch == "x64"
-        && (&captures[1] == "24" || captures[2].parse::<u32>().is_ok_and(|minor| minor >= 19))
-}
-
-fn mcp_node_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(path) = crate::process::find_path_executable(&["node.exe"]) {
-        candidates.push(path);
-    }
-    for (variable, relative) in [
-        ("ProgramFiles", "nodejs/node.exe"),
-        ("LOCALAPPDATA", "Programs/nodejs/node.exe"),
-    ] {
-        if let Some(value) = std::env::var_os(variable).filter(|value| !value.is_empty()) {
-            let candidate = PathBuf::from(value).join(relative);
-            if candidate.is_file() {
-                candidates.push(candidate);
-            }
-        }
-    }
-    let mut unique: Vec<PathBuf> = Vec::new();
-    for candidate in candidates {
-        let canonical = std::fs::canonicalize(&candidate).unwrap_or(candidate);
-        if !unique.contains(&canonical) {
-            unique.push(canonical);
-        }
-    }
-    unique
-}
-
-/// Run an installed Node.js for its version and architecture. Only the
-/// OpenJS Foundation build is run, which is also what the MCP health check
-/// accepts; any other build is described without being started.
-fn probe_mcp_node(node: &Path) -> Result<(String, String), String> {
-    let Ok(sha256) = crate::process::verified_executable_sha256(node, "OpenJS Foundation") else {
-        return Err(if Platform::current() == Platform::Linux {
-            "a Node.js at /usr/bin/node that the package manager did not install".into()
-        } else {
-            "a Node.js that is not the official nodejs.org build".into()
-        });
-    };
-    let spec = crate::process::ProcessSpec {
-        executable: node.to_path_buf(),
-        executable_sha256: Some(sha256),
-        args: vec!["-p".into(), "process.version + ' ' + process.arch".into()],
-        cwd: None,
-        platform: Platform::current(),
-        environment_names: Vec::new(),
-        timeout_seconds: 30,
-        max_output_bytes: 256,
-    };
-    let unknown = || "an installed Node.js that could not report its version".to_string();
-    let result = spec
-        .run(&[node.to_path_buf()], None)
-        .map_err(|_| unknown())?;
-    if result.status_code != Some(0) || result.timed_out {
-        return Err(unknown());
-    }
-    let mut parts = result.stdout.split_whitespace();
-    match (parts.next(), parts.next(), parts.next()) {
-        (Some(version), Some(arch), None)
-            if version.len() <= 32
-                && arch.len() <= 16
-                && version
-                    .chars()
-                    .all(|c| c == 'v' || c == '.' || c.is_ascii_digit())
-                && arch.chars().all(|c| c.is_ascii_alphanumeric()) =>
-        {
-            Ok((version.to_owned(), arch.to_owned()))
-        }
-        _ => Err(unknown()),
-    }
-}
-
-fn classify_mcp_node(
-    candidates: &[PathBuf],
-    probe: impl Fn(&Path) -> Result<(String, String), String>,
-) -> McpNode {
-    let mut first_unsupported = None;
-    for candidate in candidates {
-        match probe(candidate) {
-            Ok((version, arch)) if mcp_node_version_supported(&version, &arch) => {
-                return McpNode::Supported(version, candidate.clone());
-            }
-            Ok((version, arch)) => {
-                first_unsupported.get_or_insert(format!("Node.js {version} ({arch})"));
-            }
-            Err(described) => {
-                first_unsupported.get_or_insert(described);
-            }
-        }
-    }
-    first_unsupported.map_or(McpNode::Absent, McpNode::Unsupported)
-}
-
 /// The next step on Linux, where the bootstrap never installs Node.js and
 /// Setup's health check runs only the package-managed `/usr/bin/node`.
 const LINUX_NODE_NEXT_STEP: &str = "Install Node.js 24 (or 22.19 or later) with your package manager so it is /usr/bin/node. Ubuntu and Debian ship an older Node.js, so add the NodeSource Node.js 24 repository first (https://github.com/nodesource/distributions). A Node.js from nvm, a tarball or a snap is not used.";
@@ -805,9 +688,14 @@ fn mcp_unsupported_node_message(found: &str, platform: Platform) -> String {
 
 fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
     let (status, detail) = match node {
-        McpNode::Supported(version, path) => (
+        McpNode::Supported(version, path, skipped) => (
             "ready",
-            format!("Node.js {version} was found ({}).", path.display()),
+            match skipped {
+                Some(note) => {
+                    format!("Node.js {version} was found ({}). {note}", path.display())
+                }
+                None => format!("Node.js {version} was found ({}).", path.display()),
+            },
         ),
         McpNode::Absent if platform == Platform::Linux => (
             "missing",
@@ -8950,7 +8838,7 @@ mod tests {
             ("v24.22", "x64", false),
         ] {
             assert_eq!(
-                mcp_node_version_supported(version, arch),
+                crate::mcp::mcp_node_version_supported(version, arch),
                 supported,
                 "{version} {arch}"
             );
@@ -9013,7 +8901,11 @@ mod tests {
             ),
             McpNode::Supported(
                 "v24.22.0".into(),
-                PathBuf::from("C:/Users/u/AppData/Local/Programs/nodejs/node.exe")
+                PathBuf::from("C:/Users/u/AppData/Local/Programs/nodejs/node.exe"),
+                Some(
+                    "Node.js v20.18.0 (C:/Program Files/nodejs/node.exe) is too old and is not used."
+                        .into()
+                )
             )
         );
         // A build that is not the signed nodejs.org one is described, never run.
@@ -9120,6 +9012,7 @@ mod tests {
             &McpNode::Supported(
                 "v24.22.0".into(),
                 PathBuf::from("C:/Program Files/nodejs/node.exe"),
+                None,
             ),
             Platform::Windows,
         );
@@ -9177,6 +9070,7 @@ mod tests {
             Some(McpNode::Supported(
                 "v24.22.0".into(),
                 PathBuf::from("/usr/bin/node"),
+                None,
             )),
         ] {
             assert!(ensure_mcp_node_supported(allowed, Platform::Windows).is_ok());
@@ -9235,7 +9129,8 @@ mod tests {
         assert!(ensure_mcp_node_supported(
             Some(McpNode::Supported(
                 "v24.22.0".into(),
-                PathBuf::from("/usr/bin/node")
+                PathBuf::from("/usr/bin/node"),
+                None
             )),
             Platform::Linux
         )

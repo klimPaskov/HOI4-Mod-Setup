@@ -1033,6 +1033,167 @@ fn resolved_wrapper(target: &str) -> Result<PathBuf, AppError> {
     ))
 }
 
+/// The Node.js the Windows MCP runtime uses. One resolver serves the review
+/// and the runtime (`crate::mcp::resolved_node`). It searches `node` on
+/// Path, then `%ProgramFiles%/nodejs` and `%LOCALAPPDATA%/Programs/nodejs`,
+/// skips every candidate outside the supported range or without the official
+/// build, and takes the first supported one. The bootstrap installs the
+/// official Node.js 24 zip when none is installed and fails when only
+/// unsupported ones are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum McpNode {
+    /// The version and the file that was found, and a sentence about an
+    /// earlier candidate that was skipped, if there was one.
+    Supported(String, PathBuf, Option<String>),
+    Absent,
+    Unsupported(String),
+}
+
+/// HOI4 Agent Tools' engines range: Node.js 22.19+ in major 22, or 24, as
+/// native x64 (the bootstrap's own check).
+pub(crate) fn mcp_node_version_supported(version: &str, arch: &str) -> bool {
+    let Some(captures) = regex::Regex::new(r"^v(22|24)\.([0-9]+)\.([0-9]+)$")
+        .expect("static Node.js version regex")
+        .captures(version)
+    else {
+        return false;
+    };
+    arch == "x64"
+        && (&captures[1] == "24" || captures[2].parse::<u32>().is_ok_and(|minor| minor >= 19))
+}
+
+/// Whether a version is below the supported range, not above it.
+fn mcp_node_version_older(version: &str) -> bool {
+    let mut numbers = version.trim_start_matches('v').split('.');
+    let major = numbers.next().and_then(|n| n.parse::<u32>().ok());
+    let minor = numbers.next().and_then(|n| n.parse::<u32>().ok());
+    match (major, minor) {
+        (Some(major), _) if major < 22 => true,
+        (Some(22), Some(minor)) => minor < 19,
+        _ => false,
+    }
+}
+
+pub(crate) fn mcp_node_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(path) = crate::process::find_path_executable(&["node.exe"]) {
+        candidates.push(path);
+    }
+    for (variable, relative) in [
+        ("ProgramFiles", "nodejs/node.exe"),
+        ("LOCALAPPDATA", "Programs/nodejs/node.exe"),
+    ] {
+        if let Some(value) = std::env::var_os(variable).filter(|value| !value.is_empty()) {
+            let candidate = PathBuf::from(value).join(relative);
+            if candidate.is_file() && !crate::security::path_has_link_component(&candidate) {
+                candidates.push(candidate);
+            }
+        }
+    }
+    let mut unique: Vec<PathBuf> = Vec::new();
+    for candidate in candidates {
+        let canonical = std::fs::canonicalize(&candidate).unwrap_or(candidate);
+        if !unique.contains(&canonical) {
+            unique.push(canonical);
+        }
+    }
+    unique
+}
+
+/// Run an installed Node.js for its version and architecture. Only the
+/// OpenJS Foundation build is run, which is also what the MCP health check
+/// accepts; any other build is described without being started.
+pub(crate) fn probe_mcp_node(node: &Path) -> Result<(String, String), String> {
+    let Ok(sha256) = crate::process::verified_executable_sha256(node, "OpenJS Foundation") else {
+        return Err(if Platform::current() == Platform::Linux {
+            "a Node.js at /usr/bin/node that the package manager did not install".into()
+        } else {
+            "a Node.js that is not the official nodejs.org build".into()
+        });
+    };
+    let spec = crate::process::ProcessSpec {
+        executable: node.to_path_buf(),
+        executable_sha256: Some(sha256),
+        args: vec!["-p".into(), "process.version + ' ' + process.arch".into()],
+        cwd: None,
+        platform: Platform::current(),
+        environment_names: Vec::new(),
+        timeout_seconds: 30,
+        max_output_bytes: 256,
+    };
+    let unknown = || "an installed Node.js that could not report its version".to_string();
+    let result = spec
+        .run(&[node.to_path_buf()], None)
+        .map_err(|_| unknown())?;
+    if result.status_code != Some(0) || result.timed_out {
+        return Err(unknown());
+    }
+    let mut parts = result.stdout.split_whitespace();
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(version), Some(arch), None)
+            if version.len() <= 32
+                && arch.len() <= 16
+                && version
+                    .chars()
+                    .all(|c| c == 'v' || c == '.' || c.is_ascii_digit())
+                && arch.chars().all(|c| c.is_ascii_alphanumeric()) =>
+        {
+            Ok((version.to_owned(), arch.to_owned()))
+        }
+        _ => Err(unknown()),
+    }
+}
+
+pub(crate) fn classify_mcp_node(
+    candidates: &[PathBuf],
+    probe: impl Fn(&Path) -> Result<(String, String), String>,
+) -> McpNode {
+    let mut first_unsupported = None;
+    let mut skipped_note: Option<String> = None;
+    for candidate in candidates {
+        match probe(candidate) {
+            Ok((version, arch)) if mcp_node_version_supported(&version, &arch) => {
+                return McpNode::Supported(version, candidate.clone(), skipped_note);
+            }
+            Ok((version, arch)) => {
+                first_unsupported.get_or_insert(format!("Node.js {version} ({arch})"));
+                skipped_note.get_or_insert_with(|| {
+                    let reason = if arch == "x64" && mcp_node_version_older(&version) {
+                        "too old"
+                    } else {
+                        "not supported"
+                    };
+                    format!(
+                        "Node.js {version} ({}) is {reason} and is not used.",
+                        candidate.display()
+                    )
+                });
+            }
+            Err(described) => {
+                first_unsupported.get_or_insert(described.clone());
+                skipped_note.get_or_insert_with(|| {
+                    format!("{described} ({}) is not used.", candidate.display())
+                });
+            }
+        }
+    }
+    first_unsupported.map_or(McpNode::Absent, McpNode::Unsupported)
+}
+
+/// The first candidate whose Node.js is in the supported range and the
+/// official build, or an error when there is none.
+fn resolve_supported_node(
+    candidates: &[PathBuf],
+    probe: impl Fn(&Path) -> Result<(String, String), String>,
+) -> Result<PathBuf, AppError> {
+    match classify_mcp_node(candidates, probe) {
+        McpNode::Supported(_, path, _) => Ok(path),
+        _ => Err(AppError::Process(
+            "the reviewed MCP package requires Node.js 24 LTS, or Node.js 22.19 or later".into(),
+        )),
+    }
+}
+
 fn resolved_node() -> Result<PathBuf, AppError> {
     // macOS runs only the private official Node.js the bootstrap installed,
     // the same path the client registrations name; its caller verifies the
@@ -1049,28 +1210,14 @@ fn resolved_node() -> Result<PathBuf, AppError> {
         }
         return Ok(node);
     }
+    if Platform::current() == Platform::Windows {
+        // The review resolves Node.js with the same function, so it names the
+        // file that runs here: the first supported candidate, not the first
+        // `node` on Path.
+        return resolve_supported_node(&mcp_node_candidates(), probe_mcp_node);
+    }
     if let Ok(path) = find_path_executable(&["node.exe", "node"]) {
         return Ok(path);
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let mut candidates = Vec::new();
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            candidates.push(PathBuf::from(local).join("Programs/nodejs/node.exe"));
-        }
-        if let Some(program_files) = std::env::var_os("ProgramFiles") {
-            candidates.push(PathBuf::from(program_files).join("nodejs/node.exe"));
-        }
-        for candidate in candidates {
-            if let Ok(metadata) = std::fs::symlink_metadata(&candidate) {
-                if !is_link_metadata(&metadata)
-                    && metadata.is_file()
-                    && !path_has_link_component(&candidate)
-                {
-                    return std::fs::canonicalize(candidate).map_err(AppError::from);
-                }
-            }
-        }
     }
     Err(AppError::Process(
         "the reviewed MCP package requires Node.js 24 LTS, or Node.js 22.19 or later".into(),
@@ -1212,6 +1359,58 @@ mod tests {
     use crate::models::RemoteManifest;
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
+
+    fn fake_node_probe(
+        answers: &'static [(&'static str, &'static str, &'static str)],
+    ) -> impl Fn(&Path) -> Result<(String, String), String> {
+        move |path: &Path| {
+            answers
+                .iter()
+                .find(|(candidate, _, _)| Path::new(candidate) == path)
+                .map(|(_, version, arch)| ((*version).to_owned(), (*arch).to_owned()))
+                .ok_or_else(|| "a Node.js that is not the official nodejs.org build".to_owned())
+        }
+    }
+
+    /// The review and the runtime must choose one Node.js. An old one first on
+    /// Path used to be run by the runtime while the review named a later one.
+    #[test]
+    fn the_review_and_the_runtime_choose_the_same_node() {
+        static ANSWERS: [(&str, &str, &str); 2] = [
+            ("C:/old/node.exe", "v20.19.0", "x64"),
+            ("C:/Program Files/nodejs/node.exe", "v22.24.0", "x64"),
+        ];
+        let candidates = [
+            PathBuf::from("C:/old/node.exe"),
+            PathBuf::from("C:/Program Files/nodejs/node.exe"),
+        ];
+        let runtime = resolve_supported_node(&candidates, fake_node_probe(&ANSWERS)).unwrap();
+        let review = classify_mcp_node(&candidates, fake_node_probe(&ANSWERS));
+        assert_eq!(runtime, PathBuf::from("C:/Program Files/nodejs/node.exe"));
+        match review {
+            McpNode::Supported(version, path, note) => {
+                assert_eq!(path, runtime);
+                assert_eq!(version, "v22.24.0");
+                assert_eq!(
+                    note.as_deref(),
+                    Some("Node.js v20.19.0 (C:/old/node.exe) is too old and is not used.")
+                );
+            }
+            other => panic!("the review disagrees with the runtime: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_review_and_the_runtime_both_refuse_when_only_an_old_node_exists() {
+        static ANSWERS: [(&str, &str, &str); 1] = [("C:/old/node.exe", "v20.19.0", "x64")];
+        let candidates = [PathBuf::from("C:/old/node.exe")];
+        assert!(resolve_supported_node(&candidates, fake_node_probe(&ANSWERS)).is_err());
+        assert!(matches!(
+            classify_mcp_node(&candidates, fake_node_probe(&ANSWERS)),
+            McpNode::Unsupported(_)
+        ));
+        assert!(resolve_supported_node(&[], fake_node_probe(&ANSWERS)).is_err());
+    }
 
     #[cfg(target_os = "windows")]
     #[test]

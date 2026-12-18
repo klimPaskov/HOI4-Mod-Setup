@@ -9231,6 +9231,7 @@ fn reverse_mcp_route(
     file: &LockedFile,
     current_sha256: Option<&str>,
     server_ids: &[String],
+    for_removal: bool,
 ) -> Result<Option<McpRouteReversal>, AppError> {
     if file.external
         || file.preserved_local
@@ -9240,7 +9241,13 @@ fn reverse_mcp_route(
         return Ok(None);
     }
     if is_managed_gitignore(&file.path, &file.component_id) {
-        return reverse_gitignore(project_root, file);
+        // Only a removal takes Setup's rules back. An update that no longer
+        // lists the file keeps it exactly as it is, as before.
+        return if for_removal {
+            reverse_gitignore(project_root, file)
+        } else {
+            Ok(None)
+        };
     }
     if !crate::coding_environment::is_native_mcp_config_path(&file.path) {
         return Ok(None);
@@ -9477,7 +9484,7 @@ pub fn managed_removal_operations(
         );
         if removal_reverses_mcp_route(&file.component_id) {
             if let (Some(reversal), Some(local)) = (
-                reverse_mcp_route(project_root, file, current.as_deref(), &server_ids)?,
+                reverse_mcp_route(project_root, file, current.as_deref(), &server_ids, true)?,
                 current.clone(),
             ) {
                 operations.push(mcp_route_reversal_operation(
@@ -9761,7 +9768,13 @@ pub fn update_operations(
         // file the installer merged loses only the shared route, whichever
         // component recorded it.
         if let (Some(reversal), Some(local)) = (
-            reverse_mcp_route(project_root, file, local_sha256.as_deref(), &server_ids)?,
+            reverse_mcp_route(
+                project_root,
+                file,
+                local_sha256.as_deref(),
+                &server_ids,
+                false,
+            )?,
             local_sha256.clone(),
         ) {
             operations.push(mcp_route_reversal_operation(
@@ -9774,7 +9787,10 @@ pub fn update_operations(
             continue;
         }
         let unchanged = local_sha256.as_deref() == Some(file.installed_sha256.as_str());
-        let removable = removal_deletes_whole_file(file, unchanged);
+        // The update never lists the project .gitignore among its incoming
+        // files, because Setup merges into it. Only a removal deletes it.
+        let removable = removal_deletes_whole_file(file, unchanged)
+            && !is_managed_gitignore(&file.path, &file.component_id);
         operations.push(PlanOperation {
             id: format!("update-obsolete-{index:05}"),
             component_id: file.component_id.clone(),
@@ -13686,6 +13702,74 @@ description: Example skill.
             operations[0].resolution.as_deref(),
             Some("keep_user_modification")
         );
+    }
+
+    /// An update from the same source over an unchanged project must leave the
+    /// merged .gitignore alone: the update's incoming files never list it, so it
+    /// reached the obsolete-file path, which deleted or stripped it since the
+    /// removal change. Removal still takes out only Setup's block.
+    #[test]
+    fn an_update_with_nothing_new_leaves_the_merged_gitignore_untouched() {
+        let cases = [
+            (
+                "new mod",
+                hoi4_setup_core::project_files::merge_gitignore(None),
+                true,
+            ),
+            (
+                "user rules before",
+                hoi4_setup_core::project_files::merge_gitignore(Some("*.tmp\nsecret/\n")),
+                false,
+            ),
+            (
+                "user rules before and after",
+                format!(
+                    "{}\n\nafter/\n",
+                    hoi4_setup_core::project_files::merge_gitignore(Some("before/\n"))
+                ),
+                false,
+            ),
+        ];
+        for (label, content, installer_created) in cases {
+            for crlf in [false, true] {
+                let content = if crlf {
+                    content.replace('\n', "\r\n")
+                } else {
+                    content.clone()
+                };
+                let project = tempdir().unwrap();
+                let lock = merged_gitignore_lock(project.path(), &content, installer_created);
+                let before = fs::read(project.path().join(".gitignore")).unwrap();
+                let operations = update_operations(&lock, &[], project.path()).unwrap();
+                let operation = operations
+                    .iter()
+                    .find(|operation| operation.destination == ".gitignore")
+                    .unwrap();
+                assert_eq!(
+                    operation.action,
+                    OperationAction::Skip,
+                    "{label} crlf={crlf}"
+                );
+                assert_ne!(
+                    operation.resolution.as_deref(),
+                    Some(MCP_ROUTE_REMOVAL),
+                    "{label}"
+                );
+                assert_eq!(
+                    operation.resolution.as_deref(),
+                    None,
+                    "{label}: an unchanged file asks nothing"
+                );
+                assert_eq!(
+                    fs::read(project.path().join(".gitignore")).unwrap(),
+                    before,
+                    "{label}"
+                );
+                // Removal of the same file still takes out only the block.
+                let removal = managed_removal_operations(&lock, project.path()).unwrap();
+                assert_ne!(removal[0].action, OperationAction::Skip, "{label}");
+            }
+        }
     }
 
     /// A fresh install records the bytes it wrote as the base, as an update does.
