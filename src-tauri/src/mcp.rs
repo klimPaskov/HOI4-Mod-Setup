@@ -1194,6 +1194,34 @@ fn resolve_supported_node(
     }
 }
 
+/// Whether a Windows registration has the form `mcp_client_launch` writes
+/// when it names Node.js: an absolute `node.exe` and one argument, the
+/// package's entry script under the npm prefix. Anything else is refused.
+pub(crate) fn windows_node_registration_shape(
+    command: &str,
+    args: &[String],
+    npm_prefix: &Path,
+) -> bool {
+    let node = Path::new(command);
+    let [entry] = args else {
+        return false;
+    };
+    let entry = Path::new(entry);
+    let package_root = npm_prefix.join("node_modules").join("hoi4-agent-tools");
+    let package_root = crate::paths::user_facing_path(&package_root).to_ascii_lowercase();
+    node.is_absolute()
+        && node
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("node.exe"))
+        && entry.is_absolute()
+        && !entry
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+        && crate::paths::user_facing_path(entry)
+            .to_ascii_lowercase()
+            .starts_with(&format!("{package_root}\\"))
+}
+
 /// The Node.js the Windows review, the client registrations and the runtime
 /// all use: the first supported candidate.
 pub(crate) fn resolve_windows_node() -> Result<PathBuf, AppError> {
@@ -1416,6 +1444,39 @@ mod tests {
             McpNode::Unsupported(_)
         ));
         assert!(resolve_supported_node(&[], fake_node_probe(&ANSWERS)).is_err());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn readiness_accepts_exactly_the_windows_node_registration() {
+        let prefix = Path::new(r"C:\Users\u\AppData\Roaming\npm");
+        let target = native_scan_target("1.0.0", "0", 0);
+        let (command, args) = crate::service::runtime::windows_node_launch(
+            &target,
+            Path::new(r"C:\Program Files\nodejs\node.exe"),
+            prefix,
+        );
+        assert!(windows_node_registration_shape(&command, &args, prefix));
+        // Another program, a missing or extra argument, an entry outside the
+        // package, or a traversal are all refused.
+        assert!(!windows_node_registration_shape(
+            r"C:\tools\other.exe",
+            &args,
+            prefix
+        ));
+        assert!(!windows_node_registration_shape(&command, &[], prefix));
+        let extra = [args[0].clone(), "--flag".to_string()];
+        assert!(!windows_node_registration_shape(&command, &extra, prefix));
+        for entry in [
+            r"C:\evil\entry.js",
+            r"C:\Users\u\AppData\Roaming\npm\node_modules\other\x.js",
+            r"C:\Users\u\AppData\Roaming\npm\node_modules\hoi4-agent-tools\..\..\x.js",
+        ] {
+            assert!(
+                !windows_node_registration_shape(&command, &[entry.to_string()], prefix),
+                "{entry}"
+            );
+        }
     }
 
     #[cfg(target_os = "windows")]

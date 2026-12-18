@@ -11468,10 +11468,16 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         let prefix = crate::paths::windows_npm_prefix().unwrap();
         match crate::mcp::resolve_windows_node() {
             // A supported Node.js is named directly, with the reviewed entry.
-            Ok(node) => assert_eq!(
-                launch,
-                crate::service::runtime::windows_node_launch(&target, &node, &prefix)
-            ),
+            Ok(node) => {
+                assert_eq!(
+                    launch,
+                    crate::service::runtime::windows_node_launch(&target, &node, &prefix)
+                );
+                // Readiness accepts exactly what the launch writes.
+                assert!(crate::mcp::windows_node_registration_shape(
+                    &launch.0, &launch.1, &prefix
+                ));
+            }
             // Otherwise the wrapper stays, and the review reports the Node.js.
             Err(_) => {
                 assert_eq!(

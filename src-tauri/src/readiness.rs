@@ -1643,11 +1643,14 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
                 Platform::Windows => {
                     command == "hoi4-agent-tools.cmd"
                         || crate::paths::windows_npm_prefix().is_ok_and(|prefix| {
-                            command
+                            (command
                                 == crate::paths::user_facing_path(
                                     &prefix.join("hoi4-agent-tools.cmd"),
                                 )
-                                && args.is_empty()
+                                && args.is_empty())
+                                || crate::mcp::windows_node_registration_shape(
+                                    &command, &args, &prefix,
+                                )
                         })
                 }
                 Platform::Linux | Platform::Macos => {
