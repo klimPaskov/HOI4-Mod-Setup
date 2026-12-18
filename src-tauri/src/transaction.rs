@@ -10701,8 +10701,54 @@ my tweak
             .collect();
         lock.live_testing = None;
 
+        // The shared portrait components stay installed and are shipped again.
+        let mut incoming = vec![local];
+        for (component, path) in [
+            (
+                "workflow.portraits.core",
+                ".claude/skills/hoi4-portrait-production/SKILL.md",
+            ),
+            (
+                "workflow.portraits.subagent",
+                ".claude/agents/hoi4-portrait-creator.md",
+            ),
+            ("workflow.portraits.config", ".codex/portrait_pipeline.toml"),
+            (
+                "workflow.portraits.router",
+                ".claude/skills/hoi4-comfyui/SKILL.md",
+            ),
+        ] {
+            write(path, b"shared");
+            let mut shared = template.clone();
+            shared.component_id = component.into();
+            shared.path = path.into();
+            shared.source_path = path.into();
+            shared.ownership = Ownership::Managed;
+            shared.installer_created = true;
+            shared.preserved_local = false;
+            shared.external = false;
+            shared.installed_sha256 = sha256_bytes(b"shared");
+            shared.source_sha256 = sha256_bytes(b"shared");
+            shared.installed_size = Some(6);
+            lock.files.push(shared.clone());
+            incoming.push(shared);
+        }
         // The new plan no longer ships the cloud files nor the merged file.
-        let operations = update_operations(&lock, &[local], project.path()).unwrap();
+        let operations = update_operations(&lock, &incoming, project.path()).unwrap();
+        for component in [
+            "workflow.portraits.core",
+            "workflow.portraits.subagent",
+            "workflow.portraits.config",
+            "workflow.portraits.router",
+        ] {
+            assert!(
+                !operations
+                    .iter()
+                    .any(|operation| operation.component_id == component
+                        && operation.action == OperationAction::DeleteManaged),
+                "{component} must stay"
+            );
+        }
         let by_path = |path: &str| {
             operations
                 .iter()

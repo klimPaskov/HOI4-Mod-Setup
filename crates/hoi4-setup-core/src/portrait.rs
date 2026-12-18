@@ -25,9 +25,14 @@ pub const RETIRED_SERVER_ID: &str = "comfy_cloud_portraits";
 
 /// True for a component of the retired provider: its own route and every
 /// per-client copy of its skill.
+pub fn is_retired_component_id(id: &str) -> bool {
+    id == RETIRED_COMPONENT || id.ends_with(".portrait_cloud_skill")
+}
+
+/// True for a manifest component of the retired provider, or one that
+/// depends on its route.
 pub fn is_retired_component(component: &crate::models::ComponentDefinition) -> bool {
-    component.id == RETIRED_COMPONENT
-        || component.id.ends_with(".portrait_cloud_skill")
+    is_retired_component_id(&component.id)
         || component
             .dependencies
             .iter()

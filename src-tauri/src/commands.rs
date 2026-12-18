@@ -6333,8 +6333,17 @@ fn build_maintenance_plan_blocking(
     let mut maintenance_mcp_manifest: Option<RemoteManifest> = None;
     let mut image_generation_manifest: Option<RemoteManifest> = None;
     let mut selected_image_generation = lock.image_generation.clone();
+    // A project that recorded the retired Comfy Cloud provider reads as Off.
+    // That update removes only the cloud-specific parts and keeps the shared
+    // portrait components. A later explicit Off removes them as before.
+    let keep_shared_portrait = keeps_shared_portrait(portrait_pipeline.enabled, &lock.components);
+    let drops_with_portrait = |id: &str| {
+        hoi4_setup_core::portrait::is_retired_component_id(id)
+            || (!keep_shared_portrait && id.starts_with("workflow.portraits"))
+    };
+    maintenance_components.retain(|id| !hoi4_setup_core::portrait::is_retired_component_id(id));
     if !portrait_pipeline.enabled {
-        maintenance_components.retain(|id| !id.starts_with("workflow.portraits"));
+        maintenance_components.retain(|id| !drops_with_portrait(id));
     }
     let (mut operations, mut plan_source, mut source_revision) = if mode == "update" {
         let resolution = resolve_source(&client, &update_source_request)?;
@@ -6434,7 +6443,10 @@ fn build_maintenance_plan_blocking(
         {
             requested.push("mcp.hoi4_agent_tools".into());
         }
-        requested.retain(|id| !id.starts_with("workflow.portraits"));
+        requested.retain(|id| {
+            !hoi4_setup_core::portrait::is_retired_component_id(id)
+                && (keep_shared_portrait || !id.starts_with("workflow.portraits"))
+        });
         if portrait_pipeline.enabled {
             if let Some(ids) = portrait_component_ids(&portrait_pipeline.provider) {
                 for component_id in ids {
@@ -6648,7 +6660,7 @@ fn build_maintenance_plan_blocking(
                         files: lock
                             .files
                             .iter()
-                            .filter(|file| file.component_id.starts_with("workflow.portraits"))
+                            .filter(|file| drops_with_portrait(&file.component_id))
                             .cloned()
                             .collect(),
                         ..lock.clone()
@@ -6658,9 +6670,7 @@ fn build_maintenance_plan_blocking(
                     for (index, operation) in portrait_removals.iter_mut().enumerate() {
                         operation.id = format!("repair-portrait-remove-{index:05}");
                     }
-                    operations.retain(|operation| {
-                        !operation.component_id.starts_with("workflow.portraits")
-                    });
+                    operations.retain(|operation| !drops_with_portrait(&operation.component_id));
                     operations.extend(portrait_removals);
                 }
                 Ok(operations)
@@ -8628,6 +8638,17 @@ fn manual_open_in_codex_result(root: &Path) -> OpenInCodexResult {
     }
 }
 
+/// True when the lock still records the retired Comfy Cloud portrait route and
+/// the portrait choice reads as Off: that update keeps the shared portrait
+/// components and removes only the cloud-specific ones.
+fn keeps_shared_portrait(portrait_enabled: bool, components: &[LockComponent]) -> bool {
+    !portrait_enabled
+        && components.iter().any(|component| {
+            component.state != "removed"
+                && hoi4_setup_core::portrait::is_retired_component_id(&component.id)
+        })
+}
+
 #[cfg(test)]
 #[path = "commands_lifecycle_tests.rs"]
 mod lifecycle_tests;
@@ -8697,6 +8718,49 @@ mod tests {
         assert!(body[..insert]
             .trim_end()
             .ends_with("if lock_records_gptimage(&lock.components, &lock.optional_workflows) {"));
+    }
+
+    #[test]
+    fn a_retired_comfy_cloud_update_keeps_the_shared_portrait_components() {
+        let component = |id: &str, state: &str| LockComponent {
+            id: id.into(),
+            version: None,
+            state: state.into(),
+            source_revision: None,
+            validation: None,
+        };
+        let cloud = [
+            component("workflow.portraits.core", "ready"),
+            component("workflow.portraits.cloud", "ready"),
+            component("runtime.codex.portrait_cloud_skill", "ready"),
+        ];
+        assert!(keeps_shared_portrait(false, &cloud));
+        // The next update has no cloud rows left, so an explicit Off removes
+        // the shared components as before. A chosen provider keeps its own.
+        assert!(!keeps_shared_portrait(false, &cloud[..1]));
+        assert!(!keeps_shared_portrait(true, &cloud));
+        assert!(!keeps_shared_portrait(
+            false,
+            &[component("workflow.portraits.cloud", "removed")]
+        ));
+        let drops = |id: &str, keep: bool| {
+            hoi4_setup_core::portrait::is_retired_component_id(id)
+                || (!keep && id.starts_with("workflow.portraits"))
+        };
+        for id in [
+            "workflow.portraits.cloud",
+            "runtime.kiro.portrait_cloud_skill",
+        ] {
+            assert!(drops(id, true));
+        }
+        for id in [
+            "workflow.portraits.core",
+            "workflow.portraits.router",
+            "workflow.portraits.subagent",
+            "workflow.portraits.config",
+        ] {
+            assert!(!drops(id, true) && drops(id, false));
+        }
     }
 
     #[test]
