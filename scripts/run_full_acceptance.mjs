@@ -329,6 +329,7 @@ async function chooseWorkflows(switches = [], live) {
 }
 // Every fresh install with Git initialised and an initial commit must leave a clean tree, whatever agents were chosen.
 let gitCommitExpected = false;
+let previousReleaseRunning = false;
 let currentProject;
 async function chooseGit(mode, { initialCommit = true } = {}) {
   gitCommitExpected = mode === "initialize" && initialCommit;
@@ -386,7 +387,7 @@ async function applyAndReady(maintenance = false) {
   result.readinessChecks = readiness.checks.map((check) => ({ id: check.id, status: check.status, blocking: check.blocking, message: String(check.message ?? "").slice(0, 200) }));
   assert.equal(readiness.core_ready, true, `core readiness: ${JSON.stringify(result.readinessChecks.filter((check) => check.status !== "pass"))}`);
   await record(maintenance ? "maintenance-ready" : "installed-ready");
-  if (!maintenance && gitCommitExpected && currentProject) {
+  if (!maintenance && gitCommitExpected && currentProject && !previousReleaseRunning) {
     const dirty = (await git(currentProject, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
     if (dirty.length) (result.dirtyAfterInstall ??= []).push({ count: dirty.length, first: dirty.slice(0, 20) });
     softAssert(dirty.length === 0, `a fresh install with Git left ${dirty.length} files outside the first commit, first ${dirty.slice(0, 3).join(", ")}`);
@@ -581,6 +582,7 @@ async function scenarioUpgrade() {
   const project = join(mods, "upgrade_acceptance_mod");
   const launcher = join(mods, "upgrade_acceptance_mod.mod");
   planner = await startPlannerFixture({ projectName: "Upgrade Acceptance Mod" });
+  previousReleaseRunning = true;
   if (platform === "windows") {
     await windowsUninstallCandidate();
     step("the previous release is installed", { productVersion: await windowsInstall(previousExe) });
@@ -598,6 +600,7 @@ async function scenarioUpgrade() {
   await applyAndReady();
   const before = await projectState(project);
   const dataBefore = await dataSnapshot(join(profile, "data"));
+  previousReleaseRunning = false;
   await stopApp();
   if (platform === "windows") {
     const productVersion = await windowsInstall(join(workRoot, "installer.exe"));
@@ -610,7 +613,8 @@ async function scenarioUpgrade() {
   result.executableSha256 = await fileHash(executable);
   await launch();
   const dataAfter = await dataSnapshot(join(profile, "data"));
-  const lost = [...dataBefore.keys()].filter((path) => !dataAfter.has(path));
+  // A browser engine lock file exists only while the app runs.
+  const lost = [...dataBefore.keys()].filter((path) => !dataAfter.has(path) && !/(^|\/)(lockfile|LOCK|SingletonLock)$/.test(path));
   softAssert(lost.length === 0, `files of the app's own data disappeared in the upgrade: ${lost.slice(0, 8).join(", ")}`);
   await importExisting(project, { expectExisting: true });
   await session.click("button", "Repair or add workflows"); await at("Update and repair");
@@ -821,13 +825,20 @@ async function scenarioGitNew() {
   assert.equal(refusal, undefined, `removal was refused: ${refusal}`);
   if (await heading() === "Resolve file conflicts") {
     await record("removal-conflicts");
-    // Only the file edited above is asked about. Keep it, as a user who wants their edit would.
-    const asked = (await session.controls()).filter((name) => name === "button: Keep current").length;
-    assert.equal(asked, 1, `Remove components asked about ${asked} files, only the edited one was expected`);
-    const page = await session.text();
-    result.removalQuestion = { asked, file: edited.path, named: page.includes(edited.path) };
-    assert.ok(page.includes(edited.path), `Remove components asked about another file than the edited ${edited.path}`);
-    await session.click("button", "Keep current");
+    // The conflict page shows one file at a time. Keep each one, as a user who wants their files would, and
+    // record which files were asked about. Only the file edited above may be asked about.
+    const asked = [];
+    for (let round = 0; round < 40 && (await heading()) === "Resolve file conflicts"; round += 1) {
+      if (await session.isEnabled("button", "Apply")) break;
+      const page = await session.text();
+      const file = page.includes(edited.path) ? edited.path : (page.match(/Choose what to do with (.+?)\. Any merged/)?.[1] ?? `question ${round + 1}`);
+      asked.push({ file, binary: /Binary\/non-text content/.test(page) });
+      await session.click("button", "Keep current");
+      await pause(500);
+    }
+    result.removalQuestions = asked;
+    softAssert(asked.some((item) => item.file === edited.path), `Remove components did not ask about the edited ${edited.path}`);
+    for (const item of asked.filter((entry) => entry.file !== edited.path)) softAssert(false, `Remove components asked about ${item.file}, which nobody edited${item.binary ? ", and called it binary" : ""}`);
   }
   await next(reviewedApplyLabel(await heading(), true));
   await completedJournal(previousIds);
@@ -1244,6 +1255,18 @@ const OWN_LINE = "Own instruction: write every event title in title case, and ne
 const SKILL_LINE = "Own rule: always check the focus tree with the render tool before you report.";
 const OWN_CODEX_SERVER = '[mcp_servers.erm_own_server]\ncommand = "node"\nargs = ["tools/erm-server.js"]';
 const OWN_ALLOW_RULE = "Bash(git log:*)";
+// A minimal stdio MCP server of the user's own: one tool, newline-delimited JSON-RPC.
+const OWN_MCP_SERVER = `const readline = require("node:readline");
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  let request; try { request = JSON.parse(line); } catch { return; }
+  if (request.id === undefined) return;
+  if (request.method === "initialize") send({ jsonrpc: "2.0", id: request.id, result: { protocolVersion: request.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "erm-own-server", version: "1.0.0" } } });
+  else if (request.method === "tools/list") send({ jsonrpc: "2.0", id: request.id, result: { tools: [{ name: "erm_ping", description: "Answers pong", inputSchema: { type: "object", properties: {} } }] } });
+  else if (request.method === "tools/call") send({ jsonrpc: "2.0", id: request.id, result: { content: [{ type: "text", text: "pong" }] } });
+  else send({ jsonrpc: "2.0", id: request.id, error: { code: -32601, message: "Method not found" } });
+});
+`;
 const LEARNING_POINTERS = ["docs/mod/lessons.md", ".hoi4-agent/learning"];
 function readFileSyncText(path) { return existsSync(path) ? readFileSync(path, "utf8") : ""; }
 async function customize(project) {
@@ -1270,6 +1293,8 @@ async function customize(project) {
   assert.ok(instructions.length > 0, "the project has CLAUDE.md or AGENTS.md");
   for (const path of instructions) await appendFile(join(project, path), `\n${OWN_LINE}\n`);
   // The user's own preferences: an own MCP server for Claude Code and Codex, and an own permission rule.
+  await mkdir(join(project, "tools"), { recursive: true });
+  await writeFile(join(project, "tools/erm-server.js"), OWN_MCP_SERVER);
   const mcp = await readJson(join(project, ".mcp.json"));
   mcp.mcpServers = { ...mcp.mcpServers, erm_own_server: { command: "node", args: ["tools/erm-server.js"] } };
   await writeFile(join(project, ".mcp.json"), `${JSON.stringify(mcp, null, 2)}\n`);
