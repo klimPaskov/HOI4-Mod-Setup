@@ -917,14 +917,9 @@ mod offline_lifecycle {
         let (journal, lock) = apply(&root, &mut plan, &prepared, app.path());
         assert_eq!(journal.state, "completed");
         assert_eq!(lock.primary_coding_environment, "claude_code");
-        assert_eq!(
-            lock.optional_workflows["workflow.3d"].state,
-            if Platform::current() == Platform::Windows {
-                "incomplete"
-            } else {
-                "unsupported_platform"
-            }
-        );
+        // The kit offers the 3D workflow on Windows, macOS and Linux. With no
+        // Blender on the test machine it is installed but incomplete everywhere.
+        assert_eq!(lock.optional_workflows["workflow.3d"].state, "incomplete");
         if Platform::current() == Platform::Windows {
             assert_eq!(
                 lock.optional_workflows["workflow.live_tools"].state,
