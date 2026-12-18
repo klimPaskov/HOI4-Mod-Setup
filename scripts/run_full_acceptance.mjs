@@ -899,6 +899,12 @@ async function scenarioGitExisting() {
   assert.match(refusal ?? "", /already has a Git repository/i, "Initialize over an existing repository needs its message");
   await session.click("button", "Back");
   await chooseGit("preserve", { initialCommit: false });
+  // The review is prepared again. Read it only once the refusal of the Initialize choice has left the screen,
+  // or the old message is read as the new review's answer (run 50260833396, Windows).
+  await session.waitUntil(async () => {
+    const shown = [await footerText(), ...(await errorsShown())].join(" ");
+    return !/already has a Git repository/i.test(shown);
+  }, 120_000, "the refusal of the Initialize choice cleared after choosing Preserve");
   assert.equal(await waitForReview(false), undefined);
   await applyAndReady();
   assert.equal((await git(project, ["rev-parse", "HEAD"])).trim(), head, "HEAD is unchanged");
