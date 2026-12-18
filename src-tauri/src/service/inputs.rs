@@ -483,11 +483,20 @@ pub(crate) fn path_file_kind(path: &str) -> FileKind {
         FileKind::Toml
     } else if path.ends_with(".json") {
         FileKind::Json
-    } else if path.ends_with(".md") || path.ends_with(".txt") {
+    } else if path.ends_with(".md") || path.ends_with(".txt") || is_plain_text_dotfile(path) {
         FileKind::Text
     } else {
         FileKind::Binary
     }
+}
+
+/// Project dotfiles that are plain text although they have no extension.
+fn is_plain_text_dotfile(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        ".gitignore" | ".gitattributes" | ".editorconfig"
+    )
 }
 
 pub(crate) fn project_conventions_from_value(
@@ -1206,6 +1215,18 @@ pub(crate) fn image_generation_credential_field_supported(provider: &str, field:
 
 #[cfg(test)]
 mod location_message_tests {
+    #[test]
+    fn project_dotfiles_without_an_extension_are_text_not_binary() {
+        use crate::merge::FileKind;
+        for path in [".gitignore", "mods/x/.gitignore", ".gitattributes"] {
+            assert!(
+                matches!(super::path_file_kind(path), FileKind::Text),
+                "{path}"
+            );
+        }
+        assert!(matches!(super::path_file_kind("a.dds"), FileKind::Binary));
+    }
+
     use super::location_mismatch_message;
     use std::path::Path;
 

@@ -678,7 +678,8 @@ const NODE_DOWNLOAD_PAGE: &str = "https://nodejs.org/en/download";
 /// not help, and the failure would come only after the project changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum McpNode {
-    Supported(String),
+    /// The version and the file that was found.
+    Supported(String, PathBuf),
     Absent,
     Unsupported(String),
 }
@@ -774,7 +775,7 @@ fn classify_mcp_node(
     for candidate in candidates {
         match probe(candidate) {
             Ok((version, arch)) if mcp_node_version_supported(&version, &arch) => {
-                return McpNode::Supported(version);
+                return McpNode::Supported(version, candidate.clone());
             }
             Ok((version, arch)) => {
                 first_unsupported.get_or_insert(format!("Node.js {version} ({arch})"));
@@ -804,7 +805,10 @@ fn mcp_unsupported_node_message(found: &str, platform: Platform) -> String {
 
 fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
     let (status, detail) = match node {
-        McpNode::Supported(version) => ("ready", format!("Node.js {version} was found.")),
+        McpNode::Supported(version, path) => (
+            "ready",
+            format!("Node.js {version} was found ({}).", path.display()),
+        ),
         McpNode::Absent if platform == Platform::Linux => (
             "missing",
             format!(
@@ -9007,7 +9011,10 @@ mod tests {
                 ],
                 node_probe(&mixed)
             ),
-            McpNode::Supported("v24.22.0".into())
+            McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("C:/Users/u/AppData/Local/Programs/nodejs/node.exe")
+            )
         );
         // A build that is not the signed nodejs.org one is described, never run.
         let unsigned = [(
@@ -9022,7 +9029,17 @@ mod tests {
 
     #[test]
     fn the_node_requirement_names_what_was_found_and_the_next_step() {
-        let ready = node_requirement(&McpNode::Supported("v24.22.0".into()), Platform::Windows);
+        let ready = node_requirement(
+            &McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("C:/Program Files/nodejs/node.exe"),
+            ),
+            Platform::Windows,
+        );
+        assert_eq!(
+            ready.detail,
+            "Node.js v24.22.0 was found (C:/Program Files/nodejs/node.exe)."
+        );
         assert_eq!(
             (ready.id.as_str(), ready.status.as_str()),
             (NODE_REQUIREMENT_ID, "ready")
@@ -9070,7 +9087,10 @@ mod tests {
         for allowed in [
             None,
             Some(McpNode::Absent),
-            Some(McpNode::Supported("v24.22.0".into())),
+            Some(McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("/usr/bin/node"),
+            )),
         ] {
             assert!(ensure_mcp_node_supported(allowed, Platform::Windows).is_ok());
         }
@@ -9126,7 +9146,10 @@ mod tests {
             assert!(message.ends_with("Nothing was changed."), "{message}");
         }
         assert!(ensure_mcp_node_supported(
-            Some(McpNode::Supported("v24.22.0".into())),
+            Some(McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("/usr/bin/node")
+            )),
             Platform::Linux
         )
         .is_ok());
