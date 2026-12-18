@@ -508,13 +508,39 @@ async function installDeb(path) {
   const { stdout } = await exec("/usr/bin/dpkg-query", ["-W", "-f=${Package} ${Version}\n"], { maxBuffer: 16 * 1024 * 1024 });
   return stdout.split("\n").find((line) => /^hoi4/i.test(line));
 }
+// Windows: the job installed the candidate, so remove it, install the previous release, then the candidate over it
+// with the same silent installer a user's update runs. The install folder stays the same, so the app's data and
+// the mod made by the previous release are what the candidate meets.
+async function windowsUninstallCandidate() {
+  const installRoot = dirname(executable);
+  const uninstaller = (await readdir(installRoot)).find((name) => /^uninstall.*\.exe$/i.test(name));
+  assert.ok(uninstaller, "the candidate's uninstaller is missing");
+  await exec(join(installRoot, uninstaller), ["/S"], { windowsHide: true, timeout: 120_000 });
+  for (let i = 0; i < 120 && existsSync(executable); i += 1) await pause(500);
+  assert.ok(!existsSync(executable), "the candidate did not uninstall before the previous release");
+}
+async function windowsInstall(installer) {
+  await exec(installer, ["/S", `/D=${dirname(executable)}`], { windowsHide: true, timeout: 180_000 });
+  for (let i = 0; i < 60 && !existsSync(executable); i += 1) await pause(500);
+  assert.ok(existsSync(executable), `the installer did not leave the app: ${installer}`);
+  const { stdout } = await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(Get-Item -LiteralPath $env:TARGET).VersionInfo.ProductVersion"],
+    { env: { ...process.env, TARGET: executable }, windowsHide: true, timeout: 30_000 });
+  return stdout.trim();
+}
 async function scenarioUpgrade() {
   const previousDeb = process.env.HOI4_E2E_PREVIOUS_DEB;
-  assert.ok(previousDeb, "Set HOI4_E2E_PREVIOUS_DEB to the previous release's .deb");
+  const previousExe = process.env.HOI4_E2E_PREVIOUS_EXE;
+  if (platform === "windows") assert.ok(previousExe, "Set HOI4_E2E_PREVIOUS_EXE to the previous release's Windows installer");
+  else assert.ok(previousDeb, "Set HOI4_E2E_PREVIOUS_DEB to the previous release's .deb");
   const project = join(mods, "upgrade_acceptance_mod");
   const launcher = join(mods, "upgrade_acceptance_mod.mod");
   planner = await startPlannerFixture({ projectName: "Upgrade Acceptance Mod" });
-  step("the previous release is installed", { package: await installDeb(previousDeb) });
+  if (platform === "windows") {
+    await windowsUninstallCandidate();
+    step("the previous release is installed", { productVersion: await windowsInstall(previousExe) });
+  } else {
+    step("the previous release is installed", { package: await installDeb(previousDeb) });
+  }
   await launch();
   await createNew({ name: "Upgrade Acceptance Mod", project, launcher });
   await next();
@@ -527,8 +553,14 @@ async function scenarioUpgrade() {
   const before = await projectState(project);
   const dataBefore = await snapshot(join(profile, "data"));
   await stopApp();
-  const candidate = await verifiedCandidate(candidateDirectory, version, revision, { platform: "Linux", bundle: "appimage,deb", installer: /^packages\/deb\/[^/]+\.deb$/i });
-  step("the candidate is installed over the previous release", { package: await installDeb(candidate.installer) });
+  if (platform === "windows") {
+    const productVersion = await windowsInstall(join(workRoot, "installer.exe"));
+    assert.ok(productVersion.startsWith(version), `the installed app is ${productVersion}, not the candidate ${version}`);
+    step("the candidate is installed over the previous release", { productVersion });
+  } else {
+    const candidate = await verifiedCandidate(candidateDirectory, version, revision, { platform: "Linux", bundle: "appimage,deb", installer: /^packages\/deb\/[^/]+\.deb$/i });
+    step("the candidate is installed over the previous release", { package: await installDeb(candidate.installer) });
+  }
   result.executableSha256 = await fileHash(executable);
   await launch();
   const dataAfter = await snapshot(join(profile, "data"));
@@ -741,7 +773,13 @@ async function scenarioGitNew() {
   await session.click("button", /^Remove components/);
   const refusal = await waitForReview(true, { conflicts: "allow" });
   assert.equal(refusal, undefined, `removal was refused: ${refusal}`);
-  if (await heading() === "Resolve file conflicts") { await record("removal-conflicts"); }
+  if (await heading() === "Resolve file conflicts") {
+    await record("removal-conflicts");
+    // Only the file edited above is asked about. Keep it, as a user who wants their edit would.
+    const asked = (await session.controls()).filter((name) => name === "button: Keep current").length;
+    assert.equal(asked, 1, `Remove components asked about ${asked} files, only the edited one was expected`);
+    await session.click("button", "Keep current");
+  }
   await next(reviewedApplyLabel(await heading(), true));
   await completedJournal(previousIds);
   await session.waitUntil(async () => /Components removed|Setup removed/.test(await session.text()), 120_000, "removal summary");
