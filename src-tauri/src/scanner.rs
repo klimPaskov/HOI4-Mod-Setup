@@ -3385,6 +3385,7 @@ fn detect_managed_installation(
             "portrait_workflow_commit": portrait_pipeline.map(|portrait| portrait.workflow_commit.clone()),
             "portrait_preferred_workflow": portrait_pipeline.map(|portrait| portrait.preferred_workflow.clone()),
             "portrait_mcp_registered": portrait_pipeline.is_some_and(|portrait| portrait.mcp_registered),
+            "portrait_kept_from_retired_cloud": portrait_pipeline.is_some_and(|portrait| portrait.portraits_kept_from_retired_cloud),
             "image_generation": lock.image_generation,
             "live_testing": lock.live_testing.clone().unwrap_or_else(|| crate::live_testing::legacy_selection(&lock.components)),
         }),

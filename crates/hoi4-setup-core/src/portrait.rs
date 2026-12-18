@@ -47,6 +47,15 @@ pub fn drop_retired_components(manifest: &mut crate::models::RemoteManifest) {
         .retain(|component| !is_retired_component(component));
 }
 
+/// The portrait components every provider shares. A project that dropped the
+/// retired Comfy Cloud route keeps them until it makes a portrait choice.
+pub const SHARED_COMPONENT_IDS: [&str; 4] = [
+    "workflow.portraits.core",
+    "workflow.portraits.router",
+    "workflow.portraits.subagent",
+    "workflow.portraits.config",
+];
+
 /// The components an enabled provider installs, or `None` when disabled.
 pub fn portrait_component_ids(provider: &str) -> Option<[&'static str; 4]> {
     let route = match provider {
@@ -78,6 +87,9 @@ pub struct PortraitChoice {
     pub runpod_url: Option<String>,
     #[serde(default)]
     pub runpod_workspace: Option<String>,
+    /// The retired Comfy Cloud route was dropped and its shared files are kept.
+    #[serde(default)]
+    pub portraits_kept_from_retired_cloud: bool,
 }
 
 /// An HTTPS address without credentials, query, or fragment.
@@ -116,10 +128,17 @@ pub fn portrait_config(
     let choice = choice.unwrap_or(&default);
     let mut provider = choice.provider.trim().to_ascii_lowercase();
     // A choice saved by an earlier release can name the retired provider. It
-    // reads as disabled.
-    if provider.is_empty() || provider == RETIRED_PROVIDER {
+    // reads as disabled, and the shared portrait files are kept until the
+    // user makes a portrait choice.
+    let mut kept = choice.portraits_kept_from_retired_cloud;
+    if provider == RETIRED_PROVIDER {
+        provider = "disabled".into();
+        kept = true;
+    }
+    if provider.is_empty() {
         provider = "disabled".into();
     }
+    kept = kept && provider == "disabled";
     if !matches!(provider.as_str(), "local" | "runpod" | "disabled") {
         return Err(AppError::InvalidInput(
             "portrait provider must be Local, RunPod, or Disabled".into(),
@@ -174,6 +193,7 @@ pub fn portrait_config(
         runpod_url,
         runpod_workspace,
         mcp_registered: false,
+        portraits_kept_from_retired_cloud: kept,
         provider,
     })
 }
@@ -198,6 +218,22 @@ mod tests {
         }))
         .unwrap();
         assert!(!retired.enabled && retired.provider == "disabled" && !retired.mcp_registered);
+        assert!(retired.portraits_kept_from_retired_cloud);
+        // The flag lasts until an explicit provider choice.
+        let again = portrait_config(Some(&PortraitChoice {
+            provider: "disabled".into(),
+            portraits_kept_from_retired_cloud: true,
+            ..Default::default()
+        }))
+        .unwrap();
+        assert!(again.portraits_kept_from_retired_cloud);
+        let local = portrait_config(Some(&PortraitChoice {
+            provider: "local".into(),
+            portraits_kept_from_retired_cloud: true,
+            ..Default::default()
+        }))
+        .unwrap();
+        assert!(local.enabled && !local.portraits_kept_from_retired_cloud);
         assert!(portrait_component_ids("cloud").is_none());
         assert!(portrait_config(Some(&PortraitChoice {
             provider: "local".into(),

@@ -857,6 +857,7 @@ config_file = \"agents/hoi4_portrait_creator.toml\"
                 runpod_url: String::new(),
                 runpod_workspace: String::new(),
                 mcp_registered: false,
+                portraits_kept_from_retired_cloud: false,
             };
             let adapted =
                 adapt_codex_config(source, true, None, Platform::Windows, false, &portrait)

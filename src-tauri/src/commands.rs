@@ -6212,6 +6212,7 @@ fn build_maintenance_plan_blocking(
                 runpod_url: String::new(),
                 runpod_workspace: "/workspace/comfyui-hoi4-portraits".into(),
                 mcp_registered: false,
+                portraits_kept_from_retired_cloud: false,
             })
     };
     let add_optional_components = add_optional_components.unwrap_or_default();
@@ -6336,7 +6337,7 @@ fn build_maintenance_plan_blocking(
     // A project that recorded the retired Comfy Cloud provider reads as Off.
     // That update removes only the cloud-specific parts and keeps the shared
     // portrait components. A later explicit Off removes them as before.
-    let keep_shared_portrait = keeps_shared_portrait(portrait_pipeline.enabled, &lock.components);
+    let keep_shared_portrait = keeps_shared_portrait(&portrait_pipeline);
     let drops_with_portrait = |id: &str| {
         hoi4_setup_core::portrait::is_retired_component_id(id)
             || (!keep_shared_portrait && id.starts_with("workflow.portraits"))
@@ -8638,15 +8639,12 @@ fn manual_open_in_codex_result(root: &Path) -> OpenInCodexResult {
     }
 }
 
-/// True when the lock still records the retired Comfy Cloud portrait route and
-/// the portrait choice reads as Off: that update keeps the shared portrait
-/// components and removes only the cloud-specific ones.
-fn keeps_shared_portrait(portrait_enabled: bool, components: &[LockComponent]) -> bool {
-    !portrait_enabled
-        && components.iter().any(|component| {
-            component.state != "removed"
-                && hoi4_setup_core::portrait::is_retired_component_id(&component.id)
-        })
+/// True while the project carries the flag of the retired Comfy Cloud route
+/// and no portrait choice has been made: every update and repair keeps the
+/// shared portrait components and removes only the cloud-specific ones. The
+/// user's own portrait choice (Local, RunPod or Off) clears the flag.
+fn keeps_shared_portrait(portrait: &PortraitPipelineConfig) -> bool {
+    !portrait.enabled && portrait.portraits_kept_from_retired_cloud
 }
 
 #[cfg(test)]
@@ -8722,27 +8720,25 @@ mod tests {
 
     #[test]
     fn a_retired_comfy_cloud_update_keeps_the_shared_portrait_components() {
-        let component = |id: &str, state: &str| LockComponent {
-            id: id.into(),
-            version: None,
-            state: state.into(),
-            source_revision: None,
-            validation: None,
-        };
-        let cloud = [
-            component("workflow.portraits.core", "ready"),
-            component("workflow.portraits.cloud", "ready"),
-            component("runtime.codex.portrait_cloud_skill", "ready"),
-        ];
-        assert!(keeps_shared_portrait(false, &cloud));
-        // The next update has no cloud rows left, so an explicit Off removes
-        // the shared components as before. A chosen provider keeps its own.
-        assert!(!keeps_shared_portrait(false, &cloud[..1]));
-        assert!(!keeps_shared_portrait(true, &cloud));
-        assert!(!keeps_shared_portrait(
-            false,
-            &[component("workflow.portraits.cloud", "removed")]
-        ));
+        // A saved Cloud choice reads as Off and sets the flag. Every later
+        // update and repair reads the flag from the lock, so the second update
+        // keeps the shared components too.
+        let from_state = |state: serde_json::Value| portrait_pipeline_from_state(&state).unwrap();
+        let first = from_state(
+            serde_json::json!({"portraitPipeline": {"enabled": true, "provider": "cloud"}}),
+        );
+        assert!(keeps_shared_portrait(&first));
+        let second = from_state(serde_json::json!({"portraitPipeline": {
+            "enabled": false, "provider": "disabled", "portraitsKeptFromRetiredCloud": true}}));
+        assert!(keeps_shared_portrait(&second));
+        // An explicit Off or a provider choice clears the flag, so Off removes
+        // the shared components as before.
+        let off = from_state(serde_json::json!({"portraitPipeline": {
+            "enabled": false, "provider": "disabled", "portraitsKeptFromRetiredCloud": false}}));
+        assert!(!keeps_shared_portrait(&off));
+        let local = from_state(serde_json::json!({"portraitPipeline": {
+            "enabled": true, "provider": "local", "portraitsKeptFromRetiredCloud": true}}));
+        assert!(!keeps_shared_portrait(&local) && !local.portraits_kept_from_retired_cloud);
         let drops = |id: &str, keep: bool| {
             hoi4_setup_core::portrait::is_retired_component_id(id)
                 || (!keep && id.starts_with("workflow.portraits"))
@@ -11242,6 +11238,7 @@ mod tests {
             runpod_url: String::new(),
             runpod_workspace: "/workspace/comfyui-hoi4-portraits".into(),
             mcp_registered: false,
+            portraits_kept_from_retired_cloud: false,
         }
     }
 

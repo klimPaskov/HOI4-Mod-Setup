@@ -523,6 +523,12 @@ fn normalize_legacy_portrait_workflow(value: &mut Value) {
     // provider. It reads as disabled, and its route is no longer registered.
     let retired = pipeline.get("provider").and_then(Value::as_str)
         == Some(hoi4_setup_core::portrait::RETIRED_PROVIDER);
+    if retired {
+        pipeline.insert(
+            "portraits_kept_from_retired_cloud".into(),
+            Value::Bool(true),
+        );
+    }
     if retired
         || pipeline.get("preferred_workflow").and_then(Value::as_str) == Some("text_to_image")
     {
@@ -905,6 +911,7 @@ mod tests {
         assert_eq!(pipeline["provider_status"], "not_selected");
         assert_eq!(pipeline["mcp_registered"], false);
         assert_eq!(pipeline["preferred_workflow"], "source");
+        assert_eq!(pipeline["portraits_kept_from_retired_cloud"], true);
     }
 
     #[test]

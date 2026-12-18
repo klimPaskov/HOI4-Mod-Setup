@@ -574,7 +574,8 @@ pub(crate) fn portrait_pipeline_from_state(
         .to_ascii_lowercase();
     // A choice saved by an earlier release can name the retired provider. It
     // reads as disabled.
-    if provider == hoi4_setup_core::portrait::RETIRED_PROVIDER {
+    let retired = provider == hoi4_setup_core::portrait::RETIRED_PROVIDER;
+    if retired {
         provider = "disabled".into();
         enabled = false;
     }
@@ -676,7 +677,16 @@ pub(crate) fn portrait_pipeline_from_state(
             ));
         }
     }
+    // The retired provider was dropped and its shared files are kept, until
+    // an explicit portrait choice clears the flag.
+    let kept = provider == "disabled"
+        && (retired
+            || draft
+                .and_then(|value| value.get("portraitsKeptFromRetiredCloud"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false));
     Ok(PortraitPipelineConfig {
+        portraits_kept_from_retired_cloud: kept,
         enabled,
         provider: provider.clone(),
         provider_status: if provider == "disabled" {

@@ -165,6 +165,8 @@ export interface PortraitPipelineState {
   runpodUrl: string;
   runpodWorkspace: string;
   mcpRegistered: boolean;
+  /** The retired Comfy Cloud route was dropped and the shared portrait files are kept until the user chooses. */
+  portraitsKeptFromRetiredCloud?: boolean;
 }
 
 export type StatusTone = "pass" | "review" | "block" | "info" | "muted";

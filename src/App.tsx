@@ -478,7 +478,7 @@ function managedInstallationDetails(findings: ScanFinding[]): { present: boolean
   const detectedPrimary: CodingEnvironmentId = detectedCodingEnvironments.length === 0 || detectedCodingEnvironments.includes(DEFAULT_PRIMARY_CODING_ENVIRONMENT) ? DEFAULT_PRIMARY_CODING_ENVIRONMENT : detectedCodingEnvironments[0];
   if (!finding) return { present: false, valid: false, componentIds: [], workflow3d: "not_selected", superEvents: "not_selected", meshKeyConfigured: false, primaryCodingEnvironment: detectedPrimary, additionalCodingEnvironments: detectedCodingEnvironments.filter((id) => id !== detectedPrimary), detectedCodingEnvironments };
   try {
-    const value = JSON.parse(finding.value) as { present?: boolean; valid?: boolean; component_ids?: string[]; workflow_3d_state?: WorkflowState; workflow_super_events_state?: WorkflowState; workflow_3d_key_configured?: boolean; primary_coding_environment?: string; additional_coding_environments?: string[]; image_generation?: ImageGenerationSelection; live_testing?: LiveTestingSelection; portrait_provider?: PortraitProviderId; portrait_provider_status?: PortraitProviderStatus; portrait_enabled?: boolean; portrait_workflow_commit?: string; portrait_preferred_workflow?: PortraitPipelineState["preferredWorkflow"]; portrait_mcp_registered?: boolean };
+    const value = JSON.parse(finding.value) as { present?: boolean; valid?: boolean; component_ids?: string[]; workflow_3d_state?: WorkflowState; workflow_super_events_state?: WorkflowState; workflow_3d_key_configured?: boolean; primary_coding_environment?: string; additional_coding_environments?: string[]; image_generation?: ImageGenerationSelection; live_testing?: LiveTestingSelection; portrait_provider?: PortraitProviderId; portrait_provider_status?: PortraitProviderStatus; portrait_enabled?: boolean; portrait_workflow_commit?: string; portrait_preferred_workflow?: PortraitPipelineState["preferredWorkflow"]; portrait_mcp_registered?: boolean; portrait_kept_from_retired_cloud?: boolean };
     const installedComponents = new Set(value.component_ids ?? []);
     const recorded = [value.primary_coding_environment, ...(value.additional_coding_environments ?? [])].filter((id): id is string => typeof id === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(id));
     const recordedOptions = Array.from(new Set([...CODING_ENVIRONMENTS.map((environment) => environment.id), ...recorded])).map((id) => CODING_ENVIRONMENTS.find((environment) => environment.id === id) ?? { id, label: id, detail: "" });
@@ -507,6 +507,7 @@ function managedInstallationDetails(findings: ScanFinding[]): { present: boolean
         workflowCommit: value.portrait_workflow_commit ?? PORTRAIT_COMMIT,
         preferredWorkflow: value.portrait_preferred_workflow ?? "source",
         mcpRegistered: false,
+        portraitsKeptFromRetiredCloud: value.portrait_kept_from_retired_cloud === true || (value.portrait_provider as string) === "cloud",
         localComfyuiRoot: portraitRoutes.local_root ?? "",
         localServerUrl: portraitRoutes.local_server_url ?? "http://127.0.0.1:8188",
         runpodUrl: portraitRoutes.runpod_url ?? "",
@@ -3910,7 +3911,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
       ? Array.from(new Set([...state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits")), ...portraitComponentIdsFor(provider)]))
       : state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits"));
     update({
-      portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: false },
+      portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: false, portraitsKeptFromRetiredCloud: false },
       selectedComponents,
       transactionError: undefined,
     });
@@ -4177,6 +4178,7 @@ function PortraitProviderSetup({
       {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
       <ToggleRow label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
+      <RetiredCloudPortraitNotice portrait={portrait} choose={choosePortraitProvider} />
       {portraitAvailable && portrait.enabled && <div className="workflow-provider-panel">
         <p className="workflow-resource-note">{PORTRAIT_RESOURCE_REQUIREMENT}</p>
         <span className="field-label" id="portrait-provider-label">Portrait provider</span>
@@ -4915,9 +4917,25 @@ function MaintenanceWorkflowOptions({ state, update }: { state: WizardState; upd
     const selectedComponents = enabled
       ? Array.from(new Set([...state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits")), ...portraitComponentIdsFor(provider)]))
       : state.selectedComponents.filter((id) => !id.startsWith("workflow.portraits"));
-    update({ portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: false }, selectedComponents });
+    update({ portraitPipeline: { ...portrait, enabled, provider, providerStatus, mcpRegistered: false, portraitsKeptFromRetiredCloud: false }, selectedComponents });
   };
   return <PortraitMaintenanceSetup state={state} update={update} portraitInstalled={portraitInstalled} choosePortraitProvider={choosePortraitProvider} meshInstalled={meshInstalled} superEventsInstalled={superEventsInstalled} keyNeedsConfiguration={keyNeedsConfiguration} storeKey={storeKey} />;
+}
+
+export const RETIRED_CLOUD_PORTRAIT_NOTICE = "Comfy Cloud is no longer supported. Your portrait files are kept. Choose Local ComfyUI or RunPod to make portraits, or Off to remove them.";
+
+/** Shown while a project that used the retired Comfy Cloud route still keeps its portrait files. */
+export function RetiredCloudPortraitNotice({ portrait, choose }: { portrait: PortraitPipelineState; choose: (provider: PortraitProviderId) => void }) {
+  if (!portrait.portraitsKeptFromRetiredCloud || portrait.enabled) return null;
+  return <div className="workflow-provider-panel">
+    <p className="workflow-resource-note" role="status">{RETIRED_CLOUD_PORTRAIT_NOTICE}</p>
+    <div className="radio-row" role="radiogroup" aria-label="Portrait choice">
+      {([["local", "Local ComfyUI"], ["runpod", "RunPod"], ["disabled", "Off"]] as Array<[PortraitProviderId, string]>).map(([provider, label]) => <label className="radio-option" key={provider}>
+        <input type="radio" name="retired-cloud-portrait-choice" checked={false} onChange={() => choose(provider)} />
+        <span><strong>{label}</strong></span>
+      </label>)}
+    </div>
+  </div>;
 }
 
 function PortraitMaintenanceSetup({
@@ -4949,6 +4967,7 @@ function PortraitMaintenanceSetup({
     {state.meshSelected && (!meshInstalled || keyNeedsConfiguration) && <div className="maintenance-key"><p className="muted">A Meshy key is optional for the file repair. Store it now if you want the workflow ready to run.</p><label className="field-label" htmlFor="maintenance-meshy-key">Meshy API key</label><div className="input-with-action"><input id="maintenance-meshy-key" className="text-input" type="password" autoComplete="off" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} /><button type="button" className="input-action" onClick={() => void storeKey()} disabled={!state.meshKeyDraft}>Store</button></div><span className="muted">Stored in the operating-system credential vault.</span></div>}
     <ToggleRow label="Super Events workflow" detail={superEventsInstalled ? "Already part of this project" : "Add it during the next update or repair"} checked={superEventsInstalled || state.superEventsSelected} disabled={superEventsInstalled} onChange={(checked) => update({ superEventsSelected: checked })} />
     <ToggleRow label="ComfyUI portrait production" detail={portraitInstalled ? `Installed with ${portraitLabel}; change the provider below or disable it for the next update` : "Add it during the next update or repair"} checked={portrait.enabled} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
+    <RetiredCloudPortraitNotice portrait={portrait} choose={choosePortraitProvider} />
     {portrait.enabled && <div className="workflow-provider-panel">
       <p className="workflow-resource-note">{PORTRAIT_RESOURCE_REQUIREMENT}</p>
       <span className="field-label" id="maintenance-portrait-provider-label">Portrait provider</span>
