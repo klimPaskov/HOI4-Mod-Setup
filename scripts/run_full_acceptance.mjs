@@ -489,10 +489,29 @@ async function projectState(project) {
   files.delete(".hoi4-mod-setup/install.lock.json");
   const config = {};
   for (const name of [".mcp.json", ".codex/config.toml"]) config[name] = existsSync(join(project, name)) ? await readFile(join(project, name), "utf8") : null;
-  return { files, lock: JSON.stringify(stableLock(lock), null, 1), config };
+  const texts = new Map();
+  for (const [path, meta] of files) {
+    if (meta.size <= 65_536 && /(^|\/)\.[^/]+$|\.(md|toml|json|txt|yml|yaml)$/.test(path)) texts.set(path, await readFile(join(project, path), "utf8"));
+  }
+  return { files, lock: JSON.stringify(stableLock(lock), null, 1), config, texts };
+}
+function lineDiff(before = "", after = "") {
+  const a = before.split("\n"), b = after.split("\n");
+  const out = [];
+  for (let i = 0; i < Math.max(a.length, b.length) && out.length < 40; i += 1) {
+    if (a[i] !== b[i]) out.push(`${i + 1}: -${JSON.stringify(a[i] ?? null)} +${JSON.stringify(b[i] ?? null)}`);
+  }
+  return out;
 }
 function assertSameState(label, before, after) {
-  assert.deepEqual(diffInventories(before.files, after.files), [], `${label}: files changed`);
+  const changedFiles = diffInventories(before.files, after.files);
+  if (changedFiles.length) {
+    (result.fileDiffs ??= []).push({ label, files: changedFiles.slice(0, 20).map((entry) => {
+      const path = String(entry).replace(/^(changed|added|removed) /, "");
+      return { entry, diff: before.texts?.has(path) || after.texts?.has(path) ? lineDiff(before.texts?.get(path), after.texts?.get(path)) : "binary or large" };
+    }) });
+  }
+  assert.deepEqual(changedFiles, [], `${label}: files changed`);
   assert.equal(after.config[".mcp.json"], before.config[".mcp.json"], `${label}: .mcp.json changed`);
   assert.equal(after.config[".codex/config.toml"], before.config[".codex/config.toml"], `${label}: .codex/config.toml changed`);
   if (after.lock !== before.lock) {
@@ -1020,6 +1039,12 @@ async function scenarioNode() {
   if (platform === "windows") {
     // (a) Only an official Node.js 20 is installed.
     const node20 = await downloadOfficialNode(20);
+    // The runner image has its own Node.js in C:\Program Files\nodejs. Move it aside for this case, so the
+    // machine really has only Node.js 20, and keep it aside for case (b), no Node.js at all.
+    const systemNode = "C:\\Program Files\\nodejs";
+    const parked = "C:\\Program Files\\nodejs-parked-by-acceptance";
+    const { rename: move } = await import("node:fs/promises");
+    if (existsSync(systemNode)) { await move(systemNode, parked); step("the runner's own Node.js was moved aside for the Node 20 case", { from: systemNode }); }
     appOverrides = { PATH: `${node20.directory}${delimiter}${pathWithout(["node.exe"])}`, ProgramFiles: fakeProgramFiles };
     await launch();
     const blocked = await reachReview(project, launcher, "Node Acceptance Mod");
@@ -1045,6 +1070,8 @@ async function scenarioNode() {
     assert.match(stdout.trim(), /^v24\./);
     step("setup installed Node.js for the user and the install completed", { node: stdout.trim() });
     await assertMcpWorks(project, { ...process.env, PATH: `${dirname(installed)}${delimiter}${pathWithout(["node.exe"])}` });
+    // Case (b), no Node.js at all, also needs the runner's own Node.js out of the way. Put it back at the end.
+    if (existsSync(parked)) await move(parked, systemNode);
   } else {
     // (a) No /usr/bin/node. The workflow configured NodeSource 24 but did not install it.
     assert.ok(!existsSync("/usr/bin/node"), "the runner must start without /usr/bin/node");
