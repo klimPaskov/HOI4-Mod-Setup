@@ -134,7 +134,7 @@ with your coding client.
 - **[HOI4 Live Tools](https://github.com/klimPaskov/HOI4-Live-Tools)** is an experimental MCP server
   that lets your AI client test the mod and play the game. Windows and macOS; slower and not fully tested.
 - **[ComfyUI portraits](https://github.com/klimPaskov/comfyui-hoi4-portraits)** are
-  identity-preserving leader portrait workflows, run on Comfy Cloud, your own ComfyUI, or RunPod.
+  identity-preserving leader portrait workflows, run on your own ComfyUI or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
   [Blender](https://www.blender.org/) and the HOI4 mesh tools with the same one-tick install on Windows,
   Apple silicon Macs and Linux. It needs Python 3.11 to 3.13. It includes a humanoid motion library

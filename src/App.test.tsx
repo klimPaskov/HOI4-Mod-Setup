@@ -2,7 +2,7 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -1757,7 +1757,6 @@ describe("HOI4 Agentic Setup wizard", () => {
         components: [
           { id: "workflow.3d" },
           { id: "workflow.super_events" },
-          { id: "workflow.portraits.cloud" },
           { id: "workflow.portraits.local" },
           { id: "workflow.portraits.runpod" },
         ],
@@ -1897,11 +1896,11 @@ describe("HOI4 Agentic Setup wizard", () => {
     rerender(<Ready state={{ ...readyState(), readiness: { openInCodex: false, coreReady: false, blockingCheckIds: ["descriptor.project"], checks: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.queryByRole("link", { name: /portrait workflow/i })).not.toBeInTheDocument();
 
-    rerender(<Ready state={{ ...readyState(), portraitPipeline: { enabled: true, provider: "cloud" } } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
+    rerender(<Ready state={{ ...readyState(), portraitPipeline: { enabled: true, provider: "local" } } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
     const links = screen.getAllByRole("link", { name: "Portrait production source and setup guidance" });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "https://github.com/klimPaskov/comfyui-hoi4-portraits");
-    expect(screen.getByText(/Comfy Cloud: Not reported/i)).toBeInTheDocument();
+    expect(screen.getByText(/Local ComfyUI: Not reported/i)).toBeInTheDocument();
   });
 
   it("keeps optional ChatGPT source status out of Ready and its details", () => {
@@ -3740,5 +3739,27 @@ describe("3D workflow sub-steps", () => {
   it("hides the sub-steps while the workflow is off", () => {
     render(<Workflows state={{ ...wizardState, meshSelected: false }} update={vi.fn()} />);
     expect(screen.queryByRole("switch", { name: /humanoid motion library/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("retired Comfy Cloud portrait notice", () => {
+  const portrait = { ...(readyState().portraitPipeline as object), enabled: false, provider: "disabled", portraitsKeptFromRetiredCloud: true } as NonNullable<WizardState["portraitPipeline"]>;
+
+  it("shows one plain line while the portrait files are kept, and an explicit choice clears it", () => {
+    const choose = vi.fn();
+    render(<RetiredCloudPortraitNotice portrait={portrait} choose={choose} />);
+    expect(screen.getByText("Comfy Cloud is no longer supported. Your portrait files are kept. Choose Local ComfyUI or RunPod to make portraits, or Off to remove them.")).toBeInTheDocument();
+    expect(RETIRED_CLOUD_PORTRAIT_NOTICE).not.toMatch(/[;\u2014]/);
+    fireEvent.click(screen.getByRole("radio", { name: "Off" }));
+    expect(choose).toHaveBeenCalledWith("disabled");
+    fireEvent.click(screen.getByRole("radio", { name: "Local ComfyUI" }));
+    expect(choose).toHaveBeenLastCalledWith("local");
+  });
+
+  it("shows nothing without the flag or once a provider is chosen", () => {
+    const { container, rerender } = render(<RetiredCloudPortraitNotice portrait={{ ...portrait, portraitsKeptFromRetiredCloud: false }} choose={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<RetiredCloudPortraitNotice portrait={{ ...portrait, enabled: true, provider: "local" }} choose={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

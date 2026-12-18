@@ -25,9 +25,11 @@ pub const SERVER_ID: &str = "hoi4_imagegen";
 pub const RELEASE_REPOSITORY: &str = "klimPaskov/hoi4-imagegen-mcp";
 /// Where every version is installed, one folder per version.
 pub const INSTALL_ROOT: &str = ".tools/image_generation/hoi4-imagegen";
-/// Client entries of the retired GPTImage route. Setup removes a managed one
-/// and replaces it with [`SERVER_ID`]; it never installs the route again.
-pub const RETIRED_SERVER_IDS: &[&str] = &["hoi4_image_gptimage"];
+/// Client entries of retired image routes: GPTImage and Comfy Cloud
+/// portraits. Setup removes a managed one from every client configuration it
+/// writes (GPTImage is replaced with [`SERVER_ID`]); it never installs them
+/// again.
+pub const RETIRED_SERVER_IDS: &[&str] = &["hoi4_image_gptimage", "comfy_cloud_portraits"];
 /// Route kind of the retired GPTImage route (older source manifests).
 pub const RETIRED_ROUTE_KIND: &str = "local_package";
 
