@@ -255,6 +255,7 @@ async function approveSuggestions() {
   await session.textVisible("Local model suggestions confirmed");
 }
 async function createNew({ name, project, launcher }) {
+  currentProject = project;
   await session.click("button", /^Create new mod/);
   await connectLocal();
   await at("Describe the mod");
@@ -271,6 +272,7 @@ async function createNew({ name, project, launcher }) {
   await record("identity");
 }
 async function importExisting(project, { expectExisting = false } = {}) {
+  currentProject = project;
   await session.click("button", /^Import existing mod/);
   await connectLocal();
   await session.waitUntil(async () => ["Project identity", "Choose the mod folder"].includes(await heading()), 60_000, "mod folder screen");
@@ -325,7 +327,11 @@ async function chooseWorkflows(switches = [], live) {
     else { await record("integrations"); await next(); }
   }
 }
+// Every fresh install with Git initialised and an initial commit must leave a clean tree, whatever agents were chosen.
+let gitCommitExpected = false;
+let currentProject;
 async function chooseGit(mode, { initialCommit = true } = {}) {
+  gitCommitExpected = mode === "initialize" && initialCommit;
   await at("Choose Git setup");
   const label = { initialize: /^Initialize a Git repository/, preserve: /^Preserve the existing repository/, skip: /^Skip Git setup/ }[mode];
   await session.check("radio", label);
@@ -379,6 +385,11 @@ async function applyAndReady(maintenance = false) {
   result.readinessChecks = readiness.checks.map((check) => ({ id: check.id, status: check.status, blocking: check.blocking, message: String(check.message ?? "").slice(0, 200) }));
   assert.equal(readiness.core_ready, true, `core readiness: ${JSON.stringify(result.readinessChecks.filter((check) => check.status !== "pass"))}`);
   await record(maintenance ? "maintenance-ready" : "installed-ready");
+  if (!maintenance && gitCommitExpected && currentProject) {
+    const dirty = (await git(currentProject, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
+    if (dirty.length) (result.dirtyAfterInstall ??= []).push({ count: dirty.length, first: dirty.slice(0, 20) });
+    softAssert(dirty.length === 0, `a fresh install with Git left ${dirty.length} files outside the first commit, first ${dirty.slice(0, 3).join(", ")}`);
+  }
   return { journal, readiness };
 }
 async function readJson(path) { return JSON.parse(await readFile(path, "utf8")); }
@@ -892,7 +903,8 @@ async function scenarioPaths() {
   assert.ok(cursor?.command, "Cursor registers hoi4_agent_tools");
   const status = (await git(project, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
   step("Git status after the non-ASCII install", { status });
-  assert.deepEqual(status, ["?? .hoi4-mod-setup/install.lock.json"]);
+  // Since 17 Dec the install lock is folded into the first commit too, so the tree is clean.
+  assert.deepEqual(status, []);
   const repairFile = (await managedSample(project, lock, 1))[0];
   await rm(join(project, repairFile.path));
   await openMaintenance();
