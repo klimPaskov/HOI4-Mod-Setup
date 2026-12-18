@@ -9111,7 +9111,7 @@ mod tests {
             .iter()
             .filter(|operation| operation.action == OperationAction::DeleteManaged)
             .count();
-        assert_eq!(deleted, 4, "{operations:#?}");
+        assert_eq!(deleted, 5, "{operations:#?}");
     }
 
     #[test]
