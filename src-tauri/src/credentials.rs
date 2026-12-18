@@ -727,6 +727,13 @@ pub fn mesh_key_status<S: CredentialStore>(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn the_credential_store_service_is_the_one_hoi4_imagegen_reads() {
+        // hoi4-imagegen's keyenv::SETUP_SERVICE. Renaming it cuts every agent off
+        // from the image keys saved in Setup.
+        assert_eq!(super::KEYRING_SERVICE, "com.klimpaskov.hoi4-mod-setup");
+    }
+
+    #[test]
     fn a_shared_store_is_a_store() {
         let store: std::sync::Arc<dyn CredentialStore + Send + Sync> =
             std::sync::Arc::new(MemoryCredentialStore::default());

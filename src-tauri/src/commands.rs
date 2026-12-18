@@ -126,6 +126,18 @@ struct SuggestedProjectPaths {
     launcher_descriptor_exists: bool,
 }
 
+/// What is already at the folder a user typed for a new mod, so the identity
+/// step can say so before every other choice is made.
+#[derive(Debug, serde::Serialize)]
+struct ProjectLocationCheck {
+    project_exists: bool,
+    launcher_descriptor_exists: bool,
+    /// The folder the project would be created in exists.
+    parent_exists: bool,
+    /// The parent folder as the user would read it.
+    parent: String,
+}
+
 #[derive(Debug, serde::Serialize)]
 struct SourceManifestPreview {
     schema_version: String,
@@ -916,6 +928,25 @@ fn planning_command_error(error: AppError) -> String {
     }
 }
 
+const FILE_IN_USE_MESSAGE: &str = "A project file is open in another program, such as an editor or a running MCP server. Close it and try again. Nothing was changed.";
+
+/// A file another program holds open with no sharing: Windows reports a
+/// sharing or lock violation (os error 32 or 33). The numbers are read on
+/// Windows only, because 32 is a broken pipe elsewhere.
+fn project_file_in_use(error: &AppError) -> bool {
+    if cfg!(windows) {
+        if let AppError::Io(io) = error {
+            if matches!(io.raw_os_error(), Some(32 | 33)) {
+                return true;
+            }
+        }
+    }
+    let lower = error.to_string().to_ascii_lowercase();
+    lower.contains("being used by another process")
+        || lower.contains("sharing violation")
+        || (cfg!(windows) && (lower.contains("os error 32") || lower.contains("os error 33")))
+}
+
 fn planning_user_message(error: AppError) -> String {
     match error {
         AppError::Credential(message) if message.starts_with("sign in with ChatGPT") => {
@@ -963,8 +994,16 @@ fn planning_user_message(error: AppError) -> String {
                     .into()
             }
         }
-        AppError::Transaction(_) | AppError::Io(_) | AppError::Merge(_) => {
-            "The changes could not be prepared safely. Nothing was changed; try again.".into()
+        error @ (AppError::Transaction(_) | AppError::Io(_) | AppError::Merge(_)) => {
+            if project_file_in_use(&error) {
+                FILE_IN_USE_MESSAGE.into()
+            } else {
+                "The changes could not be prepared safely. Nothing was changed; try again.".into()
+            }
+        }
+        AppError::PathSecurity(message) if message.contains("not bound to the latest scan") => {
+            "That project folder already exists and was not scanned for this setup. Go back to Project and choose Import existing mod to change it, or give the new mod a folder that does not exist yet."
+                .into()
         }
         AppError::PathSecurity(_) => {
             "A project path changed or is not safe to use. Check the project folder and try again."
@@ -1153,6 +1192,14 @@ pub fn run() {
             move_image_generation_credential,
             remove_image_generation_credential,
             imagegen_sign_in_status,
+            imagegen_status,
+            imagegen_end_fallback,
+            imagegen_comfy_status,
+            imagegen_comfy_use,
+            imagegen_comfy_setup,
+            imagegen_comfy_test,
+            imagegen_comfy_stop,
+            imagegen_allow_setup_keychain,
             imagegen_sign_in,
             imagegen_login_risk_note,
             imagegen_doctor,
@@ -1172,6 +1219,7 @@ pub fn run() {
             open_external_url,
             preview_gallery_page,
             open_preview_gallery,
+            open_third_party_licenses,
             codex_logout,
             codex_analyze,
             ai_analyze,
@@ -1180,6 +1228,7 @@ pub fn run() {
             pick_project_folder,
             pick_launcher_folder,
             suggest_project_paths,
+            check_project_location,
             read_diagnostics,
             pick_context_documents,
             pick_context_images,
@@ -1533,6 +1582,118 @@ fn installed_imagegen(project_root: &str) -> Result<crate::imagegen::InstalledIm
         .ok_or_else(|| {
             "hoi4-imagegen is not installed in this project yet. Finish setup first.".to_string()
         })
+}
+
+/// hoi4-imagegen's sign-in, pacing and any slowdown (`status --json`), or
+/// `None` for a release without the command.
+#[tauri::command(async)]
+async fn imagegen_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen::ImagegenStatus>, String> {
+    run_blocking_command("imagegen-status", move || {
+        installed_imagegen(&project_root)?
+            .status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// End a rate-limit slowdown (`fallback end --json`).
+#[tauri::command(async)]
+async fn imagegen_end_fallback(
+    project_root: String,
+) -> Result<crate::imagegen::ImagegenStatus, String> {
+    run_blocking_command("imagegen-end-fallback", move || {
+        installed_imagegen(&project_root)?
+            .end_fallback(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// hoi4-imagegen's ComfyUI route (local server or RunPod), or `None` for a
+/// release without the command.
+#[tauri::command(async)]
+async fn imagegen_comfy_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen_comfy::ComfyStatus>, String> {
+    run_blocking_command("imagegen-comfy-status", move || {
+        installed_imagegen(&project_root)?
+            .comfy_status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Pick the local server (with its address) or RunPod. Starts nothing.
+#[tauri::command(async)]
+async fn imagegen_comfy_use(
+    project_root: String,
+    route: String,
+    endpoint: Option<String>,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-use", move || {
+        installed_imagegen(&project_root)?
+            .comfy_use(
+                &crate::imagegen::OsCliRunner,
+                &route,
+                endpoint.as_deref().map(str::trim),
+            )
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Create or reuse the RunPod endpoint, with no idle workers.
+#[tauri::command(async)]
+async fn imagegen_comfy_setup(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-setup", move || {
+        installed_imagegen(&project_root)?
+            .comfy_setup(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Make one small test picture on the chosen route.
+#[tauri::command(async)]
+async fn imagegen_comfy_test(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyTest, String> {
+    run_blocking_command("imagegen-comfy-test", move || {
+        installed_imagegen(&project_root)?
+            .comfy_test(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// On macOS, let hoi4-imagegen read the keys saved in Setup (it asks macOS once).
+#[tauri::command(async)]
+async fn imagegen_allow_setup_keychain(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ImagegenSetting, String> {
+    run_blocking_command("imagegen-allow-setup-keychain", move || {
+        installed_imagegen(&project_root)?
+            .allow_setup_keychain(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Cancel running ComfyUI jobs and let the RunPod workers go.
+#[tauri::command(async)]
+async fn imagegen_comfy_stop(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStop, String> {
+    run_blocking_command("imagegen-comfy-stop", move || {
+        installed_imagegen(&project_root)?
+            .comfy_stop(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
 }
 
 /// Whether hoi4-imagegen is signed in with ChatGPT (`login-status`).
@@ -1903,6 +2064,28 @@ fn open_preview_gallery(project_root: String) -> Result<(), String> {
     open_url_in_system_browser(crate::preview_gallery::opener_argument(&page))
 }
 
+/// Where the licence texts of the bundled third-party software are published,
+/// for a build that has no installed copy beside it (a development build).
+const THIRD_PARTY_LICENSES_ONLINE: &str =
+    "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
+
+/// Open the licence texts every installer carries. The path comes from the
+/// app's own resource folder, never from the renderer.
+#[tauri::command(async)]
+fn open_third_party_licenses(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let installed = app
+        .path()
+        .resource_dir()
+        .ok()
+        .map(|folder| folder.join("THIRD_PARTY_LICENSES.txt"))
+        .filter(|path| path.is_file());
+    match installed {
+        Some(path) => open_url_in_system_browser(crate::preview_gallery::opener_argument(&path)),
+        None => open_url_in_system_browser(THIRD_PARTY_LICENSES_ONLINE.to_string()),
+    }
+}
+
 fn is_allowed_external_url(url: &str) -> bool {
     const ALLOWED_URLS: &[&str] = &[
         "https://github.com/klimPaskov/Agentic-HOI4-Modding",
@@ -1925,6 +2108,9 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://www.together.ai/models/flux-2-pro",
         "https://openrouter.ai/docs/guides/features/images",
         "https://docs.comfy.org/",
+        "https://runpod.io/?ref=9t44ghaf",
+        "https://console.runpod.io/user/credentials",
+        "https://console.runpod.io/user/billing",
         "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API",
         "https://github.com/lllyasviel/stable-diffusion-webui-forge",
         "https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/imagegen/SKILL.md",
@@ -2580,6 +2766,43 @@ fn suggest_project_paths(project_id: String) -> Result<SuggestedProjectPaths, St
     })
 }
 
+/// Report what exists at a typed project folder and launcher file. Nothing is
+/// created or read beyond whether the paths exist.
+fn check_project_location_paths(
+    project_root: &str,
+    launcher_descriptor_path: &str,
+) -> Result<ProjectLocationCheck, String> {
+    let root = Path::new(project_root.trim());
+    let launcher = Path::new(launcher_descriptor_path.trim());
+    if project_root.trim().is_empty() || !root.is_absolute() {
+        return Err("Type the full path of the project folder.".into());
+    }
+    if path_has_link_component(root)
+        || (!launcher.as_os_str().is_empty() && path_has_link_component(launcher))
+    {
+        return Err(
+            "The folder contains a symlink or junction, which Setup does not follow.".into(),
+        );
+    }
+    let parent = root
+        .parent()
+        .ok_or_else(|| "The project folder needs a parent folder.".to_string())?;
+    Ok(ProjectLocationCheck {
+        project_exists: root.exists(),
+        launcher_descriptor_exists: !launcher.as_os_str().is_empty() && launcher.exists(),
+        parent_exists: parent.is_dir(),
+        parent: crate::paths::user_facing_path(parent),
+    })
+}
+
+#[tauri::command(async)]
+fn check_project_location(
+    project_root: String,
+    launcher_descriptor_path: String,
+) -> Result<ProjectLocationCheck, String> {
+    check_project_location_paths(&project_root, &launcher_descriptor_path)
+}
+
 #[tauri::command(async)]
 async fn scan_project(
     app: tauri::AppHandle,
@@ -3210,6 +3433,19 @@ fn reviewed_gptimage_cleanup_action() -> ExternalAction {
         verified_runtime_entry: None,
         required_tool_names: Vec::new(),
     }
+}
+
+/// Only a lock that records the retired GPTImage route needs its
+/// `not_selected` state, which the hash-bound cleanup reads. Writing it into
+/// every other lock made each repair add an entry the install never wrote.
+fn lock_records_gptimage(
+    components: &[LockComponent],
+    optional_workflows: &BTreeMap<String, OptionalWorkflowLock>,
+) -> bool {
+    components
+        .iter()
+        .any(|component| component.id == IMAGEGEN_GPTIMAGE_COMPONENT_ID)
+        || optional_workflows.contains_key(IMAGEGEN_GPTIMAGE_COMPONENT_ID)
 }
 
 fn gptimage_bootstrap_outcome(
@@ -5684,6 +5920,15 @@ fn maintenance_tripo_route(
     }
 }
 
+/// The user's Tripo route choice, turned into the website route when the
+/// target kit does not ship the MCP route.
+fn route_the_kit_can_run(choice: Option<String>, kit_ships_mcp: bool) -> Option<String> {
+    match choice.as_deref() {
+        Some("mcp") if !kit_ships_mcp => Some("website".into()),
+        _ => choice,
+    }
+}
+
 /// True when a client MCP file Setup merged, and the user has not edited
 /// since, differs from the update's result only by the Tripo route the user
 /// chose. The `tripo` entry is Setup's own, so that switch is applied without
@@ -5717,12 +5962,29 @@ fn tripo_route_switch_applies(
 
 #[cfg(test)]
 mod maintenance_tripo_route_tests {
-    use super::{maintenance_tripo_route, tripo_route_switch_applies};
+    use super::{maintenance_tripo_route, route_the_kit_can_run, tripo_route_switch_applies};
     use crate::models::{
         CodingEnvironmentSelection, LocalState, ManifestPlatform, OperationAction, Ownership,
         PlanOperation, RollbackAction,
     };
     use crate::security::sha256_bytes;
+
+    #[test]
+    fn an_update_to_a_kit_without_the_tripo_mcp_route_switches_to_the_website() {
+        assert_eq!(
+            route_the_kit_can_run(Some("mcp".into()), false).as_deref(),
+            Some("website")
+        );
+        assert_eq!(
+            route_the_kit_can_run(Some("mcp".into()), true).as_deref(),
+            Some("mcp")
+        );
+        assert_eq!(
+            route_the_kit_can_run(Some("website".into()), false).as_deref(),
+            Some("website")
+        );
+        assert_eq!(route_the_kit_can_run(None, false), None);
+    }
 
     fn merged_mcp_file(local: &[u8], state: LocalState) -> PlanOperation {
         PlanOperation {
@@ -5870,6 +6132,7 @@ fn build_maintenance_plan_blocking(
             "the Tripo route must be mcp or website".into(),
         ));
     }
+    let mut tripo_route_choice = tripo_route_choice;
     let root =
         validate_project_root_or_destination(Path::new(&project_root)).map(|(root, _)| root)?;
     let conventions = analysis_confirmation_values
@@ -6077,6 +6340,11 @@ fn build_maintenance_plan_blocking(
         }
         // Every selected MCP action, including standalone Live Tools, uses the target manifest.
         maintenance_mcp_manifest = Some(resolution.manifest.clone());
+        // A target kit without the Tripo MCP route gets the website route.
+        tripo_route_choice = route_the_kit_can_run(
+            tripo_route_choice,
+            hoi4_setup_core::tripo_mcp::kit_ships_route(&resolution.manifest),
+        );
         let manifest_component_ids = resolution
             .manifest
             .components
@@ -7661,7 +7929,9 @@ fn build_maintenance_plan_blocking(
     if gptimage_installed_with_receipt {
         external_actions.push(reviewed_gptimage_cleanup_action());
     }
-    optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(), "not_selected".into());
+    if lock_records_gptimage(&lock.components, &lock.optional_workflows) {
+        optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(), "not_selected".into());
+    }
     let external_actions_reviewed = external_actions.is_empty();
     if let Some(record) = codex_analysis.as_ref() {
         validate_analysis_source_binding(record, &plan_source)?;
@@ -8367,6 +8637,63 @@ mod tests {
     use tempfile::tempdir;
 
     static COMMAND_TEST_STATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    #[test]
+    fn a_file_held_open_by_another_program_is_named_in_the_planning_message() {
+        let held = AppError::Io(std::io::Error::other(
+            "The process cannot access the file because it is being used by another process.",
+        ));
+        assert_eq!(planning_user_message(held), FILE_IN_USE_MESSAGE);
+        let wrapped = AppError::Transaction(
+            "hash docs/guide.md: The process cannot access the file because it is being used by another process.".into(),
+        );
+        assert_eq!(planning_user_message(wrapped), FILE_IN_USE_MESSAGE);
+        if cfg!(windows) {
+            let raw = AppError::Io(std::io::Error::from_raw_os_error(32));
+            assert_eq!(planning_user_message(raw), FILE_IN_USE_MESSAGE);
+        }
+        let other = planning_user_message(AppError::Transaction("plan hash mismatch".into()));
+        assert!(
+            other.starts_with("The changes could not be prepared safely"),
+            "{other}"
+        );
+    }
+
+    #[test]
+    fn a_repair_keeps_the_retired_gptimage_state_out_of_a_lock_that_never_had_it() {
+        assert!(!lock_records_gptimage(&[], &BTreeMap::new()));
+        let component = LockComponent {
+            id: IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(),
+            version: None,
+            state: "ready".into(),
+            source_revision: None,
+            validation: None,
+        };
+        assert!(lock_records_gptimage(
+            std::slice::from_ref(&component),
+            &BTreeMap::new()
+        ));
+        let workflows = BTreeMap::from([(
+            IMAGEGEN_GPTIMAGE_COMPONENT_ID.to_string(),
+            OptionalWorkflowLock {
+                state: "not_selected".into(),
+                reason: None,
+                credential_reference: None,
+            },
+        )]);
+        assert!(lock_records_gptimage(&[], &workflows));
+        // The maintenance plan writes the state only behind this check.
+        let source = include_str!("commands.rs");
+        let start = source.find("fn build_maintenance_plan_blocking(").unwrap();
+        let body = &source[start..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let insert = body
+            .find("optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into()")
+            .unwrap();
+        assert!(body[..insert]
+            .trim_end()
+            .ends_with("if lock_records_gptimage(&lock.components, &lock.optional_workflows) {"));
+    }
 
     #[test]
     fn app_info_lists_all_supported_desktop_platforms() {
@@ -11185,6 +11512,42 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
     }
 
     #[test]
+    fn the_runpod_key_and_billing_pages_open_and_the_key_lands_where_hoi4_imagegen_reads_it() {
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/credentials"
+        ));
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/billing"
+        ));
+        assert!(!is_allowed_external_url(
+            "https://console.runpod.io/user/credentials?x=1"
+        ));
+        // New users get the referral link, never the plain home page.
+        assert!(is_allowed_external_url("https://runpod.io/?ref=9t44ghaf"));
+        assert!(!is_allowed_external_url("https://runpod.io/"));
+        // hoi4-imagegen's keyenv::setup_account("runpod_api_key") reads exactly this
+        // account (comfy-runpod, crates/imagegen-mcp/src/keyenv.rs). The agent's MCP
+        // server and the CLI both use it, so the key saved in the panel needs no second entry.
+        assert!(image_generation_credential_field_supported(
+            "hoi4_imagegen",
+            "runpod_api_key"
+        ));
+        let reference = crate::credentials::image_generation_credential_reference(
+            "hoi4_imagegen",
+            crate::imagegen_comfy::RUNPOD_KEY_FIELD,
+        )
+        .unwrap();
+        assert_eq!(
+            reference.reference,
+            "credential://image_generation_api_key/hoi4_imagegen_runpod_api_key"
+        );
+        assert_eq!(
+            crate::imagegen::credential_variable("runpod_api_key"),
+            "RUNPOD_API_KEY"
+        );
+    }
+
+    #[test]
     fn the_tripo_invite_link_is_an_allowed_external_link() {
         assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
         assert!(is_allowed_external_url(tripo_signup_url()));
@@ -11664,6 +12027,39 @@ developer_instructions = "Work on the named files."
             );
         }
         assert!(requested.iter().any(|id| id == "mcp.hoi4_agent_tools"));
+    }
+
+    #[test]
+    fn project_location_check_reports_existing_and_missing_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("mod_one");
+        std::fs::create_dir(&existing).unwrap();
+        let found = check_project_location_paths(
+            existing.to_str().unwrap(),
+            dir.path().join("mod_one.mod").to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(found.project_exists && found.parent_exists && !found.launcher_descriptor_exists);
+        let fresh = dir.path().join("mod_two");
+        let fresh_check = check_project_location_paths(
+            fresh.to_str().unwrap(),
+            dir.path().join("mod_two.mod").to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(!fresh_check.project_exists && fresh_check.parent_exists);
+        let orphan = dir.path().join("missing_parent").join("mod_three");
+        let orphan_check = check_project_location_paths(orphan.to_str().unwrap(), "").unwrap();
+        assert!(!orphan_check.parent_exists);
+        assert!(check_project_location_paths("relative/folder", "").is_err());
+    }
+
+    #[test]
+    fn a_scan_mismatch_tells_the_user_to_import_or_pick_a_new_folder() {
+        let message = planning_user_message(AppError::PathSecurity(
+            "project plan is not bound to the latest scan of this root".into(),
+        ));
+        assert!(message.contains("Import existing mod"));
+        assert!(!message.contains("changed or is not safe"));
     }
 
     #[test]

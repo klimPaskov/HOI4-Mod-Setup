@@ -123,7 +123,42 @@ pub fn parse_manifest(bytes: &[u8], revision: Option<&str>) -> Result<RemoteMani
     // A source built for an earlier release can still list live testing
     // providers this release does not offer. They never reach a choice list.
     crate::live_testing::drop_unoffered_providers(&mut manifest);
+    drop_routes_the_chip_lacks(&mut manifest, std::env::consts::OS, std::env::consts::ARCH);
     Ok(manifest)
+}
+
+/// Components whose macOS route runs only on Apple silicon: the HOI4 Agent
+/// Tools engine and the Blender build the 3D workflow pins exist only for
+/// arm64 Macs.
+pub const APPLE_SILICON_ONLY_COMPONENTS: &[&str] = &[
+    "mcp.hoi4_agent_tools.bootstrap",
+    "mcp.hoi4_agent_tools",
+    "workflow.3d",
+];
+
+/// On a Mac that is not Apple silicon, the components above lose their macOS
+/// route, so every screen and the plan treat them as unavailable on this
+/// computer, exactly as for a system the manifest does not list. `os` and
+/// `arch` are `std::env::consts` values, passed in so tests can choose them.
+pub fn drop_routes_the_chip_lacks(manifest: &mut RemoteManifest, os: &str, arch: &str) {
+    if os != "macos" || arch == "aarch64" {
+        return;
+    }
+    for component in manifest
+        .components
+        .iter_mut()
+        .filter(|component| APPLE_SILICON_ONLY_COMPONENTS.contains(&component.id.as_str()))
+    {
+        let declared = if component.platforms.contains(&ManifestPlatform::All) {
+            vec![ManifestPlatform::Windows, ManifestPlatform::Linux]
+        } else {
+            component.platforms.clone()
+        };
+        component.platforms = declared
+            .into_iter()
+            .filter(|platform| *platform != ManifestPlatform::Macos)
+            .collect();
+    }
 }
 
 pub fn validate_manifest_schema(value: &Value) -> Result<(), AppError> {
@@ -1515,5 +1550,120 @@ mod wiki_folder_tests {
         ] {
             assert!(!is_wiki_path(path), "{path}");
         }
+    }
+}
+
+#[cfg(test)]
+mod chip_tests {
+    use super::*;
+
+    fn published() -> RemoteManifest {
+        let bytes = include_bytes!("../../../docs/source-manifest/hoi4-mod-setup.manifest.json");
+        let value: Value = serde_json::from_slice(bytes).unwrap();
+        let mut manifest: RemoteManifest = serde_json::from_value(value).unwrap();
+        // As the kit publishes them since it offers 3D on every system.
+        for component in manifest
+            .components
+            .iter_mut()
+            .filter(|component| APPLE_SILICON_ONLY_COMPONENTS.contains(&component.id.as_str()))
+        {
+            component.platforms = vec![
+                ManifestPlatform::Windows,
+                ManifestPlatform::Macos,
+                ManifestPlatform::Linux,
+            ];
+        }
+        manifest
+    }
+
+    fn macos_route(manifest: &RemoteManifest, id: &str) -> bool {
+        manifest
+            .components
+            .iter()
+            .find(|component| component.id == id)
+            .unwrap()
+            .platforms
+            .iter()
+            .any(|platform| platform.supports(Platform::Macos))
+    }
+
+    #[test]
+    fn an_intel_mac_gets_no_agent_tools_or_3d_route_and_other_hosts_keep_them() {
+        let original = published();
+        for id in APPLE_SILICON_ONLY_COMPONENTS {
+            assert!(
+                macos_route(&original, id),
+                "{id} has a macOS route in the published manifest"
+            );
+        }
+        let mut intel = original.clone();
+        drop_routes_the_chip_lacks(&mut intel, "macos", "x86_64");
+        for id in APPLE_SILICON_ONLY_COMPONENTS {
+            assert!(!macos_route(&intel, id), "{id} on an Intel Mac");
+        }
+        // Everything else, and the other systems' routes, stay as published.
+        for (before, after) in original.components.iter().zip(&intel.components) {
+            if APPLE_SILICON_ONLY_COMPONENTS.contains(&before.id.as_str()) {
+                for platform in [Platform::Windows, Platform::Linux] {
+                    assert_eq!(
+                        before.platforms.iter().any(|p| p.supports(platform)),
+                        after.platforms.iter().any(|p| p.supports(platform)),
+                        "{} on {platform:?}",
+                        before.id
+                    );
+                }
+            } else {
+                assert_eq!(before.platforms, after.platforms, "{}", before.id);
+            }
+        }
+        for (os, arch) in [
+            ("macos", "aarch64"),
+            ("windows", "x86_64"),
+            ("linux", "x86_64"),
+            ("unknown", "wasm32"),
+        ] {
+            let mut other = original.clone();
+            drop_routes_the_chip_lacks(&mut other, os, arch);
+            assert_eq!(
+                serde_json::to_value(&other).unwrap(),
+                serde_json::to_value(&original).unwrap(),
+                "{os} {arch}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_component_declared_for_all_systems_keeps_windows_and_linux_on_an_intel_mac() {
+        let mut manifest = published();
+        let tools = manifest
+            .components
+            .iter_mut()
+            .find(|component| component.id == "mcp.hoi4_agent_tools")
+            .unwrap();
+        tools.platforms = vec![ManifestPlatform::All];
+        drop_routes_the_chip_lacks(&mut manifest, "macos", "x86_64");
+        assert!(!macos_route(&manifest, "mcp.hoi4_agent_tools"));
+        let support = resolve_platform_support(
+            &manifest,
+            &[
+                "mcp.hoi4_agent_tools".to_string(),
+                "workflow.3d".to_string(),
+            ],
+            Platform::Macos,
+        )
+        .unwrap();
+        assert!(
+            support
+                .iter()
+                .all(|row| row.state == "unsupported_platform"),
+            "{support:?}"
+        );
+        let windows = resolve_platform_support(
+            &manifest,
+            &["mcp.hoi4_agent_tools".to_string()],
+            Platform::Windows,
+        )
+        .unwrap();
+        assert_eq!(windows[0].state, "supported");
     }
 }

@@ -16,7 +16,7 @@ use crate::process::{ProcessResult, ProcessSpec};
 use crate::security::redact_secrets;
 use crate::AppError;
 use hoi4_setup_core::release_binary::{self as route, PROVIDER_ID};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// Whether a variable name may carry a key to hoi4-imagegen. The setup
@@ -87,6 +87,100 @@ pub struct InstalledImagegen {
     pub tree_sha256: String,
 }
 
+/// `hoi4-imagegen status --json`, schema 1. Fields a later schema 1 adds are
+/// ignored. Every value is bounded before the page shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImagegenStatus {
+    pub schema: u32,
+    #[serde(default)]
+    pub version: String,
+    pub sign_in: ImagegenSignInState,
+    #[serde(default)]
+    pub pacing: Option<ImagegenPacing>,
+    #[serde(default)]
+    pub fallback: Option<ImagegenFallback>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImagegenSignInState {
+    /// `signed_in`, `expired`, `none`, `revoked` or `waiting`.
+    pub state: String,
+    #[serde(default)]
+    pub waiting_until: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImagegenPacing {
+    /// Requests allowed at once right now.
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// The number the user set. The page shows the limit only below it.
+    #[serde(default)]
+    pub configured: Option<u32>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImagegenFallback {
+    #[serde(default)]
+    pub active: bool,
+    /// `rate_limit` (the user can end it) or `plan_limit` (it ends at `ends_at`).
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub ends_at: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+const STATUS_SCHEMA: u32 = 1;
+const STATUS_TEXT_LIMIT: usize = 400;
+
+impl ImagegenStatus {
+    /// The status a release printed, or `None` for a release without the
+    /// command, a newer schema, or anything that does not parse.
+    fn parse(result: &ProcessResult) -> Option<Self> {
+        if result.timed_out || result.status_code != Some(0) || result.stdout_truncated {
+            return None;
+        }
+        let mut status: Self = serde_json::from_str(result.stdout.trim()).ok()?;
+        if status.schema != STATUS_SCHEMA
+            || !matches!(
+                status.sign_in.state.as_str(),
+                "signed_in" | "expired" | "none" | "revoked" | "waiting"
+            )
+        {
+            return None;
+        }
+        let bound = |text: &mut Option<String>| {
+            if let Some(value) = text.take() {
+                let clean: String = redact_secrets(value.trim(), &[])
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(STATUS_TEXT_LIMIT)
+                    .collect();
+                if !clean.is_empty() {
+                    *text = Some(clean);
+                }
+            }
+        };
+        status.version = status.version.chars().take(32).collect();
+        bound(&mut status.sign_in.waiting_until);
+        if let Some(pacing) = status.pacing.as_mut() {
+            bound(&mut pacing.reason);
+        }
+        if let Some(fallback) = status.fallback.as_mut() {
+            bound(&mut fallback.reason);
+            bound(&mut fallback.ends_at);
+            if !matches!(fallback.kind.as_deref(), Some("rate_limit" | "plan_limit")) {
+                fallback.kind = None;
+            }
+        }
+        Some(status)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SignInStatus {
     pub signed_in: bool,
@@ -117,7 +211,7 @@ impl InstalledImagegen {
         }
     }
 
-    fn spec(
+    pub(crate) fn spec(
         &self,
         arguments: &[&str],
         timeout_seconds: u64,
@@ -203,6 +297,25 @@ impl InstalledImagegen {
                     .is_some_and(|line| line.starts_with("signed in")),
             detail: Self::text(&result),
         })
+    }
+
+    /// `hoi4-imagegen status --json`: sign-in, pacing and any slowdown, with
+    /// no network. `None` for a release that does not have the command yet.
+    pub fn status(&self, runner: &dyn CliRunner) -> Result<Option<ImagegenStatus>, AppError> {
+        let spec = self.spec(&["status", "--json"], STATUS_TIMEOUT_SECONDS, Vec::new())?;
+        Ok(ImagegenStatus::parse(&runner.run(&spec, None)?))
+    }
+
+    /// `hoi4-imagegen fallback end --json`: ends a rate-limit slowdown and
+    /// returns the new status. A plan-limit hold cannot be ended this way.
+    pub fn end_fallback(&self, runner: &dyn CliRunner) -> Result<ImagegenStatus, AppError> {
+        let spec = self.spec(
+            &["fallback", "end", "--json"],
+            STATUS_TIMEOUT_SECONDS,
+            Vec::new(),
+        )?;
+        ImagegenStatus::parse(&runner.run(&spec, None)?)
+            .ok_or_else(|| AppError::Process("hoi4-imagegen could not end the slowdown".into()))
     }
 
     /// The risk note `hoi4-imagegen login-risk-note` prints. The UI shows it
