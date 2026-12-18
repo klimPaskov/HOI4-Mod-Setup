@@ -296,7 +296,17 @@ async function chooseEnvironments(primary, additional = []) {
     await session.check("radio", new RegExp(`^${primary}(\\s|$)`));
     for (const label of additional) await session.check("checkbox", new RegExp(`^${label}(\\s|$)`));
   } else {
-    for (const label of [primary, ...additional]) await session.check("checkbox", new RegExp(`^${label}(\\s|$)`), true, { scope });
+    for (const label of [primary, ...additional]) {
+      const name = new RegExp(`^${label}(\\s|$)`);
+      if (await session.isChecked("checkbox", name, { scope })) continue;
+      await session.run("arguments[0].click();", await session.element("checkbox", name, { scope }));
+      // Since 1.0 a client Setup did not find on this computer is asked about once. The user keeps it.
+      if (await session.has("button", "Use it anyway")) {
+        (result.missingClientQuestions ??= []).push(label);
+        await session.click("button", "Use it anyway");
+      }
+      assert.equal(await session.isChecked("checkbox", name, { scope }), true, `${label} did not stay ticked`);
+    }
     if (additional.length) await session.selectOption("Main client", CLIENT_IDS[primary] ?? primary);
   }
   await record("environments");
