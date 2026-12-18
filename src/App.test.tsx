@@ -3343,12 +3343,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByText(secretValue)).not.toBeInTheDocument();
   });
 
-  it("opens a native Linux project terminal without claiming the client started", async () => {
+  it("starts the agent on Linux like on the other systems, and shows the manual command when no terminal opens", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("X11; Linux x86_64");
-    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "Project terminal opened. Run codex to start the client." });
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "A terminal window could not be opened. Open a terminal in the mod folder and run: codex" });
     render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Open project terminal/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Run codex to start the client."));
+    fireEvent.click(screen.getByRole("button", { name: /Open in Codex/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("run: codex"));
     expect(screen.queryByText("Codex opened successfully.")).not.toBeInTheDocument();
   });
 
