@@ -1,0 +1,60 @@
+name: Offline acceptance
+
+# Runs the ignored offline lifecycle tests against a full clone of the kit:
+# every component installs, imports, repairs, is removed and rolls back with no
+# network source. These tests are slow, so the ordinary CI does not run them.
+# They run here on every change to the lifecycle tests or this workflow, every
+# week against kit main, and on demand against any kit branch or commit.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/offline-acceptance.yml"
+      - "scripts/run_offline_acceptance.mjs"
+      - "src-tauri/src/commands_lifecycle_tests.rs"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      kit_ref:
+        description: "Kit branch, tag or commit to install from"
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-acceptance-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  offline:
+    name: Offline lifecycle (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      KIT_REF: ${{ github.event.inputs.kit_ref || 'main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Linux dependencies
+        run: bash scripts/install_linux_dependencies.sh
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Clone the kit
+        shell: bash
+        run: |
+          git clone -q https://github.com/klimPaskov/Agentic-HOI4-Modding.git "$RUNNER_TEMP/kit"
+          git -C "$RUNNER_TEMP/kit" checkout -q "$KIT_REF"
+          echo "Setup $(git rev-parse HEAD), kit $KIT_REF at $(git -C "$RUNNER_TEMP/kit" rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the offline acceptance
+        shell: bash
+        run: |
+          Xvfb :91 -screen 0 1280x800x24 >/dev/null 2>&1 &
+          export DISPLAY=:91
+          HOI4_MOD_SETUP_SOURCE_REPOSITORY="$RUNNER_TEMP/kit" dbus-run-session -- node scripts/run_offline_acceptance.mjs
