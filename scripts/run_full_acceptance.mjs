@@ -496,7 +496,9 @@ async function scenarioRepeat() {
   assert.equal(await waitForReview(true), undefined);
   await applyAndReady(true);
   // Check for updates runs a maintenance re-analysis and records it (analysis_id, analysis_purpose and its hashes).
-  const withoutAnalysis = (state) => ({ ...state, lock: JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(state.lock)).filter(([key]) => !/^analysis_|^(evidence|input|output)_sha256$/.test(key))), null, 1) });
+  const dropAnalysis = (value) => Array.isArray(value) ? value.map(dropAnalysis) : value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => !/^analysis_|^(evidence|input|output)_sha256$/.test(key)).map(([key, inner]) => [key, dropAnalysis(inner)])) : value;
+  const withoutAnalysis = (state) => ({ ...state, lock: JSON.stringify(dropAnalysis(JSON.parse(state.lock)), null, 1) });
   assertSameState("Check for updates after two repairs", withoutAnalysis(installed), withoutAnalysis(await projectState(project)));
   step("Check for updates after two repairs changed nothing");
 }
@@ -1101,7 +1103,8 @@ async function scenarioWorkflows() {
   await chooseEnvironments("Claude Code", ["Codex"]);
   await chooseImage(true);
   const switches = ["Super Events workflow", "ComfyUI portrait production"];
-  if (platform === "windows") switches.push("3D models workflow");
+  // Since 1.0 the 3D workflow is offered on every system.
+  switches.push("3D models workflow");
   await at("Optional workflows");
   result.workflowControls = await session.controls();
   const live = platform === "windows" ? /^HOI4 Live Tools/ : /^Clausewitz MCP/;
