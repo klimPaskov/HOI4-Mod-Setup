@@ -135,7 +135,8 @@ async function windows() {
   step("the running app showed the update and left to install it", { titlebar: [...seen] });
   assert.ok([...seen].some((text) => text.includes(latestVersion)), "the titlebar named the new version");
   const after = await waitUntil(async () => { const version = await fileVersion(executable); return version.startsWith(latestVersion) && version; }, 10 * 60_000, "the installed version changes");
-  step("the installed app is now the latest release", { productVersion: after, signer: await signer(executable) });
+  // The release signs the installer package only (release.yml), so the installed executable carries no signature.
+  step("the installed app is now the latest release", { productVersion: after });
   // The installer restarts the app. The policy still opens CDP on the same port, so look at the restarted window.
   const restarted = await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 120_000, "the restarted app").catch(() => false);
   if (restarted) {

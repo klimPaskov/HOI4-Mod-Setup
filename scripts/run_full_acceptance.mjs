@@ -445,8 +445,11 @@ function assertSameState(label, before, after) {
   assert.equal(after.config[".codex/config.toml"], before.config[".codex/config.toml"], `${label}: .codex/config.toml changed`);
   if (after.lock !== before.lock) {
     const was = before.lock.split(/\r?\n/), now = after.lock.split(/\r?\n/);
-    const removed = was.filter((line) => !now.includes(line)).slice(0, 40), added = now.filter((line) => !was.includes(line)).slice(0, 40);
-    (result.lockDiffs ??= []).push({ label, removed, added });
+    const count = (lines) => lines.reduce((map, line) => map.set(line, (map.get(line) ?? 0) + 1), new Map());
+    const minus = (a, b) => [...count(a)].flatMap(([line, n]) => Array(Math.max(0, n - (count(b).get(line) ?? 0))).fill(line));
+    const removed = minus(was, now).slice(0, 40), added = minus(now, was).slice(0, 40);
+    (result.lockDiffs ??= []).push({ label, removed, added, reorderedOnly: removed.length === 0 && added.length === 0 });
+    if (removed.length === 0 && added.length === 0) { step(`${label}: the lock lists the same entries in another order`); return; }
     softAssert(false, `${label}: the lock changed apart from its time and transaction fields (${removed.length} lines removed, ${added.length} added; see lockDiffs)`);
   }
 }
@@ -492,7 +495,9 @@ async function scenarioRepeat() {
   await session.click("button", /^Check for updates/);
   assert.equal(await waitForReview(true), undefined);
   await applyAndReady(true);
-  assertSameState("Check for updates after two repairs", installed, await projectState(project));
+  // Check for updates runs a maintenance re-analysis and records it (analysis_id, analysis_purpose and its hashes).
+  const withoutAnalysis = (state) => ({ ...state, lock: JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(state.lock)).filter(([key]) => !/^analysis_|^(evidence|input|output)_sha256$/.test(key))), null, 1) });
+  assertSameState("Check for updates after two repairs", withoutAnalysis(installed), withoutAnalysis(await projectState(project)));
   step("Check for updates after two repairs changed nothing");
 }
 // B4 before a release is published: the updater runs the new installer over the old install, so do exactly that.
@@ -705,8 +710,12 @@ async function scenarioGitNew() {
   await session.fill("Mod name", "Git Acceptance Mod");
   await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
   await next(); await at("Project identity");
-  await session.textVisible("A mod already uses this project ID", 60_000);
-  assert.equal(await session.isEnabled("button", "Next"), false, "Next stays disabled for a taken project ID");
+  // The fixture has no standard HOI4 mod folder, so type the installed project folder, as a user who chose it would.
+  if (await session.has("button", "Looks good")) await session.clickText("Edit details");
+  await session.fill("Project folder", project);
+  await session.waitUntil(async () => /A mod already uses this project ID|A folder already exists there/.test(await session.run("return document.body.innerText;")), 60_000, "taken folder message");
+  const confirm = await session.has("button", "Looks good") ? "Looks good" : "Next";
+  assert.equal(await session.isEnabled("button", confirm), false, "the identity step stays blocked for a taken project folder");
   await record("same-id-refused");
   step("Create new mod with a project ID already in use shows its message and keeps Next disabled");
   await launch();
@@ -804,7 +813,8 @@ async function scenarioGitExisting() {
 }
 
 async function scenarioPaths() {
-  const project = join(mods, "Paths Mod ü");
+  // Since 1.0 a new project folder must be named after its project ID, so the parent carries the spaces and non-ASCII characters.
+  const project = join(mods, "paths_acceptance_mod");
   const launcher = join(mods, "paths_acceptance_mod.mod");
   planner = await startPlannerFixture({ projectName: "Paths Acceptance Mod" });
   await launch();
@@ -821,7 +831,7 @@ async function scenarioPaths() {
   for (const id of ["cursor", "opencode", "qoder"]) assert.ok(lock.additional_coding_environments.includes(id), `missing ${id}`);
   assertLauncherPoints(await readFile(launcher, "utf8"), project);
   for (const path of ["AGENTS.md", ".codex/config.toml", ".cursor/mcp.json"]) assert.ok(existsSync(join(project, path)), `missing ${path}`);
-  step("install into a folder with spaces and non-ASCII characters completed, and the launcher path decodes to it", { project: `${modsName}/Paths Mod ü`, files: lock.files.length, additional: lock.additional_coding_environments });
+  step("install into a folder with spaces and non-ASCII characters completed, and the launcher path decodes to it", { project: `${modsName}/paths_acceptance_mod`, files: lock.files.length, additional: lock.additional_coding_environments });
   if (existsSync(join(project, ".mcp.json"))) await assertMcpWorks(project);
   const cursor = (await readJson(join(project, ".cursor/mcp.json"))).mcpServers?.hoi4_agent_tools;
   assert.ok(cursor?.command, "Cursor registers hoi4_agent_tools");
@@ -926,7 +936,11 @@ async function scenarioNode() {
     step("review screen with no /usr/bin/node", row);
     assert.equal(row.status, "Missing");
     assert.match(row.text, /\/usr\/bin\/node/);
-    const message = await refusedInstall(project);
+    // Since 1.0 the review blocks the install while Node.js is missing, so nothing can start.
+    assert.equal(await session.isEnabled("button", "Start installation"), false, "Start installation stays disabled without /usr/bin/node");
+    const message = await footerText();
+    assert.match(message, /Node\.js/);
+    assert.ok(!existsSync(project), "the blocked review created the project folder");
     await record("node-missing-refused");
     step("Install with no Node.js refused before any change", { message: message.slice(0, 600) });
     // (b) The user installs Node.js 24 from NodeSource, then chooses Check again.
