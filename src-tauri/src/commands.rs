@@ -8643,12 +8643,11 @@ fn agent_features(project_root: String, environment: String) -> Result<Vec<Strin
 
 /// Start an interactive command-line tool in a new terminal window whose
 /// working directory is the project folder.
-fn launch_in_terminal(
-    root: &Path,
-    executable: &Path,
-    args: &[String],
-) -> Result<(), AppError> {
-    if args.iter().any(|arg| !crate::agent_launch::terminal_safe(arg)) {
+fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result<(), AppError> {
+    if args
+        .iter()
+        .any(|arg| !crate::agent_launch::terminal_safe(arg))
+    {
         return Err(AppError::Process(
             "an argument cannot be passed to a terminal safely".into(),
         ));
@@ -8686,11 +8685,7 @@ fn launch_in_terminal(
             .iter()
             .map(|arg| format!(" '{}'", arg.replace('\'', r"'\''")))
             .collect();
-        let shell = format!(
-            "cd {} && {}{quoted_args}",
-            quote(root),
-            quote(executable)
-        );
+        let shell = format!("cd {} && {}{quoted_args}", quote(root), quote(executable));
         let script = format!(
             "tell application \"Terminal\" to do script \"{}\"",
             shell.replace('\\', "\\\\").replace('"', "\\\"")
@@ -8714,7 +8709,10 @@ fn launch_in_terminal(
         for (name, leading, run_flag) in [
             (
                 "gnome-terminal",
-                vec!["--working-directory".to_string(), root.display().to_string()],
+                vec![
+                    "--working-directory".to_string(),
+                    root.display().to_string(),
+                ],
                 "--",
             ),
             (
