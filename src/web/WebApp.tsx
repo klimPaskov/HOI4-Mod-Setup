@@ -704,7 +704,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setAdditional(new Set(additionalIds));
     setImageChoice(existingSetup.image_generation ? { primary_provider: existingSetup.image_generation.primary_provider, additional_providers: existingSetup.image_generation.additional_providers ?? [], route_settings: existingSetup.image_generation.route_settings ?? {} } : defaultImageChoice(current));
     const recordedPortrait = existingSetup.portrait_pipeline;
-    const portraitChoice: PortraitChoice = recordedPortrait?.enabled ? { provider: recordedPortrait.provider as PortraitChoice["provider"], preferredWorkflow: recordedPortrait.preferred_workflow, localComfyuiRoot: recordedPortrait.local_comfyui_root, localServerUrl: recordedPortrait.local_server_url, runpodUrl: recordedPortrait.runpod_url, runpodWorkspace: recordedPortrait.runpod_workspace } : NO_PORTRAITS;
+    const retiredPortrait = recordedPortrait?.provider === "cloud" || recordedPortrait?.portraits_kept_from_retired_cloud === true;
+    const portraitChoice: PortraitChoice = retiredPortrait ? { provider: "disabled", portraitsKeptFromRetiredCloud: true } : recordedPortrait?.enabled ? { provider: recordedPortrait.provider as PortraitChoice["provider"], preferredWorkflow: recordedPortrait.preferred_workflow, localComfyuiRoot: recordedPortrait.local_comfyui_root, localServerUrl: recordedPortrait.local_server_url, runpodUrl: recordedPortrait.runpod_url, runpodWorkspace: recordedPortrait.runpod_workspace } : NO_PORTRAITS;
     setPortrait(portraitChoice);
     // HOI4 Live Tools installs a server, which only the desktop app does, so
     // no live testing choice is carried into a web plan. That also covers a

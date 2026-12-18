@@ -979,6 +979,11 @@ pub struct PortraitPipelineConfig {
     pub runpod_workspace: String,
     #[serde(default)]
     pub mcp_registered: bool,
+    /// Set when the retired Comfy Cloud route was dropped from this project.
+    /// The shared portrait files are kept while it is set. An explicit
+    /// portrait choice clears it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub portraits_kept_from_retired_cloud: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

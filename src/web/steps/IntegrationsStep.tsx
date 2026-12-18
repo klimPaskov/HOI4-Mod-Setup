@@ -2,7 +2,7 @@
 // choices, minus anything only the desktop can install or store.
 
 import type { ImageChoice, ImageProvider, LiveTestingProvider, PortraitChoice } from "../protocol";
-import { imageSettingLabel, NO_IMAGE_PROVIDER } from "../integrations";
+import { imageSettingLabel, NO_IMAGE_PROVIDER, RETIRED_CLOUD_PORTRAIT_NOTICE } from "../integrations";
 
 interface Props {
   providers: ImageProvider[];
@@ -105,10 +105,13 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
         <section className="panel form-panel" aria-labelledby="portraits-title">
           <h2 id="portraits-title" className="panel-title">Portrait workflow</h2>
           <p className="muted">Leader portraits with ComfyUI. Credentials stay with the provider.</p>
+          {portrait.portraitsKeptFromRetiredCloud && portrait.provider === "disabled" && (
+            <p className="muted" role="status">{RETIRED_CLOUD_PORTRAIT_NOTICE}</p>
+          )}
           <div className="web-radio-group" role="radiogroup" aria-label="Portrait provider">
-            {([["disabled", "Off"], ["cloud", "Comfy Cloud"], ["local", "ComfyUI on this computer"], ["runpod", "RunPod"]] as Array<[PortraitChoice["provider"], string]>).map(([value, label]) => (
+            {([["disabled", "Off"], ["local", "ComfyUI on this computer"], ["runpod", "RunPod"]] as Array<[PortraitChoice["provider"], string]>).map(([value, label]) => (
               <label key={value} className="radio-row">
-                <input type="radio" name="portrait-provider" checked={portrait.provider === value} onChange={() => onPortrait({ ...portrait, provider: value })} />
+                <input type="radio" name="portrait-provider" checked={portrait.provider === value && !(value === "disabled" && portrait.portraitsKeptFromRetiredCloud)} onChange={() => onPortrait({ ...portrait, provider: value, portraitsKeptFromRetiredCloud: false })} />
                 {label}
               </label>
             ))}

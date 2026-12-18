@@ -34,7 +34,7 @@ export interface ExistingSetup {
   primary_coding_environment?: string;
   additional_coding_environments?: string[];
   components?: string[];
-  portrait_pipeline?: { enabled: boolean; provider: string; preferred_workflow?: string; local_comfyui_root?: string; local_server_url?: string; runpod_url?: string; runpod_workspace?: string } | null;
+  portrait_pipeline?: { enabled: boolean; provider: string; portraits_kept_from_retired_cloud?: boolean; preferred_workflow?: string; local_comfyui_root?: string; local_server_url?: string; runpod_url?: string; runpod_workspace?: string } | null;
   image_generation?: ImageChoice | null;
   /** Whatever the project recorded. Earlier releases wrote options that no longer exist. */
   live_testing?: { provider: string } | null;
@@ -145,7 +145,9 @@ export interface LiveTestingChoice {
 }
 
 export interface PortraitChoice {
-  provider: "disabled" | "cloud" | "local" | "runpod";
+  provider: "disabled" | "local" | "runpod";
+  /** The retired Comfy Cloud route was dropped and the shared portrait files are kept. */
+  portraitsKeptFromRetiredCloud?: boolean;
   preferredWorkflow?: string;
   localComfyuiRoot?: string;
   localServerUrl?: string;
