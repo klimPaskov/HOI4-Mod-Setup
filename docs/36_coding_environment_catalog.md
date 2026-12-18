@@ -91,7 +91,7 @@ shipped.
 | `opencode` | OpenCode | `opencode.json`, `.opencode/` agents and map | `.claude/skills/` | Project `opencode.json` (`mcp`) |
 | `github_copilot` | GitHub Copilot (VS Code) | `.github/instructions/hoi4-mod-setup.instructions.md`; reads `AGENTS.md` and `.claude/agents/` | `.claude/skills/` | Project `.vscode/mcp.json` |
 | `gemini_cli` | Gemini CLI | `GEMINI.md` importing `@./AGENTS.md`, `.gemini/agents/` | `.agents/skills/` (shared copy) | Project `.gemini/settings.json` |
-| `antigravity` | Antigravity | `AGENTS.md`, `.agents/agents/` | `.agents/skills/` (shared copy) | Project `.agents/mcp_config.json` |
+| `antigravity` | Antigravity | `AGENTS.md`, `.agents/agents/` | `.agents/skills/` (shared copy) | Project plugin `.agents/plugins/hoi4-mod-setup/mcp_config.json` (migrates legacy `.agents/mcp_config.json`) |
 | `grok_build` | Grok Build | `AGENTS.md` | `.grok/skills/` (copy) | Project `.grok/config.toml` |
 | `kilo_code` | Kilo Code | `AGENTS.md`, `.kilo/agents/` | `.agents/skills/` (shared copy) | Project `.kilo/kilo.json` (`mcp`) |
 | `kiro` | Kiro | `AGENTS.md`, `.kiro/agents/` | `.kiro/skills/` (copy) | Project `.kiro/settings/mcp.json` |
@@ -223,8 +223,10 @@ The pre-implementation draft of this document contained errors that the
   component still owns its locked `.opencode/mcp.json`.
 - Image-generation and live-testing routes are adapted for every client whose
   project MCP file accepts a working directory: the original five plus Gemini
-  CLI, Antigravity, Grok Build, GitHub Copilot (VS Code, with
-  `${workspaceFolder}`), and Qwen Code. Kiro and Kilo Code document no `cwd`
+  CLI, Grok Build, GitHub Copilot (VS Code, with `${workspaceFolder}`), and
+  Qwen Code. Antigravity's `mcp_config.json` documents `command`, `args`, and
+  `env` only, so Setup omits `cwd` from its plugin MCP entries (verify relative
+  adapter paths live inside Antigravity). Kiro and Kilo Code document no `cwd`
   for project servers, so their relative adapters could not run and they
   receive only the HOI4 Agent Tools route. Grok Build routes omit Codex's
   `enabled` key. A provider applies only when the source table lists the
