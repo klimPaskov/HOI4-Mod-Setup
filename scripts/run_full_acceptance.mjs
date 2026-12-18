@@ -354,6 +354,7 @@ async function waitForReview(maintenance, { conflicts = "fail" } = {}) {
     if (errors.length) { refusal = errors.join(" "); return true; }
     const note = await footerText();
     if (/nothing was changed|could not be|unavailable/i.test(note) && !/preparing/i.test(note)) { refusal = note; return true; }
+    if (/\bis missing\b.*Check again/i.test(note) && await session.isEnabled("button", "Check again").catch(() => false)) { refusal = `blocked: ${note}`; return true; }
     return false;
   }, 15 * 60_000, "reviewed plan"));
   await record(maintenance ? "maintenance-review" : "dry-run");
@@ -391,6 +392,23 @@ async function applyAndReady(maintenance = false) {
     softAssert(dirty.length === 0, `a fresh install with Git left ${dirty.length} files outside the first commit, first ${dirty.slice(0, 3).join(", ")}`);
   }
   return { journal, readiness };
+}
+async function dataSnapshot(root) {
+  const { lstat, readlink } = await import("node:fs/promises");
+  const files = new Map();
+  async function walk(directory, depth) {
+    if (depth > 40 || files.size > 200_000) throw new Error("HARNESS: app data inventory exceeded its bound.");
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      const key = path.slice(root.length + 1).replaceAll("\\", "/");
+      const meta = await lstat(path);
+      if (meta.isSymbolicLink()) files.set(key, { link: await readlink(path) });
+      else if (meta.isDirectory()) await walk(path, depth + 1);
+      else if (meta.isFile()) files.set(key, { size: meta.size });
+    }
+  }
+  if (existsSync(root)) await walk(root, 0);
+  return files;
 }
 async function readJson(path) { return JSON.parse(await readFile(path, "utf8")); }
 // A managed file the user has not touched must still have the hash the lock recorded for it. A mismatch right after an
@@ -517,7 +535,12 @@ async function scenarioRepeat() {
   await reanalyse();
   await session.click("button", /^Check for updates/);
   assert.equal(await waitForReview(true), undefined);
+  const lockBeforeUpdate = await lockOf(project);
   await applyAndReady(true);
+  const lockAfterUpdate = await lockOf(project);
+  const baseBefore = new Map(lockBeforeUpdate.files.map((file) => [file.path, file.base_sha256 ?? null]));
+  result.baseChanges = lockAfterUpdate.files.filter((file) => baseBefore.has(file.path) && baseBefore.get(file.path) !== (file.base_sha256 ?? null))
+    .map((file) => ({ path: file.path, before: baseBefore.get(file.path), after: file.base_sha256 ?? null, sha256: file.sha256 ?? null, preserved_local: Boolean(file.preserved_local), external: Boolean(file.external) }));
   // Check for updates runs a maintenance re-analysis and records it (analysis_id, analysis_purpose and its hashes).
   const dropAnalysis = (value) => Array.isArray(value) ? value.map(dropAnalysis) : value && typeof value === "object"
     ? Object.fromEntries(Object.entries(value).filter(([key]) => !/^analysis_|^(evidence|input|output)_sha256$/.test(key)).map(([key, inner]) => [key, dropAnalysis(inner)])) : value;
@@ -574,7 +597,7 @@ async function scenarioUpgrade() {
   assert.equal(await waitForReview(false), undefined);
   await applyAndReady();
   const before = await projectState(project);
-  const dataBefore = await snapshot(join(profile, "data"));
+  const dataBefore = await dataSnapshot(join(profile, "data"));
   await stopApp();
   if (platform === "windows") {
     const productVersion = await windowsInstall(join(workRoot, "installer.exe"));
@@ -586,7 +609,7 @@ async function scenarioUpgrade() {
   }
   result.executableSha256 = await fileHash(executable);
   await launch();
-  const dataAfter = await snapshot(join(profile, "data"));
+  const dataAfter = await dataSnapshot(join(profile, "data"));
   const lost = [...dataBefore.keys()].filter((path) => !dataAfter.has(path));
   softAssert(lost.length === 0, `files of the app's own data disappeared in the upgrade: ${lost.slice(0, 8).join(", ")}`);
   await importExisting(project, { expectExisting: true });
@@ -972,7 +995,8 @@ async function scenarioNode() {
     const node20 = await downloadOfficialNode(20);
     appOverrides = { PATH: `${node20.directory}${delimiter}${pathWithout(["node.exe"])}`, ProgramFiles: fakeProgramFiles };
     await launch();
-    assert.equal(await reachReview(project, launcher, "Node Acceptance Mod"), undefined);
+    const blocked = await reachReview(project, launcher, "Node Acceptance Mod");
+    assert.ok(blocked === undefined || /^blocked: .*Node\.js/.test(blocked), `review refused for another reason: ${blocked}`);
     const row = await nodeRow();
     step("review screen with only Node.js 20 installed", row);
     assert.equal(row.status, "Missing");
@@ -998,7 +1022,8 @@ async function scenarioNode() {
     // (a) No /usr/bin/node. The workflow configured NodeSource 24 but did not install it.
     assert.ok(!existsSync("/usr/bin/node"), "the runner must start without /usr/bin/node");
     await launch();
-    assert.equal(await reachReview(project, launcher, "Node Acceptance Mod"), undefined);
+    const blocked = await reachReview(project, launcher, "Node Acceptance Mod");
+    assert.ok(blocked === undefined || /^blocked: .*Node\.js/.test(blocked), `review refused for another reason: ${blocked}`);
     const row = await nodeRow();
     step("review screen with no /usr/bin/node", row);
     assert.equal(row.status, "Missing");
