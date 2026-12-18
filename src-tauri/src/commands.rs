@@ -11465,15 +11465,22 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         // existing. It captures the exact source-owned current-user route.
         let launch = mcp_client_launch(&target, Platform::Windows).unwrap();
         assert!(Path::new(&launch.0).is_absolute());
-        assert_eq!(
-            launch.0,
-            crate::paths::user_facing_path(
-                &crate::paths::windows_npm_prefix()
-                    .unwrap()
-                    .join(&target.target)
-            )
-        );
-        assert!(launch.1.is_empty());
+        let prefix = crate::paths::windows_npm_prefix().unwrap();
+        match crate::mcp::resolve_windows_node() {
+            // A supported Node.js is named directly, with the reviewed entry.
+            Ok(node) => assert_eq!(
+                launch,
+                crate::service::runtime::windows_node_launch(&target, &node, &prefix)
+            ),
+            // Otherwise the wrapper stays, and the review reports the Node.js.
+            Err(_) => {
+                assert_eq!(
+                    launch.0,
+                    crate::paths::user_facing_path(&prefix.join(&target.target))
+                );
+                assert!(launch.1.is_empty());
+            }
+        }
         for destination in [
             ".mcp.json",
             ".cursor/mcp.json",

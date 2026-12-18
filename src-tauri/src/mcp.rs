@@ -1194,6 +1194,12 @@ fn resolve_supported_node(
     }
 }
 
+/// The Node.js the Windows review, the client registrations and the runtime
+/// all use: the first supported candidate.
+pub(crate) fn resolve_windows_node() -> Result<PathBuf, AppError> {
+    resolve_supported_node(&mcp_node_candidates(), probe_mcp_node)
+}
+
 fn resolved_node() -> Result<PathBuf, AppError> {
     // macOS runs only the private official Node.js the bootstrap installed,
     // the same path the client registrations name; its caller verifies the
@@ -1214,7 +1220,7 @@ fn resolved_node() -> Result<PathBuf, AppError> {
         // The review resolves Node.js with the same function, so it names the
         // file that runs here: the first supported candidate, not the first
         // `node` on Path.
-        return resolve_supported_node(&mcp_node_candidates(), probe_mcp_node);
+        return resolve_windows_node();
     }
     if let Ok(path) = find_path_executable(&["node.exe", "node"]) {
         return Ok(path);
