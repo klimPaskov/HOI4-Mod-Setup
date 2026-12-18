@@ -186,7 +186,7 @@ fn safe_manifest_path(path: &str) -> bool {
         && !path.starts_with('/')
         && !path.contains('\\')
         && !path.contains('\0')
-        && !path.chars().nth(1).is_some_and(|c| c == ':')
+        && path.chars().nth(1).is_none_or(|c| c != ':')
         && path
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
@@ -546,10 +546,16 @@ mod tests {
             assert!(!status.available);
             assert_eq!(status.reason, format!("Not available yet for {name}"));
         }
-        // Today's shipped list is empty, so the shipped status is not available.
-        if PINS.is_empty() {
-            assert!(!status(None).available);
+    }
+
+    #[test]
+    fn the_shipped_list_decides_the_shipped_status() {
+        fn check(pins: &[AcceleratorPin]) {
+            let expected = pins.iter().any(|pin| pin.platform == WINDOWS_X64);
+            let here = host_platform(std::env::consts::OS, std::env::consts::ARCH).is_some();
+            assert_eq!(status(None).available, expected && here);
         }
+        check(PINS);
     }
 
     #[test]

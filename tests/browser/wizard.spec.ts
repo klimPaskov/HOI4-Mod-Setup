@@ -230,7 +230,11 @@ test("the live testing step offers HOI4 Live Tools and Off only", async ({ page 
   await expect(page.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
   await page.screenshot({ path: "artifacts/linux-live-testing.png" });
   await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  // The only checkbox is the experimental accelerator, which has no release to install yet.
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(page.getByRole("checkbox", { name: /Engine Accelerator.*Experimental/ })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: /Engine Accelerator/ })).not.toBeChecked();
+  await expect(page.getByText("Not available yet for Linux")).toBeVisible();
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 });
 
