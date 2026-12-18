@@ -1,5 +1,5 @@
 import { findingDisplayValue, findingLabel } from "../findings";
-import type { AgentSetupResult, SetupRequirement, TripoMcpCheck, TripoRoute } from "../types";
+import type { AcceleratorStatus, AgentSetupResult, SetupRequirement, TripoMcpCheck, TripoRoute } from "../types";
 import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult } from "../types";
 
 interface RawScanFinding {
@@ -136,6 +136,9 @@ interface TauriCommandMap {
   install_local_portrait_workflows: { args: { comfyuiRoot: string }; result: LocalPortraitInstallResult };
   run_mcp_health_check: { args: { projectRoot: string }; result: WorkflowHealthResult };
   tripo_mcp_status: { args: { projectRoot: string | null; clientIds: string[] }; result: string[] };
+  accelerator_status: { args: Record<string, never>; result: AcceleratorStatus };
+  accelerator_install: { args: Record<string, never>; result: string };
+  accelerator_remove: { args: Record<string, never>; result: boolean };
   tripo_mcp_check: { args: { projectRoot: string | null; clientIds: string[] }; result: TripoMcpCheck };
   preview_descriptors: { args: { state: WizardState }; result: GeneratedArtifactPreview[] };
   preview_installation_conflict: { args: { planId: string; path: string }; result: ConflictPreview };
@@ -694,6 +697,19 @@ export async function tripoMcpStatus(projectRoot: string, clientIds: string[]): 
 export async function tripoMcpCheck(projectRoot: string, clientIds: string[]): Promise<CommandResult<TripoMcpCheck>> {
   if (!isTauriRuntime()) return { value: null, error: "The Tripo check runs in the desktop app." };
   return invokeCommandResult("tripo_mcp_check", { projectRoot: projectRoot.trim() || null, clientIds });
+}
+
+export async function acceleratorStatus(): Promise<CommandResult<AcceleratorStatus>> {
+  if (!isTauriRuntime()) return { value: null, error: "The accelerator is installed from the desktop app." };
+  return invokeCommandResult("accelerator_status", {});
+}
+
+export async function acceleratorInstall(): Promise<CommandResult<string>> {
+  return invokeCommandResult("accelerator_install", {});
+}
+
+export async function acceleratorRemove(): Promise<CommandResult<boolean>> {
+  return invokeCommandResult("accelerator_remove", {});
 }
 
 export async function runMcpHealthCheck(projectRoot: string): Promise<WorkflowHealthResult | null> {

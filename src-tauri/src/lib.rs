@@ -3,6 +3,7 @@
 //! The React surface is intentionally a client of these types and commands.
 //! It never receives filesystem or credential authority directly.
 
+pub mod accelerator;
 pub mod account_cli;
 pub mod agent_setup;
 pub mod ai;

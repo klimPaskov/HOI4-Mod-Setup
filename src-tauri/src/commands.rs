@@ -1241,6 +1241,9 @@ pub fn run() {
             run_3d_health_check,
             tripo_mcp_status,
             tripo_mcp_check,
+            accelerator_status,
+            accelerator_install,
+            accelerator_remove,
             inspect_local_portrait_provider,
             install_local_portrait_workflows,
             run_mcp_health_check,
@@ -4431,6 +4434,56 @@ async fn tripo_mcp_check(
             reachability: crate::tripo_check::probe(hoi4_setup_core::tripo_mcp::SERVER_URL),
             clients: crate::tripo_check::check_clients(root.as_deref(), &client_ids),
         })
+    })
+    .await
+}
+
+/// The experimental HOI4 Engine Accelerator entry: whether it can be chosen
+/// here, and the version installed for this user.
+#[tauri::command(async)]
+async fn accelerator_status() -> Result<crate::accelerator::AcceleratorStatus, String> {
+    run_blocking_command("accelerator-status", move || {
+        Ok(crate::accelerator::status(
+            crate::accelerator::local_app_data().as_deref(),
+        ))
+    })
+    .await
+}
+
+/// Download, verify and install the pinned accelerator release for this user.
+#[tauri::command(async)]
+async fn accelerator_install() -> Result<String, String> {
+    run_blocking_command("accelerator-install", move || {
+        let base = crate::accelerator::local_app_data()
+            .ok_or_else(|| "The accelerator is not available on this system.".to_string())?;
+        let pin = crate::accelerator::pin_for(
+            crate::accelerator::PINS,
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+        )
+        .ok_or_else(|| "The accelerator is not available on this system yet.".to_string())?;
+        let http = crate::release_install::HttpReleaseDownloader::new().map_err(command_error)?;
+        struct Bounded(crate::release_install::HttpReleaseDownloader);
+        impl crate::release_install::ReleaseDownloader for Bounded {
+            fn download(&self, url: &str, limit: u64) -> Result<Vec<u8>, AppError> {
+                self.0.download_up_to(url, limit)
+            }
+        }
+        crate::accelerator::install(&base, &pin, &Bounded(http)).map_err(command_error)
+    })
+    .await
+}
+
+/// Remove the installed accelerator folder and its `current.json`.
+#[tauri::command(async)]
+async fn accelerator_remove() -> Result<bool, String> {
+    run_blocking_command("accelerator-remove", move || {
+        let Some(base) = crate::accelerator::local_app_data() else {
+            return Ok(false);
+        };
+        crate::accelerator::remove(&base)
+            .map(|outcome| outcome == crate::accelerator::RemoveOutcome::Removed)
+            .map_err(command_error)
     })
     .await
 }

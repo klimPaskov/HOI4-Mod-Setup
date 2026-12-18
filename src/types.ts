@@ -856,6 +856,10 @@ export interface WizardState {
   imageGeneration: ImageGenerationSelection;
   liveTesting: LiveTestingSelection;
   liveTestingVisited?: boolean;
+  /** The experimental HOI4 Engine Accelerator is chosen. Off by default. */
+  acceleratorSelected?: boolean;
+  /** What happened when the accelerator was installed or removed. */
+  acceleratorMessage?: string;
   imageGenerationCredentialDrafts: Record<string, string>;
   installedCodingEnvironments?: CodingEnvironmentId[];
   /** Coding clients found on this computer's PATH, once checked. */
@@ -924,4 +928,12 @@ export interface WizardState {
   /** Context document IDs sent with the current analysis. */
   contextAnalysisDocumentIds?: string[];
   draftSaved: boolean;
+}
+
+export interface AcceleratorStatus {
+  available: boolean;
+  /** "Not available yet for Windows" when no verified release is pinned for this system. */
+  reason: string;
+  version: string | null;
+  installed_version: string | null;
 }
