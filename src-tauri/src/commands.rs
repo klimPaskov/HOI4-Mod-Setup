@@ -9027,6 +9027,93 @@ mod tests {
         );
     }
 
+    /// Remove components asked about CLAUDE.md, AGENTS.md and .gitignore that
+    /// nobody edited, because every merged file was a question. After an
+    /// install with Claude Code and Codex, one edited skill file is the only one.
+    #[test]
+    fn removal_after_a_claude_code_and_codex_install_asks_only_about_the_edited_file() {
+        let root = tempdir().unwrap();
+        let mut lock: InstallationLock = serde_json::from_str(include_str!(
+            "../../docs/examples/installation-lock.example.json"
+        ))
+        .unwrap();
+        let template = lock.files[0].clone();
+        let gitignore = hoi4_setup_core::project_files::merge_gitignore(None);
+        let codex = "[mcp_servers.hoi4_agent_tools]\ncommand = \"node\"\n";
+        let entries: [(&str, &str, Ownership, &str); 6] = [
+            (
+                "CLAUDE.md",
+                "project.claude",
+                Ownership::Merged,
+                "claude rules\n",
+            ),
+            (
+                "AGENTS.md",
+                "project.agents",
+                Ownership::Merged,
+                "agent rules\n",
+            ),
+            (
+                ".gitignore",
+                "git.ignore",
+                Ownership::Merged,
+                gitignore.as_str(),
+            ),
+            (
+                ".codex/config.toml",
+                "codex.config",
+                Ownership::Merged,
+                codex,
+            ),
+            (
+                ".claude/skills/a/SKILL.md",
+                "skills.a",
+                Ownership::Managed,
+                "skill a\n",
+            ),
+            (
+                ".claude/skills/b/SKILL.md",
+                "skills.b",
+                Ownership::Managed,
+                "skill b\n",
+            ),
+        ];
+        lock.files = entries
+            .iter()
+            .map(|(path, component, ownership, content)| {
+                let mut file = template.clone();
+                file.path = (*path).into();
+                file.component_id = (*component).into();
+                file.external = false;
+                file.preserved_local = false;
+                file.ownership = *ownership;
+                file.installer_created = true;
+                file.installed_sha256 = sha256_bytes(content.as_bytes());
+                file.source_sha256 = file.installed_sha256.clone();
+                let full = root.path().join(path);
+                std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+                std::fs::write(full, content).unwrap();
+                file
+            })
+            .collect();
+        std::fs::write(root.path().join(".claude/skills/b/SKILL.md"), "edited\n").unwrap();
+        let operations =
+            crate::transaction::managed_removal_operations(&lock, root.path()).unwrap();
+        let conflicts = maintenance_conflicts(&operations, &[], &HashMap::new());
+        assert_eq!(
+            conflicts
+                .iter()
+                .map(|c| c.path.as_str())
+                .collect::<Vec<_>>(),
+            vec![".claude/skills/b/SKILL.md"]
+        );
+        let deleted = operations
+            .iter()
+            .filter(|operation| operation.action == OperationAction::DeleteManaged)
+            .count();
+        assert_eq!(deleted, 4, "{operations:#?}");
+    }
+
     #[test]
     fn the_node_requirement_names_what_was_found_and_the_next_step() {
         let ready = node_requirement(

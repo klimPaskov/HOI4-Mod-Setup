@@ -9307,6 +9307,18 @@ fn reverse_gitignore(
     ))
 }
 
+/// Whether removing this locked file deletes all of it. A managed or generated
+/// file the user left alone goes. A merged file goes only when Setup created it
+/// and it still holds exactly the bytes Setup wrote, so nothing of the user's
+/// is in it. A merged file the user had before Setup, or one they edited,
+/// needs its own reversal or a decision.
+fn removal_deletes_whole_file(file: &LockedFile, unchanged: bool) -> bool {
+    if file.preserved_local || file.ownership == Ownership::External {
+        return false;
+    }
+    file.ownership != Ownership::Merged || (unchanged && file.installer_created && !file.external)
+}
+
 fn mcp_route_reversal_operation(
     id: String,
     file: &LockedFile,
@@ -9510,8 +9522,7 @@ pub fn managed_removal_operations(
             });
             continue;
         }
-        let reversible = !file.preserved_local
-            && !matches!(file.ownership, Ownership::Merged | Ownership::External);
+        let reversible = removal_deletes_whole_file(file, unchanged);
         operations.push(PlanOperation {
             id,
             component_id: file.component_id.clone(),
@@ -9763,8 +9774,7 @@ pub fn update_operations(
             continue;
         }
         let unchanged = local_sha256.as_deref() == Some(file.installed_sha256.as_str());
-        let removable = !file.preserved_local
-            && !matches!(file.ownership, Ownership::Merged | Ownership::External);
+        let removable = removal_deletes_whole_file(file, unchanged);
         operations.push(PlanOperation {
             id: format!("update-obsolete-{index:05}"),
             component_id: file.component_id.clone(),
@@ -11256,6 +11266,8 @@ my tweak
 
             // A removal never reverses an image-generation client route; the
             // image planner regenerates it for the clients that stay selected.
+            // A file Setup created and nobody touched is Setup's whole, so it
+            // is deleted. One that existed before Setup still asks.
             let only_route = mcp_route_bytes(format, false);
             write_project_file(root, path, &only_route);
             lock.files = vec![mcp_locked_file(
@@ -11265,6 +11277,9 @@ my tweak
                 true,
                 &revision,
             )];
+            let operation = managed_removal_operations(&lock, root).unwrap().remove(0);
+            assert_eq!(operation.action, OperationAction::DeleteManaged, "{path}");
+            lock.files[0].installer_created = false;
             let operation = managed_removal_operations(&lock, root).unwrap().remove(0);
             assert_eq!(operation.action, OperationAction::Skip, "{path}");
             assert_eq!(
@@ -15232,7 +15247,7 @@ description: Example skill.
     }
 
     #[test]
-    fn merged_ownership_survives_a_replace_and_stays_non_removable() {
+    fn merged_ownership_survives_a_replace_and_only_a_setup_created_file_is_removed() {
         let project = tempdir().unwrap();
         let app = tempdir().unwrap();
         let mut first_plan = ready_plan(project.path());
@@ -15292,8 +15307,17 @@ description: Example skill.
             .find(|file| file.path == "AGENTS.md")
             .unwrap();
         assert_eq!(merged.ownership, Ownership::Merged);
+        // Setup created the file and it is untouched, so removal deletes it
+        // without a question. A merged file the user had first still asks.
+        assert!(merged.installer_created);
         assert_eq!(
             managed_removal_operations(&second_lock, project.path()).unwrap()[0].action,
+            OperationAction::DeleteManaged
+        );
+        let mut user_first = second_lock.clone();
+        user_first.files[0].installer_created = false;
+        assert_eq!(
+            managed_removal_operations(&user_first, project.path()).unwrap()[0].action,
             OperationAction::Skip
         );
     }
@@ -16087,11 +16111,28 @@ description: Example skill.
             local_modifications: vec![],
             rollback_records: vec![],
         };
+        // A merged file the user had before Setup, with no managed block to
+        // find, is still a question.
         let operations = managed_removal_operations(&lock, project.path()).unwrap();
         assert_eq!(operations[0].action, OperationAction::Skip);
         assert_eq!(
             operations[0].resolution.as_deref(),
             Some("reverse_merge_required")
+        );
+        // The same file, created by Setup and still untouched, is all Setup's
+        // and goes without a question.
+        let mut created = lock.clone();
+        created.files[0].installer_created = true;
+        let operations = managed_removal_operations(&created, project.path()).unwrap();
+        assert_eq!(operations[0].action, OperationAction::DeleteManaged);
+        assert_eq!(operations[0].resolution.as_deref(), Some("managed_remove"));
+        // Edited since Setup wrote it: the user decides.
+        fs::write(project.path().join("config.toml"), b"value = 2\n").unwrap();
+        let operations = managed_removal_operations(&created, project.path()).unwrap();
+        assert_eq!(operations[0].action, OperationAction::Skip);
+        assert_eq!(
+            operations[0].resolution.as_deref(),
+            Some("keep_user_modification")
         );
     }
 
