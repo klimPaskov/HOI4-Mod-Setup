@@ -8560,10 +8560,10 @@ fn start_agent(
     };
     // Settings are merged into this mod only, never into the user's own
     // settings of the client.
-    let setup = if environment == crate::coding_environment::CODEX {
-        agent_launch::apply_codex_permissions(root, permissions).map(|_| ())
-    } else {
+    let setup = if environment == crate::coding_environment::CLAUDE_CODE {
         agent_launch::apply_claude_features(&store, root).map(|_| ())
+    } else {
+        Ok(())
     };
     if let Err(error) = setup {
         return Ok(AgentStartResult::misconfigured(
@@ -8624,15 +8624,13 @@ fn command_permissions_status(project_root: String) -> Result<bool, String> {
     ))
 }
 
-/// Turn command permissions on or off for this mod only. The Codex values in
-/// the mod's own config follow the switch at once. Claude Code follows it at
-/// its next start from the button.
+/// Turn command permissions on or off for this mod only. Both clients follow
+/// the switch at their next start from the button.
 #[tauri::command(async)]
 fn set_command_permissions(project_root: String, enabled: bool) -> Result<bool, String> {
     let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
     let store = agent_launch_store().map_err(command_error)?;
     crate::agent_launch::set_command_permissions(&store, &root, enabled).map_err(command_error)?;
-    crate::agent_launch::apply_codex_permissions(&root, enabled).map_err(command_error)?;
     Ok(enabled)
 }
 

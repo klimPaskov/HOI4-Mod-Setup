@@ -71,9 +71,9 @@ pub fn claude_start_plan(root: &Path, command_permissions: bool) -> StartPlan {
     }
 }
 
-/// Codex reads its mode from the project's `.codex/config.toml`. With the
-/// switch off the command line also asks explicitly, so a stale value in the
-/// file cannot keep it from asking.
+/// Codex reads its mode from the kit's `.codex/config.toml`, which Setup never
+/// edits. With the switch off the command line asks explicitly, because its
+/// flags override the config. With it on there are no extra flags.
 pub fn codex_start_plan(root: &Path, command_permissions: bool) -> StartPlan {
     let mut args = Vec::new();
     if !command_permissions {
@@ -260,96 +260,6 @@ pub fn set_command_permissions(store: &Path, root: &Path, enabled: bool) -> Resu
     let mut record = read_record(store, root);
     record.command_permissions = if enabled { None } else { Some(false) };
     write_record(store, root, record)
-}
-
-// ---------------------------------------------------------------------------
-// Codex: the permission values in the mod's .codex/config.toml
-// ---------------------------------------------------------------------------
-
-const CODEX_APPROVAL_KEY: &str = "approval_policy";
-const CODEX_SANDBOX_KEY: &str = "sandbox_mode";
-const CODEX_APPROVAL_ON: &str = "never";
-const CODEX_SANDBOX_ON: &str = "danger-full-access";
-
-fn top_level_key(line: &str) -> Option<&str> {
-    let trimmed = line.trim_start();
-    let (key, _) = trimmed.split_once('=')?;
-    let key = key.trim();
-    (!key.is_empty() && !key.starts_with('[') && !key.starts_with('#')).then_some(key)
-}
-
-/// Set or remove the two permission values of a Codex project config, keeping
-/// every other line (comments, servers, the user's own keys) as it is. With
-/// command permissions on the two keys hold the unrestricted values. With them
-/// off both keys are removed, so Codex asks.
-pub fn codex_config_with_permissions(text: &str, command_permissions: bool) -> String {
-    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let lines: Vec<&str> = text
-        .split('\n')
-        .map(|line| line.trim_end_matches('\r'))
-        .collect();
-    let first_table = lines
-        .iter()
-        .position(|line| line.trim_start().starts_with('['))
-        .unwrap_or(lines.len());
-    let mut kept: Vec<String> = Vec::new();
-    let mut seen_approval = false;
-    let mut seen_sandbox = false;
-    for (index, line) in lines.iter().enumerate() {
-        let managed_key = if index < first_table {
-            top_level_key(line)
-        } else {
-            None
-        };
-        match managed_key {
-            Some(CODEX_APPROVAL_KEY) => {
-                if command_permissions && !seen_approval {
-                    kept.push(format!("{CODEX_APPROVAL_KEY} = \"{CODEX_APPROVAL_ON}\""));
-                }
-                seen_approval = true;
-            }
-            Some(CODEX_SANDBOX_KEY) => {
-                if command_permissions && !seen_sandbox {
-                    kept.push(format!("{CODEX_SANDBOX_KEY} = \"{CODEX_SANDBOX_ON}\""));
-                }
-                seen_sandbox = true;
-            }
-            _ => kept.push((*line).to_string()),
-        }
-    }
-    if command_permissions && (!seen_approval || !seen_sandbox) {
-        let mut missing = Vec::new();
-        if !seen_approval {
-            missing.push(format!("{CODEX_APPROVAL_KEY} = \"{CODEX_APPROVAL_ON}\""));
-        }
-        if !seen_sandbox {
-            missing.push(format!("{CODEX_SANDBOX_KEY} = \"{CODEX_SANDBOX_ON}\""));
-        }
-        // Top-level keys must come before the first table header.
-        let insert_at = kept
-            .iter()
-            .position(|line| line.trim_start().starts_with('['))
-            .unwrap_or(kept.len());
-        for (offset, line) in missing.into_iter().enumerate() {
-            kept.insert(insert_at + offset, line);
-        }
-    }
-    kept.join(newline)
-}
-
-/// Apply the switch to the mod's Codex config, when it has one. Returns whether
-/// the file changed.
-pub fn apply_codex_permissions(root: &Path, command_permissions: bool) -> Result<bool, AppError> {
-    let path = root.join(".codex").join("config.toml");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(false);
-    };
-    let updated = codex_config_with_permissions(&text, command_permissions);
-    if updated == text {
-        return Ok(false);
-    }
-    std::fs::write(&path, updated)?;
-    Ok(true)
 }
 
 // ---------------------------------------------------------------------------
@@ -659,62 +569,6 @@ mod tests {
         let store = folder.path().join("agent-launch.json");
         std::fs::write(&store, "not json").unwrap();
         assert!(command_permissions_enabled(&store, &root()));
-    }
-
-    const KIT_CODEX_CONFIG: &str = "# Codex project config\napproval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n\n[mcp_servers.hoi4]\ncommand = \"node\"\n";
-
-    #[test]
-    fn turning_the_switch_off_removes_the_codex_values_and_keeps_the_rest() {
-        let off = codex_config_with_permissions(KIT_CODEX_CONFIG, false);
-        assert!(!off.contains("approval_policy"));
-        assert!(!off.contains("sandbox_mode"));
-        assert!(off.contains("# Codex project config"));
-        assert!(off.contains("[mcp_servers.hoi4]"));
-        assert!(off.contains("command = \"node\""));
-    }
-
-    #[test]
-    fn turning_the_switch_on_adds_the_values_before_the_first_table() {
-        let bare = "model = \"x\"\n\n[mcp_servers.hoi4]\ncommand = \"node\"\n";
-        let on = codex_config_with_permissions(bare, true);
-        let approval = on.find("approval_policy = \"never\"").unwrap();
-        let sandbox = on.find("sandbox_mode = \"danger-full-access\"").unwrap();
-        let table = on.find("[mcp_servers.hoi4]").unwrap();
-        assert!(approval < table && sandbox < table);
-        assert!(on.contains("model = \"x\""));
-        // Idempotent.
-        assert_eq!(codex_config_with_permissions(&on, true), on);
-    }
-
-    #[test]
-    fn a_table_key_with_the_same_name_is_not_touched() {
-        let text = "[profiles.work]\napproval_policy = \"on-request\"\n";
-        assert_eq!(codex_config_with_permissions(text, false), text);
-    }
-
-    #[test]
-    fn crlf_line_endings_are_kept() {
-        let text = "approval_policy = \"never\"\r\nsandbox_mode = \"danger-full-access\"\r\n[x]\r\na = 1\r\n";
-        let off = codex_config_with_permissions(text, false);
-        assert_eq!(off, "[x]\r\na = 1\r\n");
-    }
-
-    #[test]
-    fn the_codex_config_file_is_edited_in_this_mod_only() {
-        let folder = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(folder.path().join(".codex")).unwrap();
-        let path = folder.path().join(".codex").join("config.toml");
-        std::fs::write(&path, KIT_CODEX_CONFIG).unwrap();
-        assert!(apply_codex_permissions(folder.path(), false).unwrap());
-        assert!(!std::fs::read_to_string(&path)
-            .unwrap()
-            .contains("approval_policy"));
-        assert!(apply_codex_permissions(folder.path(), true).unwrap());
-        assert!(std::fs::read_to_string(&path)
-            .unwrap()
-            .contains("approval_policy = \"never\""));
-        let other = tempfile::tempdir().unwrap();
-        assert!(!apply_codex_permissions(other.path(), true).unwrap());
     }
 
     #[test]
