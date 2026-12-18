@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -63,6 +63,18 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const heading = async () => (await session.heading()) ?? "";
 
 // A step is a checked claim with its evidence, so result.json reads as the test record.
+// HARNESS: the app shows a question the test did not answer, or the test waited for words the screen does not have.
+// PRODUCT: an assertion about what the app did. A harness class is a test fault until the screen proves otherwise.
+async function classifyFailure(error) {
+  const message = String(error?.message ?? error);
+  if (!session) return "HARNESS (no app session)";
+  const title = await heading().catch(() => "");
+  const open = await session.run("return Boolean(document.querySelector('[role=dialog], [role=alertdialog], dialog[open]'));").catch(() => false);
+  if (/^Timed out: /.test(message) && (open || title === "Resolve file conflicts")) return `HARNESS (unanswered question on "${title}")`;
+  if (/^Timed out: text /.test(message)) return `HARNESS (expected wording not on "${title}")`;
+  if (/^Timed out: /.test(message)) return `HARNESS OR PRODUCT (waited on "${title}")`;
+  return "PRODUCT";
+}
 function softAssert(condition, message) { if (!condition) { (result.faults ??= []).push(message); console.log(`E2E ${platform} ${scenario}: FAULT ${message}`); } }
 function step(name, evidence = {}) { result.steps.push({ name, at: new Date().toISOString(), ...evidence }); console.log(`E2E ${platform} ${scenario}: ${name}`); }
 async function record(name) {
@@ -778,6 +790,9 @@ async function scenarioGitNew() {
     // Only the file edited above is asked about. Keep it, as a user who wants their edit would.
     const asked = (await session.controls()).filter((name) => name === "button: Keep current").length;
     assert.equal(asked, 1, `Remove components asked about ${asked} files, only the edited one was expected`);
+    const page = await session.text();
+    result.removalQuestion = { asked, file: edited.path, named: page.includes(edited.path) };
+    assert.ok(page.includes(edited.path), `Remove components asked about another file than the edited ${edited.path}`);
     await session.click("button", "Keep current");
   }
   await next(reviewedApplyLabel(await heading(), true));
@@ -1190,6 +1205,10 @@ async function scenarioWorkflows() {
 // shown as a conflict (kept with "Keep current"), and nothing of theirs may be overwritten without a question.
 const OWN_LINE = "Own instruction: write every event title in title case, and never touch the vanilla files.";
 const SKILL_LINE = "Own rule: always check the focus tree with the render tool before you report.";
+const OWN_CODEX_SERVER = '[mcp_servers.erm_own_server]\ncommand = "node"\nargs = ["tools/erm-server.js"]';
+const OWN_ALLOW_RULE = "Bash(git log:*)";
+const LEARNING_POINTERS = ["docs/mod/lessons.md", ".hoi4-agent/learning"];
+function readFileSyncText(path) { return existsSync(path) ? readFileSync(path, "utf8") : ""; }
 async function customize(project) {
   const own = {
     // The kit's learning store (.tools/README.md, Learning store): the mod's lessons, their archive and kit candidates.
@@ -1213,13 +1232,26 @@ async function customize(project) {
   const instructions = ["CLAUDE.md", "AGENTS.md"].filter((path) => existsSync(join(project, path)));
   assert.ok(instructions.length > 0, "the project has CLAUDE.md or AGENTS.md");
   for (const path of instructions) await appendFile(join(project, path), `\n${OWN_LINE}\n`);
+  // The user's own preferences: an own MCP server for Claude Code and Codex, and an own permission rule.
+  const mcp = await readJson(join(project, ".mcp.json"));
+  mcp.mcpServers = { ...mcp.mcpServers, erm_own_server: { command: "node", args: ["tools/erm-server.js"] } };
+  await writeFile(join(project, ".mcp.json"), `${JSON.stringify(mcp, null, 2)}\n`);
+  if (existsSync(join(project, ".codex/config.toml"))) await appendFile(join(project, ".codex/config.toml"), `\n${OWN_CODEX_SERVER}\n`);
+  const settingsPath = join(project, ".claude/settings.json");
+  const settings = existsSync(settingsPath) ? await readJson(settingsPath) : {};
+  settings.permissions = { ...settings.permissions, allow: [...(settings.permissions?.allow ?? []), OWN_ALLOW_RULE] };
+  await mkdir(dirname(settingsPath), { recursive: true });
+  await writeFile(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+  // What the kit's instructions point to (the learning store), so an update that drops the pointer is caught.
+  const pointers = {};
+  for (const path of instructions) pointers[path] = LEARNING_POINTERS.filter((pointer) => readFileSyncText(join(project, path)).includes(pointer));
   const identity = ["-c", "user.name=Mod Author", "-c", "user.email=author@example.invalid"];
   await git(project, ["add", "-A"]);
   await git(project, [...identity, "commit", "-m", "My own notes, skill and instructions"]);
   const ownHashes = {};
   for (const path of Object.keys(own)) ownHashes[path] = await fileHash(join(project, path));
   step("the user made the project their own and committed it", { ownFiles: Object.keys(own), editedSkills: edited, instructions });
-  return { ownHashes, edited, instructions };
+  return { ownHashes, edited, instructions, pointers };
 }
 async function resolveConflictsKeepingCurrent() {
   const seen = [];
@@ -1231,6 +1263,32 @@ async function resolveConflictsKeepingCurrent() {
     await pause(500);
   }
   return seen;
+}
+async function assertOwnKept(project, custom, label) {
+  for (const [path, hash] of Object.entries(custom.ownHashes)) {
+    softAssert(existsSync(join(project, path)), `${label}: the user's ${path} is gone`);
+    if (existsSync(join(project, path))) softAssert(await fileHash(join(project, path)) === hash, `${label}: the user's ${path} changed`);
+  }
+  for (const path of custom.edited) softAssert((await readFile(join(project, path), "utf8")).includes(SKILL_LINE), `${label}: the user's line in ${path} is gone`);
+  for (const path of custom.instructions) softAssert((await readFile(join(project, path), "utf8")).includes(OWN_LINE), `${label}: the user's line in ${path} is gone`);
+  softAssert(Boolean((await readJson(join(project, ".mcp.json"))).mcpServers?.erm_own_server), `${label}: the user's own MCP server left .mcp.json`);
+  if (existsSync(join(project, ".codex/config.toml"))) softAssert(readFileSyncText(join(project, ".codex/config.toml")).includes("[mcp_servers.erm_own_server]"), `${label}: the user's own MCP server left .codex/config.toml`);
+  softAssert(((await readJson(join(project, ".claude/settings.json"))).permissions?.allow ?? []).includes(OWN_ALLOW_RULE), `${label}: the user's own permission rule left .claude/settings.json`);
+  for (const [path, pointers] of Object.entries(custom.pointers)) {
+    for (const pointer of pointers) softAssert(readFileSyncText(join(project, path)).includes(pointer), `${label}: ${path} no longer points to ${pointer}, so the agent stops using the learning store`);
+  }
+}
+async function repairKeepsOwn(project, custom) {
+  await stopApp(); await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await session.click("button", /^Repair installation/);
+  const refusal = await waitForReview(true, { conflicts: "keep" });
+  assert.equal(refusal, undefined, `repair was refused: ${refusal}`);
+  const conflicts = (await heading()) === "Resolve file conflicts" ? await resolveConflictsKeepingCurrent() : [];
+  await applyAndReady(true);
+  await assertOwnKept(project, custom, "repair after the updates");
+  step("repair after the updates: every own file, line, setting, server entry and learning pointer survived", { conflicts });
 }
 async function updateTo(project, target, custom, label) {
   await stopApp(); await launch();
@@ -1250,13 +1308,8 @@ async function updateTo(project, target, custom, label) {
   const changed = (await git(project, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
   const diff = await git(project, ["diff", "--no-color", "-U2", "--", ...custom.edited, ...custom.instructions]);
   (result.customizedDiffs ??= []).push({ label, conflicts, changed: changed.slice(0, 200), userFileDiff: diff.slice(0, 8000) });
-  for (const [path, hash] of Object.entries(custom.ownHashes)) {
-    softAssert(existsSync(join(project, path)), `${label}: the user's ${path} is gone`);
-    if (existsSync(join(project, path))) softAssert(await fileHash(join(project, path)) === hash, `${label}: the user's ${path} changed`);
-  }
-  for (const path of custom.edited) softAssert((await readFile(join(project, path), "utf8")).includes(SKILL_LINE), `${label}: the user's line in ${path} is gone`);
-  for (const path of custom.instructions) softAssert((await readFile(join(project, path), "utf8")).includes(OWN_LINE), `${label}: the user's line in ${path} is gone`);
-  step(`${label}: every own file is byte-identical and every own line survived`, { conflicts, filesChangedByUpdate: changed.length });
+  await assertOwnKept(project, custom, label);
+  step(`${label}: every own file is byte-identical and every own line, setting, server entry and learning pointer survived`, { conflicts, filesChangedByUpdate: changed.length });
   await git(project, ["add", "-A"]);
   await git(project, ["-c", "user.name=Mod Author", "-c", "user.email=author@example.invalid", "commit", "--allow-empty", "-m", `After ${label}`]);
 }
@@ -1295,6 +1348,7 @@ async function scenarioCustomizedUpdate() {
   const pinned = process.env.E2E_OLDER_KIT ?? "e33ab3592ed9dba285b224622620c59358404f7c";
   await updateTo(project, pinned, custom, "update to the older kit");
   await updateTo(project, "latest", custom, "update back to the latest kit");
+  await repairKeepsOwn(project, custom);
   await assertMcpWorks(project);
 }
 
@@ -1310,6 +1364,7 @@ try {
       assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
     } catch (error) {
       result.error = String(error.message).slice(0, 2000);
+      try { result.failureClass = await classifyFailure(error); error.message = `${result.failureClass}: ${error.message}`; result.error = String(error.message).slice(0, 2000); } catch { /* best effort */ }
       if (session) {
         try { await record("failure"); } catch { /* keep the primary failure */ }
         try { result.failureText = (await session.text()).slice(0, 2000); } catch { /* best effort */ }
