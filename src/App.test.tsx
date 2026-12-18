@@ -3140,6 +3140,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
     expect(screen.getByText("Found")).toBeInTheDocument();
+    // A found tool names what was found, so the user can see which copy and version is used.
+    expect(screen.getByText("Python from python.org was found.")).toBeInTheDocument();
     expect(checkInstallationRequirements).toHaveBeenCalledTimes(2);
   });
 
