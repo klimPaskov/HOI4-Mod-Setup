@@ -126,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [git-new, git-existing, paths, node, no-git, offline, workflows, repeat, customized-update, customized-import]
+        scenario: [git-new, git-existing, paths, node, no-git, offline, workflows, repeat, customized-update, customized-import, upgrade]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,6 +157,16 @@ jobs:
           sudo apt-get install --no-install-recommends -y nodejs
           dpkg -S /usr/bin/node
           /usr/bin/node --version
+      # B4: the latest published release is installed first, then the candidate over it.
+      - name: Download the latest published release for the upgrade scenario
+        if: matrix.scenario == 'upgrade'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'HOI4-Mod-Setup-linux-x64.deb' --dir "$RUNNER_TEMP/previous"
+          echo "HOI4_E2E_PREVIOUS_DEB=$RUNNER_TEMP/previous/HOI4-Mod-Setup-linux-x64.deb" >> "$GITHUB_ENV"
+          echo "previous release $tag"
       - name: Run the scenario on the installed candidate
         env:
           GITHUB_TOKEN: ${{ github.token }}
