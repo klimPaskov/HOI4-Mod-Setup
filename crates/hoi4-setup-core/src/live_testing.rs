@@ -301,7 +301,14 @@ fn adapt_config_with(
                     }
                 }
             }
-            _ => {}
+            _ => {
+                if client.id == crate::coding_environment::ANTIGRAVITY {
+                    if let Some(fields) = route.as_object_mut() {
+                        // Antigravity's mcp_config.json schema accepts command, args, and env only.
+                        fields.remove("cwd");
+                    }
+                }
+            }
         }
         routes.insert(id.into(), route);
     }
@@ -720,6 +727,24 @@ mod tests {
         assert_eq!(windows["command"], "C:/live/hoi4-live-tools.cmd");
         assert_eq!(windows["args"], json!([]));
         assert_eq!(windows["cwd"], ".");
+    }
+
+    #[test]
+    fn antigravity_plugin_route_omits_cwd() {
+        let out = adapt_config_with(
+            br#"{"mcpServers":{}}"#,
+            ".agents/plugins/hoi4-mod-setup/mcp_config.json",
+            &LiveTestingSelection {
+                provider: "hoi4_live_tools".into(),
+            },
+            Platform::Windows,
+            |_| Ok(std::path::PathBuf::from("C:/live/hoi4-live-tools.cmd")),
+        )
+        .unwrap();
+        let parsed: Value = serde_json::from_slice(&out).unwrap();
+        let route = &parsed["mcpServers"]["hoi4-live"];
+        assert_eq!(route["command"], "C:/live/hoi4-live-tools.cmd");
+        assert!(route.get("cwd").is_none());
     }
 
     #[cfg(target_os = "macos")]

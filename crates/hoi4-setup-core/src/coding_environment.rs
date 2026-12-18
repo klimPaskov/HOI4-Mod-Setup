@@ -21,6 +21,7 @@ pub const CLAUDE_CODE: &str = "claude_code";
 pub const CURSOR: &str = "cursor";
 pub const QODER: &str = "qoder";
 pub const OPENCODE: &str = "opencode";
+pub const ANTIGRAVITY: &str = "antigravity";
 
 /// Environments declared by manifest formats before 6. Their packages and
 /// adapters predate per-client MCP declarations.
@@ -294,16 +295,20 @@ pub const NATIVE_CLIENTS: &[NativeClient] = &[
         open_command: Some("gemini"),
     },
     NativeClient {
-        id: "antigravity",
+        id: ANTIGRAVITY,
         display_name: "Antigravity",
-        detail: "AGENTS.md, .agents agents and skills, and MCP",
+        detail: "AGENTS.md, .agents agents and skills, and MCP plugin",
         mcp_support: McpSupport::Project,
         mcp: Some(project_mcp(
+            ".agents/plugins/hoi4-mod-setup/mcp_config.json",
+            McpFormat::JsonMcpServers,
+            "runtime.antigravity.mcp",
+        )),
+        legacy_mcp: Some(project_mcp(
             ".agents/mcp_config.json",
             McpFormat::JsonMcpServers,
             "runtime.antigravity.mcp",
         )),
-        legacy_mcp: None,
         documentation_url: Some("https://antigravity.google/docs/mcp"),
         image_and_live_routes: true,
         readiness_checks_mcp: true,
@@ -313,12 +318,20 @@ pub const NATIVE_CLIENTS: &[NativeClient] = &[
             Layout::Skills(".agents/skills"),
         ],
         markers: &[
+            ".agents/plugins/hoi4-mod-setup/mcp_config.json",
+            ".agents/plugins/hoi4-mod-setup/plugin.json",
             ".agents/mcp_config.json",
             ".agents/agents/",
             ".agents/rules/",
         ],
         scan_directories: &[".agents/agents", ".agents/rules"],
-        config_files: &[(".agents/mcp_config.json", McpFormat::JsonMcpServers)],
+        config_files: &[
+            (
+                ".agents/plugins/hoi4-mod-setup/mcp_config.json",
+                McpFormat::JsonMcpServers,
+            ),
+            (".agents/mcp_config.json", McpFormat::JsonMcpServers),
+        ],
         open_command: Some("agy"),
     },
     NativeClient {
@@ -736,10 +749,12 @@ fn unavailable_reason(
                         "The setup package does not declare this client's MCP file.".into(),
                     );
                 };
-                let known = client.and_then(|client| client.mcp).is_some_and(|mcp| {
-                    path_key(mcp.path) == path_key(&declared.path)
-                        && mcp.format == declared.format
-                        && mcp.component_id == declared.component_id
+                let known = client.is_some_and(|client| {
+                    client.mcp.iter().chain(client.legacy_mcp.iter()).any(|mcp| {
+                        path_key(mcp.path) == path_key(&declared.path)
+                            && mcp.format == declared.format
+                            && mcp.component_id == declared.component_id
+                    })
                 });
                 if !known {
                     return Some("This client needs a newer version of HOI4 Agentic Setup.".into());
@@ -794,9 +809,9 @@ fn built_in_definition(id: &str) -> CodingEnvironmentDefinition {
         display_name: client.display_name.into(),
         description: Some(client.detail.into()),
         default_primary: id == CLAUDE_CODE,
-        // Only the original command-line clients have a verified Open action.
+        // Verified CLI/app clients expose an Open action.
         open_command: match id {
-            CLAUDE_CODE | CODEX => client.open_command.map(Into::into),
+            CLAUDE_CODE | CODEX | ANTIGRAVITY => client.open_command.map(Into::into),
             _ => None,
         },
         mcp_support: None,
@@ -1540,9 +1555,13 @@ mod tests {
             );
             match (definition.mcp_registration.as_ref(), client.mcp) {
                 (Some(declared), Some(mcp)) => {
-                    assert_eq!(declared.path, mcp.path, "{}", client.id);
-                    assert_eq!(declared.format, mcp.format, "{}", client.id);
-                    assert_eq!(declared.component_id, mcp.component_id, "{}", client.id);
+                    let expected = client
+                        .legacy_mcp
+                        .filter(|legacy| declared.path == legacy.path)
+                        .unwrap_or(mcp);
+                    assert_eq!(declared.path, expected.path, "{}", client.id);
+                    assert_eq!(declared.format, expected.format, "{}", client.id);
+                    assert_eq!(declared.component_id, expected.component_id, "{}", client.id);
                 }
                 (None, None) => {}
                 other => panic!("{} registration mismatch: {other:?}", client.id),

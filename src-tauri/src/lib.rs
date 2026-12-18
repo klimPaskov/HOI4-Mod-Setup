@@ -6,6 +6,7 @@
 pub mod account_cli;
 pub mod agent_setup;
 pub mod ai;
+pub mod antigravity;
 pub mod claude_code;
 pub mod client_detection;
 pub mod codex;

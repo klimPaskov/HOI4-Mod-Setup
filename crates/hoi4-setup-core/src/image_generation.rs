@@ -476,6 +476,13 @@ pub fn adapt_image_only_client_config_for(
                 }),
             );
         } else {
+            let mut route = route;
+            if environment == coding_environment::ANTIGRAVITY {
+                if let Some(fields) = route.as_object_mut() {
+                    // Antigravity's mcp_config.json schema accepts command, args, and env only.
+                    fields.remove("cwd");
+                }
+            }
             routes.insert(server_id, route);
         }
     }

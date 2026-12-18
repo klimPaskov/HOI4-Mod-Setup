@@ -925,6 +925,9 @@ fn validate_executable_publisher_uncached(
             // Exact Authenticode subject simple name verified from the
             // official Anthropic-signed Claude Code binary.
             "Anthropic" => "Anthropic, PBC",
+            // Exact Authenticode subject simple name verified 2026-12-18 from
+            // the official Google-signed Antigravity desktop binary.
+            "Google" => "Google LLC",
             value => value,
         };
         if !publisher

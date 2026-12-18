@@ -5,15 +5,16 @@
 //! running and signature-checking a client stays with the commands that use
 //! it (for example `claude_code::verified_executable_path`).
 
-use crate::coding_environment::{CLAUDE_CODE, CODEX, CURSOR, OPENCODE, QODER};
+use crate::coding_environment::{ANTIGRAVITY, CLAUDE_CODE, CODEX, CURSOR, OPENCODE, QODER};
 use std::ffi::OsStr;
 use std::path::Path;
 
 /// Coding environment ids with the command names their installers put on
 /// `PATH`, in the order setup prefers a primary client.
-pub const CLIENT_COMMANDS: [(&str, &[&str]); 5] = [
+pub const CLIENT_COMMANDS: [(&str, &[&str]); 6] = [
     (CLAUDE_CODE, &["claude"]),
     (CODEX, &["codex"]),
+    (ANTIGRAVITY, &["agy"]),
     (CURSOR, &["cursor", "cursor-agent"]),
     (OPENCODE, &["opencode"]),
     (QODER, &["qoder", "qodercli"]),
@@ -69,12 +70,21 @@ fn command_exists(folder: &Path, command: &str, extensions: &[String]) -> bool {
     })
 }
 
-/// The clients found on this computer's `PATH`.
+/// The clients found on this computer's `PATH`, plus the standalone
+/// Antigravity desktop app when installed without `agy` on `PATH`.
 pub fn detect_installed() -> Vec<&'static str> {
-    detect_on_path(
+    let mut found = detect_on_path(
         std::env::var_os("PATH").as_deref(),
         std::env::var_os("PATHEXT").as_deref(),
-    )
+    );
+    if !found.contains(&ANTIGRAVITY) && crate::antigravity::detect_installed_app() {
+        let insert_at = found
+            .iter()
+            .position(|id| !matches!(*id, CLAUDE_CODE | CODEX))
+            .unwrap_or(found.len());
+        found.insert(insert_at, ANTIGRAVITY);
+    }
+    found
 }
 
 #[cfg(test)]
@@ -99,9 +109,10 @@ mod tests {
         touch(second.path(), &format!("opencode{suffix}"));
         touch(first.path(), &format!("codex{suffix}"));
         touch(first.path(), &format!("claude{suffix}"));
+        touch(second.path(), &format!("agy{suffix}"));
         let path = path_of(&[first.path(), second.path()]);
         let found = detect_on_path(Some(&path), Some(OsStr::new(".EXE;.CMD")));
-        assert_eq!(found, vec![CLAUDE_CODE, CODEX, OPENCODE]);
+        assert_eq!(found, vec![CLAUDE_CODE, CODEX, ANTIGRAVITY, OPENCODE]);
     }
 
     #[test]

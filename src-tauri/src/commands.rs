@@ -8485,7 +8485,7 @@ fn open_in_coding_environment(
     }
     if environment == crate::coding_environment::CLAUDE_CODE {
         if let Ok(executable) = crate::claude_code::verified_executable_path() {
-            if launch_in_terminal(&root, &executable).is_ok() {
+            if launch_in_terminal(&root, &executable, "Claude Code").is_ok() {
                 return Ok(OpenInCodexResult {
                     opened: Platform::current() != Platform::Linux,
                     message: if Platform::current() == Platform::Linux {
@@ -8501,6 +8501,40 @@ fn open_in_coding_environment(
             opened: false,
             message: format!(
                 "Open a terminal in {} and run claude to start Claude Code in this project.",
+                root.display()
+            ),
+        });
+    }
+    if environment == crate::coding_environment::ANTIGRAVITY {
+        if let Ok(launch) = crate::antigravity::verified_launch() {
+            match launch {
+                crate::antigravity::AntigravityLaunch::Cli(executable) => {
+                    if launch_in_terminal(&root, &executable, "Antigravity").is_ok() {
+                        return Ok(OpenInCodexResult {
+                            opened: Platform::current() != Platform::Linux,
+                            message: if Platform::current() == Platform::Linux {
+                                "Project terminal opened. Run agy to start Antigravity in this project."
+                            } else {
+                                "Antigravity started in a new terminal window in the project folder."
+                            }
+                            .into(),
+                        });
+                    }
+                }
+                crate::antigravity::AntigravityLaunch::DesktopApp(executable) => {
+                    if crate::antigravity::launch_desktop_app(&root, &executable).is_ok() {
+                        return Ok(OpenInCodexResult {
+                            opened: true,
+                            message: "Antigravity opened with the project folder.".into(),
+                        });
+                    }
+                }
+            }
+        }
+        return Ok(OpenInCodexResult {
+            opened: false,
+            message: format!(
+                "Open a terminal in {} and run agy, or open the folder in Antigravity.",
                 root.display()
             ),
         });
@@ -8533,7 +8567,7 @@ fn open_in_coding_environment(
 
 /// Start an interactive command-line tool in a new terminal window whose
 /// working directory is the project folder.
-fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
+fn launch_in_terminal(root: &Path, executable: &Path, title: &str) -> Result<(), AppError> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -8541,7 +8575,7 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
             .ok_or_else(|| AppError::Process("SystemRoot is unavailable".into()))?;
         let cmd = PathBuf::from(system_root).join("System32").join("cmd.exe");
         let line = format!(
-            "/d /c start \"Claude Code\" /d \"{}\" \"{}\"",
+            "/d /c start \"{title}\" /d \"{}\" \"{}\"",
             root.display(),
             executable.display()
         );
