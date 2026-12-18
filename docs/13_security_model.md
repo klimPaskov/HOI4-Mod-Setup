@@ -203,6 +203,19 @@ Core setup runs as the current user and does not request administrator or root p
 
 Incoming values such as `danger-full-access` and `approval_policy = "never"` are security-sensitive. Show them as explicit choices and record the result.
 
+## One-click agent start and command permissions
+
+The start button of a managed mod opens Claude Code or Codex in the mod folder with a short first message. Working without permission questions is the default for every agent, and Setup does not ask about it. The review and the start button state it in one plain sentence: "The agent runs commands on this computer without asking each time."
+
+- **Claude Code** is started with `--permission-mode bypassPermissions` from this button only. Claude Code ignores that mode in project settings, so nothing is written for it and the user's own settings are never touched. A hand start elsewhere follows the user's own settings.
+- **Codex** keeps `approval_policy = "never"` and `sandbox_mode = "danger-full-access"` in the mod's own `.codex/config.toml`. Nothing is written to `~/.codex`.
+- **The switch** "Command permissions" in the agent settings turns this off for one mod. Claude Code then starts without the flag, the two Codex values are removed from the mod's config and the Codex command line asks explicitly (`--ask-for-approval on-request --sandbox workspace-write`). The setting is kept in Setup's own settings folder, keyed by the mod folder.
+- **Stays on in every mode:** the kit's deny rules and hooks, and the protection of secret-like files. Before the first start, a mod that uses Git is committed (hooks do not run, and files with secret-like names are not staged), so everything the agent changes can be compared with that point.
+- **Never pre-answered:** the client's own trust question for the folder and its approval of project MCP servers. Setup passes no trust flag, no `enableAllProjectMcpServers` and no approved server list. The start message says these questions come first and must be answered in the client.
+- **Features** that are stable, free and useful are turned on in project files only. For Claude Code, Setup merges longer MCP start and call timeouts under `env` in `.claude/settings.local.json` (a project-local, Git-ignored file), adds only keys that are absent, and records them. Removing Setup takes back exactly those keys, and only while they still hold the value Setup wrote. Skills, subagents, hooks and the project MCP servers come from the installed package, and the Ready screen lists what is on. Nothing experimental and nothing that costs money is switched on.
+- **Detection** only checks that a client's command is on `PATH` or that its desktop app is in a standard folder. Nothing is run. A client that is not found is reported as "not found on this computer", never as not installed, because a portable copy, another folder or a terminal-only install cannot be seen. Picking it asks once, with its official install page, "Use it anyway" and choosing another.
+- The client programs started are the ones verified by their publisher check (Claude Code and Codex). The first message holds no quote, percent or shell characters, so it passes through every terminal start line unchanged.
+
 ## Supply chain
 
 - exact commit

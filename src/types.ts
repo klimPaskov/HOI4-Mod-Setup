@@ -457,6 +457,13 @@ export interface OpenInCodexResult {
   message: string;
 }
 
+/** What the one-click agent start reports. A problem names what is wrong and a fix the screen offers. */
+export interface AgentStartResult extends OpenInCodexResult {
+  problem?: "not_found" | "not_signed_in" | "misconfigured" | "needs_update";
+  fix?: "install" | "sign_in" | "repair";
+  install_url?: string;
+}
+
 /** How the agent reaches Tripo: its MCP server (default) or the website. */
 export type TripoRoute = "mcp" | "website";
 
@@ -862,6 +869,8 @@ export interface WizardState {
   clientsOnComputer?: CodingEnvironmentId[];
   /** True once the user picks clients, so detection never overrides a choice. */
   codingEnvironmentsChosen?: boolean;
+  /** Clients the user confirmed to use although they were not found, so the question is not asked again. */
+  confirmedMissingClients?: CodingEnvironmentId[];
   selectedComponents: string[];
   components: ComponentRow[];
   meshSelected: boolean;

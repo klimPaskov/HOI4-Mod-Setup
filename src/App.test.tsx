@@ -4,7 +4,7 @@ import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
-import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
@@ -14,7 +14,7 @@ vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvi
 
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), checkProjectLocation: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn(), openThirdPartyLicensesResult: vi.fn() };
+  return { ...actual, applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), checkProjectLocation: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn(), openThirdPartyLicensesResult: vi.fn(), detectCodingEnvironments: vi.fn(), commandPermissionsStatus: vi.fn(), setCommandPermissions: vi.fn(), agentFeatures: vi.fn() };
 });
 
 // jsdom has no canvas; the context image rendering is exercised in images.test.ts.
@@ -33,6 +33,10 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  vi.mocked(detectCodingEnvironments).mockResolvedValue(null);
+  vi.mocked(commandPermissionsStatus).mockResolvedValue(null);
+  vi.mocked(agentFeatures).mockResolvedValue(null);
+  vi.mocked(setCommandPermissions).mockResolvedValue(null);
   vi.mocked(readCodexAccount).mockResolvedValue({ available: false, authenticated: false, auth_mode: "none", usage_limited: false });
   vi.mocked(readAiModels).mockResolvedValue([]);
   vi.mocked(readAiAccount).mockImplementation(async (provider, model) => ({ available: true, authenticated: false, provider: provider as AiProviderId, model, auth_mode: provider === "claude_account" ? "claude_account" : "api_key", usage_limited: false, error: provider === "claude_account" ? "Sign in to Claude to continue." : "the selected provider credential is not available" }));
@@ -3738,5 +3742,126 @@ describe("3D workflow sub-steps", () => {
   it("hides the sub-steps while the workflow is off", () => {
     render(<Workflows state={{ ...wizardState, meshSelected: false }} update={vi.fn()} />);
     expect(screen.queryByRole("switch", { name: /humanoid motion library/i })).not.toBeInTheDocument();
+  });
+});
+
+
+describe("one-click agent start", () => {
+  function enableTauri() {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  }
+  function Step({ initial }: { initial?: Partial<WizardState> }) {
+    const [state, setState] = useState({ mode: "new", primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [], ...initial } as unknown as WizardState);
+    return <CodingEnvironments state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
+  }
+
+  it("reads found or not found on this computer for each client, never not installed", async () => {
+    enableTauri();
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
+    render(<Step />);
+    await waitFor(() => expect(screen.getAllByText("Found on this computer")).toHaveLength(1));
+    expect(screen.getAllByText("Not found on this computer").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/not installed/i)).not.toBeInTheDocument();
+  });
+
+  it("asks once with three ways out when a client that was not found is picked", async () => {
+    enableTauri();
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
+    render(<Step initial={{ primaryCodingEnvironment: "codex" }} />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeChecked());
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Claude Code was not found on this computer.");
+    expect(within(dialog).getByRole("link", { name: /official install page/i })).toHaveAttribute("href", "https://code.claude.com/docs/en/setup");
+    expect(within(dialog).getByRole("button", { name: "Use it anyway" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Choose another" })).toBeInTheDocument();
+    // Choose another: nothing is selected and the question closes.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose another" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).not.toBeChecked();
+    // Use it anyway: selected, and never asked again for this project.
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Use it anyway" }));
+    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).toBeChecked();
+  });
+
+  it("does not ask when the client was found", async () => {
+    enableTauri();
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex", "claude_code"]);
+    render(<Step initial={{ primaryCodingEnvironment: "codex", codingEnvironmentsChosen: true }} />);
+    await waitFor(() => expect(screen.getAllByText("Found on this computer")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).toBeChecked();
+  });
+
+  it("looks again on Check again without a restart", async () => {
+    enableTauri();
+    vi.mocked(detectCodingEnvironments).mockResolvedValueOnce([]).mockResolvedValueOnce(["claude_code"]);
+    render(<Step />);
+    await waitFor(() => expect(screen.queryAllByText("Found on this computer")).toHaveLength(0));
+    await waitFor(() => expect(screen.getAllByText("Not found on this computer").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(screen.getAllByText("Found on this computer")).toHaveLength(1));
+    expect(detectCodingEnvironments).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the plain sentence beside the start button and keeps the switch per mod", async () => {
+    enableTauri();
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
+    vi.mocked(commandPermissionsStatus).mockResolvedValue(true);
+    vi.mocked(agentFeatures).mockResolvedValue(["Project tools (MCP servers)", "Project skills"]);
+    vi.mocked(setCommandPermissions).mockImplementation(async (_root, enabled) => enabled);
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByText("The agent runs commands on this computer without asking each time.")).toBeInTheDocument();
+    expect(screen.queryByText(/ask me/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Project skills")).toBeInTheDocument());
+    const toggle = screen.getByRole("checkbox", { name: /command permissions/i });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(setCommandPermissions).toHaveBeenCalledWith("C:\\mods\\cold-war-curtain", false));
+    await waitFor(() => expect(screen.getByText("The agent asks before it runs commands in this mod.")).toBeInTheDocument());
+    expect(screen.queryByText("The agent runs commands on this computer without asking each time.")).not.toBeInTheDocument();
+  });
+
+  it("offers the official install page when the client is not found", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "Codex was not found on this computer. Install it from its official page, then choose Check again.", problem: "not_found", fix: "install", install_url: "https://developers.openai.com/codex/cli" });
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("was not found on this computer"));
+    expect(screen.getByRole("link", { name: /official install page/i })).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
+  });
+
+  it("offers Repair for a damaged agent setup and opens the repair route", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    const onMaintenance = vi.fn();
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "The Codex setup in this mod is incomplete or damaged (codex.config). Use Repair to restore it.", problem: "misconfigured", fix: "repair" });
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={onMaintenance} />);
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Repair" }));
+    expect(onMaintenance).toHaveBeenCalledWith("update");
+  });
+
+  it("starts the agent from the start screen of a managed mod", async () => {
+    enableTauri();
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
+    vi.mocked(commandPermissionsStatus).mockResolvedValue(true);
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: true, message: "Codex started in a new terminal window in the mod folder." });
+    render(<Update state={readyState()} update={vi.fn()} findings={[]} setFindings={vi.fn()} onMaintenance={vi.fn()} onStartMaintenance={vi.fn()} onReanalyze={vi.fn().mockResolvedValue(true)} />);
+    fireEvent.click(screen.getByRole("button", { name: /start codex/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Codex started"));
+    expect(openInCodingEnvironment).toHaveBeenCalledWith("C:\\mods\\cold-war-curtain", "codex");
+    expect(screen.getByText("The agent runs commands on this computer without asking each time.")).toBeInTheDocument();
+  });
+
+  it("states the sentence in the review before installing", () => {
+    const plan = { operations: [], conflicts: [], transaction: { directories: [] }, external_actions: [] } as unknown as WizardState["plan"];
+    render(<DryRun state={{ ...readyState(), plan } as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("The agent runs commands on this computer without asking each time.")).toBeInTheDocument();
   });
 });
