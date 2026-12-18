@@ -886,17 +886,26 @@ mod offline_lifecycle {
         eprintln!("offline: building fresh all-component plan");
         let (mut plan, prepared) = build_plan(&state).unwrap();
         assert!(!root.exists(), "planning must leave the new root absent");
-        for id in [
+        // Since PR 275, HOI4 Live Tools is the one live testing choice and it is
+        // offered on Windows only, so Linux and macOS select no live component.
+        let mut expected = vec![
             "mcp.hoi4_agent_tools",
             "workflow.3d",
             "workflow.super_events",
             "workflow.portraits.local",
-            if Platform::current() == Platform::Windows {
-                "workflow.live_tools"
-            } else {
-                "workflow.live_testing"
-            },
-        ] {
+        ];
+        if Platform::current() == Platform::Windows {
+            expected.push("workflow.live_tools");
+        } else {
+            assert!(
+                !plan
+                    .selected_components
+                    .iter()
+                    .any(|selected| selected.starts_with("workflow.live_")),
+                "no live testing component is selected off Windows"
+            );
+        }
+        for id in expected {
             assert!(
                 plan.selected_components
                     .iter()
@@ -908,14 +917,9 @@ mod offline_lifecycle {
         let (journal, lock) = apply(&root, &mut plan, &prepared, app.path());
         assert_eq!(journal.state, "completed");
         assert_eq!(lock.primary_coding_environment, "claude_code");
-        assert_eq!(
-            lock.optional_workflows["workflow.3d"].state,
-            if Platform::current() == Platform::Windows {
-                "incomplete"
-            } else {
-                "unsupported_platform"
-            }
-        );
+        // The kit offers the 3D workflow on Windows, macOS and Linux. With no
+        // Blender on the test machine it is installed but incomplete everywhere.
+        assert_eq!(lock.optional_workflows["workflow.3d"].state, "incomplete");
         if Platform::current() == Platform::Windows {
             assert_eq!(
                 lock.optional_workflows["workflow.live_tools"].state,
