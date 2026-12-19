@@ -5,6 +5,8 @@
 
 pub mod accelerator;
 pub mod account_cli;
+#[cfg(feature = "os-keyring")]
+pub mod account_session;
 pub mod agent_launch;
 pub mod agent_setup;
 pub mod ai;
