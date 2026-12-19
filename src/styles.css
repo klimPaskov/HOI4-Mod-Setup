@@ -1042,3 +1042,25 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
 .tutorial-card:has(.tutorial-link) { grid-template-rows: 1fr; }
 .tutorial-card .tutorial-link { grid-template-rows: auto 1fr; align-content: stretch; align-items: stretch; }
 .tutorial-caption { align-content: start; }
+/* Completion: the open action lives inside the green hero, under the result, with no box of its own.
+   The body lines up with the title text, right of the tick. */
+.completion-hero.ready-banner { display: grid; align-items: stretch; gap: var(--space-5); }
+.completion-hero-head { display: flex; align-items: center; gap: var(--space-5); min-width: 0; }
+.completion-hero > .ready-start, .completion-hero > .completion-hero-before { min-width: 0; padding-left: calc(64px + var(--space-5)); }
+.completion-hero .button { margin-left: 0; }
+.completion-hero .agent-launch, .completion-hero .panel { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.completion-hero .agent-launch { gap: var(--space-3); }
+.completion-hero .agent-launch-line { color: var(--text-soft); }
+.completion-hero .agent-launch-note { padding: 0; background: none; border: 0; color: var(--text-soft); white-space: normal; }
+.completion-hero .agent-launch-row { justify-content: flex-start; }
+.completion-hero .agent-launch-settings { justify-items: start; }
+.completion-hero .agent-launch-command { background: #06100d; border-color: #2c5f4e; }
+.completion-hero .agent-launch .agent-start-features { border-top-color: rgba(29, 111, 90, .6); }
+@media (max-width: 640px) {
+  .completion-hero > .ready-start, .completion-hero > .completion-hero-before { padding-left: 0; }
+}
+/* Outweighs the generic panel paragraph padding. */
+.completion-hero .agent-launch.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary) > p { padding: 0; }
+/* The focus ring of the button is never clipped. */
+.completion-hero .agent-launch, .completion-hero .ready-start { overflow: visible; }
+.completion-hero .agent-launch-settings { border-top: 0; }

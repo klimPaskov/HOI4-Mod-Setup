@@ -4896,14 +4896,15 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     }
   };
   // On the last screen the mod folder has its own card; on Manage the command block names the folder too.
-  const manual = result?.fix === "manual" && result.command ? { command: result.command, folder: announce === "message" && result.folder ? displayPath(result.folder) : undefined } : undefined;
+  const manual = result?.fix === "manual" && result.command ? { command: result.command, folder: announce === "message" && result.folder ? displayPath(result.folder) : undefined, reason: message || undefined } : undefined;
   return <AgentLaunch
     clientLabel={label}
     onOpen={() => void open()}
     pending={pending}
     opened={Boolean(result?.opened && !result.problem)}
     disabledReason={disabledReason}
-    statusMessage={message}
+    // With a manual command, the reason sits above it, since it tells the person to run the command.
+    statusMessage={manual ? undefined : message}
     manual={manual}
     followUp={result?.problem && !manual ? <AgentStartFollowUp result={result} onRepair={onRepair} /> : undefined}
     found={known ? found : undefined}

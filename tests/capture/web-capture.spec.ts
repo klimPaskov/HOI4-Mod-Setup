@@ -61,6 +61,20 @@ async function record(page: Page, number: string, id: string, pair: string, suff
   writeFileSync(join(parts, `web-${number}${suffix}.json`), JSON.stringify({ number: `web-${number}`, id: `web-${id}${suffix}`, scenario: "web", pair, file, skipped: null, edition: "web", width: size?.width, height: size?.height, title: await page.locator("h1, h2").first().innerText(), pageErrors: errors, layout }));
 }
 
+/** The completion screen's green hero alone at 2x, the web pair of the desktop centrepiece scenes. */
+async function recordHero(page: Page, suffix: string): Promise<void> {
+  const hero = page.locator(".completion-hero").first();
+  await expect(hero).toBeVisible();
+  const size = page.viewportSize()!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 2, mobile: false });
+  await page.evaluate(() => document.fonts.ready);
+  const file = `web-08b-done-hero${suffix}.png`;
+  await hero.screenshot({ path: join(out, file) });
+  await cdp.send("Emulation.clearDeviceMetricsOverride");
+  writeFileSync(join(parts, `web-08b${suffix}.json`), JSON.stringify({ number: "web-08b", id: `web-done-hero${suffix}`, scenario: "web", pair: "centrepiece-open-in-normal", file, skipped: null, edition: "web", group: "Centrepiece", scale: 2, element: true, width: size.width, height: size.height, title: await hero.locator("h2").first().innerText(), pageErrors: [], layout: [] }));
+}
+
 for (const viewport of VIEWPORTS) {
   test.describe(`web edition ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
@@ -97,6 +111,7 @@ for (const viewport of VIEWPORTS) {
       await download;
       await expect(page.getByRole("heading", { name: "Your ZIP is ready" })).toBeVisible();
       await record(page, "08", "done", "ready", viewport.name, errors);
+      await recordHero(page, viewport.name);
       expect(errors).toEqual([]);
     });
 
