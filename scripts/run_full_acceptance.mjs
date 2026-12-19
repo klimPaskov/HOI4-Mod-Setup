@@ -385,7 +385,9 @@ async function completedJournal(previousIds, kind = "installation") {
     return false;
   }, 20 * 60_000, "transaction completion");
 }
-async function applyAndReady(maintenance = false) {
+// `needsReview`: the install completes, but the Ready screen must say the mod needs review (a tools install left
+// for Repair). Its core readiness in the transaction report is still checked.
+async function applyAndReady(maintenance = false, { needsReview = false } = {}) {
   const previousIds = (await journals()).map((item) => item.transaction_id);
   const label = reviewedApplyLabel(await heading(), maintenance);
   assert.ok(label, `No reviewed-plan action on "${await heading()}"`);
@@ -395,7 +397,7 @@ async function applyAndReady(maintenance = false) {
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
   await at("Project ready");
-  await session.waitUntil(async () => /\bis ready\b/.test(await session.text()), 120_000, "ready heading");
+  await session.waitUntil(async () => (needsReview ? /\bneeds review\b/ : /\bis ready\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading");
   const readiness = JSON.parse(await readFile(join(await journalRoot(), journal.transaction_id, "readiness-report.json"), "utf8"));
   result.readinessChecks = readiness.checks.map((check) => ({ id: check.id, status: check.status, blocking: check.blocking, message: String(check.message ?? "").slice(0, 200) }));
   assert.equal(readiness.core_ready, true, `core readiness: ${JSON.stringify(result.readinessChecks.filter((check) => check.status !== "pass"))}`);
@@ -1024,15 +1026,6 @@ async function nodeRow() {
     return match ? { status: match[1], text: text.slice(text.indexOf("Node.js for HOI4 Agent Tools"), text.indexOf("Node.js for HOI4 Agent Tools") + 700) } : false;
   }, 120_000, "Node.js requirement row");
 }
-async function refusedInstall(project) {
-  await next("Start installation");
-  const message = await session.waitUntil(async () => {
-    const shown = [...await errorsShown(), await footerText()].join(" ");
-    return /Nothing was changed/i.test(shown) && shown;
-  }, 180_000, "refusal message");
-  assert.ok(!existsSync(project), "the refused install created the project folder");
-  return message;
-}
 async function scenarioNode() {
   const project = join(mods, "node_acceptance_mod");
   const launcher = join(mods, "node_acceptance_mod.mod");
@@ -1056,7 +1049,11 @@ async function scenarioNode() {
     step("review screen with only Node.js 20 installed", row);
     assert.equal(row.status, "Missing");
     assert.match(row.text, new RegExp(node20.version.replace(/\./g, "\\.")));
-    const message = await refusedInstall(project);
+    // Since 1.0 the review keeps Start installation off while Node.js is missing or unsupported, and says so.
+    assert.equal(await session.isEnabled("button", "Start installation"), false, "Start installation stays disabled with only Node.js 20");
+    const message = await footerText();
+    assert.match(message, /Node\.js for HOI4 Agent Tools is missing\. Install it and choose Check again/, `unexpected review hint: ${message}`);
+    assert.ok(!existsSync(project), "the blocked review created the project folder");
     await record("node-unsupported-refused");
     step("Install with only Node.js 20 refused before any change", { message: message.slice(0, 600) });
     // (b) No Node.js at all: setup installs Node.js 24 for the user.
@@ -1279,7 +1276,9 @@ async function scenarioWorkflows() {
   step("core readiness passes with every optional workflow selected, and each optional state is reported", { components: lock.components.map((component) => `${component.id}:${component.state}`), optional });
   assert.ok(lock.components.some((component) => component.id === "workflow.super_events"), "Super Events installed");
   assert.ok(existsSync(join(project, ".claude/skills")), "skills installed");
-  assert.equal(lock.portrait_pipeline?.provider ?? lock.portrait?.provider ?? "cloud", "cloud");
+  // Comfy Cloud was removed in 1.0.0. The portrait switch now picks ComfyUI on this computer ("local"); the
+  // other choices are Off and RunPod, which needs a key, so this scenario checks the default it selects.
+  assert.equal(lock.portrait_pipeline?.provider ?? lock.portrait?.provider, "local", "the portrait switch selects ComfyUI on this computer");
   if (tripoChoice) {
     assert.ok(lock.components.some((component) => component.id === "workflow.3d"), "the 3D workflow installed");
     // Setup offers the Tripo MCP route only when the installed kit ships the tool that unpacks MCP models.
@@ -1500,6 +1499,36 @@ async function pressStart(pattern, which) {
     return text && !/^Starting|^Opening/.test(text) ? text : false;
   }, 120_000, `status line after ${which} start`);
 }
+// The stand-ins are found on PATH but are not publisher-verified builds, so since 1.0.0 Setup starts nothing and
+// shows the exact command, with the mod's command-permission flags, and the mod folder to run it in.
+const MANUAL_START = {
+  "Claude Code": { on: "claude --permission-mode bypassPermissions", off: "claude" },
+  Codex: { on: "codex", off: "codex --ask-for-approval on-request --sandbox workspace-write" },
+};
+function notVerifiedPattern(label) {
+  return new RegExp(`^${label} was found on this computer, but Setup can start only the build from the official installer, because it can check who published it\\. To use the copy you have, open a terminal in the mod folder and run the command below\\.$`);
+}
+async function shownManualStart(which) {
+  const scope = which === "ready" ? ".ready-action" : ".agent-start-panel";
+  return session.run(`
+    const box = document.querySelector(arguments[0] + " .agent-start-manual");
+    if (!box) return null;
+    return {
+      folder: box.querySelector("p.muted code")?.innerText ?? null,
+      command: [...box.querySelectorAll("p:not(.muted) code")].map((code) => code.innerText).join(" | "),
+      copy: [...box.querySelectorAll("button")].some((button) => button.innerText.trim() === "Copy command"),
+    };`, scope);
+}
+// The previous answer can still be on screen for a moment, so wait for the command the switch now asks for.
+async function assertManualStart(which, label, permissions, project, where) {
+  const expected = MANUAL_START[label][permissions ? "on" : "off"];
+  const shown = await session.waitUntil(async () => { const box = await shownManualStart(which); return box?.command === expected && box; }, 30_000, `${where}: the command to run by hand`)
+    .catch(async () => (await shownManualStart(which)) ?? {});
+  assert.equal(shown.command, expected, `${where}: the command shown for ${label} with command permissions ${permissions ? "on" : "off"}`);
+  const folder = String(shown.folder ?? "").replace(/^\\\\\?\\/, "");
+  assert.equal(platform === "windows" ? resolve(folder).toLowerCase() : resolve(folder), platform === "windows" ? resolve(project).toLowerCase() : resolve(project), `${where}: the mod folder shown`);
+  assert.ok(shown.copy, `${where}: no Copy command button`);
+}
 async function oneClickMod({ name, project, launcher, primary, additional, label }) {
   const logPath = join(workRoot, "standin-runs.jsonl");
   await createNew({ name, project, launcher });
@@ -1524,8 +1553,9 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   const readyMessage = await pressStart(new RegExp(`^Open in ${label}`), "ready");
   step(`Ready screen start action for ${label}`, { message: readyMessage.slice(0, 400) });
   await record(`ready-start-${label.replace(/\W/g, "")}`);
-  assert.match(readyMessage, new RegExp(`${label} was not found on this computer\\. Install it from its official page`), `unexpected start result: ${readyMessage}`);
-  assert.ok((await session.text()).includes("Open the official install page"), "the official install page link is not offered");
+  assert.match(readyMessage, notVerifiedPattern(label), `unexpected start result: ${readyMessage}`);
+  await assertManualStart("ready", label, true, project, "Ready screen");
+  assert.ok(!(await session.text()).includes("Open the official install page"), "a found client is sent to the install page");
   // Command permissions: off in the Agent settings, then the action again, then on.
   await session.clickText("Agent settings");
   await session.check("checkbox", /^Command permissions/, false);
@@ -1533,17 +1563,19 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   const off = Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false);
   assert.equal(off.length, 1, "switching Command permissions off did not persist one per-mod record");
   const offMessage = await pressStart(new RegExp(`^Open in ${label}`), "ready");
-  assert.match(offMessage, /was not found on this computer/, `unexpected start result with command permissions off: ${offMessage}`);
+  assert.match(offMessage, notVerifiedPattern(label), `unexpected start result with command permissions off: ${offMessage}`);
+  await assertManualStart("ready", label, false, project, "Ready screen, command permissions off");
   await session.check("checkbox", /^Command permissions/, true);
   await session.waitUntil(async () => (await session.text()).includes(sentence), 30_000, "the on-state sentence");
   assert.equal(Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false).length, 0, "switching Command permissions back on left the off record");
-  step("command permissions off then on persisted per mod, and the action answered the same each time");
+  step("command permissions off then on persisted per mod, and the shown command followed the switch");
   // Maintenance screen: the Start the agent panel.
   await openMaintenance();
   assert.ok(await session.has("button", new RegExp(`^Start ${label}`)), `the Update and repair screen has no Start ${label} action`);
   const maintenanceMessage = await pressStart(new RegExp(`^Start ${label}`), "maintenance");
   step(`maintenance start action for ${label}`, { message: maintenanceMessage.slice(0, 400) });
-  assert.match(maintenanceMessage, new RegExp(`${label} was not found on this computer`), `unexpected maintenance start result: ${maintenanceMessage}`);
+  assert.match(maintenanceMessage, notVerifiedPattern(label), `unexpected maintenance start result: ${maintenanceMessage}`);
+  await assertManualStart("maintenance", label, true, project, "Update and repair");
   // Nothing ran, nothing was committed and no start was recorded.
   assert.deepEqual(await standinRuns(logPath), [], "an unverified stand-in client was run by the app");
   assert.equal((await git(project, ["rev-parse", "HEAD"])).trim(), head, "a refused start made a Git commit");
@@ -1558,7 +1590,6 @@ async function scenarioOneClick() {
   await writeClientStandins(standins, logPath);
   const rest = pathWithout(CLAUDE_CODE_NAMES);
   appOverrides = { PATH: platform === "windows" ? `${standins}${delimiter}${rest}` : `${standins}${delimiter}/usr/bin${delimiter}${rest}` };
-  (result.productFindings ??= []).push("PRODUCT: Setup lists a client as 'Found on this computer' from its name on PATH alone (client_detection.rs detect_presence, any PATHEXT extension on Windows), but the start action runs only a publisher-verified executable (commands.rs start_agent, claude_code.rs find_executable, claude.exe only on Windows), so a detected npm shim such as claude.cmd gets 'was not found on this computer'. The message and the 'Found' line contradict each other.");
   (result.notRun ??= []).push({ step: "a real start of Claude Code and Codex: argv, working folder and the save commit before the first start", reason: "the app starts only publisher-verified signed clients (D-220 forbids running it here, and stand-ins are refused by design), and the signed clients need accounts the disposable runner does not have" });
   await launch();
   await oneClickMod({ name: "One Click Mod", project: join(mods, "one_click_mod"), launcher: join(mods, "one_click_mod.mod"), primary: "Claude Code", additional: ["Codex"], label: "Claude Code" });
@@ -1643,7 +1674,19 @@ async function scenarioPython() {
     assert.match(missing.text, /Python 3\.9 or newer was not found/);
     assert.match(await footerText(), /Python for HOI4 Agent Tools is missing\. You can install now and finish it later with Repair\./);
     assert.equal(await session.isEnabled("button", "Start installation"), true, "a missing Python blocks Start installation, which the product says it does not");
-    await applyAndReady();
+    // The install keeps its files on Windows and Linux alike. HOI4 Agent Tools could not be installed, so the Ready
+    // screen says the mod needs review, the MCP row is blocked and Readiness details say to install Python and Repair.
+    await applyAndReady(false, { needsReview: true });
+    const mcp = result.readinessChecks.find((check) => check.id === "mcp.hoi4");
+    assert.ok(mcp, "HARNESS OR PRODUCT: the readiness report has no mcp.hoi4 row");
+    assert.equal(mcp.status, "block", `mcp.hoi4 is ${mcp.status}`);
+    assert.equal(mcp.blocking, false, "a tools install left only for Python must not block the install's lock");
+    assert.match(mcp.message, /Python is unavailable for the source-declared MCP bootstrap.*choose Repair/s);
+    assert.match(await session.text(), /MCP and offline wiki\s*\n?\s*!?\s*\n?\s*Blocked/u, "the Ready screen does not show the tools as blocked");
+    await session.clickText("Readiness details");
+    const details = await session.waitUntil(async () => { const text = await session.text(); return /Install Python from python\.org, then choose Repair/.test(text) && text; }, 60_000, "the Python and Repair hint in Readiness details");
+    step("with no Python the install completed, Ready needs review with the tools blocked and says to install Python and choose Repair", { mcp, hint: details.slice(details.indexOf("Python for HOI4 Agent Tools is missing"), details.indexOf("Python for HOI4 Agent Tools is missing") + 200) });
+    assert.ok(existsSync(join(project, ".hoi4-mod-setup", "install.lock.json")), "the install did not write its lock");
     const development = result.readinessChecks.find((check) => check.id === "tools.development");
     assert.ok(development, `HARNESS OR PRODUCT: the readiness report has no tools.development row: ${JSON.stringify(result.readinessChecks.map((check) => check.id))}`);
     assert.equal(development.status, "warn", `tools.development is ${development.status}`);
