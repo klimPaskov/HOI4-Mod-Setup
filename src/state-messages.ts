@@ -15,7 +15,7 @@ export interface StateMessage {
 }
 
 export interface StateMessageContext {
-  /** "Setup assistant", or a service's own name. */
+  /** The chosen provider's name, as the provider choice shows it. */
   assistant?: string;
   /** Whether the free assistant is the selected one. */
   freeAssistant?: boolean;

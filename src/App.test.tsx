@@ -3931,13 +3931,17 @@ describe("one-click agent start", () => {
     vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "Codex was found on this computer, but Setup can start only the build from the official installer, because it can check who published it. To use the copy you have, open a terminal in the mod folder and run the command below.", problem: "not_verified", fix: "manual", command: "codex --sandbox workspace-write", folder: "C:\\mods\\cold-war-curtain" });
     render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("was found on this computer"));
+    // One plain sentence instead of the long backend message, and the hero says to start it by hand.
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Setup can only start Codex installed from its official installer."));
+    expect(screen.getByText("Start Codex yourself with this command.")).toBeInTheDocument();
     expect(screen.queryByText(/was not found/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /official install page/i })).not.toBeInTheDocument();
     expect(screen.getByText("codex --sandbox workspace-write")).toBeInTheDocument();
     expect(screen.getByText("C:\\mods\\cold-war-curtain")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("codex --sandbox workspace-write"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy folder path" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("C:\\mods\\cold-war-curtain"));
   });
 
   it("names the usable terminals when Linux has none Setup can use", async () => {

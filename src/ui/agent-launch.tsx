@@ -15,6 +15,8 @@ export interface AgentLaunchManual {
   reason?: string;
   /** Where to run the command, replacing the default "Open a terminal in the mod folder" line (the web names the unpacked folder). */
   line?: string;
+  /** The mod folder's full path, offered as a Copy folder path button beside the command. */
+  copyFolder?: string;
 }
 
 export interface AgentLaunchProps {
@@ -67,12 +69,22 @@ export function ManualCommand({ manual, clientLabel, copyText = browserCopy }: {
       setStatus("Copying was blocked. Select the command and copy it.");
     }
   };
+  const copyFolder = async () => {
+    if (!manual.copyFolder) return;
+    try {
+      await copyText(manual.copyFolder);
+      setStatus("Folder path copied.");
+    } catch {
+      setStatus("Copying was blocked. Select the command and copy it.");
+    }
+  };
   return <div className="agent-launch-manual">
     {manual.reason && <p className="agent-launch-line" role="status">{manual.reason}</p>}
     {/* A reason already says to run the command, so the default line would repeat it. */}
     {(manual.line || !manual.reason) && <p className="agent-launch-line">{manual.line ?? `Open a terminal in the mod folder and run this to start ${clientLabel}:`}</p>}
     {manual.folder && <p className="agent-launch-folder"><span>Mod folder</span><code>{manual.folder}</code></p>}
     <div className="agent-launch-command"><code>{manual.command}</code><button type="button" className="button primary agent-launch-copy" onClick={() => void copy()}>Copy command</button></div>
+    {manual.copyFolder && <div className="agent-launch-more"><button type="button" className="button secondary" onClick={() => void copyFolder()}>Copy folder path</button></div>}
     <span className="visually-hidden" aria-live="polite">{status}</span>{status && <small className="muted" aria-hidden="true">{status}</small>}
   </div>;
 }
