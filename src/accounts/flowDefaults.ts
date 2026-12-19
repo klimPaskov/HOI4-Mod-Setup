@@ -10,7 +10,7 @@
 // helpers below. The state's `accountDefaultKeys` records which keys were
 // applied, so a screen can say so and a revisit never applies them again.
 
-import { readChoice, readList } from "./setupDefaults";
+import { readChoice, readList, readSetupDefault } from "./setupDefaults";
 import type { SetupDefaultKey } from "./setupDefaults";
 import type { PortraitPipelineState, PortraitProviderId } from "../types";
 
@@ -29,6 +29,11 @@ export const DESKTOP_DEFAULT_KEYS = FLOW_DEFAULT_KEYS;
 /** Applied on Home. */
 const HOME_KEYS: readonly string[] = ["git_mode", "models_3d_route", "coding_client", "extra_clients", "portraits_route"];
 
+/** A client id as the setup package names it. The package decides which exist, so the flow checks an id against the loaded manifest, and this only keeps junk out. */
+const CLIENT_ID = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+const clientId = (value: unknown): value is string => typeof value === "string" && CLIENT_ID.test(value);
+
+/** The clients known without a manifest, for the Settings window before one is loaded. */
 export const CODING_CLIENT_CHOICES: Choice[] = [
   { id: "claude_code", label: "Claude Code" },
   { id: "codex", label: "Codex" },
@@ -70,7 +75,6 @@ export const DESKTOP_DEFAULT_VALUES = {
   // A new mod has no repository to keep, so "preserve" is not offered there.
   git_mode: ["initialize", "skip"],
   models_3d_route: ["mcp", "website"],
-  coding_client: ids(CODING_CLIENT_CHOICES),
   agent_permissions: ids(PERMISSION_CHOICES),
   imagegen_route: ids(IMAGEGEN_BACKEND_CHOICES),
   portraits_route: ids(PORTRAIT_CHOICES),
@@ -128,8 +132,11 @@ export function flowDefaultsPatch(preferences: Record<string, unknown>, state: F
   else if (had("models_3d_route") && state.tripoRoute !== undefined) patch.tripoRoute = undefined;
 
   // The coding clients: the main one and the others. Choosing them marks the choice as made, so detection leaves it.
-  const main = single("coding_client");
-  const extra = readList(preferences, "extra_clients", ids(CODING_CLIENT_CHOICES));
+  // Any id the setup package may list. The Coding clients screen drops one its loaded manifest does not offer.
+  const storedMain = readSetupDefault(preferences, "coding_client");
+  const main = clientId(storedMain) ? storedMain : null;
+  const storedExtra = readSetupDefault(preferences, "extra_clients", true);
+  const extra = Array.isArray(storedExtra) ? storedExtra.filter(clientId) : null;
   if (main || extra) {
     if (main) applied.push("coding_client");
     if (extra) applied.push("extra_clients");
@@ -218,7 +225,8 @@ export function workflowUniverse(components: readonly ManifestPart[]): string[] 
  */
 export function isAccountDefault(preferences: Record<string, unknown>, keys: readonly string[] | undefined, key: FlowDefaultKey, value: string | readonly string[] | undefined, offered?: readonly string[]): boolean {
   if (!keys?.includes(key)) return false;
+  if (key === "coding_client") return typeof value === "string" && readSetupDefault(preferences, key) === value;
   if (typeof value === "string" || value === undefined) return readChoice(preferences, key, DESKTOP_DEFAULT_VALUES[key as SingleKey] ?? []) === value;
-  const saved = readList(preferences, key, offered ?? [...value, ...ids(CODING_CLIENT_CHOICES), ...ids(COMPONENT_CHOICES), ...ids(WORKFLOW_CHOICES)]);
+  const saved = key === "extra_clients" ? (readSetupDefault(preferences, key, true) as string[] | null)?.filter((id) => !offered || offered.includes(id)) ?? null : readList(preferences, key, offered ?? [...value, ...ids(CODING_CLIENT_CHOICES), ...ids(COMPONENT_CHOICES), ...ids(WORKFLOW_CHOICES)]);
   return saved !== null && sameSet(saved, value.filter((id) => !offered || offered.includes(id)));
 }

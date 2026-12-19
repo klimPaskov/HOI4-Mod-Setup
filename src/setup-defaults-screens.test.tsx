@@ -5,8 +5,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentStart, Components, ImageGenerationSetup, Workflows, initialState } from "./App";
-import { COMPONENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, WORKFLOW_CHOICES, optionalComponentUniverse, workflowUniverse } from "./accounts/flowDefaults";
+import { AgentStart, CodingEnvironments, Components, ImageGenerationSetup, Workflows, initialState } from "./App";
+import { flowDefaultsPatch, COMPONENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, WORKFLOW_CHOICES, optionalComponentUniverse, workflowUniverse } from "./accounts/flowDefaults";
 import { server } from "./accounts/sync-fixture";
 import { documentationFixture } from "./documentation-fixtures";
 import { commandPermissionsStatus, detectCodingEnvironments, previewSourceManifestResult, setCommandPermissions } from "./lib/tauri";
@@ -147,6 +147,29 @@ describe("Setup defaults a later screen applies", () => {
     act(() => { fireEvent.click(screen.getByText("Agent settings")); });
     await waitFor(() => expect((screen.getByRole("checkbox", { name: "Command permissions" }) as HTMLInputElement).checked).toBe(shown));
     expect(screen.getByText(/^Default from your account settings/)).toBeInTheDocument();
+  });
+});
+
+describe("coding clients the setup package lists", () => {
+  const withClients = { ...manifest, coding_environments: [
+    { id: "claude_code", display_name: "Claude Code", default_primary: true },
+    { id: "gemini_cli", display_name: "Gemini CLI" },
+    { id: "codex", display_name: "Codex" },
+  ] } as unknown as SourceManifestPreview;
+
+  it("a client the package lists but the app never named (gemini_cli) set on device A is the main client on device B", async () => {
+    const preferences = await accountOnDeviceB({ coding_client: "gemini_cli", extra_clients: ["codex", "gemini_cli"] });
+    const patch = flowDefaultsPatch(preferences, { ...start, screen: "welcome" } as WizardState);
+    expect(patch).toMatchObject({ primaryCodingEnvironment: "gemini_cli", additionalCodingEnvironments: ["codex"], codingEnvironmentsChosen: true });
+    render(<Screen preferences={preferences} initial={{ ...start, screen: "environments", manifestPreview: withClients, primaryCodingEnvironment: "gemini_cli", additionalCodingEnvironments: ["codex"], accountDefaultKeys: ["coding_client", "extra_clients"] } as WizardState}>{(state, update) => <CodingEnvironments state={state} update={update} />}</Screen>);
+    expect(screen.getByRole("checkbox", { name: /Gemini CLI/ })).toBeChecked();
+    expect(screen.getByText(/^Default from your account settings/)).toBeInTheDocument();
+  });
+
+  it("an id the loaded manifest does not offer is dropped, and the flow's own main client takes its place", async () => {
+    const preferences = await accountOnDeviceB({ coding_client: "notepad", extra_clients: ["codex"] });
+    render(<Screen preferences={preferences} initial={{ ...start, screen: "environments", manifestPreview: withClients, primaryCodingEnvironment: "notepad", additionalCodingEnvironments: ["codex"], accountDefaultKeys: ["coding_client", "extra_clients"] } as WizardState}>{(state, update) => <><CodingEnvironments state={state} update={update} /><output aria-label="main">{state.primaryCodingEnvironment}</output></>}</Screen>);
+    await waitFor(() => expect(screen.getByLabelText("main")).toHaveTextContent("claude_code"));
   });
 });
 

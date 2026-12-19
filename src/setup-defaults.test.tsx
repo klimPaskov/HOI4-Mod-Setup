@@ -91,7 +91,7 @@ describe("Setup defaults across devices", () => {
   });
 
   it("leaves the keys a later screen applies alone, and ignores an id this flow does not offer", () => {
-    expect(flowDefaultsPatch({ coding_client: "notepad", portraits_route: "cloud" }, { ...home, accountDefaultKeys: ["components", "workflows", "imagegen_route", "agent_permissions"] })).toBeNull();
+    expect(flowDefaultsPatch({ portraits_route: "cloud" }, { ...home, accountDefaultKeys: ["components", "workflows", "imagegen_route", "agent_permissions"] })).toBeNull();
   });
 });
 

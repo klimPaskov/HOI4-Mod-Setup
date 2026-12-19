@@ -2208,7 +2208,7 @@ function PhaseRail({ state, accountPreferences, onOpenManage, openRequest, thisM
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} assistantOptions={profiles.map((profile) => ({ id: profile.id, label: assistantLabel(profile.id, profiles) }))} onOpenManage={onOpenManage} openRequest={openRequest}
-      setupDefaults={DESKTOP_SETUP_DEFAULTS}
+      setupDefaults={desktopSetupDefaults(state.manifestPreview)}
       thisComputer={isTauriRuntime() ? <UsageDataSwitch /> : undefined}
       thisMod={thisMod} />
     <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_URL} onClick={(event) => {
@@ -3738,6 +3738,12 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   const options = codingEnvironmentOptions(state.manifestPreview);
   const unavailable = state.manifestPreview?.unavailable_coding_environments ?? [];
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
+  // A client from the account that this manifest does not offer is dropped, so the state holds only offered clients.
+  useEffect(() => {
+    if (!state.manifestPreview || !(state.accountDefaultKeys ?? []).some((key) => key === "coding_client" || key === "extra_clients")) return;
+    const next = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
+    if (next.primary !== state.primaryCodingEnvironment || next.additional.join() !== state.additionalCodingEnvironments.join()) update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined });
+  }, [state.manifestPreview, state.primaryCodingEnvironment, state.additionalCodingEnvironments.join(), state.accountDefaultKeys?.join()]);
   const onComputer = new Set(state.clientsOnComputer ?? []);
   // Detection ran in the desktop app: a client missing from its result reads "not found",
   // never "not installed", because a portable copy or another folder is invisible to it.
@@ -3796,7 +3802,7 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   return <div className="stack narrow">
     <section className="panel coding-clients">
       <PanelTitle title="Coding clients" />
-      <FromAccount settingKey="coding_client" value={selection.primary} also={[{ settingKey: "extra_clients", value: selection.additional, offered: CODING_CLIENT_CHOICES.map((choice) => choice.id) }]} />
+      <FromAccount settingKey="coding_client" value={selection.primary} also={[{ settingKey: "extra_clients", value: selection.additional, offered: options.map((option) => option.id).filter((id) => id !== selection.primary) }]} />
       <p className="muted">{sharedDetail ? `Each one gets: ${sharedDetail}.` : "Each client gets the project files it reads."}</p>
       <div className="coding-environment-options" role="group" aria-label="Coding clients">
         {[...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary))).map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
@@ -4742,6 +4748,11 @@ export function Mcp({ state }: { state: WizardState }) {
 }
 
 /** The Setup defaults the desktop flow reads (src/accounts/flowDefaults.ts), with the names its screens use. */
+function desktopSetupDefaults(manifest: SourceManifestPreview | null | undefined) {
+  // The clients the loaded setup package offers, or the known five before one is loaded.
+  const clients = manifest ? codingEnvironmentOptions(manifest).map((option) => ({ id: option.id as string, label: option.label })) : CODING_CLIENT_CHOICES;
+  return DESKTOP_SETUP_DEFAULTS.map((field) => field.key === "coding_client" || field.key === "extra_clients" ? { ...field, options: clients } : field);
+}
 const DESKTOP_SETUP_DEFAULTS = [
   { key: "git_mode" as const, options: [{ id: "initialize", label: "Initialize a Git repository" }, { id: "skip", label: "Skip Git setup" }] },
   { key: "models_3d_route" as const, options: TRIPO_ROUTE_OPTIONS.map((option) => ({ id: option.id, label: option.label.replace(/\s*\(recommended\)/i, "") })) },

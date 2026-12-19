@@ -142,6 +142,11 @@ function readDataUrl(file: File): Promise<string> {
 }
 
 /** The Setup defaults this page's flow reads (src/accounts/flowDefaults.ts). Parts that only the desktop app can build are left out. */
+function webSetupDefaults(preview: SourcePreview | null) {
+  // The clients the loaded setup package offers, or the known five before one is loaded.
+  const clients = preview ? preview.coding_environments.map((environment) => ({ id: environment.id, label: environment.display_name })) : CODING_CLIENT_CHOICES;
+  return WEB_SETUP_DEFAULTS.map((field) => field.key === "coding_client" || field.key === "extra_clients" ? { ...field, options: clients } : field);
+}
 const WEB_SETUP_DEFAULTS = [
   { key: "coding_client" as const, options: CODING_CLIENT_CHOICES },
   { key: "extra_clients" as const, options: CODING_CLIENT_CHOICES, multiple: true },
@@ -1124,7 +1129,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           {/* The community links stay in the rail on every step, as on the desktop. */}
           <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
-          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={WEB_SETUP_DEFAULTS} />
+          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={webSetupDefaults(preview)} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
           <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
@@ -1383,7 +1388,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   </section>
                   <section className="panel">
                     <h2 className="panel-title">Coding clients</h2>
-                    <FromAccount settingKey="coding_client" value={primary} also={[{ settingKey: "extra_clients", value: [...additional], offered: preview.coding_environments.map((environment) => environment.id) }]} />
+                    <FromAccount settingKey="coding_client" value={primary} also={[{ settingKey: "extra_clients", value: [...additional], offered: preview.coding_environments.map((environment) => environment.id).filter((id) => id !== primary) }]} />
                     {/* One list, as on the desktop: every ticked client gets its project files, and the main client is asked only when more than one is ticked. */}
                     <div className="coding-environment-options web-client-cards" role="group" aria-label="Coding clients">
                       {preview.coding_environments.map((environment) => {
