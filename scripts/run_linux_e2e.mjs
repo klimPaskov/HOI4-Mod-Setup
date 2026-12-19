@@ -210,7 +210,12 @@ try {
     } else {
       // Newer releases list every client once, with a Main client choice when more than one is ticked.
       await session.check("checkbox", /^Claude Code/);
-      await session.check("checkbox", /^Codex\b/);
+      // Since 1.0 a client Setup did not find on this computer is asked about once. The user keeps it.
+      if (!await session.isChecked("checkbox", /^Codex\b/)) {
+        await session.run("arguments[0].click();", await session.element("checkbox", /^Codex\b/));
+        if (await session.has("button", "Use it anyway")) await session.click("button", "Use it anyway");
+        assert.equal(await session.isChecked("checkbox", /^Codex\b/), true, "Codex stays unticked after Use it anyway");
+      }
       await session.selectOption("Main client", "claude_code");
     }
     await record("coding-environments");

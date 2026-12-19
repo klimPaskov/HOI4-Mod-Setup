@@ -149,7 +149,7 @@ export interface CodingEnvironmentSelection {
 
 export type WorkflowState = "not_selected" | "selected_pending" | "ready" | "incomplete" | "planned_unavailable" | "unsupported_platform";
 
-export type PortraitProviderId = "cloud" | "local" | "runpod" | "disabled";
+export type PortraitProviderId = "local" | "runpod" | "disabled";
 export type PortraitProviderStatus = "not_selected" | "ready" | "needs_authorization" | "needs_subscription" | "needs_huggingface_access" | "needs_models" | "needs_workflow_install" | "needs_hardware" | "needs_runpod" | "unreachable" | "temporarily_unavailable";
 
 export interface PortraitPipelineState {
@@ -165,6 +165,8 @@ export interface PortraitPipelineState {
   runpodUrl: string;
   runpodWorkspace: string;
   mcpRegistered: boolean;
+  /** The retired Comfy Cloud route was dropped and the shared portrait files are kept until the user chooses. */
+  portraitsKeptFromRetiredCloud?: boolean;
 }
 
 export type StatusTone = "pass" | "review" | "block" | "info" | "muted";
@@ -455,6 +457,13 @@ export interface ReadinessReport {
 export interface OpenInCodexResult {
   opened: boolean;
   message: string;
+}
+
+/** What the one-click agent start reports. A problem names what is wrong and a fix the screen offers. */
+export interface AgentStartResult extends OpenInCodexResult {
+  problem?: "not_found" | "not_signed_in" | "misconfigured" | "needs_update";
+  fix?: "install" | "sign_in" | "repair";
+  install_url?: string;
 }
 
 /** How the agent reaches Tripo: its MCP server (default) or the website. */
@@ -866,6 +875,8 @@ export interface WizardState {
   clientsOnComputer?: CodingEnvironmentId[];
   /** True once the user picks clients, so detection never overrides a choice. */
   codingEnvironmentsChosen?: boolean;
+  /** Clients the user confirmed to use although they were not found, so the question is not asked again. */
+  confirmedMissingClients?: CodingEnvironmentId[];
   selectedComponents: string[];
   components: ComponentRow[];
   meshSelected: boolean;

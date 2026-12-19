@@ -457,7 +457,8 @@ pub fn validate_plan(plan: &InstallationPlan) -> Result<(), AppError> {
                 && operation.result_sha256.is_some()
                 && operation.result_sha256 == operation.source_sha256
                 && operation.rollback == RollbackAction::RestoreBackup
-                && crate::coding_environment::is_native_mcp_config_path(&operation.destination))
+                && (crate::coding_environment::is_native_mcp_config_path(&operation.destination)
+                    || is_managed_gitignore(&operation.destination, &operation.component_id)))
         {
             return Err(AppError::Transaction(format!(
                 "client MCP route removal is not bound to an unchanged merged file: {}",
@@ -3175,7 +3176,19 @@ fn validate_prepared_files(
                 operation.destination
             )));
         }
-        if operation.resolution.as_deref() == Some(MCP_ROUTE_REMOVAL) {
+        if operation.resolution.as_deref() == Some(MCP_ROUTE_REMOVAL)
+            && is_managed_gitignore(&operation.destination, &operation.component_id)
+        {
+            let still_managed = std::str::from_utf8(&prepared.bytes).map_or(true, |text| {
+                hoi4_setup_core::project_files::strip_managed_gitignore(text).is_some()
+            });
+            if still_managed {
+                return Err(AppError::Transaction(format!(
+                    "gitignore removal does not remove the managed rules: {}",
+                    operation.destination
+                )));
+            }
+        } else if operation.resolution.as_deref() == Some(MCP_ROUTE_REMOVAL) {
             let still_routed =
                 crate::coding_environment::config_format_for_path(&operation.destination)
                     .map(|format| crate::native_mcp::declares_route(format, &prepared.bytes));
@@ -6270,7 +6283,16 @@ fn build_lock(
                     source_revision: plan.source.resolved_revision.clone(),
                     source_sha256: source_sha256.clone(),
                     source_size: operation.source_size.or(Some(prepared.bytes.len() as u64)),
-                    base_sha256: operation.base_sha256.clone(),
+                    // A fresh install has no earlier version, so the bytes it
+                    // writes are the base of the first three-way merge. An
+                    // update records the version it replaced.
+                    base_sha256: operation.base_sha256.clone().or_else(|| {
+                        Some(if merged_over_source {
+                            source_sha256.clone()
+                        } else {
+                            prepared.expected_sha256.clone()
+                        })
+                    }),
                     installed_sha256: if merged_over_source {
                         source_sha256.clone()
                     } else {
@@ -9179,6 +9201,18 @@ pub fn installer_mcp_server_ids(lock: &InstallationLock) -> Vec<String> {
         // exists is still Setup's to remove.
         other => ids.extend(crate::live_testing::retired_server_id(other).map(String::from)),
     }
+    // The route the retired Comfy Cloud portrait provider registered. It is
+    // Setup's to remove only when the lock records that provider.
+    if lock.components.iter().any(|component| {
+        component.id == hoi4_setup_core::portrait::RETIRED_COMPONENT
+            || component.id.ends_with(".portrait_cloud_skill")
+    }) || lock
+        .portrait_pipeline
+        .as_ref()
+        .is_some_and(|portrait| portrait.provider == hoi4_setup_core::portrait::RETIRED_PROVIDER)
+    {
+        ids.push(hoi4_setup_core::portrait::RETIRED_SERVER_ID.into());
+    }
     // The 3D workflow's Tripo MCP route. The client keeps its own sign-in.
     if lock
         .components
@@ -9214,8 +9248,13 @@ fn reverse_mcp_route(
         || file.preserved_local
         || file.ownership != Ownership::Merged
         || current_sha256 != Some(file.installed_sha256.as_str())
-        || !crate::coding_environment::is_native_mcp_config_path(&file.path)
     {
+        return Ok(None);
+    }
+    if is_managed_gitignore(&file.path, &file.component_id) {
+        return reverse_gitignore(project_root, file);
+    }
+    if !crate::coding_environment::is_native_mcp_config_path(&file.path) {
         return Ok(None);
     }
     let Some(format) = crate::coding_environment::config_format_for_path(&file.path) else {
@@ -9246,6 +9285,50 @@ fn reverse_mcp_route(
     } else {
         McpRouteReversal::Release
     }))
+}
+
+/// Whether this is the project `.gitignore` that Setup merged its rules into.
+fn is_managed_gitignore(path: &str, component_id: &str) -> bool {
+    component_id == "git.ignore" && path == ".gitignore"
+}
+
+/// Take back only Setup's own rules from an unchanged `.gitignore`: delete the
+/// file when Setup created it and nothing else is in it, otherwise rewrite it
+/// without the managed block, keeping every rule the user wrote.
+fn reverse_gitignore(
+    project_root: &Path,
+    file: &LockedFile,
+) -> Result<Option<McpRouteReversal>, AppError> {
+    let Ok(bytes) = read_native_mcp_file(project_root, &file.path) else {
+        return Ok(None);
+    };
+    if sha256_bytes(&bytes) != file.installed_sha256 {
+        return Ok(None);
+    }
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return Ok(None);
+    };
+    Ok(Some(
+        match hoi4_setup_core::project_files::strip_managed_gitignore(text) {
+            None => McpRouteReversal::Release,
+            Some(rest) if rest.trim().is_empty() && file.installer_created => {
+                McpRouteReversal::Delete
+            }
+            Some(rest) => McpRouteReversal::Rewrite(rest.into_bytes()),
+        },
+    ))
+}
+
+/// Whether removing this locked file deletes all of it. A managed or generated
+/// file the user left alone goes. A merged file goes only when Setup created it
+/// and it still holds exactly the bytes Setup wrote, so nothing of the user's
+/// is in it. A merged file the user had before Setup, or one they edited,
+/// needs its own reversal or a decision.
+fn removal_deletes_whole_file(file: &LockedFile, unchanged: bool) -> bool {
+    if file.preserved_local || file.ownership == Ownership::External {
+        return false;
+    }
+    file.ownership != Ownership::Merged || (unchanged && file.installer_created && !file.external)
 }
 
 fn mcp_route_reversal_operation(
@@ -9301,6 +9384,30 @@ pub fn prepare_mcp_route_removal(
             operation.destination
         ))
     };
+    if is_managed_gitignore(&operation.destination, &operation.component_id)
+        && operation.resolution.as_deref() == Some(MCP_ROUTE_REMOVAL)
+        && operation.action == OperationAction::Replace
+        && !operation.external
+    {
+        let bytes = read_native_mcp_file(project_root, &operation.destination)?;
+        if operation.local_sha256.as_deref() != Some(sha256_bytes(&bytes).as_str()) {
+            return Err(changed());
+        }
+        let text = std::str::from_utf8(&bytes).map_err(|_| changed())?;
+        let result = hoi4_setup_core::project_files::strip_managed_gitignore(text)
+            .ok_or_else(changed)?
+            .into_bytes();
+        let expected_sha256 = sha256_bytes(&result);
+        if operation.result_sha256.as_deref() != Some(expected_sha256.as_str()) {
+            return Err(changed());
+        }
+        return Ok(PreparedFile {
+            operation_id: operation.id.clone(),
+            destination: operation.destination.clone(),
+            bytes: result,
+            expected_sha256,
+        });
+    }
     let format = crate::coding_environment::config_format_for_path(&operation.destination)
         .filter(|_| {
             operation.resolution.as_deref() == Some(MCP_ROUTE_REMOVAL)
@@ -9427,8 +9534,7 @@ pub fn managed_removal_operations(
             });
             continue;
         }
-        let reversible = !file.preserved_local
-            && !matches!(file.ownership, Ownership::Merged | Ownership::External);
+        let reversible = removal_deletes_whole_file(file, unchanged);
         operations.push(PlanOperation {
             id,
             component_id: file.component_id.clone(),
@@ -9680,8 +9786,7 @@ pub fn update_operations(
             continue;
         }
         let unchanged = local_sha256.as_deref() == Some(file.installed_sha256.as_str());
-        let removable = !file.preserved_local
-            && !matches!(file.ownership, Ownership::Merged | Ownership::External);
+        let removable = removal_deletes_whole_file(file, unchanged);
         operations.push(PlanOperation {
             id: format!("update-obsolete-{index:05}"),
             component_id: file.component_id.clone(),
@@ -10500,6 +10605,191 @@ my tweak
     }
 
     #[test]
+    fn an_update_removes_only_what_the_retired_comfy_cloud_route_installed() {
+        let project = tempdir().unwrap();
+        let skill_paths = [
+            (
+                "workflow.portraits.cloud",
+                ".claude/skills/hoi4-comfyui-cloud/SKILL.md",
+            ),
+            (
+                "runtime.codex.portrait_cloud_skill",
+                ".agents/skills/hoi4-comfyui-cloud/SKILL.md",
+            ),
+            (
+                "runtime.qwen.portrait_cloud_skill",
+                ".qwen/skills/hoi4-comfyui-cloud/SKILL.md",
+            ),
+        ];
+        let mut lock: InstallationLock = serde_json::from_str(include_str!(
+            "../../docs/examples/installation-lock.example.json"
+        ))
+        .unwrap();
+        let template = lock.files[0].clone();
+        let mut files = Vec::new();
+        let mut components = Vec::new();
+        let write = |path: &str, bytes: &[u8]| {
+            let full = project.path().join(path);
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, bytes).unwrap();
+        };
+        for (component, path) in skill_paths {
+            // The Qwen copy was edited by the user.
+            let installed = b"cloud skill";
+            write(
+                path,
+                if component.contains("qwen") {
+                    b"edited by the user"
+                } else {
+                    installed
+                },
+            );
+            let mut file = template.clone();
+            file.component_id = component.into();
+            file.path = path.into();
+            file.source_path = path.into();
+            file.ownership = Ownership::Managed;
+            file.installer_created = true;
+            file.preserved_local = false;
+            file.external = false;
+            file.installed_sha256 = sha256_bytes(installed);
+            file.source_sha256 = sha256_bytes(installed);
+            file.installed_size = Some(installed.len() as u64);
+            files.push(file);
+            components.push(component);
+        }
+        // A skill of the user's own route, kept as it is.
+        let local_path = ".claude/skills/hoi4-comfyui-local/SKILL.md";
+        write(local_path, b"local skill");
+        let mut local = template.clone();
+        local.component_id = "workflow.portraits.local".into();
+        local.path = local_path.into();
+        local.source_path = local_path.into();
+        local.ownership = Ownership::Managed;
+        local.installer_created = true;
+        local.preserved_local = false;
+        local.external = false;
+        local.installed_sha256 = sha256_bytes(b"local skill");
+        local.source_sha256 = sha256_bytes(b"local skill");
+        local.installed_size = Some(11);
+        files.push(local.clone());
+        // The merged client file holds the cloud route and a user server.
+        let mcp = br#"{"mcpServers":{"comfy_cloud_portraits":{"url":"https://cloud.comfy.org/mcp"},"my_own_tool":{"command":"mine"}}}"#;
+        write(".mcp.json", mcp);
+        let mut merged = template.clone();
+        merged.component_id = "workflow.portraits.cloud".into();
+        merged.path = ".mcp.json".into();
+        merged.source_path = ".mcp.json".into();
+        merged.ownership = Ownership::Merged;
+        merged.installer_created = false;
+        merged.preserved_local = false;
+        merged.external = false;
+        merged.installed_sha256 = sha256_bytes(mcp);
+        merged.source_sha256 = sha256_bytes(mcp);
+        merged.installed_size = Some(mcp.len() as u64);
+        files.push(merged);
+        lock.files = files;
+        lock.components = components
+            .iter()
+            .map(|id| LockComponent {
+                id: (*id).into(),
+                version: None,
+                state: "ready".into(),
+                source_revision: None,
+                validation: None,
+            })
+            .collect();
+        lock.live_testing = None;
+
+        // The shared portrait components stay installed and are shipped again.
+        let mut incoming = vec![local];
+        for (component, path) in [
+            (
+                "workflow.portraits.core",
+                ".claude/skills/hoi4-portrait-production/SKILL.md",
+            ),
+            (
+                "workflow.portraits.subagent",
+                ".claude/agents/hoi4-portrait-creator.md",
+            ),
+            ("workflow.portraits.config", ".codex/portrait_pipeline.toml"),
+            (
+                "workflow.portraits.router",
+                ".claude/skills/hoi4-comfyui/SKILL.md",
+            ),
+        ] {
+            write(path, b"shared");
+            let mut shared = template.clone();
+            shared.component_id = component.into();
+            shared.path = path.into();
+            shared.source_path = path.into();
+            shared.ownership = Ownership::Managed;
+            shared.installer_created = true;
+            shared.preserved_local = false;
+            shared.external = false;
+            shared.installed_sha256 = sha256_bytes(b"shared");
+            shared.source_sha256 = sha256_bytes(b"shared");
+            shared.installed_size = Some(6);
+            lock.files.push(shared.clone());
+            incoming.push(shared);
+        }
+        // The new plan no longer ships the cloud files nor the merged file.
+        let operations = update_operations(&lock, &incoming, project.path()).unwrap();
+        for component in [
+            "workflow.portraits.core",
+            "workflow.portraits.subagent",
+            "workflow.portraits.config",
+            "workflow.portraits.router",
+        ] {
+            assert!(
+                !operations
+                    .iter()
+                    .any(|operation| operation.component_id == component
+                        && operation.action == OperationAction::DeleteManaged),
+                "{component} must stay"
+            );
+        }
+        let by_path = |path: &str| {
+            operations
+                .iter()
+                .find(|operation| {
+                    operation.destination == path && operation.id.contains("obsolete")
+                })
+                .unwrap_or_else(|| panic!("no removal for {path}"))
+        };
+        for path in [skill_paths[0].1, skill_paths[1].1] {
+            assert_eq!(
+                by_path(path).action,
+                OperationAction::DeleteManaged,
+                "{path}"
+            );
+        }
+        // The edited copy follows the normal edited-file rule.
+        let edited = by_path(skill_paths[2].1);
+        assert_eq!(edited.action, OperationAction::Skip);
+        assert_eq!(edited.resolution.as_deref(), Some("obsolete_review"));
+        // The user's own server stays, only the cloud entry goes.
+        let mcp_operation = by_path(".mcp.json");
+        assert_eq!(mcp_operation.action, OperationAction::Replace);
+        assert_eq!(mcp_operation.resolution.as_deref(), Some(MCP_ROUTE_REMOVAL));
+        let prepared = prepare_mcp_route_removal(
+            project.path(),
+            mcp_operation,
+            &installer_mcp_server_ids(&lock),
+        )
+        .unwrap();
+        let rewritten = String::from_utf8(prepared.bytes).unwrap();
+        assert!(rewritten.contains("my_own_tool"));
+        assert!(!rewritten.contains("comfy_cloud_portraits"));
+        // Nothing of the local route is touched.
+        assert!(!operations
+            .iter()
+            .any(|operation| operation.destination == local_path
+                && operation.action != OperationAction::Skip
+                && operation.action != OperationAction::Replace));
+    }
+
+    #[test]
     fn an_update_keeps_the_content_of_replaced_generated_files_for_repair() {
         let project = tempdir().unwrap();
         let predecessor: InstallationLock = serde_json::from_str(include_str!(
@@ -11173,6 +11463,8 @@ my tweak
 
             // A removal never reverses an image-generation client route; the
             // image planner regenerates it for the clients that stay selected.
+            // A file Setup created and nobody touched is Setup's whole, so it
+            // is deleted. One that existed before Setup still asks.
             let only_route = mcp_route_bytes(format, false);
             write_project_file(root, path, &only_route);
             lock.files = vec![mcp_locked_file(
@@ -11182,6 +11474,9 @@ my tweak
                 true,
                 &revision,
             )];
+            let operation = managed_removal_operations(&lock, root).unwrap().remove(0);
+            assert_eq!(operation.action, OperationAction::DeleteManaged, "{path}");
+            lock.files[0].installer_created = false;
             let operation = managed_removal_operations(&lock, root).unwrap().remove(0);
             assert_eq!(operation.action, OperationAction::Skip, "{path}");
             assert_eq!(
@@ -13527,6 +13822,102 @@ description: Example skill.
         assert!(!project.path().join("AGENTS.md").exists());
     }
 
+    fn merged_gitignore_lock(
+        project: &Path,
+        content: &str,
+        installer_created: bool,
+    ) -> InstallationLock {
+        let mut lock: InstallationLock = serde_json::from_str(include_str!(
+            "../../docs/examples/installation-lock.example.json"
+        ))
+        .unwrap();
+        let mut file = lock.files[0].clone();
+        file.path = ".gitignore".into();
+        file.component_id = "git.ignore".into();
+        file.external = false;
+        file.preserved_local = false;
+        file.ownership = Ownership::Merged;
+        file.installer_created = installer_created;
+        file.base_sha256 = None;
+        file.installed_sha256 = sha256_bytes(content.as_bytes());
+        lock.files = vec![file];
+        fs::write(project.join(".gitignore"), content).unwrap();
+        lock
+    }
+
+    /// Removing the setup asked about an untouched `.gitignore`: a merged file
+    /// always became a "reverse merge required" review, with no original and a
+    /// binary-looking current side. The setup now takes back only its own rules.
+    #[test]
+    fn removal_takes_back_only_the_managed_gitignore_rules_without_a_question() {
+        // Setup created the file: it is deleted.
+        let project = tempdir().unwrap();
+        let created = hoi4_setup_core::project_files::merge_gitignore(None);
+        let lock = merged_gitignore_lock(project.path(), &created, true);
+        let operations = managed_removal_operations(&lock, project.path()).unwrap();
+        assert_eq!(operations[0].action, OperationAction::DeleteManaged);
+        assert_eq!(operations[0].local_state, LocalState::Unmodified);
+        assert_ne!(
+            operations[0].resolution.as_deref(),
+            Some("reverse_merge_required")
+        );
+
+        // The user had rules of their own: only the managed block goes.
+        let project = tempdir().unwrap();
+        let merged = hoi4_setup_core::project_files::merge_gitignore(Some("*.tmp\nsecret/\n"));
+        let lock = merged_gitignore_lock(project.path(), &merged, false);
+        let operations = managed_removal_operations(&lock, project.path()).unwrap();
+        let operation = &operations[0];
+        assert_eq!(operation.action, OperationAction::Replace);
+        assert_eq!(operation.resolution.as_deref(), Some(MCP_ROUTE_REMOVAL));
+        assert_eq!(operation.local_state, LocalState::Unmodified);
+        let prepared = prepare_mcp_route_removal(project.path(), operation, &[]).unwrap();
+        assert_eq!(prepared.bytes, b"*.tmp\nsecret/\n");
+        assert!(operation_releases_mcp_file(operation));
+
+        // An edited file still asks.
+        fs::write(project.path().join(".gitignore"), "edited\n").unwrap();
+        let operations = managed_removal_operations(&lock, project.path()).unwrap();
+        assert_eq!(operations[0].action, OperationAction::Skip);
+        assert_eq!(
+            operations[0].resolution.as_deref(),
+            Some("keep_user_modification")
+        );
+    }
+
+    /// A fresh install records the bytes it wrote as the base, as an update does.
+    #[test]
+    fn a_fresh_install_records_a_base_for_every_written_file() {
+        let project = tempdir().unwrap();
+        let app = tempdir().unwrap();
+        let plan = ready_plan(project.path());
+        let prepared = vec![PreparedFile {
+            operation_id: "op-1".into(),
+            destination: "AGENTS.md".into(),
+            bytes: b"safe".to_vec(),
+            expected_sha256: sha256_bytes(b"safe"),
+        }];
+        let (_, lock) = run_test_transaction(
+            project.path(),
+            &plan,
+            &prepared,
+            &TransactionOptions {
+                app_data_root: Some(app.path().into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(!lock.files.is_empty());
+        for file in &lock.files {
+            assert_eq!(
+                file.base_sha256.as_deref(),
+                Some(file.installed_sha256.as_str()),
+                "{}",
+                file.path
+            );
+        }
+    }
+
     #[test]
     fn managed_removal_keeps_the_mods_own_files_and_stops_managing_them() {
         let project = tempdir().unwrap();
@@ -15053,7 +15444,7 @@ description: Example skill.
     }
 
     #[test]
-    fn merged_ownership_survives_a_replace_and_stays_non_removable() {
+    fn merged_ownership_survives_a_replace_and_only_a_setup_created_file_is_removed() {
         let project = tempdir().unwrap();
         let app = tempdir().unwrap();
         let mut first_plan = ready_plan(project.path());
@@ -15113,8 +15504,17 @@ description: Example skill.
             .find(|file| file.path == "AGENTS.md")
             .unwrap();
         assert_eq!(merged.ownership, Ownership::Merged);
+        // Setup created the file and it is untouched, so removal deletes it
+        // without a question. A merged file the user had first still asks.
+        assert!(merged.installer_created);
         assert_eq!(
             managed_removal_operations(&second_lock, project.path()).unwrap()[0].action,
+            OperationAction::DeleteManaged
+        );
+        let mut user_first = second_lock.clone();
+        user_first.files[0].installer_created = false;
+        assert_eq!(
+            managed_removal_operations(&user_first, project.path()).unwrap()[0].action,
             OperationAction::Skip
         );
     }
@@ -15908,11 +16308,28 @@ description: Example skill.
             local_modifications: vec![],
             rollback_records: vec![],
         };
+        // A merged file the user had before Setup, with no managed block to
+        // find, is still a question.
         let operations = managed_removal_operations(&lock, project.path()).unwrap();
         assert_eq!(operations[0].action, OperationAction::Skip);
         assert_eq!(
             operations[0].resolution.as_deref(),
             Some("reverse_merge_required")
+        );
+        // The same file, created by Setup and still untouched, is all Setup's
+        // and goes without a question.
+        let mut created = lock.clone();
+        created.files[0].installer_created = true;
+        let operations = managed_removal_operations(&created, project.path()).unwrap();
+        assert_eq!(operations[0].action, OperationAction::DeleteManaged);
+        assert_eq!(operations[0].resolution.as_deref(), Some("managed_remove"));
+        // Edited since Setup wrote it: the user decides.
+        fs::write(project.path().join("config.toml"), b"value = 2\n").unwrap();
+        let operations = managed_removal_operations(&created, project.path()).unwrap();
+        assert_eq!(operations[0].action, OperationAction::Skip);
+        assert_eq!(
+            operations[0].resolution.as_deref(),
+            Some("keep_user_modification")
         );
     }
 

@@ -5,6 +5,7 @@
 
 pub mod accelerator;
 pub mod account_cli;
+pub mod agent_launch;
 pub mod agent_setup;
 pub mod ai;
 pub mod claude_code;

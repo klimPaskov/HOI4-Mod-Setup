@@ -273,7 +273,7 @@ remains usable and no unsupported command is invented.
 
 > Claude Code could not be opened. Check its installation or open the project folder manually.
 
-**Cause:** The app could not start your primary coding client for the prepared folder. For Claude Code, the app starts `claude` in a new terminal window in the project folder; other clients are opened manually.
+**Cause:** The app could not start your primary coding client for the prepared folder. For Claude Code and Codex, the app starts the client in a new terminal window in the project folder with a short first message, on Windows, macOS and Linux. Other clients are opened manually. A client reported as "not found on this computer" may still be installed somewhere Setup cannot see: use its official install page, choose "Use it anyway", or choose Check again after installing.
 
 **Fix:** Open a terminal in the mod's **Project folder** and run `claude`, or open the folder in your client.
 For Codex, **Open in Codex** stays disabled until the Codex configuration component is installed and the readiness checks pass.

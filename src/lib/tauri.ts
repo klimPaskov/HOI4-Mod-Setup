@@ -1,6 +1,6 @@
 import { findingDisplayValue, findingLabel } from "../findings";
 import type { AcceleratorStatus, AgentSetupResult, SetupRequirement, TripoMcpCheck, TripoRoute } from "../types";
-import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult } from "../types";
+import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult, AgentStartResult } from "../types";
 
 interface RawScanFinding {
   id: string;
@@ -155,7 +155,10 @@ interface TauriCommandMap {
   resume_installation: { args: { projectRoot: string; transactionId: string }; result: TransactionJournal };
   discard_installation_staging: { args: { projectRoot: string; transactionId: string }; result: TransactionJournal };
   open_in_codex: { args: { projectRoot: string }; result: OpenInCodexResult };
-  open_in_coding_environment: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: OpenInCodexResult };
+  open_in_coding_environment: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: AgentStartResult };
+  command_permissions_status: { args: { projectRoot: string }; result: boolean };
+  set_command_permissions: { args: { projectRoot: string; enabled: boolean }; result: boolean };
+  agent_features: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: string[] };
   git_online_prepare: { args: { projectRoot: string; action: Exclude<GitOnlineAction, "none">; remoteName: string; repository: string; branch: string }; result: GitOnlinePlan };
   git_online_action: { args: { projectRoot: string; planId: string; confirmed: boolean; transactionId?: string | null }; result: GitOnlineResult };
 }
@@ -835,8 +838,22 @@ export async function openInCodex(projectRoot: string): Promise<OpenInCodexResul
   return invokeCommand("open_in_codex", { projectRoot });
 }
 
-export async function openInCodingEnvironment(projectRoot: string, environment: CodingEnvironmentId): Promise<OpenInCodexResult | null> {
+export async function openInCodingEnvironment(projectRoot: string, environment: CodingEnvironmentId): Promise<AgentStartResult | null> {
   return invokeCommand("open_in_coding_environment", { projectRoot, environment });
+}
+
+/** Whether the agent runs commands without asking each time in this mod (the default). */
+export async function commandPermissionsStatus(projectRoot: string): Promise<boolean | null> {
+  return invokeCommand("command_permissions_status", { projectRoot });
+}
+
+export async function setCommandPermissions(projectRoot: string, enabled: boolean): Promise<boolean | null> {
+  return invokeCommand("set_command_permissions", { projectRoot, enabled });
+}
+
+/** The agent features that are on in this mod, in plain words. */
+export async function agentFeatures(projectRoot: string, environment: CodingEnvironmentId): Promise<string[] | null> {
+  return invokeCommand("agent_features", { projectRoot, environment });
 }
 
 export async function prepareGitOnlineAction(args: TauriCommandMap["git_online_prepare"]["args"]): Promise<CommandResult<GitOnlinePlan>> {

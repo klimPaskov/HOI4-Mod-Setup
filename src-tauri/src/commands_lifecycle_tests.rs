@@ -141,7 +141,7 @@ mod offline_lifecycle {
                 json!(["workflow.3d", "workflow.super_events"])
             },
             "liveTesting": {"provider": if Platform::current() == Platform::Windows { "hoi4_live_tools" } else { "none" }},
-            "portraitPipeline": test_portrait_config("cloud", true),
+            "portraitPipeline": test_portrait_config("local", true),
             "folderProfile": ["events", "common", "localisation/english", "gfx", "interface", "docs"],
             "conventions": {"agents_profile": "default", "localisation_convention": "english", "documentation_convention": "markdown"},
             "identity": {"displayName": "Atlantis Rising", "projectId": "atlantis_rising", "author": "Fixture",
@@ -886,17 +886,26 @@ mod offline_lifecycle {
         eprintln!("offline: building fresh all-component plan");
         let (mut plan, prepared) = build_plan(&state).unwrap();
         assert!(!root.exists(), "planning must leave the new root absent");
-        for id in [
+        // Since PR 275, HOI4 Live Tools is the one live testing choice and it is
+        // offered on Windows only, so Linux and macOS select no live component.
+        let mut expected = vec![
             "mcp.hoi4_agent_tools",
             "workflow.3d",
             "workflow.super_events",
-            "workflow.portraits.cloud",
-            if Platform::current() == Platform::Windows {
-                "workflow.live_tools"
-            } else {
-                "workflow.live_testing"
-            },
-        ] {
+            "workflow.portraits.local",
+        ];
+        if Platform::current() == Platform::Windows {
+            expected.push("workflow.live_tools");
+        } else {
+            assert!(
+                !plan
+                    .selected_components
+                    .iter()
+                    .any(|selected| selected.starts_with("workflow.live_")),
+                "no live testing component is selected off Windows"
+            );
+        }
+        for id in expected {
             assert!(
                 plan.selected_components
                     .iter()
@@ -908,14 +917,9 @@ mod offline_lifecycle {
         let (journal, lock) = apply(&root, &mut plan, &prepared, app.path());
         assert_eq!(journal.state, "completed");
         assert_eq!(lock.primary_coding_environment, "claude_code");
-        assert_eq!(
-            lock.optional_workflows["workflow.3d"].state,
-            if Platform::current() == Platform::Windows {
-                "incomplete"
-            } else {
-                "unsupported_platform"
-            }
-        );
+        // The kit offers the 3D workflow on Windows, macOS and Linux. With no
+        // Blender on the test machine it is installed but incomplete everywhere.
+        assert_eq!(lock.optional_workflows["workflow.3d"].state, "incomplete");
         if Platform::current() == Platform::Windows {
             assert_eq!(
                 lock.optional_workflows["workflow.live_tools"].state,
@@ -1057,6 +1061,14 @@ mod offline_lifecycle {
             crate::source::parse_manifest(bytes, Some("7e50711580a3fa377f1acb834bb19a51128eacd2"))
                 .unwrap();
         assert_eq!(manifest.schema_version, "2.0.0");
+        // This manifest still lists Comfy Cloud portraits. It is read and the
+        // retired component is ignored.
+        assert!(include_str!("../../docs/fixtures/v0.3.5-manifest.json")
+            .contains("workflow.portraits.cloud"));
+        assert!(!manifest
+            .components
+            .iter()
+            .any(|component| component.id == "workflow.portraits.cloud"));
         assert!(manifest
             .components
             .iter()

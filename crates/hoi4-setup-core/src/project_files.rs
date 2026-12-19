@@ -34,6 +34,23 @@ pub fn merge_gitignore(existing: Option<&str>) -> String {
     }
 }
 
+/// The `.gitignore` without the setup's managed block, keeping every rule the
+/// user wrote. `None` when the text holds no complete managed block.
+pub fn strip_managed_gitignore(existing: &str) -> Option<String> {
+    const BEGIN: &str = "# BEGIN HOI4 Mod Setup managed rules";
+    const END: &str = "# END HOI4 Mod Setup managed rules";
+    let start = existing.find(BEGIN)?;
+    let end = start + existing[start..].find(END)? + END.len();
+    let before = existing[..start].trim_end();
+    let after = existing[end..].trim_start();
+    Some(match (before.is_empty(), after.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => format!("{before}\n"),
+        (true, false) => after.to_string(),
+        (false, false) => format!("{before}\n\n{after}"),
+    })
+}
+
 pub fn project_readme(identity: &ProjectIdentity, description: &str) -> Result<String, AppError> {
     if description.len() > 32 * 1024 || description.contains('\0') {
         return Err(AppError::InvalidInput(
