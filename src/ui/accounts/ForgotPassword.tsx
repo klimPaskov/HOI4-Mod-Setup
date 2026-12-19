@@ -36,12 +36,12 @@ export function ForgotPassword({ onHaveCode, onBack }: ForgotPasswordProps) {
     else setOutcome({ kind: "error", message: describeError(result.error) });
   });
   const sent = outcome.kind === "sent";
+  // Once the email is sent, the screen is the sent state: what happened and the next step, no form to fill again.
   return <div className="account-screen">
-    <h1>{copy.title}</h1>
-    <p className="muted">{copy.supporting}</p>
+    <h1>{sent ? copy.sentHeading : copy.title}</h1>
+    <p className="muted">{sent ? copy.sentTo(email.trim()) : copy.supporting}</p>
     <form className="account-form" onSubmit={submit} noValidate>
-      <TextField label={ACCOUNT_COPY.email} type="email" autoComplete="email" value={email} onChange={setEmail} error={touched ? requiredError(email) : null} />
-      {sent && <AccountMessage tone="success" heading={copy.sentHeading}>{copy.sent}</AccountMessage>}
+      {!sent && <TextField label={ACCOUNT_COPY.email} type="email" autoComplete="email" value={email} onChange={setEmail} error={touched ? requiredError(email) : null} />}
       {outcome.kind === "unavailable" && <AccountMessage tone="warning" heading={copy.unavailable} compact />}
       {outcome.kind === "error" && <AccountMessage tone="error" heading={outcome.message} compact />}
       {/* After the email went out, entering its code is the next step, and sending again waits a little. */}

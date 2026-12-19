@@ -67,7 +67,7 @@ describe("Register", () => {
     type("Email address", "me@example.test");
     type("Password", "secret-secret");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByRole("heading", { name: "Account created, you are signed in" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your account is ready" })).toBeInTheDocument();
     expect(done).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(done).toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe("Register", () => {
     type("Password", "secret-secret");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
-    expect(screen.queryByText("Account created, you are signed in")).toBeNull();
+    expect(screen.queryByText("Your account is ready")).toBeNull();
   });
 });
 

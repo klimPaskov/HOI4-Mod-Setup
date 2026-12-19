@@ -40,7 +40,7 @@ export function Register({ onDone, onSignIn }: RegisterProps) {
   if (mailSent) {
     return <div className="account-screen">
       <h1>{copy.created}</h1>
-      <p className="muted">{copy.checkMailBody}</p>
+      <p className="muted">{copy.createdSignedIn} {copy.checkMailBody}</p>
       <div className="button-row account-full"><button type="button" className="button primary" onClick={() => onDone?.()}>{copy.continue}</button></div>
     </div>;
   }

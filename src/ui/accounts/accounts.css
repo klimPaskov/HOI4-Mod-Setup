@@ -116,3 +116,4 @@
 /* The component list is a plain line: no divider from the global details style. */
 .sync-version .sync-list { border-top: 0; }
 @media (max-width: 640px) { .sync-choices { gap: var(--space-4, 16px); } }
+.account-screen .button-row.account-stack > .button { margin: 0; width: 100%; }

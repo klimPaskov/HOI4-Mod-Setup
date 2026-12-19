@@ -29,9 +29,9 @@ export const accountScenes: AccountScene[] = [
   { id: "account-register", kind: "signed-out", links: ["Create an account"], expect: "Use at least 10 characters." },
   { id: "account-register-password-too-short", kind: "signed-out", links: ["Create an account"], fill: register("new@example.com", "short"), submit: "Create account", expect: "This password is too short. Use at least 10 characters." },
   { id: "account-register-email-used", kind: "signed-out", links: ["Create an account"], fill: register("taken@example.com", "a-long-password"), submit: "Create account", expect: "An account with this email address already exists." },
-  { id: "account-register-created", kind: "signed-out", links: ["Create an account"], fill: register("new@example.com", "a-long-password"), submit: "Create account", expect: "Account created, you are signed in" },
+  { id: "account-register-created", kind: "signed-out", links: ["Create an account"], fill: register("new@example.com", "a-long-password"), submit: "Create account", expect: "Your account is ready" },
   { id: "account-forgot-password", kind: "signed-out", links: ["Forgot your password?"], expect: "Reset your password" },
-  { id: "account-reset-sent", kind: "signed-out", links: ["Forgot your password?"], fill: { "Email address": "modder@example.com" }, submit: "Email me a reset link", expect: "an email with a reset link" },
+  { id: "account-reset-sent", kind: "signed-out", links: ["Forgot your password?"], fill: { "Email address": "modder@example.com" }, submit: "Email me a reset link", expect: "Check your email" },
   { id: "account-signed-in", kind: "signed-in", expect: "Your account" },
   // The project the open screen edits is queued too, so the count is 1 or more.
   { id: "account-sync-offline", kind: "offline", expect: /Offline\. \d+ (change waits|changes wait) to be sent\./ },
