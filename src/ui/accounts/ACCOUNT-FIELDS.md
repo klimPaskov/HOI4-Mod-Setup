@@ -30,24 +30,29 @@ Every field shows its save state (Saving, Saved, Saved here and syncs when you a
 |---|---|---|---|---|
 | Display name | Display name | `display_name` (PATCH /account/profile) | Up to 80 characters. Leave it empty to use the first part of your email address. | built |
 | Avatar colour | Avatar colour | `avatar_color`, one of red, orange, amber, green, teal, blue, indigo, purple, pink, slate, or null for Automatic | Automatic picks a colour from your account, the same on every device. | built |
-| Profile picture | Profile picture | `avatar_url` (read), PUT and DELETE /account/avatar (write) | A square picture. Without one, your initials on your colour show. | needs API |
+| Profile picture | Profile picture | `picture_version` (read), PUT, GET and DELETE /account/picture | A square picture. Without one, your initials on your colour show. Buttons: Choose a picture (Change picture), Remove picture. Crop: Zoom, Left and right, Up and down, Use this picture. | built |
 | Email address | Email address | `email`, `email_verified` | Pill: Verified or Not verified. | built |
 | Verification | Check your inbox for the verification link. | POST /auth/resend-verification | Button: Send the link again. 429 says: Too many emails in a short time. Wait a few minutes and try again. | built |
 | Member since | Member since (date) | `created_at` | none | built |
 
-### Profile picture: the API the app expects
+### Profile picture: the API (accounts 0.3.0)
 
-For accounts-1 to match, or to answer with a counter-proposal:
-
-- `PUT /account/avatar`, signed in. Body: the image bytes with `Content-Type: image/webp` or `image/png`. The client has already cropped it to a square and resized it to 256 by 256 pixels, so the server only checks it. Size limit 256 KB. Answers 200 `{account}` with `avatar_url` set. 400 with `affected_ids.field = "avatar"` for a wrong type, a wrong size in pixels or a file over the limit. 413 is also fine for a file over the limit.
-- `DELETE /account/avatar`, signed in. Answers 200 `{account}` with `avatar_url: null`.
-- The account object gains `avatar_url: string | null`. The URL is public and unguessable (a content hash in the path), served with a long cache lifetime, and changes with every new picture. CORS allows the origins already listed for the API, and the image needs no cookie.
-- The export (GET /account/export) includes the picture's URL. DELETE /account removes the picture.
-- Where the avatar shows (the rail entry, the profile, the site header), the picture replaces the initials. The colour circle with initials stays the fallback when `avatar_url` is null or the image fails to load.
+- `PUT /api/v1/account/picture`, signed in. The body is the raw image bytes, not JSON: a still PNG, JPEG or WebP, at most 64 KiB and 1024 by 1024 pixels. The client crops to a square and sends 256 by 256 (`PICTURE_SIZE`), as WebP where the browser writes it and PNG otherwise, lowering the WebP quality until it fits 64 KiB (`PICTURE_LIMIT`). Answers 200 `{"picture_version": N}`.
+- 415 `unsupported_picture` and 413 (over 64 KiB) carry `affected_ids.field = "picture"` and a message, shown as it is. 429 after 10 quick uploads, shown as "Too many pictures in a short time. Wait a few minutes and try again."
+- `GET /api/v1/account/picture?v=N` is for the owner only. The client fetches it as a blob with the Bearer token and shows an object URL, fetched once per N (`AccountController.pictureUrl`). 404 means none.
+- `DELETE /api/v1/account/picture` answers 204.
+- The account object has `picture_version`. Null means the colour avatar with initials.
+- Until the route is live (404 or 405), the field says "Profile pictures are not available yet. Try again later." and keeps its controls.
+- Where the avatar shows (the rail entry, the profile, the site header), the picture replaces the initials. The colour circle with initials stays the fallback when `picture_version` is null or the image fails to load.
+- Undo of a picture change reads the earlier version back and sends it again, or removes the picture when there was none.
 
 ## Setup defaults
 
-These are the synced preferences (`GET` and `PUT /sync/preferences`), one key each, in snake_case. The server reads no key. Each install screen pre-selects the account's value and stays changeable with nothing extra asked. The screen shows one small line "Default from your account settings" with a link that opens them. A key is added only together with the flow code that reads it and a test: set on device A, synced, the flow on device B pre-selects it.
+These are the synced preferences, one key each, in snake_case. The server reads no key. Keys are 1 to 64 characters of `A-Z a-z 0-9 _ . -`, at most 100 keys and 64 KiB in all.
+
+A change of one setting goes as `PATCH /api/v1/sync/preferences` with `{"set": {"key": value}, "remove": ["key"]}`. The server merges per key and answers `{preferences, version, updated_at}`, with no `base_version`, so the desktop app, the web edition and the site never overwrite each other's keys. Offline, the change is queued on this computer and sent with the sync engine's whole-object PUT when the connection is back (`SyncEngine.changePreferences`).
+
+Each install screen pre-selects the account's value and stays changeable with nothing extra asked. The screen shows one small line "Default from your account settings" with a link that opens them. A key is added only together with the flow code that reads it and a test: set on device A, synced, the flow on device B pre-selects it. The account page shows only the keys the edition's flow reads.
 
 | Key | Label | Values | Help line | Status |
 |---|---|---|---|---|
