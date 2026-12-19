@@ -150,9 +150,23 @@ async function completedTransaction(previousIds = []) {
     return journal?.state === "completed" && journal;
   }, 20 * 60_000, "real installation completion");
 }
+// Since the 1.0 design the local provider's role is named "Setup assistant" on the Update page and in the
+// review, while the provider choice still says "Local model". Older releases say "Local model" everywhere.
+const ASSISTANT = "(?:Local model|Setup assistant)";
+const REANALYSIS = new RegExp(`^Run ${ASSISTANT} reanalysis$`);
+const CONFIRM_SUGGESTIONS = new RegExp(`^Confirm ${ASSISTANT} suggestions$`);
+const SUGGESTIONS_CONFIRMED = new RegExp(`^${ASSISTANT} suggestions confirmed$`);
+// The setup Ready screen offers "Manage installation". A Manage result (after an update, repair or removal)
+// ends with "Back to overview" in the 1.0 design, which opens the same Update and repair overview.
+async function openManage() {
+  const manage = page.getByRole("button", { name: "Manage installation", exact: true });
+  const back = page.getByRole("button", { name: "Back to overview", exact: true });
+  await expect(manage.or(back).first()).toBeVisible({ timeout: 60_000 });
+  await ((await manage.count()) ? manage : back).first().click();
+}
 async function approveSuggestions() {
-  await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).click();
-  await expect(page.getByText("Local model suggestions confirmed", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: CONFIRM_SUGGESTIONS }).click();
+  await expect(page.getByText(SUGGESTIONS_CONFIRMED)).toBeVisible();
 }
 // which default image route the published kit manifest offered (set by commonSetup on a fresh install)
 let imageRoute = "hoi4_imagegen";
@@ -287,7 +301,7 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 async function readProjectJson(path) { return JSON.parse(await readFile(inside(project, join(project, path)), "utf8")); }
 async function readLock() { return readProjectJson(".hoi4-mod-setup/install.lock.json"); }
 async function openMaintenance(target, ref) {
-  await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+  await openManage();
   await at("Update and repair");
   await showMaintenanceTask("Update everything");
   const version = page.getByRole("combobox", { name: "Target version", exact: true });
@@ -309,8 +323,8 @@ async function showMaintenanceTask(tile) {
 async function reviewProject() {
   await showMaintenanceTask("Update everything");
   await page.getByRole("button", { name: "Scan the project", exact: true }).click();
-  await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
-  await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
+  await page.getByRole("button", { name: REANALYSIS }).click({ timeout: 180_000 });
+  await page.getByRole("button", { name: CONFIRM_SUGGESTIONS }).waitFor({ timeout: 180_000 });
   await approveSuggestions();
 }
 function clientCheckbox(label) {
@@ -437,7 +451,7 @@ async function clientPackagesFlow() {
   const repaired = reduced.files.find((file) => !file.external && file.path === ".gemini/agents/hoi4-repo-explorer.md");
   assert.ok(repaired);
   await rm(join(project, repaired.path));
-  await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+  await openManage();
   await at("Update and repair");
   await showMaintenanceTask();
   await page.getByRole("button", { name: /^Repair installation/ }).click();
@@ -549,7 +563,7 @@ try {
     await at(/^(Project identity|Choose the mod folder)$/); await page.getByLabel("Project folder", { exact: true }).fill(project);
     await next(); await at("Scanning project"); await next(); await at("Confirm scan findings");
     await assertOriginals(project, original, { exact: true });
-    await next("Review with Local model");
+    await next(new RegExp(`^Review with ${ASSISTANT}$`));
     await approveSuggestions();
     if (candidateDirectory) {
       const profile = planner.requests.at(-1)?.projectProfile;
@@ -631,7 +645,7 @@ try {
     assert.ok(repairFile);
     const repairPath = inside(project, join(project, repairFile.path));
     await rm(repairPath);
-    await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+    await openManage();
     await at("Update and repair");
     await showMaintenanceTask();
     await page.getByRole("button", { name: /^Repair installation/ }).click();
@@ -655,7 +669,7 @@ try {
     if (candidateDirectory) {
       // Exercise a real pin and then explicitly leave it through the native UI.
       for (const target of scenario === "new" ? ["pinned_commit", "latest"] : ["latest"]) {
-        await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+        await openManage();
         await at("Update and repair");
         await showMaintenanceTask("Update everything");
         const version = page.getByRole("combobox", { name: "Target version", exact: true });
@@ -665,8 +679,8 @@ try {
         await record(`update-${target}-target`);
         await showMaintenanceTask("Update everything");
         await page.getByRole("button", { name: "Scan the project", exact: true }).click();
-        await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
-        await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
+        await page.getByRole("button", { name: REANALYSIS }).click({ timeout: 180_000 });
+        await page.getByRole("button", { name: CONFIRM_SUGGESTIONS }).waitFor({ timeout: 180_000 });
         await approveSuggestions();
         await page.getByRole("button", { name: /^Review changes/ }).click();
         await waitForReview(true);
@@ -697,7 +711,7 @@ try {
         if (target === "pinned_commit") {
           const pinnedFile = updated.files.find((file) => !file.external && file.path === repairFile.path);
           await rm(repairPath);
-          await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+          await openManage();
           await at("Update and repair");
           await showMaintenanceTask();
           await page.getByRole("button", { name: /^Repair installation/ }).click();
