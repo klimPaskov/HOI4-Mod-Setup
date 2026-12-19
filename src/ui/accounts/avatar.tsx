@@ -2,6 +2,8 @@
 // colour name (or null), and each client picks its own shade per name. Every
 // shade here carries white initials at 4.5:1 or more (avatar.test.ts checks it).
 
+import { useEffect, useState } from "react";
+import { useMaybeAccountServices } from "./AccountsContext";
 import type { Account } from "../../accounts/client";
 
 export const AVATAR_COLORS = ["red", "orange", "amber", "green", "teal", "blue", "indigo", "purple", "pink", "slate"] as const;
@@ -58,8 +60,26 @@ export function initialsOf(name: string): string {
   return initials || "?";
 }
 
-export function Avatar({ account, size = "large", color }: { account: Pick<Account, "id" | "email" | "display_name" | "avatar_color">; size?: "small" | "large"; color?: AvatarColor }) {
+/** The object URL of the account's picture, read with the token once per version, or null for the initials. */
+function usePicture(version: number | null | undefined): string | null {
+  const services = useMaybeAccountServices();
+  const [url, setUrl] = useState<{ version: number; url: string } | null>(null);
+  useEffect(() => {
+    if (version == null || !services) return;
+    let live = true;
+    void services.controller.pictureUrl(version).then((value) => { if (live && value) setUrl({ version, url: value }); });
+    return () => { live = false; };
+  }, [services, version]);
+  return version != null && url?.version === version ? url.url : null;
+}
+
+export function Avatar({ account, size = "large", color }: { account: Pick<Account, "id" | "email" | "display_name" | "avatar_color" | "picture_version">; size?: "small" | "large"; color?: AvatarColor }) {
   const shown = color ?? avatarColorOf(account);
+  // The picture shows wherever the avatar shows. The initials on the colour stay for no picture, or one that fails to load.
+  const loaded = usePicture(account.picture_version);
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = loaded && failed !== loaded ? loaded : null;
+  if (picture) return <span className={`account-avatar ${size} has-picture`} data-color={shown} style={{ background: AVATAR_SHADES[shown] }} aria-hidden="true"><img src={picture} alt="" onError={() => setFailed(picture)} /></span>;
   return <span className={`account-avatar ${size}`} data-color={shown} style={{ background: AVATAR_SHADES[shown], color: AVATAR_INK }} aria-hidden="true">
     {initialsOf(displayNameOf(account))}
   </span>;

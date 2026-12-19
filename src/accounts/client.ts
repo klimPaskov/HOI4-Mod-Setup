@@ -8,6 +8,8 @@ export interface Account {
   email: string;
   email_verified: boolean;
   display_name?: string | null;
+  /** The profile picture's version, or null (or absent) for the initials on the avatar colour. GET /account/picture?v=N. */
+  picture_version?: number | null;
   /** A colour name, or null (or absent from an older server) for one derived from the id. */
   avatar_color?: string | null;
   github_linked?: boolean;
@@ -21,6 +23,10 @@ export interface ResendResult {
   sent: boolean;
   already_verified: boolean;
 }
+
+/** The profile picture the client sends: a square of this many pixels, at most PICTURE_LIMIT bytes (the server takes 64 KiB and 1024 px). */
+export const PICTURE_SIZE = 256;
+export const PICTURE_LIMIT = 64 * 1024;
 
 export interface SyncProject {
   id: string;
@@ -114,12 +120,14 @@ export class AccountsClient {
     const base = this.options.config.url;
     if (!base) return { ok: false, error: { kind: "network", status: 0, code: "not_configured", message: "No account server is set up in this build." } };
     const headers: Record<string, string> = { Accept: "application/json" };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    // A picture goes as its own bytes, everything else as JSON.
+    const raw = typeof Blob !== "undefined" && body instanceof Blob;
+    if (body !== undefined) headers["Content-Type"] = raw ? (body as Blob).type || "application/octet-stream" : "application/json";
     const token = this.options.getToken();
     if (auth && token) headers.Authorization = `Bearer ${token}`;
     let response: Response;
     try {
-      response = await this.fetchImpl(`${base}${API_PREFIX}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      response = await this.fetchImpl(`${base}${API_PREFIX}${path}`, { method, headers, body: body === undefined ? undefined : raw ? body as Blob : JSON.stringify(body) });
     } catch {
       return { ok: false, error: { kind: "network", status: 0, code: "network", message: NETWORK_MESSAGE } };
     }
@@ -165,6 +173,25 @@ export class AccountsClient {
     if (change.avatar_color !== undefined) body.avatar_color = change.avatar_color;
     return this.call("PATCH", "/account/profile", body, (json) => (json as { account: Account }).account);
   }
+  /** Saves the profile picture as its raw bytes: a square the client already resized (PICTURE_SIZE, webp or png). Answers the new version. */
+  uploadPicture(picture: Blob): Promise<ApiResult<number>> {
+    return this.call("PUT", "/account/picture", picture, (json) => Number((json as { picture_version: number }).picture_version));
+  }
+  removePicture(): Promise<ApiResult<null>> {
+    return this.call("DELETE", "/account/picture", undefined, () => null);
+  }
+  /** The picture itself. Only its owner may read it, so it comes with the token, as a blob for an object URL. */
+  async getPicture(version: number): Promise<Blob | null> {
+    const base = this.options.config.url;
+    const token = this.options.getToken();
+    if (!base || !token) return null;
+    try {
+      const response = await this.fetchImpl(`${base}${API_PREFIX}/account/picture?v=${encodeURIComponent(String(version))}`, { method: "GET", headers: { Authorization: `Bearer ${token}` } });
+      return response.ok ? await response.blob() : null;
+    } catch {
+      return null;
+    }
+  }
   requestPasswordReset(email: string): Promise<ApiResult<null>> {
     return this.call("POST", "/auth/password-reset/request", { email }, () => null, false);
   }
@@ -204,6 +231,10 @@ export class AccountsClient {
   }
   getPreferences(): Promise<ApiResult<PreferencesRecord>> {
     return this.call("GET", "/sync/preferences");
+  }
+  /** Changes single keys and leaves every other key as the server holds it, so the clients never overwrite each other. */
+  patchPreferences(set: Record<string, unknown>, remove: string[] = []): Promise<ApiResult<PreferencesRecord>> {
+    return this.call("PATCH", "/sync/preferences", { set, remove });
   }
   putPreferences(preferences: Record<string, unknown>, baseVersion: number): Promise<ApiResult<PreferencesRecord>> {
     return this.call("PUT", "/sync/preferences", { preferences, base_version: baseVersion });

@@ -219,6 +219,29 @@ export class AccountController {
     return result;
   }
 
+  /** Saves the profile picture, or removes it with null, and shows the account with its new picture version. */
+  async setPicture(picture: Blob | null): Promise<ApiResult<number | null>> {
+    const result: ApiResult<number | null> = picture ? await this.client.uploadPicture(picture) : await this.client.removePicture();
+    if (result.ok && this.current.status === "signed-in") this.set({ status: "signed-in", account: { ...this.current.account, picture_version: result.value } });
+    else if (!result.ok) await this.noteError(result.error);
+    return result;
+  }
+
+  private pictures = new Map<string, Promise<string | null>>();
+  /** An object URL of the account's picture at one version. A version never changes, so each is fetched once. */
+  pictureUrl(version: number): Promise<string | null> {
+    const id = this.current.status === "signed-in" ? this.current.account.id : "";
+    const key = `${id}:${version}`;
+    let url = this.pictures.get(key);
+    if (!url) {
+      url = this.client.getPicture(version).then((blob) => blob && typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null);
+      this.pictures.set(key, url);
+      // A failed fetch is tried again next time.
+      void url.then((value) => { if (!value) this.pictures.delete(key); });
+    }
+    return url;
+  }
+
   /** Call after any request that can return 401 so an ended session shows as signed out. */
   async noteError(error: ApiError): Promise<void> {
     if (error.kind === "unauthenticated") await this.forget();

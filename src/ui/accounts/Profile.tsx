@@ -8,6 +8,10 @@ import type { Account, ApiError } from "../../accounts/client";
 import { useAccountServices } from "./AccountsContext";
 import { AccountMessage, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
+import { ProfilePicture } from "./ProfilePicture";
+
+/** The last change, which the page's Undo puts back. */
+export interface ProfileChangeNote { label: string; undo: () => Promise<void> }
 import { AVATAR_COLORS, AVATAR_COLOR_NAMES, AVATAR_SHADES, Avatar, derivedAvatarColor, displayNameOf, isAvatarColor } from "./avatar";
 import type { AvatarColor } from "./avatar";
 
@@ -25,7 +29,7 @@ function fieldOf(error: ApiError, changed: ProfileField): ProfileField {
   return error.field === "display_name" || error.field === "avatar_color" ? error.field : changed;
 }
 
-export function Profile({ account, offline = false }: { account: Account; offline?: boolean }) {
+export function Profile({ account, offline = false, onChanged }: { account: Account; offline?: boolean; onChanged?: (change: ProfileChangeNote) => void }) {
   const { controller } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [editing, setEditing] = useState(false);
@@ -55,7 +59,11 @@ export function Profile({ account, offline = false }: { account: Account; offlin
     const value = name.trim();
     if (Array.from(value).length > DISPLAY_NAME_MAX) { setErrors({ display_name: copy.displayNameTooLong }); return; }
     const result = await controller.updateProfile({ display_name: value });
-    if (result.ok) { setEditing(false); setNote(copy.nameSaved); }
+    if (result.ok) {
+      setEditing(false); setNote(copy.nameSaved);
+      const previous = account.display_name ?? "";
+      onChanged?.({ label: copy.displayName, undo: async () => { const back = await controller.updateProfile({ display_name: previous }); if (back.ok) setNote(copy.nameSaved); } });
+    }
     else showError(result.error, "display_name");
   });
 
@@ -67,7 +75,11 @@ export function Profile({ account, offline = false }: { account: Account; offlin
     setErrors({}); setNote(null); setPending(next);
     try {
       const result = await controller.updateProfile({ avatar_color: next === "auto" ? null : next });
-      if (result.ok) setNote(copy.colorSaved); else showError(result.error, "avatar_color");
+      if (result.ok) {
+        setNote(copy.colorSaved);
+        const previous = isAvatarColor(account.avatar_color) ? account.avatar_color : null;
+        onChanged?.({ label: copy.avatarColor, undo: async () => { const back = await controller.updateProfile({ avatar_color: previous }); if (back.ok) setNote(copy.colorSaved); } });
+      } else showError(result.error, "avatar_color");
     } finally {
       // A refused colour goes back to the saved one.
       setPending(null);
@@ -98,6 +110,12 @@ export function Profile({ account, offline = false }: { account: Account; offlin
           {nameError && <span className="account-field-error" role="alert">{nameError}</span>}
         </div>}
     </div>
+    <ProfilePicture account={account} offline={offline} reasonId={reasonId} onSaved={(previous) => onChanged?.({ label: copy.picture, undo: async () => {
+      // The picture before the change is read back at its version and sent again, or removed when there was none.
+      const blob = previous != null ? await controller.client.getPicture(previous) : null;
+      if (previous != null && !blob) return;
+      await controller.setPicture(blob);
+    } })} />
     <EmailLine account={account} offline={offline} reasonId={reasonId} />
     {note && <AccountMessage tone="success" heading={note} compact />}
     <fieldset className="account-colors" aria-describedby={colorNoteId} disabled={offline}>

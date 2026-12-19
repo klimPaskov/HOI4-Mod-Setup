@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Account as AccountRecord, ProjectDraft, SessionInfo, SyncProject } from "../../accounts/client";
-import { ASSISTANT_PREFERENCE, readAssistantPreference } from "../../accounts/preferences";
+import { ASSISTANT_PREFERENCE } from "../../accounts/preferences";
+import { readSetupDefault, setupDefaultChange as changeOf } from "../../accounts/setupDefaults";
+import type { ChoiceOption, SetupDefaultField, SetupDefaultKey } from "../../accounts/setupDefaults";
 import { useAccountServices, useAuthState, useSyncStatus } from "./AccountsContext";
 import { AccountMessage, LinkButton, PasswordField, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
@@ -16,7 +18,7 @@ import type { Edition } from "./device";
 import { Profile, formatDate } from "./Profile";
 
 /** One choice of the synced setup assistant: the provider id and the name this edition shows for it. */
-export interface AssistantOption { id: string; label: string }
+export type AssistantOption = ChoiceOption;
 
 export interface AccountProps {
   /** Saves the exported data. The default downloads a JSON file in a browser. */
@@ -29,8 +31,14 @@ export interface AccountProps {
   edition?: Edition;
   /** The setup assistants this edition offers, for the synced Setup assistant setting. */
   assistantOptions?: AssistantOption[];
-  /** The desktop app's way to its Manage area, where usage sharing and fault reports are set. */
+  /** The other Setup defaults this edition's install flow reads. A key the flow does not read is never passed. */
+  setupDefaults?: SetupDefaultField[];
+  /** The desktop app's way to its Manage area. */
   onOpenManage?: () => void;
+  /** Desktop only: this computer's own settings (usage sharing), a real switch the host renders. */
+  thisComputer?: ReactNode;
+  /** Desktop only: the open mod's settings (fault reports), or null when no mod is open in Manage. */
+  thisMod?: ReactNode;
 }
 
 export function downloadJson(fileName: string, json: string) {
@@ -44,20 +52,17 @@ export function downloadJson(fileName: string, json: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web", assistantOptions, onOpenManage }: AccountProps) {
+export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web", assistantOptions, setupDefaults, onOpenManage, thisComputer, thisMod }: AccountProps) {
   const auth = useAuthState();
   if (auth.status !== "signed-in") return null;
-  return <AccountBody account={auth.account} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} assistantOptions={assistantOptions ?? []} onOpenManage={onOpenManage} />;
+  const fields: SetupDefaultField[] = [{ key: ASSISTANT_PREFERENCE, options: assistantOptions ?? [] }, ...(setupDefaults ?? []).filter((field) => field.key !== ASSISTANT_PREFERENCE)];
+  return <AccountBody account={auth.account} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} fields={fields} onOpenManage={onOpenManage} thisComputer={thisComputer} thisMod={thisMod} />;
 }
 
-const SECTIONS = [
-  { id: "account-profile", label: ACCOUNT_COPY.account.profile },
-  { id: "account-settings", label: ACCOUNT_COPY.account.settings },
-  { id: "account-security", label: ACCOUNT_COPY.account.security },
-  { id: "account-data", label: ACCOUNT_COPY.account.data },
-];
+/** The last change on the page, which Undo puts back. */
+export interface LastChange { label: string; undo: () => Promise<void> }
 
-function AccountBody({ account, saveExport, status, onSignedOut, edition, assistantOptions, onOpenManage }: { account: AccountRecord; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition; assistantOptions: AssistantOption[]; onOpenManage?: () => void }) {
+function AccountBody({ account, saveExport, status, onSignedOut, edition, fields, onOpenManage, thisComputer, thisMod }: { account: AccountRecord; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition; fields: SetupDefaultField[]; onOpenManage?: () => void; thisComputer?: ReactNode; thisMod?: ReactNode }) {
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [unreachable, setUnreachable] = useState(false);
@@ -67,11 +72,28 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, assist
   // The lists load when the page opens and again after each sync, so a device that signed in since shows up.
   const syncedAt = syncStatus.kind === "synced" ? syncStatus.at : null;
   const [reload, setReload] = useState(0);
+  const [last, setLast] = useState<LastChange | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const desktop = edition === "desktop";
+  const sections = [
+    { id: "account-profile", label: copy.profile },
+    { id: "account-settings", label: copy.settings },
+    ...(desktop ? [{ id: "account-computer", label: copy.thisComputer }, { id: "account-mod", label: copy.thisMod }] : []),
+    { id: "account-security", label: copy.security },
+    { id: "account-data", label: copy.data },
+  ];
+  const [current, setCurrent] = useState(sections[0].id);
 
   const jump = (id: string) => {
+    setCurrent(id);
     const heading = document.getElementById(id);
     heading?.scrollIntoView?.({ block: "start" });
     heading?.focus({ preventScroll: true });
+  };
+  const undo = async () => {
+    if (!last) return;
+    setUndoing(true);
+    try { await last.undo(); setLast(null); } finally { setUndoing(false); }
   };
 
   return <div className="account-screen wide">
@@ -82,15 +104,35 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, assist
         <div className="account-links"><LinkButton onClick={() => { void sync.sync(); setReload((value) => value + 1); }}>{ACCOUNT_COPY.sync.tryAgain}</LinkButton></div>
       </AccountMessage>
       : status}
+    {last && <div className="account-undo" role="status">
+      <span>{copy.changed(last.label)}</span>
+      <button type="button" className="button secondary" disabled={undoing} onClick={() => void undo()}>{copy.undo}</button>
+    </div>}
 
-    <nav className="account-nav" aria-label={copy.sections}>
-      {SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} onClick={(event) => { event.preventDefault(); jump(section.id); }}>{section.label}</a>)}
-    </nav>
-
-    <Profile account={account} offline={offline} />
-    <Settings edition={edition} offline={offline} options={assistantOptions} onOpenManage={onOpenManage} />
-    <Security account={account} edition={edition} offline={offline} refresh={`${syncedAt}-${reload}`} onUnreachable={setUnreachable} onSignedOut={onSignedOut} />
-    <YourData account={account} offline={offline} refresh={`${syncedAt}-${reload}`} saveExport={saveExport} onDeleted={async () => { await controller.forget(); await sync.reset(); onSignedOut?.(); }} />
+    <div className="account-settings-layout">
+      {/* The left rail of the settings window. On a phone it wraps above the sections. */}
+      <nav className="account-nav" aria-label={copy.sections}>
+        {sections.map((section) => <a key={section.id} href={`#${section.id}`} aria-current={current === section.id ? "true" : undefined} onClick={(event) => { event.preventDefault(); jump(section.id); }}>{section.label}</a>)}
+      </nav>
+      <div className="account-sections">
+        <Profile account={account} offline={offline} onChanged={setLast} />
+        <SetupDefaults edition={edition} fields={fields} onChanged={setLast} />
+        {desktop && <section className="panel form-panel" aria-labelledby="account-computer">
+          <h2 className="panel-title" id="account-computer" tabIndex={-1}>{copy.thisComputer}</h2>
+          <p className="muted">{copy.thisComputerSupporting}</p>
+          {thisComputer ?? <p className="muted">{copy.desktopOnly}</p>}
+        </section>}
+        {desktop && <section className="panel form-panel" aria-labelledby="account-mod">
+          <h2 className="panel-title" id="account-mod" tabIndex={-1}>{copy.thisMod}</h2>
+          {thisMod ?? <>
+            <p className="muted">{copy.noModOpen}</p>
+            {onOpenManage && <div className="button-row account-actions"><button type="button" className="button secondary" onClick={onOpenManage}>{copy.openManage}</button></div>}
+          </>}
+        </section>}
+        <Security account={account} edition={edition} offline={offline} refresh={`${syncedAt}-${reload}`} onUnreachable={setUnreachable} onSignedOut={onSignedOut} />
+        <YourData account={account} offline={offline} refresh={`${syncedAt}-${reload}`} saveExport={saveExport} onDeleted={async () => { await controller.forget(); await sync.reset(); onSignedOut?.(); }} />
+      </div>
+    </div>
   </div>;
 }
 
@@ -112,52 +154,75 @@ function ago(value: string | undefined, now = Date.now()): string {
   return formatDate(value);
 }
 
-// ---------- Settings ----------
+// ---------- Setup defaults ----------
 
-function Settings({ edition, offline, options, onOpenManage }: { edition: Edition; offline: boolean; options: AssistantOption[]; onOpenManage?: () => void }) {
+type SaveState = { key: SetupDefaultKey; text: string; tone: "success" | "error" | "info" };
+
+function SetupDefaults({ edition, fields, onChanged }: { edition: Edition; fields: SetupDefaultField[]; onChanged: (change: LastChange) => void }) {
   const { sync } = useAccountServices();
   // Follows the sync, so a value saved on another computer shows here.
   useSyncStatus();
   const copy = ACCOUNT_COPY.account;
-  const stored = readAssistantPreference(sync.preferences()) ?? "";
-  const [picked, setPicked] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const selectId = useId();
-  const helpId = useId();
-  const value = picked ?? stored;
-  const choices = [{ id: "", label: copy.assistantNone }, ...options];
-  if (value && !options.some((option) => option.id === value)) choices.push({ id: value, label: copy.assistantOther(value) });
+  const [state, setState] = useState<SaveState | null>(null);
+  const [busy, setBusy] = useState<SetupDefaultKey | null>(null);
 
   // A synced setting is saved here first and sent when the connection allows, so it never waits on the network.
-  const saving = useSubmit(async () => {
-    setNote(null);
-    // Every other key stays as it is: the preferences are shared with the other clients.
-    const rest = { ...sync.preferences() };
-    delete rest[ASSISTANT_PREFERENCE];
-    await sync.setPreferences(value ? { ...rest, [ASSISTANT_PREFERENCE]: value } : rest);
-    setPicked(null);
-    setNote(offline || sync.status().kind === "offline" ? copy.settingsQueued : copy.settingsSaved);
-  });
+  const save = async (key: SetupDefaultKey, value: string | string[] | null, label: string) => {
+    const before = sync.preferences();
+    const previous = readSetupDefault(before, key, fields.find((field) => field.key === key)?.multiple);
+    setBusy(key);
+    setState({ key, text: copy.settingsSaving, tone: "info" });
+    const outcome = await sync.changePreferences(...changeOf(key, value));
+    setBusy(null);
+    if (typeof outcome !== "string") { setState({ key, text: describeError(outcome), tone: "error" }); return; }
+    setState({ key, text: outcome === "queued" ? copy.settingsQueued : copy.settingsSaved, tone: "success" });
+    onChanged({ label, undo: async () => {
+      const back = await sync.changePreferences(...changeOf(key, previous));
+      setState(typeof back === "string" ? { key, text: copy.undone, tone: "success" } : { key, text: describeError(back), tone: "error" });
+    } });
+  };
 
   return <section className="panel form-panel" aria-labelledby="account-settings">
     <h2 className="panel-title" id="account-settings" tabIndex={-1}>{copy.settings}</h2>
     <p className="muted">{copy.settingsSupporting}</p>
-    <form className="account-form" onSubmit={saving.submit} noValidate>
-      <div className="field">
-        <label className="field-label" htmlFor={selectId}>{copy.assistant}</label>
-        <select id={selectId} className="text-input" value={value} aria-describedby={helpId} onChange={(event) => { setPicked(event.target.value); setNote(null); }}>
-          {choices.map((choice) => <option key={choice.id || "none"} value={choice.id}>{choice.label}</option>)}
-        </select>
-        <span id={helpId} className="muted">{copy.assistantHelp}</span>
-      </div>
-      {note && <AccountMessage tone="success" heading={note} compact />}
-      <div className="button-row"><button type="submit" className="button secondary" disabled={saving.busy || value === stored}>{saving.busy ? copy.settingsSaving : copy.settingsSave}</button></div>
-    </form>
-    <div className="account-local-settings">
-      <p className="muted">{edition === "desktop" ? copy.localSettingsDesktop : copy.localSettingsWeb}</p>
-      {edition === "desktop" && onOpenManage && <div className="button-row account-actions"><button type="button" className="button secondary" onClick={onOpenManage}>{copy.openManage}</button></div>}
+    <div className="account-form">
+      {fields.map((field) => <DefaultField key={field.key} field={field} value={readSetupDefault(sync.preferences(), field.key, field.multiple)} busy={busy === field.key}
+        state={state?.key === field.key ? state : null} onSave={(value) => void save(field.key, value, copy.defaults[field.key].label)} />)}
     </div>
+    {edition !== "desktop" && <p className="muted account-local-settings">{copy.localSettingsWeb}</p>}
   </section>;
+}
+
+function DefaultField({ field, value, busy, state, onSave }: { field: SetupDefaultField; value: string | string[] | null; busy: boolean; state: SaveState | null; onSave: (value: string | string[] | null) => void }) {
+  const copy = ACCOUNT_COPY.account;
+  const words = copy.defaults[field.key];
+  const id = useId();
+  const helpId = `${id}-help`;
+  const stateId = `${id}-state`;
+  const described = [helpId, state ? stateId : ""].filter(Boolean).join(" ");
+  const stateLine = state && <span id={stateId} className={state.tone === "error" ? "account-field-error" : "muted account-save-state"} role="status">{state.text}</span>;
+  if (field.multiple) {
+    const chosen = Array.isArray(value) ? value : [];
+    const toggle = (optionId: string, on: boolean) => onSave(on ? [...chosen.filter((item) => item !== optionId), optionId] : chosen.filter((item) => item !== optionId));
+    return <fieldset className="field account-choice-list" aria-describedby={described} disabled={busy}>
+      <legend className="field-label">{words.label}</legend>
+      <span id={helpId} className="muted">{words.help}</span>
+      {value === null && <span className="muted">{copy.defaultNone}</span>}
+      {field.options.map((option) => <label key={option.id} className="context-check"><input type="checkbox" checked={chosen.includes(option.id)} onChange={(event) => toggle(option.id, event.target.checked)} /> {option.label}</label>)}
+      {stateLine}
+    </fieldset>;
+  }
+  const single = typeof value === "string" ? value : "";
+  const choices = [{ id: "", label: copy.assistantNone }, ...field.options];
+  if (single && !field.options.some((option) => option.id === single)) choices.push({ id: single, label: copy.assistantOther(single) });
+  return <div className="field">
+    <label className="field-label" htmlFor={id}>{words.label}</label>
+    <select id={id} className="text-input" value={single} disabled={busy} aria-describedby={described} onChange={(event) => onSave(event.target.value || null)}>
+      {choices.map((choice) => <option key={choice.id || "none"} value={choice.id}>{choice.label}</option>)}
+    </select>
+    <span id={helpId} className="muted">{words.help}</span>
+    {stateLine}
+  </div>;
 }
 
 // ---------- Security ----------

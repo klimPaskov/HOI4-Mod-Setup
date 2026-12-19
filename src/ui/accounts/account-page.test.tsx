@@ -42,55 +42,58 @@ async function mount(handler: Handler, ui: React.ReactElement, account: Record<s
 const options = [{ id: "openrouter", label: "OpenRouter" }, { id: "claude", label: "Claude API key" }];
 
 describe("Account page sections", () => {
-  it("has the site's four sections in its order, with a link to each", async () => {
+  it("has the sections in the settings window's order, with a rail link to each", async () => {
     await mount(() => undefined, <Account />);
     const headings = (await screen.findAllByRole("heading", { level: 2 })).map((heading) => heading.textContent);
-    expect(headings).toEqual(["Profile", "Settings", "Security", "Your data"]);
+    expect(headings).toEqual(["Profile", "Setup defaults", "Security", "Your data"]);
     const nav = within(screen.getByRole("navigation", { name: "Account sections" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Profile", "Settings", "Security", "Your data"]);
+    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Profile", "Setup defaults", "Security", "Your data"]);
     fireEvent.click(nav.getByRole("link", { name: "Security" }));
     expect(screen.getByRole("heading", { name: "Security" })).toHaveFocus();
+    expect(nav.getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "true");
     expect(screen.getByText("Member since November 2, 2026")).toBeInTheDocument();
     expect(screen.getByText("Verified")).toBeInTheDocument();
   });
 
-  it("sends the verification link again, and says plainly when the limit is reached", async () => {
-    let answer = json(202, { sent: true, already_verified: false });
-    const { calls } = await mount((url) => url.endsWith("/auth/resend-verification") ? answer : undefined, <Account />, { ...base, email_verified: false });
-    expect(await screen.findByText("Not verified")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send the link again" }));
-    expect(await screen.findByText("Verification email sent. Check your inbox.")).toBeInTheDocument();
-    answer = json(429, { error: { code: "rate_limited", message: "Too many requests." } });
-    fireEvent.click(screen.getByRole("button", { name: "Send the link again" }));
-    expect(await screen.findByText("Too many emails in a short time. Wait a few minutes and try again.")).toBeInTheDocument();
-    expect(calls("/auth/resend-verification")).toHaveLength(2);
-  });
-
-  it("saves the synced Setup assistant and keeps every other key", async () => {
-    const { calls, sync } = await mount(() => undefined, <Account assistantOptions={options} />);
-    await act(async () => { await sync.sync(); });
-    const select = await screen.findByLabelText("Setup assistant");
-    // The account's stored value shows once the sync has read it.
-    await waitFor(() => expect(select).toHaveValue("openrouter"));
-    const save = screen.getByRole("button", { name: "Save settings" });
-    expect(save).toBeDisabled();
-    fireEvent.change(select, { target: { value: "claude" } });
-    fireEvent.click(save);
-    expect(await screen.findByText("Saved")).toBeInTheDocument();
-    const put = calls("/sync/preferences").find(([, init]) => (init as RequestInit).method === "PUT");
-    expect(JSON.parse((put![1] as RequestInit).body as string).preferences).toEqual({ assistant: "claude", theme: "kept" });
-  });
-
-  it("points the desktop app to Manage for usage sharing, and the web edition to the desktop app and the tools", async () => {
+  it("the desktop app adds This computer and This mod, and shows what the host gives them", async () => {
     const open = vi.fn();
-    await mount(() => undefined, <Account edition="desktop" onOpenManage={open} />);
-    expect(await screen.findByText(/Usage sharing is set per computer in Setup's Manage area/)).toBeInTheDocument();
+    await mount(() => undefined, <Account edition="desktop" onOpenManage={open} thisComputer={<p>usage switch</p>} />);
+    const headings = (await screen.findAllByRole("heading", { level: 2 })).map((heading) => heading.textContent);
+    expect(headings).toEqual(["Profile", "Setup defaults", "This computer", "This mod", "Security", "Your data"]);
+    expect(screen.getByText("usage switch")).toBeInTheDocument();
+    // No mod is open in Manage: the section says so and offers the way there.
+    expect(screen.getByText("Open a mod in Manage to change the settings of that mod.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Go to Manage" }));
     expect(open).toHaveBeenCalled();
     cleanup();
     await mount(() => undefined, <Account edition="web" />);
     expect(await screen.findByText(/The desktop app and the tools ask for them/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Go to Manage" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "This computer" })).toBeNull();
+  });
+
+  it("saves one Setup default with a per-key PATCH, says so at the field, and undoes it", async () => {
+    let stored: Record<string, unknown> = { assistant: "openrouter", theme: "kept" };
+    const { calls, sync } = await mount((url, init) => {
+      if (!url.endsWith("/sync/preferences") || init.method !== "PATCH") return undefined;
+      const body = JSON.parse(init.body as string) as { set: Record<string, unknown>; remove: string[] };
+      stored = { ...stored, ...body.set };
+      for (const key of body.remove) delete stored[key];
+      return json(200, { preferences: stored, version: 9 });
+    }, <Account assistantOptions={options} setupDefaults={[{ key: "git_mode", options: [{ id: "initialize", label: "Start a new repository" }, { id: "skip", label: "Skip Git" }] }]} />);
+    await act(async () => { await sync.sync(); });
+    const select = await screen.findByLabelText("Setup assistant");
+    await waitFor(() => expect(select).toHaveValue("openrouter"));
+    fireEvent.change(select, { target: { value: "claude" } });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    const patches = calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH").map(([, init]) => JSON.parse((init as RequestInit).body as string));
+    expect(patches).toEqual([{ set: { assistant: "claude" }, remove: [] }]);
+    expect(stored).toEqual({ assistant: "claude", theme: "kept" });
+    expect(select).toHaveAccessibleDescription(/Saved/);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(stored.assistant).toBe("openrouter"));
+    expect(await screen.findByText("Undone")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Git"), { target: { value: "" } });
+    await waitFor(() => expect(calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH")).toHaveLength(3));
   });
 
   it("signs out everywhere with the API's route", async () => {

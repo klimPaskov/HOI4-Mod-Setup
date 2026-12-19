@@ -17,6 +17,8 @@ export interface SyncClientLike {
   deleteProject(id: string, version: number): Promise<Result<null>>;
   getPreferences(): Promise<Result<PreferencesRecord>>;
   putPreferences(preferences: Record<string, unknown>, baseVersion: number): Promise<Result<PreferencesRecord>>;
+  /** Per-key change (PATCH /sync/preferences). A client without it falls back to the whole-object PUT. */
+  patchPreferences?(set: Record<string, unknown>, remove?: string[]): Promise<Result<PreferencesRecord>>;
 }
 type Result<T> = { ok: true; value: T } | { ok: false; error: ApiError };
 
@@ -199,6 +201,40 @@ export class SyncEngine {
     if (this.snapshot.preferencesConflict) this.snapshot.preferencesConflict.local = value;
     await this.persist();
     await this.push();
+  }
+
+  /**
+   * Changes single keys on the server (PATCH), so the desktop app, the web
+   * edition and the site never overwrite each other's keys. Offline, or while
+   * a whole-object change waits, the change is queued like setPreferences.
+   * Answers "saved", "queued", or the server's problem.
+   */
+  async changePreferences(set: Record<string, unknown>, remove: string[] = []): Promise<"saved" | "queued" | ApiError> {
+    if (!this.deps.isSignedIn() || !this.loaded) return "queued";
+    const merged = () => {
+      const value = { ...this.snapshot.preferences.value, ...set };
+      for (const key of remove) delete value[key];
+      return value;
+    };
+    const patch = this.deps.client.patchPreferences;
+    if (!patch || this.snapshot.preferences.dirty || this.snapshot.preferencesConflict) {
+      await this.setPreferences(merged());
+      return this.offline ? "queued" : "saved";
+    }
+    const result = await patch.call(this.deps.client, set, remove);
+    if (result.ok) {
+      this.offline = false;
+      // The server's merged object is the account's value now. A local change made meanwhile is kept on top.
+      if (!this.snapshot.preferences.dirty) this.snapshot.preferences = { value: normalizePreferences(result.value.preferences ?? {}), baseVersion: result.value.version, dirty: false };
+      await this.persist();
+      return "saved";
+    }
+    if (result.error.kind === "network") {
+      await this.setPreferences(merged());
+      return "queued";
+    }
+    if (result.error.kind === "unauthenticated") this.deps.onUnauthenticated?.();
+    return result.error;
   }
 
   /** After signing in: upload the projects this device already has, as new records. Existing ones are never replaced. */

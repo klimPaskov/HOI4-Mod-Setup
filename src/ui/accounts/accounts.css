@@ -172,3 +172,29 @@
 .account-delete > p { margin: 0; }
 .account-colors:disabled .account-swatch { cursor: not-allowed; opacity: .6; }
 @media (max-width: 640px) { .account-list li > .button { width: 100%; } }
+/* The settings window: a left rail beside the sections, wider than the sign-in card. On a phone the rail wraps above them. */
+.account-dialog:has(.account-settings-layout) { width: min(880px, 100%); }
+.account-settings-layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: start; gap: var(--space-4, 16px); }
+.account-settings-layout > .account-nav { position: sticky; top: 0; flex-direction: column; flex-wrap: nowrap; }
+.account-settings-layout > .account-nav a { border-color: transparent; border-radius: 8px; }
+.account-settings-layout > .account-nav a[aria-current="true"] { border-color: var(--field-line, #6b7d98); color: var(--text-strong, #f0f4fc); background: rgba(255, 255, 255, .06); font-weight: 600; }
+.account-sections { display: grid; gap: var(--space-4, 16px); min-width: 0; }
+@media (max-width: 720px) {
+  .account-settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .account-settings-layout > .account-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .account-settings-layout > .account-nav a { border-color: var(--field-line, #6b7d98); border-radius: 999px; }
+}
+/* Undo of the last change, one line under the heading. */
+.account-undo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px) var(--space-3, 12px); color: var(--text-soft, #cfd8e6); }
+.account-save-state { font-size: var(--text-caption, 12px); }
+.account-choice-list { display: grid; gap: var(--space-2, 8px); margin: 0; padding: 0; border: 0; min-width: 0; }
+.account-choice-list legend { padding: 0; margin-bottom: var(--space-1, 4px); }
+/* The profile picture: the avatar shows it, and the crop editor has a square preview and its sliders. */
+.account-avatar.has-picture { overflow: hidden; }
+.account-avatar.has-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.account-picture { display: grid; gap: var(--space-2, 8px); }
+.account-crop { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4, 16px); }
+.account-crop-preview { width: 160px; height: 160px; flex: none; border-radius: 50%; border: 1px solid var(--field-line, #6b7d98); }
+.account-crop-controls { display: grid; gap: var(--space-2, 8px); flex: 1 1 200px; min-width: 0; }
+.account-crop-controls input[type="range"] { width: 100%; accent-color: var(--focus, #9bb4ff); }
+.account-crop-controls input[type="range"]:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
