@@ -1528,41 +1528,49 @@ async function agentLaunchRecords() {
 // Press a start action and return the status line it shows. `pattern` names the button, `which` the panel.
 async function pressStart(pattern, which) {
   await session.click("button", pattern, { timeout: 60_000 });
-  const selector = which === "ready" ? ".ready-action-message[role=status]" : ".agent-start-message[role=status]";
+  // Since 1.0 one panel serves both screens: the result of a start sits in `.agent-launch-status`, and the reason a
+  // client is not started sits above the command in `.agent-launch-manual`. Both are role=status lines.
+  const selector = which === "ready" ? ".agent-launch .agent-launch-status[role=status], .agent-launch .agent-launch-manual p[role=status]" : ".agent-start-panel .agent-launch-status[role=status], .agent-start-panel .agent-launch-manual p[role=status]";
   return session.waitUntil(async () => {
     const text = await session.run("return document.querySelector(arguments[0])?.innerText ?? '';", selector);
     return text && !/^Starting|^Opening/.test(text) ? text : false;
   }, 120_000, `status line after ${which} start`);
 }
-// The stand-ins are found on PATH but are not publisher-verified builds, so since 1.0.0 Setup starts nothing and
-// shows the exact command, with the mod's command-permission flags, and the mod folder to run it in.
+// The stand-ins are found on PATH but are not publisher-verified builds, so Setup starts nothing and shows one command
+// that enters the mod folder first. A client Setup cannot verify never gets the bypass flag (agent_launch.rs), so the
+// shown flags are the ones of command permissions off, whatever the switch says.
 const MANUAL_START = {
-  "Claude Code": { on: "claude --permission-mode bypassPermissions", off: "claude" },
-  Codex: { on: "codex", off: "codex --ask-for-approval on-request --sandbox workspace-write" },
-  "Gemini CLI": { on: "gemini --approval-mode yolo", off: "gemini" },
+  "Claude Code": "claude",
+  Codex: "codex --ask-for-approval on-request --sandbox workspace-write",
+  "Gemini CLI": "gemini",
 };
 function notVerifiedPattern(label) {
-  return new RegExp(`^${label} was found on this computer, but Setup can start only the build from the official installer, because it can check who published it\\. To use the copy you have, open a terminal in the mod folder and run the command below\\.$`);
+  const origin = label === "Claude Code" ? "Anthropic" : "the official installer";
+  return new RegExp(`^${label} is on this computer, but Setup cannot confirm it came from ${origin}, so it will not start it for you\\.$`);
 }
 async function shownManualStart(which) {
-  const scope = which === "ready" ? ".ready-action" : ".agent-start-panel";
+  const scope = which === "ready" ? ".agent-launch" : ".agent-start-panel .agent-launch";
   return session.run(`
-    const box = document.querySelector(arguments[0] + " .agent-start-manual");
+    const box = document.querySelector(arguments[0] + " .agent-launch-manual");
     if (!box) return null;
     return {
-      folder: box.querySelector("p.muted code")?.innerText ?? null,
-      command: [...box.querySelectorAll("p:not(.muted) code")].map((code) => code.innerText).join(" | "),
+      folder: box.querySelector(".agent-launch-folder code")?.innerText ?? null,
+      command: box.querySelector(".agent-launch-command code")?.innerText ?? null,
       copy: [...box.querySelectorAll("button")].some((button) => button.innerText.trim() === "Copy command"),
     };`, scope);
 }
-// The previous answer can still be on screen for a moment, so wait for the command the switch now asks for.
+// The previous answer can still be on screen for a moment, so wait for the manual block to show the command.
 async function assertManualStart(which, label, permissions, project, where) {
-  const expected = MANUAL_START[label][permissions ? "on" : "off"];
-  const shown = await session.waitUntil(async () => { const box = await shownManualStart(which); return box?.command === expected && box; }, 30_000, `${where}: the command to run by hand`)
+  const expected = MANUAL_START[label];
+  const entered = (command) => /^cd "(.*)" (?:&&|;) (.*)$/s.exec(command ?? "");
+  const shown = await session.waitUntil(async () => { const box = await shownManualStart(which); return entered(box?.command)?.[2] === expected && box; }, 30_000, `${where}: the command to run by hand`)
     .catch(async () => (await shownManualStart(which)) ?? {});
-  assert.equal(shown.command, expected, `${where}: the command shown for ${label} with command permissions ${permissions ? "on" : "off"}`);
-  const folder = String(shown.folder ?? "").replace(/^\\\\\?\\/, "");
-  assert.equal(platform === "windows" ? resolve(folder).toLowerCase() : resolve(folder), platform === "windows" ? resolve(project).toLowerCase() : resolve(project), `${where}: the mod folder shown`);
+  const parts = entered(shown.command);
+  assert.ok(parts, `${where}: the shown command does not enter the mod folder first: ${shown.command}`);
+  assert.equal(parts[2], expected, `${where}: the command shown for ${label} (command permissions ${permissions ? "on" : "off"})`);
+  assert.ok(!/bypass|yolo/i.test(parts[2]), `${where}: an unverified client was given a bypass flag`);
+  const folder = parts[1].replace(/\\"/g, '"').replace(/^\\\\\?\\/, "");
+  assert.equal(platform === "windows" ? resolve(folder).toLowerCase() : resolve(folder), platform === "windows" ? resolve(project).toLowerCase() : resolve(project), `${where}: the mod folder in the command`);
   assert.ok(shown.copy, `${where}: no Copy command button`);
 }
 // The switch is saved through the app, and Setup 1.0.0 showed the new state only once the save returned. Wait for
@@ -1614,7 +1622,7 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   await setCommandPermissions(true);
   await session.waitUntil(async () => (await session.text()).includes(sentence), 30_000, "the on-state sentence");
   assert.equal(Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false).length, 0, "switching Command permissions back on left the off record");
-  step("command permissions off then on persisted per mod, and the shown command followed the switch");
+  step("command permissions off then on persisted per mod, and an unverified client never got the bypass flag");
   // Maintenance screen: the Start the agent panel.
   await openMaintenance();
   assert.ok(await session.has("button", new RegExp(`^Start ${label}`)), `the Update and repair screen has no Start ${label} action`);
@@ -1681,7 +1689,13 @@ async function geminiMod({ name, project, launcher, official }) {
   await createNew({ name, project, launcher });
   await next();
   await at("Coding environments");
-  await session.waitUntil(async () => /Found on this computer/.test(await session.text()), 60_000, "Found on this computer for the Gemini CLI stand-in");
+  await session.waitUntil(async () => /Found on this computer/.test(await session.text()), 60_000, "Found on this computer for the Gemini CLI stand-in").catch(async (error) => {
+    // Say what the app was given, so a run that finds no stand-in names the cause (PATH, file, or the card text).
+    const folder = String(appOverrides.PATH ?? "").split(delimiter)[0];
+    const listing = await readdir(folder).catch((listError) => `unreadable: ${listError.message}`);
+    const cards = (await session.text()).split("\n").filter((line) => /on this computer/i.test(line)).join(" | ");
+    throw new Error(`${error.message}. First PATH folder ${folder} holds ${JSON.stringify(listing)}. Cards: ${cards}`);
+  });
   await chooseEnvironments(label, []);
   assert.deepEqual(result.missingClientQuestions ?? [], [], "Setup asked about Gemini CLI although a gemini command is on PATH");
   await chooseImage(false);
@@ -1820,7 +1834,8 @@ async function scenarioPython() {
     assert.equal(mcp.status, "block", `mcp.hoi4 is ${mcp.status}`);
     assert.equal(mcp.blocking, false, "a tools install left only for Python must not block the install's lock");
     assert.match(mcp.message, /Python is unavailable for the source-declared MCP bootstrap.*choose Repair/s);
-    assert.match(await session.text(), /MCP and offline wiki\s*\n?\s*!?\s*\n?\s*Blocked/u, "the Ready screen does not show the tools as blocked");
+    // Since 1.0 the Ready screen lists the checks only inside Readiness details, and a non-blocking block reads "Optional setup incomplete".
+    assert.match(await readinessDetails(), /MCP and offline wiki \| Optional setup incomplete/u, "the Readiness details do not show the tools as incomplete");
     await session.clickText("Readiness details");
     const details = await session.waitUntil(async () => { const text = await session.text(); return /Install Python from python\.org, then choose Repair/.test(text) && text; }, 60_000, "the Python and Repair hint in Readiness details");
     step("with no Python the install completed, Ready needs review with the tools blocked and says to install Python and choose Repair", { mcp, hint: details.slice(details.indexOf("Python for HOI4 Agent Tools is missing"), details.indexOf("Python for HOI4 Agent Tools is missing") + 200) });
