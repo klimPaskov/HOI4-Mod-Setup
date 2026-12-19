@@ -972,7 +972,57 @@ describe("web edition, audit fixes", () => {
     expect(document.querySelector(".eyebrow")).toHaveTextContent("WORKFLOWS");
   });
 
-  it("links the third-party licence texts from the rail and from Help, as the desktop sidebar does", () => {
+  it("ends the page with the source and privacy rows, a labelled request list, and no Help strip", () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    const info = screen.getByRole("region", { name: "About this page" });
+    expect(info.parentElement?.lastElementChild).toBe(info);
+    expect(within(info).getByText("Source")).toBeInTheDocument();
+    expect(within(info).getByText("Privacy")).toBeInTheDocument();
+    expect(within(info).getByText(/^What this page sent: \d+ requests?$/)).toBeInTheDocument();
+    const toggle = within(info).getByRole("button", { name: "Show the list" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const list = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(list).not.toBeNull();
+    expect(list).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Hide the list");
+    expect(list).toBeVisible();
+    expect(within(list as HTMLElement).getByText(/Your mod files are never sent/)).toBeInTheDocument();
+    // The old strip is gone: no Help heading, no summary toggle, and the website link is not repeated.
+    expect(screen.queryByRole("heading", { name: "Help" })).toBeNull();
+    expect(screen.queryByText(/What this page sent \(/)).toBeNull();
+    expect(within(info).queryByRole("link", { name: /hoi4factory\.app/ })).toBeNull();
+    // Outside the website build there is no site footer.
+    expect(document.querySelector("footer.hf-site-footer")).toBeNull();
+  });
+
+  it("ends with the website's own footer on hoi4factory.app/setup/, and renders nothing after it", () => {
+    vi.stubEnv("VITE_WEB_EMBEDDED", "1");
+    try {
+      stubGitHub();
+      const { client } = fakeCore();
+      render(<WebApp client={client} />);
+      const footer = document.querySelector("footer.hf-site-footer") as HTMLElement;
+      expect(footer).not.toBeNull();
+      // The last element of the scrolling content, right after the page's own rows.
+      expect(footer.parentElement?.classList.contains("content-scroll")).toBe(true);
+      expect(footer.nextElementSibling).toBeNull();
+      expect(footer.previousElementSibling).toBe(screen.getByRole("region", { name: "About this page" }));
+      const nav = within(footer).getByRole("navigation", { name: "Footer" });
+      expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Docs", "Releases", "Showcase", "License"]);
+      for (const a of footer.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^https:\/\//);
+      // No link appears twice between the page's rows and the footer.
+      const bottom = [...document.querySelectorAll(".web-page-info a, footer.hf-site-footer a")].map((a) => a.getAttribute("href"));
+      expect(new Set(bottom).size).toBe(bottom.length);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("links the third-party licence texts from the rail and from the page's source row, as the desktop sidebar does", () => {
     stubGitHub();
     const { client } = fakeCore();
     render(<WebApp client={client} />);

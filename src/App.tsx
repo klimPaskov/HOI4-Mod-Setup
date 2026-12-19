@@ -2069,6 +2069,8 @@ export default function App() {
             Later
           </button>}
         </div>}
+        {/* The Discord invite stays in the top bar on every screen, beside Help, as on the website. */}
+        <ExternalLink className="titlebar-help titlebar-discord" href={COMMUNITY_LINKS.discord}><CommunityIcon id="discord" /><span>Discord</span><span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
         <ExternalLink className="titlebar-help" href={helpUrl()}><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></ExternalLink>
       </header>
       <div className="workspace">

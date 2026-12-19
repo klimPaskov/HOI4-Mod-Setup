@@ -3,7 +3,7 @@
 // selected files from GitHub at one exact commit, verifies each against the
 // manifest, and returns a ZIP for the user to unpack.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, ReactNode, RefObject } from "react";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
 import { renderCoverPng, renderReferenceJpeg } from "../lib/images";
@@ -31,6 +31,7 @@ import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL,
 import packageInfo from "../../package.json";
 import { DesktopAppLink, DesktopOnlyNote, DESKTOP_APP_URL } from "./parts/DesktopOnly";
 import { SiteBar, webEmbedded } from "./parts/SiteBar";
+import { SiteFooter } from "./parts/SiteFooter";
 
 /** The HOI4 Factory website, which serves this page at app.hoi4factory.app. */
 export const FACTORY_SITE_URL = "https://hoi4factory.app";
@@ -1358,14 +1359,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} onPlatform={setPlatform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
               </Screen>
             )}
-            {/* Help: the guide, where the files come from and every request this page made. */}
-            <section className="web-help-area" aria-labelledby="web-help-title">
-              <h2 id="web-help-title" className="web-step-title">Help</h2>
-              <p className="web-help-line"><a className="external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener">Read the guide<span className="visually-hidden"> (opens in a new tab)</span></a>{" · "}<a className="external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Get the desktop app<span className="visually-hidden"> (opens the download page)</span></a>{" · "}<a className="external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (opens in a new tab)</span></a>{" · "}<a className="external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a></p>
-              {step === "done" && primary === "claude_code" && <p className="web-help-line">In Claude Code, type <code className="mono web-command">/mcp</code> to see whether the HOI4 tools connected.</p>}
-              <p className="web-help-line web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</p>
-              <NetworkPanel records={network} />
-            </section>
+            {/* Where the files come from and every request this page made, in the content column. */}
+            <PageInfo source={source ? { revision: source.revision } : null} network={network} mcpTip={step === "done" && primary === "claude_code"} />
+            {/* On hoi4factory.app/setup/ the page ends with the website's own footer. Nothing follows it. */}
+            {embedded && <SiteFooter />}
           </div>
           <div className="web-bottom">
           {(busy || error) && <div className="web-status">
@@ -1545,17 +1542,48 @@ function CopyDetails({ error, step, revision, network }: { error: string; step: 
   );
 }
 
-function NetworkPanel({ records }: { records: NetworkRecord[] }) {
+/**
+ * The page's own facts, at the end of the content column: where the setup
+ * files come from, and every request this page made (the privacy record).
+ */
+function PageInfo({ source, network, mcpTip }: { source: { revision: string } | null; network: NetworkRecord[]; mcpTip: boolean }) {
   return (
-    <details className="web-network">
-      <summary className="details">What this page sent ({records.length})</summary>
-      <p className="muted">Every request this page made, with where it went. Your mod files are never sent.</p>
-      <ul>
-        {records.slice(-200).map((record, index) => {
-          const url = new URL(record.url);
-          return <li key={`${record.at}-${index}`} className="mono"><span className={typeof record.status === "number" && record.status < 400 ? "status-pass" : "status-block"}>{record.status}</span> {url.host}{url.pathname.length > 48 ? `…${url.pathname.slice(-48)}` : url.pathname}</li>;
-        })}
-      </ul>
-    </details>
+    <section className="web-page-info" aria-label="About this page">
+      {mcpTip && <p className="web-page-info-tip">In Claude Code, type <code className="mono web-command">/mcp</code> to see whether the HOI4 tools connected.</p>}
+      <dl className="web-page-info-rows">
+        <div className="web-page-info-row web-source-line">
+          <dt>Source</dt>
+          <dd><a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}<span className="visually-hidden"> (opens in a new tab)</span></a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}
+            <span className="web-page-info-sep" aria-hidden="true"> · </span>
+            <a className="external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a></dd>
+        </div>
+        <NetworkPanel records={network} />
+      </dl>
+    </section>
+  );
+}
+
+/** "What this page sent: N requests", with a button that shows each one. */
+function NetworkPanel({ records }: { records: NetworkRecord[] }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const count = `${records.length} ${records.length === 1 ? "request" : "requests"}`;
+  return (
+    <div className="web-page-info-row web-network">
+      <dt>Privacy</dt>
+      <dd>
+        <span className="web-network-count">What this page sent: {count}</span>
+        <button type="button" className="text-button web-network-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((value) => !value)}>{open ? "Hide the list" : "Show the list"}</button>
+        <div id={listId} className="web-network-list" hidden={!open}>
+          <p className="muted">Every request this page made, with where it went. Your mod files are never sent.</p>
+          {records.length > 0 && <ul aria-label="Requests this page sent">
+            {records.slice(-200).map((record, index) => {
+              const url = new URL(record.url);
+              return <li key={`${record.at}-${index}`} className="mono"><span className={typeof record.status === "number" && record.status < 400 ? "status-pass" : "status-block"}>{record.status}</span> {url.host}{url.pathname.length > 48 ? `…${url.pathname.slice(-48)}` : url.pathname}</li>;
+            })}
+          </ul>}
+        </div>
+      </dd>
+    </div>
   );
 }
