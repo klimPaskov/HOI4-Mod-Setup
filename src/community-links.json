@@ -9,5 +9,28 @@
   "pythonDownload": "https://www.python.org/downloads/",
   "nodeDownload": "https://nodejs.org/en/download",
   "gitDownload": "https://git-scm.com/downloads",
-  "desktopDownload": "https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest"
+  "desktopDownload": "https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest",
+  "videos": [
+    {
+      "url": "https://www.youtube.com/watch?v=qdFbLO92dQI",
+      "title": "One App, All HOI4 Tools",
+      "subtitle": "HOI4 Agentic Setup",
+      "thumbnail": "video-setup.webp",
+      "alt": "Video thumbnail: One App, All HOI4 Tools, about HOI4 Agentic Setup"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=Dd36E_NK4rQ",
+      "title": "HOI4 Agent Tools demo",
+      "subtitle": "HOI4 Agent Tools",
+      "thumbnail": "video-agent-tools.webp",
+      "alt": "Video thumbnail: HOI4 Agent Tools demo"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=4ko6f-icwDc",
+      "title": "HOI4 Imagegen trailer",
+      "subtitle": "HOI4 Imagegen",
+      "thumbnail": "video-imagegen.webp",
+      "alt": "Video thumbnail: HOI4 Imagegen trailer"
+    }
+  ]
 }

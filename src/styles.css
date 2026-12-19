@@ -737,8 +737,8 @@ textarea.proposal-editor { min-height: 96px; resize: vertical; }
 body { font-size: var(--text-body); }
 a:focus-visible, [tabindex]:not(h1):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
 /* One link style: every link in the content reads the same. */
-.content-scroll a:not(.button):not(.community-link):not(.tutorial-link) { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(169, 189, 255, .4); text-underline-offset: 3px; }
-.content-scroll a:not(.button):not(.community-link):not(.tutorial-link):hover { color: var(--link-hover); text-decoration-color: currentColor; }
+.content-scroll a:not(.button):not(.community-link):not(.tutorial-link):not(.video-card) { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(169, 189, 255, .4); text-underline-offset: 3px; }
+.content-scroll a:not(.button):not(.community-link):not(.tutorial-link):not(.video-card):hover { color: var(--link-hover); text-decoration-color: currentColor; }
 .stack, .stack.narrow, .stack.wide, .center-column, .scan-wrap, .choice-grid, .two-column, .screen-heading, .screen-banner, .home-grid { max-width: var(--content-max); }
 small, .muted small { font-size: var(--text-caption); }
 
@@ -798,7 +798,6 @@ small, .muted small { font-size: var(--text-caption); }
 .tutorial-copy { display: grid; gap: 2px; min-width: 0; }
 .tutorial-thumbnail { position: relative; width: 112px; height: 63px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid #2c3c56; border-radius: 9px; background: linear-gradient(135deg, #16233a, #1d1838); }
 .tutorial-thumbnail img { width: 32px; height: 32px; opacity: .55; border-radius: 8px; }
-.tutorial-card-pending .tutorial-thumbnail { border-style: dashed; }
 .tutorial-play { position: absolute; inset: 0; display: grid; place-items: center; color: white; }
 .tutorial-play svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); }
 .tutorial-link { display: flex; align-items: center; gap: var(--space-4); width: 100%; color: inherit; text-decoration: none; }
@@ -932,8 +931,6 @@ summary.button::-webkit-details-marker { display: none; }
 .tutorial-poster-mark { position: absolute; left: 16px; top: 16px; width: 36px; height: 36px; border-radius: 9px; opacity: .9; }
 .tutorial-play { position: static; inset: auto; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; color: var(--on-accent); background: rgba(9, 14, 24, .55); border: 2px solid rgba(255, 255, 255, .85); }
 .tutorial-play svg { width: 28px; height: 28px; margin-left: 3px; filter: none; }
-.tutorial-play-pending { opacity: .45; }
-.tutorial-badge { position: absolute; right: 14px; top: 14px; padding: 3px 10px; border-radius: 999px; color: var(--on-status); background: var(--amber); font-size: var(--text-caption); font-weight: 700; letter-spacing: .02em; }
 .tutorial-caption { display: grid; gap: 2px; padding: var(--space-3) var(--card-pad); }
 .tutorial-title { margin: 0; color: var(--text-strong); font-size: var(--text-body); font-weight: 700; }
 .tutorial-line { color: var(--muted-strong); font-size: var(--text-body); }
@@ -987,8 +984,6 @@ summary.button::-webkit-details-marker { display: none; }
 .home-grid > .home-manage { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto; column-gap: var(--space-6); }
 .home-manage > .home-card-label, .home-manage > .home-card-title, .home-manage > .home-card-line { grid-column: 1; }
 .home-manage > .home-card-action { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin: 0; }
-/* The Coming soon badge starts at the card's text edge, like the label of the card beside it. */
-.tutorial-badge { left: 12px; right: auto; top: 16px; padding: 3px 8px; }
 .tutorial-poster-mark { left: auto; right: 16px; }
 .field-problem { margin: 0; color: var(--amber); font-size: var(--text-body); }
 .empty-state p { margin: 0 0 var(--space-4); color: var(--muted-strong); }
@@ -1072,3 +1067,43 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
 /* The focus ring of the open button keeps clear of the help line under it. */
 .completion-hero .agent-launch-button { margin-bottom: 4px; }
 .completion-hero .agent-launch-more { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Videos: the published videos as a row of three cards, after the tutorial's large card once it exists. */
+.home-grid > .home-assistant, .home-grid > .home-manage, .home-grid > .home-videos { grid-column: 1 / -1; }
+.home-videos { display: grid; gap: var(--space-3); min-width: 0; }
+.home-videos > .home-videos-title { margin: var(--space-2) 0 0; color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.home-videos > .tutorial-card { margin-bottom: var(--space-1); }
+.video-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gutter); margin: 0; padding: 0; list-style: none; }
+.video-row > li { display: flex; min-width: 0; }
+.video-card { display: grid; grid-template-rows: auto 1fr; width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 13px; color: var(--text); background: #0e1625; text-decoration: none; transition: border-color .15s ease, background-color .15s ease; }
+.video-card:hover { border-color: #5b79ad; background: #142037; }
+.video-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 13px; }
+.video-thumb { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-bottom: 1px solid var(--line); background: #070c15; }
+.video-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The play mark sits in the corner, never on the title in the picture. */
+.video-play { position: absolute; right: 10px; bottom: 10px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--on-accent); background: rgba(9, 14, 24, .72); border: 1.5px solid rgba(255, 255, 255, .85); transition: background-color .15s ease; }
+.video-play svg { width: 20px; height: 20px; }
+.video-play svg circle { display: none; }
+.video-play svg path { fill: currentColor; transform: translateX(.5px); }
+.video-card:hover .video-play, .video-card:focus-visible .video-play { background: linear-gradient(135deg, var(--primary-start), var(--primary-end)); border-color: #fff; }
+.video-text { display: grid; align-content: start; gap: 2px; padding: var(--space-3) var(--space-4); }
+.video-title { color: var(--text-strong); font-size: var(--text-body); font-weight: 700; line-height: 1.35; }
+.video-subtitle { color: var(--muted-strong); font-size: var(--text-caption); line-height: 1.4; }
+.video-card:hover .video-title { text-decoration: underline; text-underline-offset: 3px; }
+.home-videos .tutorial-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+/* The tutorial's large card: the poster beside its caption, so it never fills the screen's height. */
+.home-videos .tutorial-card .tutorial-link { grid-template-rows: none; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: center; }
+.home-videos .tutorial-caption { gap: var(--space-1); padding: var(--space-5) var(--space-6); }
+.home-videos .tutorial-title { font-size: var(--text-heading); }
+@media (max-width: 640px) {
+  .home-videos .tutorial-card .tutorial-link { grid-template-columns: none; grid-template-rows: auto auto; }
+  .home-videos .tutorial-caption { padding: var(--space-3) var(--card-pad); }
+  .home-videos .tutorial-title { font-size: var(--text-title); }
+  .video-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  /* On a phone each video is one row: the thumbnail beside its title. */
+  .video-card { grid-template-rows: none; grid-template-columns: 132px minmax(0, 1fr); align-items: center; }
+  .video-thumb { border-bottom: 0; border-right: 1px solid var(--line); }
+  .video-play { right: 4px; bottom: 4px; width: 24px; height: 24px; border-width: 1px; }
+  .video-play svg { width: 14px; height: 14px; }
+  .video-text { padding: var(--space-2) var(--space-3); }
+}

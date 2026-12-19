@@ -1,10 +1,10 @@
 // The Home screen's pieces, shared by the desktop app and the web edition:
-// the two start cards, the video tutorial card and the paired info cards.
+// the two start cards, the Videos section and the paired info cards.
 // Nothing here calls the desktop runtime: openers come in as callbacks.
 
 import type { MouseEvent, ReactNode } from "react";
 import { ChoiceIcon } from "./shared";
-import { CommunityIcon } from "./community";
+import { CommunityIcon, homeVideos, type HomeVideo } from "./community";
 
 export type StartMode = "new" | "existing";
 
@@ -20,33 +20,48 @@ export function StartCards({ mode, choices, onChoose }: { mode?: StartMode; choi
 }
 
 /**
- * The video tutorial as a 16:9 card. Until the video is published (an empty
- * tutorialVideoUrl in src/community-links.json) it shows a designed poster
- * with a Coming soon badge and nothing to press. Once set, the whole card is
- * a link that opens the video; onOpen lets the desktop app use its opener.
+ * Home's Videos section: the published videos as a row of three cards
+ * (src/community-links.json `videos`). Once the tutorial is published
+ * (`tutorialVideoUrl`), it comes first as one large 16:9 card above the row.
+ * Every card is a link that opens the video in the browser; onOpen lets the
+ * desktop app use its opener.
  */
-export function TutorialCard({ url, posterSrc, onOpen }: { url?: string; posterSrc?: string; onOpen?: (url: string) => void }) {
-  const poster = <span className="tutorial-poster" aria-hidden="true">
-    {posterSrc && <img className="tutorial-poster-mark" src={posterSrc} alt="" />}
-    <span className={url ? "tutorial-play" : "tutorial-play tutorial-play-pending"}><CommunityIcon id="play" /></span>
-    {!url && <span className="tutorial-badge">Coming soon</span>}
-  </span>;
-  const caption = <div className="tutorial-caption">
-    <h2 className="tutorial-title" id="tutorial-card-title">{url ? "Watch the video tutorial" : "Video tutorial, coming soon"}</h2>
-    <span className="tutorial-line">{url ? "Your first mod from start to finish. Opens in your browser." : "A short video will walk you through your first mod."}</span>
-  </div>;
-  if (!url) {
-    return <section className="tutorial-card tutorial-card-pending" aria-labelledby="tutorial-card-title" role="region">
-      {poster}{caption}
-    </section>;
-  }
-  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+export function TutorialCard({ url, posterSrc, onOpen, videos = homeVideos() }: { url?: string; posterSrc?: string; onOpen?: (url: string) => void; videos?: HomeVideo[] }) {
+  const open = (target: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (!onOpen) return;
     event.preventDefault();
-    onOpen(url);
+    onOpen(target);
   };
-  return <section className="tutorial-card" aria-labelledby="tutorial-card-title" role="region">
-    <a className="tutorial-link" href={url} target="_blank" rel="noreferrer noopener" onClick={open}>{poster}{caption}</a>
+  if (!url && videos.length === 0) return null;
+  return <section className="home-videos" aria-labelledby="home-videos-title">
+    <h2 className="home-videos-title" id="home-videos-title">Videos</h2>
+    {url && <div className="tutorial-card">
+      <a className="tutorial-link" href={url} target="_blank" rel="noreferrer noopener" onClick={open(url)}>
+        <span className="tutorial-poster" aria-hidden="true">
+          {posterSrc && <img className="tutorial-poster-mark" src={posterSrc} alt="" />}
+          <span className="tutorial-play"><CommunityIcon id="play" /></span>
+        </span>
+        <span className="tutorial-caption">
+          <span className="tutorial-title" id="tutorial-card-title">Watch the video tutorial</span>
+          <span className="tutorial-line">Your first mod from start to finish. Opens in your browser.</span>
+        </span>
+      </a>
+    </div>}
+    {videos.length > 0 && <ul className="video-row" aria-label="Published videos">
+      {videos.map((video) => <li key={video.url}>
+        <a className="video-card" href={video.url} target="_blank" rel="noreferrer noopener" onClick={open(video.url)}>
+          <span className="video-thumb">
+            {video.thumbnailSrc && <img src={video.thumbnailSrc} alt={video.alt} width={640} height={360} loading="lazy" decoding="async" />}
+            <span className="video-play" aria-hidden="true"><CommunityIcon id="play" /></span>
+          </span>
+          <span className="video-text">
+            <span className="video-title">{video.title}</span>
+            <span className="video-subtitle">{video.subtitle}</span>
+          </span>
+          <span className="visually-hidden"> (opens in your browser)</span>
+        </a>
+      </li>)}
+    </ul>}
   </section>;
 }
 

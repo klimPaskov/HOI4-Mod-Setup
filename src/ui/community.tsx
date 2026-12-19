@@ -19,7 +19,23 @@ export const COMMUNITY_LINKS = links as {
   gitDownload: string;
   /** The desktop app download page, linked from the web edition. */
   desktopDownload: string;
+  /** The published videos Home shows. The thumbnail is a file in src/ui/videos. */
+  videos: VideoLink[];
 };
+
+export interface VideoLink { url: string; title: string; subtitle: string; thumbnail: string; alt: string }
+
+/** A published video with its thumbnail resolved to a bundled address. */
+export interface HomeVideo { url: string; title: string; subtitle: string; thumbnailSrc?: string; alt: string }
+
+const THUMBNAILS = import.meta.glob("./videos/*.webp", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
+
+/** The published videos with an https address, in the order of community-links.json. */
+export function homeVideos(config: { videos?: VideoLink[] } = COMMUNITY_LINKS): HomeVideo[] {
+  return (config.videos ?? [])
+    .filter((video) => /^https:\/\//.test(video.url?.trim() ?? "") && video.title)
+    .map((video) => ({ url: video.url.trim(), title: video.title, subtitle: video.subtitle, alt: video.alt, thumbnailSrc: THUMBNAILS[`./videos/${video.thumbnail}`] }));
+}
 
 /** The published tutorial, or undefined while it is not set. */
 export function tutorialVideoUrl(config: { tutorialVideoUrl?: string } = COMMUNITY_LINKS): string | undefined {

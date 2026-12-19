@@ -9,11 +9,8 @@
 .web-dropzone.dragging, .web-start-drop:has(+ .web-dropzone.dragging) .choice-card { border-color: var(--blue); background: #132443; }
 .web-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 /* The start cards and the paired Home cards, as on the desktop Home. */
-/* The desktop Home grid: start cards across, the video beside the paired cards,
- * and every web panel (folder, scan, context, source, community) across. */
-.web-home > :not(.tutorial-card):not(.home-assistant) { grid-column: 1 / -1; min-width: 0; }
-.web-home > .tutorial-card:not(:has(+ .home-assistant)) { grid-column: 1 / -1; max-width: 560px; }
-.web-home > .home-assistant:not(.tutorial-card + .home-assistant) { grid-column: 1 / -1; }
+/* The desktop Home grid: every card and web panel (folder, scan, context, videos, source, community) across. */
+.web-home > * { grid-column: 1 / -1; min-width: 0; }
 /* The drop target adds no box, so the shared start cards sit in the Home grid exactly as on the desktop. */
 .web-start-drop { display: contents; }
 .web-start-drop > .home-start { grid-column: 1 / -1; max-width: none; gap: var(--gutter); }
@@ -303,9 +300,6 @@
 /* The client cards sit in the narrower right column, one per row. */
 .web-client-cards { grid-template-columns: minmax(0, 1fr); }
 .web-shell .coding-main-client.web-field { margin-top: 0; }
-
-/* The video keeps the assistant card's height, as on the desktop, with its poster and caption at the top. */
-.web-home > .tutorial-card { align-content: start; }
 
 /* A long command or path scrolls inside its own block and never widens a screen. */
 .web-shell .stack { grid-template-columns: minmax(0, 1fr); }

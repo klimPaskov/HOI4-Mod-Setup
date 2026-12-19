@@ -313,7 +313,7 @@ describe("web edition", () => {
     const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
     expect(zip.decisions).toEqual({ "README.md": "keep" });
     // The checks the desktop's Ready screen would show.
-    expect(screen.getByText("HOI4 Agent Tools")).toBeInTheDocument();
+    expect(screen.getByText("HOI4 Agent Tools", { ignore: "script, style, .video-subtitle" })).toBeInTheDocument();
     expect(screen.getAllByText("To do").length).toBeGreaterThan(0);
     const hosts = (vi.mocked(fetch).mock.calls as unknown as Array<[string]>).map(([url]) => new URL(url).host);
     expect(new Set(hosts)).toEqual(new Set(["api.github.com", "raw.githubusercontent.com", "api.anthropic.com"]));
@@ -1081,7 +1081,8 @@ describe("web edition, audit fixes", () => {
     expect(screen.getByText(/The desktop app can open Claude Code/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Get the desktop app/ })).toHaveAttribute("href", expect.stringContaining("/releases/latest"));
     expect(within(screen.getByRole("list", { name: "Community" })).getByRole("link", { name: /Discord/ })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: /Video tutorial/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Videos" })).toBeInTheDocument();
+    expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
     // The checks are there, folded under Readiness details.
     expect(screen.getByText("Readiness details")).toBeInTheDocument();
     expect(screen.getByText("1 item is still to do.")).toBeInTheDocument();
