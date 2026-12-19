@@ -2997,10 +2997,17 @@ struct ScreenFindings {
 #[cfg_attr(not(windows), allow(dead_code))]
 fn screen_findings(provider: &str, rows: &[String]) -> ScreenFindings {
     let text = rows.join("\n");
+    let url = extract_sign_in_url(provider, rows);
     ScreenFindings {
-        url: extract_sign_in_url(provider, rows),
-        // Gemini CLI prints this only after its browser opener started.
-        browser_opened: text.contains("Waiting for authentication"),
+        // Gemini CLI prints "Waiting for authentication..." as a message only
+        // after its browser opener started. Its progress box shows the same
+        // words with "(Press Esc" before the link exists, so that row does not
+        // count, and neither does any row before a link was read.
+        browser_opened: url.is_some()
+            && rows.iter().any(|row| {
+                row.contains("Waiting for authentication") && !row.contains("Press Esc")
+            }),
+        url,
         browser_failed: text.contains("Failed to open browser"),
         signed_in: text.contains("Authentication succeeded"),
         last_lines: rows
@@ -4440,6 +4447,22 @@ mod sign_in_progress_tests {
         assert!(found.browser_opened);
         assert!(!found.browser_failed);
         assert!(!found.signed_in);
+    }
+
+    #[test]
+    fn the_progress_box_alone_is_not_an_opened_browser() {
+        let screen = rows(&[
+            "╭──────────╮",
+            "│ ⠋ Waiting for authentication... (Press Esc or Ctrl+C to cancel) │",
+            "╰──────────╯",
+        ]);
+        let found = screen_findings(GEMINI, &screen);
+        assert!(!found.browser_opened);
+        let mut with_link = screen.clone();
+        with_link.insert(0, LINK.to_owned());
+        assert!(!screen_findings(GEMINI, &with_link).browser_opened);
+        with_link.insert(1, "ℹ Waiting for authentication...".to_owned());
+        assert!(screen_findings(GEMINI, &with_link).browser_opened);
     }
 
     #[test]
