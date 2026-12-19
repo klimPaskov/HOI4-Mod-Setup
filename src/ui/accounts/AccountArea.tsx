@@ -15,6 +15,7 @@ import { SyncConflicts } from "./SyncConflicts";
 import { ServerAddress } from "./ServerAddress";
 import { LinkButton } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
+import type { Edition } from "./device";
 import "./accounts.css";
 
 export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
@@ -28,10 +29,12 @@ export interface AccountAreaProps {
   saveExport?: (fileName: string, json: string) => unknown;
   /** The drafts and preferences on this device, adopted into the account right after sign-in. */
   localData?: () => { drafts: ProjectDraft[]; preferences?: Record<string, unknown> };
+  /** The desktop app offers the server address on sign-in and register; the web edition, served by that server, never does. */
+  edition?: Edition;
 }
 
 /** Every account screen in one place, switched by the links inside them. Needs an AccountsProvider above it. */
-export function AccountArea({ initialView, resetToken, saveExport, localData }: AccountAreaProps) {
+export function AccountArea({ initialView, resetToken, saveExport, localData, edition = "web" }: AccountAreaProps) {
   const services = useAccountServices();
   const auth = useAuthState();
   const signedIn = auth.status === "signed-in";
@@ -55,10 +58,10 @@ export function AccountArea({ initialView, resetToken, saveExport, localData }: 
     {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} />}
     {view === "forgot" && <ForgotPassword onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
     {view === "reset" && <ResetPassword initialToken={resetToken} onDone={() => setView("sign-in")} />}
-    {view === "account" && (signedIn ? <Account saveExport={saveExport} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
+    {view === "account" && (signedIn ? <Account saveExport={saveExport} edition={edition} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
     {view === "conflicts" && <SyncConflicts footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
     {/* The account server address is a setting few people change, so it folds away, and only where a person signs in or registers. */}
-    {(view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.serverLabel}</summary><ServerAddress /></details>}
+    {edition === "desktop" && (view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.serverLabel}</summary><ServerAddress /></details>}
   </div>;
 }
 

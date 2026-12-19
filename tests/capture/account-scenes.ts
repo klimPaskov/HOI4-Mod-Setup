@@ -74,8 +74,8 @@ export async function stubAccountServer(page: Page, kind: AccountKind): Promise<
     if (path === "/auth/password-reset/request") return route.fulfill({ status: 204, headers: CORS });
     if (path === "/auth/me") return kind === "signed-out" ? reply({ error: { code: "unauthenticated", message: "Sign in first." } }, 401) : reply({ account });
     if (path === "/account/sessions") return reply({ sessions: [
-      { id: "s1", created_at: "2026-12-01T08:00:00Z", last_seen_at: "2026-12-19T09:30:00Z", user_agent: "HOI4 Agentic Setup on Windows", current: true },
-      { id: "s2", created_at: "2026-11-20T18:00:00Z", last_seen_at: "2026-12-17T21:05:00Z", user_agent: "Firefox on Linux", current: false },
+      { id: "s1", created_at: "2026-12-01T08:00:00Z", last_seen_at: "2026-12-19T09:30:00Z", user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", current: true },
+      { id: "s2", created_at: "2026-11-20T18:00:00Z", last_seen_at: "2026-12-17T21:05:00Z", user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", current: false },
     ] });
     if (path === "/sync/projects" && request.method() === "GET") return reply({ projects: [remote] });
     if (path === "/sync/preferences" && request.method() === "GET") return reply({ preferences: {}, version: 1 });

@@ -117,6 +117,18 @@ describe("AccountsHost", () => {
 });
 
 describe("review fixes", () => {
+  it("offers the server address on the desktop sign-in only, never in the web edition", async () => {
+    const desktop = await services(false);
+    const { unmount } = render(<AccountsProvider controller={desktop.controller} sync={desktop.sync}><AccountEntry edition="desktop" /></AccountsProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getAllByText("Server address").length).toBeGreaterThan(0);
+    unmount();
+    const web = await services(false);
+    render(<AccountsProvider controller={web.controller} sync={web.sync}><AccountEntry /></AccountsProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.queryAllByText("Server address")).toHaveLength(0);
+  });
+
   it("shows the password rule before submit and stops a short password without a request", async () => {
     const { controller, sync, fetchImpl } = await services(false);
     render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);

@@ -4,6 +4,8 @@ import type { SessionInfo } from "../../accounts/client";
 import { useAccountServices, useAuthState } from "./AccountsContext";
 import { AccountMessage, PasswordField, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
+import { deviceLabel, thisDeviceLabel } from "./device";
+import type { Edition } from "./device";
 
 export interface AccountProps {
   /** Saves the exported data. The default downloads a JSON file in a browser. */
@@ -12,6 +14,8 @@ export interface AccountProps {
   status?: ReactNode;
   /** Called after sign out or account deletion. */
   onSignedOut?: () => void;
+  /** Which edition runs here, which names this device in the devices list. */
+  edition?: Edition;
 }
 
 export function downloadJson(fileName: string, json: string) {
@@ -25,13 +29,14 @@ export function downloadJson(fileName: string, json: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Account({ saveExport = downloadJson, status, onSignedOut }: AccountProps) {
+export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web" }: AccountProps) {
   const auth = useAuthState();
   if (auth.status !== "signed-in") return null;
-  return <AccountBody email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} status={status} onSignedOut={onSignedOut} />;
+  return <AccountBody email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} />;
 }
 
-function AccountBody({ email, verified, saveExport, status, onSignedOut }: { email: string; verified: boolean; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void }) {
+function AccountBody({ email, verified, saveExport, status, onSignedOut, edition }: { email: string; verified: boolean; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition }) {
+  const nameOf = (item: SessionInfo) => item.current ? thisDeviceLabel(edition) : deviceLabel(item.user_agent) ?? ACCOUNT_COPY.account.unknownDevice;
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
@@ -82,10 +87,10 @@ function AccountBody({ email, verified, saveExport, status, onSignedOut }: { ema
       {sessions && <ul className="account-list">
         {sessions.map((item) => <li key={item.id}>
           <span>
-            <strong>{item.user_agent || copy.unknownDevice}</strong>{item.current && <> ({copy.thisDevice})</>}
+            <strong>{nameOf(item)}</strong>{item.current && <> ({copy.thisDevice.toLowerCase()})</>}
             <br /><span className="muted">{copy.lastSeen}: {formatTime(item.last_seen_at)}</span>
           </span>
-          {!item.current && <button type="button" className="button secondary" aria-label={`${copy.signOutDevice}: ${item.user_agent || copy.unknownDevice}`} onClick={() => void revoke(item.id)}>{copy.signOutDevice}</button>}
+          {!item.current && <button type="button" className="button secondary" aria-label={`${copy.signOutDevice}: ${nameOf(item)}`} onClick={() => void revoke(item.id)}>{copy.signOutDevice}</button>}
         </li>)}
       </ul>}
     </section>
