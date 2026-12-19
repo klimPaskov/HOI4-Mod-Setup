@@ -89,6 +89,9 @@ async function record(name) {
 async function next(name = "Next") {
   await session.click("button", name, { timeout: 180_000 });
 }
+// The first-run finish screen: "Setup complete" since 1.0.1, "Project ready" in earlier builds. Its hero is "Start building <name>" (earlier "<name> is ready").
+const READY_TITLE = /^(Setup complete|Project ready)$/;
+const READY_HERO = /^Start building .+$| is ready$/;
 async function at(title, timeout = 180_000) { await session.waitUntil(async () => title instanceof RegExp ? title.test(await heading() ?? "") : (await heading()) === title, timeout, `screen "${title}" (now "${await heading()}")`); }
 async function errorsShown() { return (await session.alerts()).filter((text) => /could not|unavailable|failed|error|stopped|already has|go back to/i.test(text)); }
 async function footerText() { return session.run("return document.querySelector('.footer-note, footer')?.innerText ?? '';"); }
@@ -408,10 +411,10 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
-  // A first run ends on "Project ready"; a Manage run ends on its result ("Updated to X", "Repair complete").
+  // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
   if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
-  else await at("Project ready");
-  await session.waitUntil(async () => maintenance ? true : (needsReview ? /\bneeds review\b/ : /\bis ready\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
+  else await at(READY_TITLE);
+  await session.waitUntil(async () => maintenance ? true : (needsReview ? /\bneeds review\b/ : /\bis ready\b|\bStart building\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
     .catch(async (error) => {
       // An unexpected "needs review": open Readiness details and keep what they say, so the failure names its cause.
       const details = await readinessDetails().catch((detailError) => `HARNESS: Readiness details could not be read: ${detailError.message}`);
@@ -779,7 +782,7 @@ async function scenarioKeyboard() {
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled");
   await keyTo("Continue", isButton("^Continue$")); await session.pressKeys("Enter");
-  await at("Project ready");
+  await at(READY_TITLE);
   await record("keyboard-ready");
   // Shift+Tab goes back through the same controls.
   const forward = await focusInfo();
@@ -789,7 +792,7 @@ async function scenarioKeyboard() {
   assert.ok(existsSync(project), "the mod was created through the keyboard-only run");
   const missing = focusStops.filter((stop) => !stop.indicator);
   result.keyboard = { tabStops: focusStops.length, stopsWithoutVisibleFocus: missing.map((stop) => `${stop.screen}: ${stop.role} "${stop.name}"`), offScreen: keyboardFallbacks };
-  step("the whole main path of a new mod ran with the keyboard only, from the welcome screen to Project ready", result.keyboard);
+  step("the whole main path of a new mod ran with the keyboard only, from the welcome screen to Setup complete", result.keyboard);
   softAssert(missing.length === 0, `${missing.length} Tab stops showed no visible focus change: ${missing.slice(0, 6).map((stop) => `${stop.role} "${stop.name}"`).join("; ")}`);
   softAssert(keyboardFallbacks.length === 0, `keyboard gaps: ${keyboardFallbacks.join("; ")}`);
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import type { SessionInfo } from "../../accounts/client";
-import { useAccountServices, useAuthState } from "./AccountsContext";
-import { AccountMessage, PasswordField, TextField, describeError, useSubmit } from "./parts";
+import { useAccountServices, useAuthState, useSyncStatus } from "./AccountsContext";
+import { AccountMessage, LinkButton, PasswordField, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import { deviceLabel, thisDeviceLabel } from "./device";
 import type { Edition } from "./device";
@@ -42,6 +42,9 @@ function AccountBody({ email, verified, saveExport, status, onSignedOut, edition
   const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [deviceNote, setDeviceNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const syncStatus = useSyncStatus();
+  // Offline: the account server did not answer, or the sync found no connection. One banner says so.
+  const offlineNow = offline || syncStatus.kind === "offline";
 
   const loadSessions = useCallback(async () => {
     const result = await controller.client.listSessions();
@@ -64,8 +67,12 @@ function AccountBody({ email, verified, saveExport, status, onSignedOut, edition
 
   return <div className="account-screen wide">
     <h1>{copy.title}</h1>
-    {status}
-    {offline && <AccountMessage tone="warning" heading={copy.offline} />}
+    {/* Offline, the banner replaces the sync line, which would say the same, and keeps its Try again. */}
+    {offlineNow
+      ? <AccountMessage tone="warning" heading={ACCOUNT_COPY.sync.offline(sync.queued())}>
+        <div className="account-links"><LinkButton onClick={() => { void sync.sync(); void loadSessions(); }}>{ACCOUNT_COPY.sync.tryAgain}</LinkButton></div>
+      </AccountMessage>
+      : status}
 
     <section className="panel form-panel" aria-labelledby="account-details">
       <h2 className="panel-title" id="account-details">{copy.details}</h2>
@@ -78,7 +85,7 @@ function AccountBody({ email, verified, saveExport, status, onSignedOut, edition
       </div>
     </section>
 
-    <ChangePassword onChanged={loadSessions} />
+    <ChangePassword onChanged={loadSessions} offline={offlineNow} />
 
     <section className="panel form-panel" aria-labelledby="account-devices">
       <h2 className="panel-title" id="account-devices">{copy.devices}</h2>
@@ -104,19 +111,17 @@ function formatTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-function ChangePassword({ onChanged }: { onChanged: () => Promise<void> }) {
+function ChangePassword({ onChanged, offline }: { onChanged: () => Promise<void>; offline: boolean }) {
   const { controller } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
-  // One Show password box for the three fields.
-  const [shown, setShown] = useState(false);
-  const showId = useId();
-  const kind = shown ? "text" : "password";
   const [note, setNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const reasonId = useId();
   const { busy, submit } = useSubmit(async () => {
     setNote(null);
+    if (offline) return;
     if (!current || !next || !again) { setNote({ tone: "error", text: copy.passwordMissing }); return; }
     if (next !== again) { setNote({ tone: "error", text: copy.passwordMismatch }); return; }
     const result = await controller.client.changePassword(current, next);
@@ -132,12 +137,14 @@ function ChangePassword({ onChanged }: { onChanged: () => Promise<void> }) {
   return <section className="panel form-panel" aria-labelledby="account-password">
     <h2 className="panel-title" id="account-password">{copy.password}</h2>
     <form className="account-form" onSubmit={submit} noValidate>
-      <TextField label={ACCOUNT_COPY.currentPassword} type={kind} autoComplete="current-password" value={current} onChange={setCurrent} />
-      <TextField label={ACCOUNT_COPY.newPassword} type={kind} autoComplete="new-password" value={next} onChange={setNext} />
-      <TextField label={ACCOUNT_COPY.confirmPassword} type={kind} autoComplete="new-password" value={again} onChange={setAgain} />
-      <label className="account-check" htmlFor={showId}><input id={showId} type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} /> {ACCOUNT_COPY.showPassword}</label>
+      {/* Each field has its own Show button at its right, as every key field in Setup does. */}
+      <PasswordField label={ACCOUNT_COPY.currentPassword} name={ACCOUNT_COPY.currentPasswordName} autoComplete="current-password" value={current} onChange={setCurrent} />
+      <PasswordField label={ACCOUNT_COPY.newPassword} name={ACCOUNT_COPY.newPasswordName} autoComplete="new-password" value={next} onChange={setNext} />
+      <PasswordField label={ACCOUNT_COPY.confirmPassword} name={ACCOUNT_COPY.confirmPasswordName} autoComplete="new-password" value={again} onChange={setAgain} />
       {note && <AccountMessage tone={note.tone} heading={note.text} />}
-      <div className="button-row"><button type="submit" className="button secondary" disabled={busy}>{copy.passwordButton}</button></div>
+      {/* A password change needs the server, so offline the button waits and says why. */}
+      <div className="button-row"><button type="submit" className="button secondary" disabled={busy || offline} aria-describedby={offline ? reasonId : undefined}>{copy.passwordButton}</button></div>
+      {offline && <p id={reasonId} className="muted account-reason">{copy.needsConnection}</p>}
     </form>
   </section>;
 }

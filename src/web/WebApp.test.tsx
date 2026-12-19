@@ -308,7 +308,7 @@ describe("web edition", () => {
     expect(select.request.selectedComponents).not.toContain("workflow.3d");
 
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    expect(await screen.findByRole("heading", { name: "Ready", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeInTheDocument();
     expect(click).toHaveBeenCalled();
     const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
     expect(zip.decisions).toEqual({ "README.md": "keep" });
@@ -360,7 +360,7 @@ describe("web edition", () => {
 
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Ready", level: 1 });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.find((call) => call.op === "export")!.args).toMatchObject({ existing: true, request: { identity: { projectId: "demo_mod" } } });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "README.md": "replace" }, layout: "full_copy" });
     // An existing mod can get its launcher file.
@@ -435,7 +435,7 @@ describe("web edition", () => {
     expect(screen.getByText(/Left alone \(1\)/)).toBeInTheDocument();
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Ready", level: 1 });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.some((call) => call.op === "exportRemoval")).toBe(true);
     expect(calls.some((call) => call.op === "select")).toBe(false);
   });
@@ -475,7 +475,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Merge" }));
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Ready", level: 1 });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "CLAUDE.md": "merge" } });
     const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
     expect(exported.request.maintenance).toBe("update");
@@ -518,7 +518,7 @@ describe("web edition", () => {
     expect(screen.getAllByRole("radio", { name: "Keep mine" }).every((radio) => (radio as HTMLInputElement).checked)).toBe(true);
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Ready", level: 1 });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "descriptor.mod": "keep", "README.md": "keep", "thumbnail.png": "keep" } });
   });
 
@@ -606,7 +606,7 @@ describe("web edition", () => {
     await existingToReview({ export: () => [entry("AGENTS.md", "core.agents", "create")] });
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Ready", level: 1 });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Prepare another mod" }));
     expect(screen.getByRole("heading", { name: "Start a mod project" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Scan result" })).toBeNull();
@@ -822,7 +822,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     expect(await screen.findByText(/AGENTS.md repeats CLAUDE.md/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    expect(await screen.findByRole("heading", { name: "Ready", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeInTheDocument();
 
     const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
     expect(zip.nextSteps).toContain("## Next steps");
@@ -957,6 +957,8 @@ describe("web edition, audit fixes", () => {
     expect(names()).toEqual(["Project", "Components", "Workflows", "Install", "Ready"]);
     // Home is the start, not a step.
     expect(steps().some((item) => item.getAttribute("aria-current") === "step")).toBe(false);
+    // The compact step line is there on Home too, counted from the same list.
+    expect(screen.getByText("Start: 5 steps follow")).toBeInTheDocument();
     await describeNewMod();
     expect(steps()).toHaveLength(5);
     expect(screen.getByText("Step 1 of 5: Project")).toBeInTheDocument();
@@ -968,6 +970,16 @@ describe("web edition, audit fixes", () => {
     expect(screen.getByText("Step 3 of 5: Workflows")).toBeInTheDocument();
     // The eyebrow above the title is the rail's current step.
     expect(document.querySelector(".eyebrow")).toHaveTextContent("WORKFLOWS");
+  });
+
+  it("links the third-party licence texts from the rail and from Help, as the desktop sidebar does", () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    const links = screen.getAllByRole("link", { name: /^Third-party licences/ });
+    expect(links.length).toBe(2);
+    for (const link of links) expect(link).toHaveAttribute("href", expect.stringContaining("THIRD_PARTY_LICENSES.txt"));
+    expect(links.some((link) => link.classList.contains("rail-licences"))).toBe(true);
   });
 
   it("picks coding clients as checkbox cards, keeps one ticked and asks for the main one only with two", async () => {
@@ -1038,6 +1050,9 @@ describe("web edition, audit fixes", () => {
     expect(field).toHaveAttribute("type", "password");
     const toggle = screen.getByRole("button", { name: "Show API key" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
+    // The same Show button as the desktop key fields and the account password fields.
+    expect(toggle).toHaveClass("input-action");
+    expect(toggle.closest(".input-with-action")).toContainElement(field);
     fireEvent.click(toggle);
     expect(field).toHaveAttribute("type", "text");
     expect(field).toHaveValue("sk-ant-secret");
@@ -1068,7 +1083,9 @@ describe("web edition, audit fixes", () => {
     const { nextSteps } = await import("./next-steps");
     const checks = [{ id: "client.claude_code", label: "Claude Code", state: "action" as const, detail: "Open the folder." }];
     render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={checks} platform="macos" steps={nextSteps("macos", checks)} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />);
-    expect(screen.getByRole("heading", { name: "Iron Dawn is ready" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start building Iron Dawn" })).toBeInTheDocument();
+    // No heading on the completion screen repeats "ready": the rail and the eyebrow already name the step.
+    expect(screen.queryAllByRole("heading").filter((heading) => /\bready\b/i.test(heading.textContent ?? ""))).toHaveLength(0);
     expect(screen.getByRole("heading", { name: "Start Claude Code in the mod" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Install Claude Code/ })).toHaveAttribute("href", "https://code.claude.com/docs/en/setup");
     fireEvent.click(screen.getByRole("button", { name: "Copy command" }));

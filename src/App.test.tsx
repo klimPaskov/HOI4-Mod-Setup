@@ -3414,7 +3414,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     };
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "Project ready" })).toBeInTheDocument();
+    // Distinct headings: the step is "Ready" in the rail and the eyebrow, the title says setup is done and the hero names the next action.
+    expect(screen.getByRole("heading", { name: "Setup complete", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Start building / })).toBeInTheDocument();
+    expect(screen.queryAllByRole("heading").filter((heading) => /\bready\b/i.test(heading.textContent ?? ""))).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Finish" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toHaveClass("secondary");
     expect(screen.getByLabelText("Setup phases").querySelector('[aria-current="step"]')).toHaveTextContent("Ready");

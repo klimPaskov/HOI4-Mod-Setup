@@ -97,6 +97,9 @@ async function record(name) {
 }
 const MANAGE_RESULT_TITLE = /^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/;
 async function next(name = "Next") { await page.getByRole("button", { name, exact: true }).click({ timeout: 180_000 }); }
+// The first-run finish screen: "Setup complete" since 1.0.1, "Project ready" in earlier builds. Its hero is "Start building <name>" (earlier "<name> is ready").
+const READY_TITLE = /^(Setup complete|Project ready)$/;
+const READY_HERO = /^Start building .+$| is ready$/;
 async function at(title) { await expect(heading()).toHaveText(title, { timeout: 180_000 }); }
 async function freePort() {
   const server = createServer();
@@ -274,11 +277,11 @@ async function applyAndReady(maintenance = false) {
     await next("Continue");
   }
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
-    // A first run ends on "Project ready" with "<name> is ready". A Manage run ends on its result: "Updated to X" or "Repair complete".
+    // A first run ends on "Setup complete" with "Start building <name>" ("Project ready" and "<name> is ready" before 1.0.1). A Manage run ends on its result: "Updated to X" or "Repair complete".
     if (maintenance) await expect(heading()).toHaveText(MANAGE_RESULT_TITLE, { timeout: 90_000 });
     else {
-      await at("Project ready");
-      await expect(page.getByRole("heading", { name: / is ready$/ })).toBeVisible({ timeout: 90_000 });
+      await at(READY_TITLE);
+      await expect(page.getByRole("heading", { name: READY_HERO })).toBeVisible({ timeout: 90_000 });
     }
   });
   const readiness = JSON.parse(await readFile(join(journalRoot, journal.transaction_id, "readiness-report.json"), "utf8"));
@@ -485,7 +488,7 @@ async function clientPackagesFlow() {
   assert.deepEqual(await readLock(), before);
   result.clientsRefusedOnOlderSource = true;
   await next("Back");
-  await at("Project ready");
+  await at(READY_TITLE);
 }
 
 try {
@@ -734,8 +737,8 @@ try {
       }
     }
     }
-    // There is no Finish step: Ready keeps "<name> is ready" and Close, and a Manage run ends on its result.
-    await expect(heading()).toHaveText(new RegExp(`^(Project ready|${MANAGE_RESULT_TITLE.source.slice(1, -1)})$`)); await record("finished");
+    // There is no Finish step: Ready keeps its hero and Close, and a Manage run ends on its result.
+    await expect(heading()).toHaveText(new RegExp(`^(Setup complete|Project ready|${MANAGE_RESULT_TITLE.source.slice(1, -1)})$`)); await record("finished");
   }
   assert.ok(!result.pageErrors?.length, "The native renderer reported an uncaught error.");
   result.plannerRequests = planner?.requests ?? [];

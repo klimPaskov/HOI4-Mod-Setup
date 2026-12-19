@@ -24,8 +24,10 @@ export interface LocalProjectState {
   baseVersion: number;
   dirty: boolean;
   deleted: boolean;
+  /** When this device last changed the project, so a conflict can date both sides. */
+  changedAt?: string;
 }
-export interface ProjectConflict { local: ProjectDraft; remote: SyncProject }
+export interface ProjectConflict { local: ProjectDraft; remote: SyncProject; /** When this device changed its version. */ localChangedAt?: string }
 export interface PreferencesConflict { local: Record<string, unknown>; remote: PreferencesRecord }
 
 export interface SyncSnapshot {
@@ -163,9 +165,10 @@ export class SyncEngine {
   async setProject(draft: ProjectDraft): Promise<void> {
     if (!this.deps.isSignedIn() || !this.loaded) return;
     const existing = this.snapshot.projects[draft.id];
-    this.snapshot.projects[draft.id] = { draft, baseVersion: existing?.baseVersion ?? 0, dirty: true, deleted: false };
+    const changedAt = this.now().toISOString();
+    this.snapshot.projects[draft.id] = { draft, baseVersion: existing?.baseVersion ?? 0, dirty: true, deleted: false, changedAt };
     const conflict = this.snapshot.conflicts[draft.id];
-    if (conflict) conflict.local = draft;
+    if (conflict) { conflict.local = draft; conflict.localChangedAt = changedAt; }
     await this.persist();
     await this.push();
   }
@@ -259,7 +262,7 @@ export class SyncEngine {
         this.snapshot.projects[remote.id] = { draft: draftOf(remote), baseVersion: remote.version, dirty: false, deleted: false };
         delete this.snapshot.conflicts[remote.id];
       } else if (remote.version !== local.baseVersion) {
-        this.snapshot.conflicts[remote.id] = { local: local.draft, remote };
+        this.snapshot.conflicts[remote.id] = { local: local.draft, remote, localChangedAt: local.changedAt };
         if (local.deleted) this.snapshot.projects[remote.id] = { ...local, deleted: false };
       } else if (this.snapshot.conflicts[remote.id]) {
         this.snapshot.conflicts[remote.id].remote = remote;
@@ -303,7 +306,7 @@ export class SyncEngine {
       const result = await this.deps.client.putProject(sent, state.baseVersion);
       if (result.ok) {
         const now = this.snapshot.projects[id];
-        this.snapshot.projects[id] = { draft: now?.draft ?? sent, baseVersion: result.value.version, dirty: now ? now.draft !== sent : false, deleted: false };
+        this.snapshot.projects[id] = { draft: now?.draft ?? sent, baseVersion: result.value.version, dirty: now ? now.draft !== sent : false, deleted: false, changedAt: now?.changedAt };
       } else if (result.error.kind === "conflict") {
         this.keepBoth(id, state, result.error.current);
       } else {
@@ -336,10 +339,10 @@ export class SyncEngine {
     if (!isProject(current)) { this.lastError = "A project changed on another device and could not be compared."; return; }
     if (!state.deleted && sameDraft(state.draft, current)) {
       const now = this.snapshot.projects[id];
-      this.snapshot.projects[id] = { draft: now?.draft ?? state.draft, baseVersion: current.version, dirty: now ? now.draft !== state.draft : false, deleted: false };
+      this.snapshot.projects[id] = { draft: now?.draft ?? state.draft, baseVersion: current.version, dirty: now ? now.draft !== state.draft : false, deleted: false, changedAt: now?.changedAt };
       return;
     }
-    this.snapshot.conflicts[id] = { local: state.draft, remote: current };
+    this.snapshot.conflicts[id] = { local: state.draft, remote: current, localChangedAt: state.changedAt };
     if (state.deleted) this.snapshot.projects[id] = { ...state, deleted: false };
   }
 
@@ -347,18 +350,18 @@ export class SyncEngine {
    * mine: send this device's version over the other one. theirs: take the other one.
    * both: take the other one and keep this device's version as a new project.
    */
-  resolve(id: string, choice: ConflictChoice): Promise<void> {
+  resolve(id: string, choice: ConflictChoice, deviceName?: string): Promise<void> {
     return this.enqueue(async () => {
       const conflict = this.snapshot.conflicts[id];
       if (!conflict) return;
       delete this.snapshot.conflicts[id];
       if (choice === "mine") {
-        this.snapshot.projects[id] = { draft: conflict.local, baseVersion: conflict.remote.version, dirty: true, deleted: false };
+        this.snapshot.projects[id] = { draft: conflict.local, baseVersion: conflict.remote.version, dirty: true, deleted: false, changedAt: conflict.localChangedAt };
       } else {
         this.snapshot.projects[id] = { draft: draftOf(conflict.remote), baseVersion: conflict.remote.version, dirty: false, deleted: false };
         if (choice === "both") {
           const copyId = this.newId();
-          this.snapshot.projects[copyId] = { draft: { ...conflict.local, id: copyId, name: copyName(conflict.local.name) }, baseVersion: 0, dirty: true, deleted: false };
+          this.snapshot.projects[copyId] = { draft: { ...conflict.local, id: copyId, name: copyName(conflict.local.name, deviceName) }, baseVersion: 0, dirty: true, deleted: false };
         }
       }
       await this.persist();

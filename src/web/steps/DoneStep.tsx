@@ -1,8 +1,8 @@
 // After the download: how to unpack the ZIP, and the readiness checks the
 // desktop's Ready screen would show, with what is still left to do.
 
-import { useState } from "react";
-import type { MouseEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { MouseEvent, RefObject } from "react";
 import { CommunityRow, tutorialVideoUrl } from "../../ui/community";
 import { AgentLaunch } from "../../ui/agent-launch";
 import { TutorialCard } from "../../ui/home";
@@ -44,9 +44,28 @@ const SYSTEM: Record<Platform, string> = { windows: "Windows", macos: "macOS", l
  * sideways and has a Copy button, never broken into pills. */
 const LONG_COMMAND = 36;
 
-/** One long command, selectable, scrollable, and copyable. */
-function CommandBlock({ text, label }: { text: string; label?: string }) {
+/** True while the box is narrower than its text, so it scrolls sideways. Checked again when the box resizes. */
+function useScrollsSideways(box: RefObject<HTMLElement | null>, text: string): boolean {
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const check = () => setScrolls(element.scrollWidth > element.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [box, text]);
+  return scrolls;
+}
+
+/** One long command, selectable, scrollable, and copyable. When it scrolls sideways, a line under it says so. */
+export function CommandBlock({ text, label }: { text: string; label?: string }) {
   const [copied, setCopied] = useState<"no" | "yes" | "by hand">("no");
+  const box = useRef<HTMLElement>(null);
+  const scrolls = useScrollsSideways(box, text);
+  const hintId = useId();
   const copy = async (event: MouseEvent<HTMLButtonElement>) => {
     const code = event.currentTarget.parentElement?.querySelector("code");
     try {
@@ -59,9 +78,12 @@ function CommandBlock({ text, label }: { text: string; label?: string }) {
     }
   };
   return (
-    <span className="web-command-block">
-      <code className="mono" tabIndex={0}>{text}</code>
-      <button type="button" className="button secondary web-copy" aria-label={copied === "no" ? label : undefined} onClick={copy}>{copied === "yes" ? "Copied" : copied === "by hand" ? "Selected: press Ctrl+C" : "Copy"}</button>
+    <span className={`web-command-wrap${scrolls ? " is-scrollable" : ""}`}>
+      <span className="web-command-block">
+        <code ref={box} className="mono" tabIndex={0} aria-describedby={scrolls ? hintId : undefined}>{text}</code>
+        <button type="button" className="button secondary web-copy" aria-label={copied === "no" ? label : undefined} onClick={copy}>{copied === "yes" ? "Copied" : copied === "by hand" ? "Selected: press Ctrl+C" : "Copy"}</button>
+      </span>
+      {scrolls && <span id={hintId} className="web-command-scroll-hint"><span aria-hidden="true">{"\u2194"}</span> Scroll sideways to see the whole command, or use Copy.</span>}
     </span>
   );
 }
@@ -184,7 +206,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
   return (
     <CompletionLayout
       state="pass"
-      title={`${modName || "Your mod"} is ready`}
+      title={`Start building ${modName || "your mod"}`}
       line={`Unpack the ZIP, then start ${clientLabel} in the mod and tell the agent what to build.`}
       beforeStart={
         <section className="web-done web-hero-unpack" aria-labelledby="web-unpack-title">

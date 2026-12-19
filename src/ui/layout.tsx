@@ -7,6 +7,17 @@ import { Fragment, useState, type ReactNode } from "react";
 export interface RailItem { id: string; label: string }
 
 /**
+ * The one-line step position for a compact rail: "Step 3 of 5: Workflows" on
+ * every step, counted from the same list the rail shows, and on the start
+ * screen (which is not a step) how many steps follow.
+ */
+export function stepSummary(items: RailItem[], active: number): string {
+  if (items.length === 0) return "";
+  if (active < 0 || active >= items.length) return `Start: ${items.length} ${items.length === 1 ? "step follows" : "steps follow"}`;
+  return `Step ${active + 1} of ${items.length}: ${items[active].label}`;
+}
+
+/**
  * The step list beside every screen. summary sits above the list (the web
  * shows "Step 3 of 6" there in its phone bar view). One fixed list per task; the active step
  * is marked, earlier steps carry a tick. footer holds the links below it.

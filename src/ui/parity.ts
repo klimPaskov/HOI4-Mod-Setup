@@ -25,7 +25,7 @@ export const SCREEN_PARITY: Record<ScreenId, ScreenParity> = {
   git: { title: "Choose Git setup", desktopOnly: "It runs Git on the computer." },
   "dry-run": { title: "Review changes", web: "review" },
   install: { title: "Installing components", web: "done" },
-  ready: { title: "Project ready", web: "done" },
+  ready: { title: "Setup complete", web: "done" },
   update: { title: "Update and repair", web: "start" },
   conflict: { title: "Resolve file conflicts", web: "review" },
   recovery: { title: "Recover or remove a setup", desktopOnly: "The web edition never changes a folder in place, so nothing can be left half done." },

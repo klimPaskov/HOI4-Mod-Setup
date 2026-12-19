@@ -31,10 +31,10 @@ export const accountScenes: AccountScene[] = [
   { id: "account-register-email-used", kind: "signed-out", links: ["Create an account"], fill: register("taken@example.com", "a-long-password"), submit: "Create account", expect: "An account with this email address already exists." },
   { id: "account-register-created", kind: "signed-out", links: ["Create an account"], fill: register("new@example.com", "a-long-password"), submit: "Create account", expect: "Your account is ready" },
   { id: "account-forgot-password", kind: "signed-out", links: ["Forgot your password?"], expect: "Reset your password" },
-  { id: "account-reset-sent", kind: "signed-out", links: ["Forgot your password?"], fill: { "Email address": "modder@example.com" }, submit: "Email me a reset link", expect: "Check your email" },
+  { id: "account-reset-sent", kind: "signed-out", links: ["Forgot your password?"], fill: { "Email address": "modder@example.com" }, submit: "Send the reset email", expect: "Check your email" },
   { id: "account-signed-in", kind: "signed-in", expect: "Your account" },
   // The project the open screen edits is queued too, so the count is 1 or more.
-  { id: "account-sync-offline", kind: "offline", expect: /Offline\. \d+ (change waits|changes wait) to be sent\./ },
+  { id: "account-sync-offline", kind: "offline", expect: /Offline\. \d+ (change is|changes are) saved here and will sync when you're back online\./ },
   { id: "account-sync-conflicts", kind: "conflict", links: ["Review"], expect: "Changed on two devices" },
 ];
 

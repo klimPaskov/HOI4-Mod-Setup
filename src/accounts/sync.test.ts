@@ -125,6 +125,16 @@ describe("sync engine", () => {
     expect(engine.projects()[0].name).toBe("mine v2");
   });
 
+  it("dates this device's side of a conflict", async () => {
+    const { server, store, state } = await setup();
+    const engine = new SyncEngine({ client: server, store, isSignedIn: () => state.signedIn, now: () => new Date("2026-12-02T09:30:00Z") });
+    await engine.init();
+    await engine.setProject(draft("p1", "mine v1"));
+    server.projects.set("p1", record(draft("p1", "theirs"), 2));
+    await engine.setProject(draft("p1", "mine v2"));
+    expect(engine.conflicts()[0].localChangedAt).toBe("2026-12-02T09:30:00.000Z");
+  });
+
   it("resolves a conflict: mine, theirs and both", async () => {
     const make = async () => {
       const s = await setup();
@@ -141,9 +151,9 @@ describe("sync engine", () => {
     expect(b.engine.projects()[0].name).toBe("theirs");
     expect(b.engine.status().kind).not.toBe("conflict");
     const c = await make();
-    await c.engine.resolve("p1", "both");
+    await c.engine.resolve("p1", "both", "Firefox on Linux");
     expect(c.server.projects.get("p1")?.name).toBe("theirs");
-    expect(c.server.projects.get("copy-1")?.name).toBe("mine v2, copy from this device");
+    expect(c.server.projects.get("copy-1")?.name).toBe("mine v2, copy from Firefox on Linux");
     expect(c.engine.projects()).toHaveLength(2);
   });
 

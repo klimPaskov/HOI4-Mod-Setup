@@ -39,6 +39,9 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
   const auth = useAuthState();
   const signedIn = auth.status === "signed-in";
   const [view, setView] = useState<AccountView>(initialView ?? (signedIn ? "account" : "sign-in"));
+  // An email typed on one screen carries to the next (Register to Sign in or Forgot password).
+  const [email, setEmail] = useState("");
+  const goWithEmail = (next: AccountView) => (typed: string) => { setEmail(typed); setView(next); };
   const area = useRef<HTMLDivElement>(null);
   const shownView = useRef(view);
   // A new screen in the dialog puts the focus on its first field, as the dialog did when it opened.
@@ -55,14 +58,14 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
     setView("account");
   };
   return <div className="account-area" ref={area}>
-    {view === "sign-in" && <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />}
-    {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} />}
-    {view === "forgot" && <ForgotPassword onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
+    {view === "sign-in" && <SignIn initialEmail={email} onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />}
+    {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} onSignInWith={goWithEmail("sign-in")} onForgotPasswordWith={goWithEmail("forgot")} />}
+    {view === "forgot" && <ForgotPassword initialEmail={email} onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
     {view === "reset" && <ResetPassword initialToken={resetToken} onDone={() => setView("sign-in")} />}
     {view === "account" && (signedIn ? <Account saveExport={saveExport} edition={edition} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
-    {view === "conflicts" && <SyncConflicts footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
+    {view === "conflicts" && <SyncConflicts edition={edition} footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
     {/* The account server address is a setting few people change, so it folds away, and only where a person signs in or registers. */}
-    {edition === "desktop" && (view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.serverLabel}</summary><ServerAddress /></details>}
+    {edition === "desktop" && (view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.advanced}</summary><ServerAddress /></details>}
   </div>;
 }
 

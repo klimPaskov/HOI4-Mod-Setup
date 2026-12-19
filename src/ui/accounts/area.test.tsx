@@ -5,6 +5,8 @@ import { ServerConfig } from "../../accounts/config";
 import { MemorySyncStore, SyncEngine } from "../../accounts/sync";
 import type { ProjectDraft } from "../../accounts/client";
 import { AccountEntry, AccountsHost, AccountsProvider, useAccountSync } from ".";
+import accountsCss from "./accounts.css?raw";
+import { ACCOUNT_COPY } from "./copy";
 
 afterEach(cleanup);
 
@@ -121,7 +123,12 @@ describe("review fixes", () => {
     const desktop = await services(false);
     const { unmount } = render(<AccountsProvider controller={desktop.controller} sync={desktop.sync}><AccountEntry edition="desktop" /></AccountsProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
-    expect(screen.getAllByText("Server address").length).toBeGreaterThan(0);
+    // The address folds away under Advanced settings, closed at first, with the address in use already filled in.
+    const advanced = screen.getByText("Advanced settings").closest("details");
+    expect(advanced).not.toBeNull();
+    expect(advanced).not.toHaveAttribute("open");
+    expect(advanced).toContainElement(screen.getByLabelText("Server address"));
+    expect(screen.getByLabelText("Server address")).toHaveValue(desktop.controller.config.url);
     unmount();
     const web = await services(false);
     render(<AccountsProvider controller={web.controller} sync={web.sync}><AccountEntry /></AccountsProvider>);
@@ -150,19 +157,91 @@ describe("review fixes", () => {
     expect(fetchImpl.mock.calls.length).toBe(calls);
   });
 
-  it("keeps Change password enabled, with one Show password box that says what is missing", async () => {
+  it("keeps Change password enabled, with a Show button on each field, and says what is missing", async () => {
     const { controller, sync } = await services(true, (url) => url.endsWith("/auth/me") ? json(200, { account }) : url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, { projects: [], preferences: {}, version: 1 }));
     render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "me@example.test" }));
     const group = within(screen.getByRole("region", { name: "Change password" }));
-    expect(group.getAllByLabelText("Show password")).toHaveLength(1);
+    for (const name of ["Show current password", "Show new password", "Show repeated new password"]) expect(group.getByRole("button", { name })).toHaveClass("input-action");
     const button = group.getByRole("button", { name: "Change password" });
     expect(button).toBeEnabled();
     fireEvent.click(button);
     expect(await screen.findByText("Fill in your current password and the new password twice.")).toBeInTheDocument();
-    fireEvent.click(group.getByLabelText("Show password"));
+    fireEvent.click(group.getByRole("button", { name: "Show current password" }));
     expect(screen.getByLabelText("Current password")).toHaveAttribute("type", "text");
+    expect(screen.getByLabelText("New password")).toHaveAttribute("type", "password");
+    fireEvent.click(group.getByRole("button", { name: "Show repeated new password" }));
     expect(screen.getByLabelText("Type the new password again")).toHaveAttribute("type", "text");
+  });
+});
+
+describe("review round: offline, used email, conflicts", () => {
+  it("offline: one banner with the saved changes, and Change password waits with its reason", async () => {
+    const { controller, sync } = await services(true, (url) => { if (url.endsWith("/auth/me")) return json(200, { account }); throw new TypeError("offline"); });
+    render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "me@example.test" }));
+    expect(await screen.findByText(/^Offline\. .*will sync when you're back online\.$/)).toBeInTheDocument();
+    const change = within(screen.getByRole("region", { name: "Change password" })).getByRole("button", { name: "Change password" });
+    expect(change).toBeDisabled();
+    expect(change).toHaveAccessibleDescription("Needs a connection.");
+  });
+
+  it("words the offline line in singular and plural", () => {
+    expect(ACCOUNT_COPY.sync.offline(1)).toBe("Offline. 1 change is saved here and will sync when you're back online.");
+    expect(ACCOUNT_COPY.sync.offline(3)).toBe("Offline. 3 changes are saved here and will sync when you're back online.");
+    expect(ACCOUNT_COPY.sync.offline(0)).toBe("Offline. Changes are saved here and will sync when you're back online.");
+  });
+
+  it("an email already used offers Sign in instead and Forgot your password, keeping the email", async () => {
+    const { controller, sync } = await services(false, (url) => url.endsWith("/auth/signup") ? json(409, { error: { code: "email_taken", message: "That email address already has an account." } }) : url.endsWith("/auth/me") ? json(401, {}) : json(200, {}));
+    render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    fireEvent.change(await screen.findByLabelText("Email address"), { target: { value: "used@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long enough password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("That email address already has an account.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Forgot your password?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in instead" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveValue("used@example.test");
+  });
+
+  it("an email already used can go to the password reset with the email kept", async () => {
+    const { controller, sync } = await services(false, (url) => url.endsWith("/auth/signup") ? json(409, { error: { code: "email_taken", message: "Used." } }) : url.endsWith("/auth/me") ? json(401, {}) : json(200, {}));
+    render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    fireEvent.change(await screen.findByLabelText("Email address"), { target: { value: "used@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long enough password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Forgot your password?" }));
+    expect(await screen.findByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveValue("used@example.test");
+  });
+
+  it("names the Keep both copy after this device and labels both choices by device", () => {
+    expect(ACCOUNT_COPY.sync.keepMine).toBe("Keep this device's version");
+    expect(ACCOUNT_COPY.sync.keepTheirs).toBe("Use the other device's version");
+    expect(ACCOUNT_COPY.sync.keepBothHint("Atlantis", "Chrome on Windows")).toContain("\"Atlantis, copy from Chrome on Windows\"");
+  });
+});
+
+describe("the dialog frame", () => {
+  it("keeps the card's top edge fixed between screens: it hangs from the top, never centred on its own height", () => {
+    const rule = /\.account-dialog-backdrop\s*\{([^}]*)\}/.exec(accountsCss)?.[1] ?? "";
+    expect(rule).toMatch(/align-items:\s*flex-start/);
+    expect(rule).not.toMatch(/align-items:\s*center/);
+  });
+
+  it("names the reset email's link and code the same way on every line", () => {
+    const lines = [...Object.values(ACCOUNT_COPY.forgot), ...Object.values(ACCOUNT_COPY.reset)]
+      .map((value) => typeof value === "function" ? (value as (arg: never) => string)("me@example.test" as never) : String(value));
+    for (const line of lines) {
+      expect(line).not.toMatch(/reset (link|code)|link or (a )?code|code or (a )?link/i);
+      // A code is always "the code from the email", a link always "the link in the email" or "a link and a code".
+      if (/\bcode\b/i.test(line) && !/a link and a code/.test(line)) expect(line).toMatch(/code from the email/i);
+    }
   });
 });
 

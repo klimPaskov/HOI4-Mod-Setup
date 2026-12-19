@@ -7,6 +7,8 @@ export interface ForgotPasswordProps {
   /** Opens the reset screen where the person enters the code. */
   onHaveCode?: () => void;
   onBack?: () => void;
+  /** An email the person already typed on another screen. */
+  initialEmail?: string;
 }
 
 type Outcome = { kind: "none" } | { kind: "sent" } | { kind: "unavailable" } | { kind: "error"; message: string };
@@ -14,9 +16,9 @@ type Outcome = { kind: "none" } | { kind: "sent" } | { kind: "unavailable" } | {
 /** Seconds before the email can be sent again, so one press never sends a stream of emails. */
 export const RESEND_SECONDS = 30;
 
-export function ForgotPassword({ onHaveCode, onBack }: ForgotPasswordProps) {
+export function ForgotPassword({ onHaveCode, onBack, initialEmail = "" }: ForgotPasswordProps) {
   const { controller } = useAccountServices();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [touched, setTouched] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
   const [wait, setWait] = useState(0);

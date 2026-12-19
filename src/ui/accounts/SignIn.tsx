@@ -7,11 +7,13 @@ export interface SignInProps {
   onSignedIn?: () => void;
   onRegister?: () => void;
   onForgotPassword?: () => void;
+  /** An email the person already typed on another screen. */
+  initialEmail?: string;
 }
 
-export function SignIn({ onSignedIn, onRegister, onForgotPassword }: SignInProps) {
+export function SignIn({ onSignedIn, onRegister, onForgotPassword, initialEmail = "" }: SignInProps) {
   const { controller } = useAccountServices();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);

@@ -172,10 +172,11 @@ test("Installing: the running step is scrolled into view above the footer", asyn
   }).toBe(true);
 });
 
-test("Ready: the finished screen says it is ready once and offers Close, not Finish", async ({ page }) => {
+test("Ready: distinct headings, no repeated \"ready\", and Close, not Finish", async ({ page }) => {
   await openScene(page, "ready");
-  await expect(page.getByRole("heading", { name: "Project ready" })).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: / is ready$/ })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Setup complete" })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: /^Start building / })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: /\bready\b/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Finish" })).toHaveCount(0);
   await expect(page.getByText("Congratulations")).toHaveCount(0);
