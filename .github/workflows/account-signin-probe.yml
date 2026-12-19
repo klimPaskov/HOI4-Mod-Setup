@@ -103,7 +103,7 @@ jobs:
   # shown, the link the helper read and the command line Windows saw for the browser opener (process creation
   # auditing, event 4688). The CLI's own opener then opens the runner's default browser on Google's page. Nobody
   # signs in: the attempt is cancelled once the opener ran, and the runner is thrown away. A first run uses the launch
-  # flag of candidate a452fac (CREATE_NO_WINDOW) to show what that build did.
+  # flag of candidate a452fac (CREATE_NO_WINDOW), presses no keys and leaves the console where it opened, as that build did.
   windows-helper:
     name: Gemini on Windows
     runs-on: windows-latest
@@ -152,7 +152,7 @@ jobs:
         run: |
           reg add "HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit" /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
           auditpol /set /subcategory:"Process Creation" /success:enable
-      - name: Sign-in helper with the launch of a452fac (CREATE_NO_WINDOW)
+      - name: Sign-in helper as candidate a452fac ran it (CREATE_NO_WINDOW, no keys, console not fronted)
         id: legacy
         continue-on-error: true
         shell: pwsh

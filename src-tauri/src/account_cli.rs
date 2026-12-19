@@ -2413,6 +2413,7 @@ impl Drop for ConsoleHandles {
 struct ConsoleReport {
     window: bool,
     visible_before: bool,
+    foreground_before: bool,
     visible_after: bool,
 }
 
@@ -2424,7 +2425,7 @@ fn open_interactive_console() -> Result<(ConsoleHandles, ConsoleReport), AppErro
         SetConsoleTitleW, SetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        IsWindowVisible, SetForegroundWindow, ShowWindow, SW_SHOWNORMAL,
+        GetForegroundWindow, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_SHOWNORMAL,
     };
     // STARTF_USESTDHANDLES preserves the launcher's NUL handles across
     // AllocConsole. Reopen the console devices and replace all three handles.
@@ -2455,10 +2456,13 @@ fn open_interactive_console() -> Result<(ConsoleHandles, ConsoleReport), AppErro
         report.window = !window.is_null();
         if report.window {
             report.visible_before = IsWindowVisible(window) != 0;
+            report.foreground_before = GetForegroundWindow() == window;
             // Show the window even when the launch asked for a hidden one,
             // and bring it in front of the app that the user just clicked.
-            ShowWindow(window, SW_SHOWNORMAL);
-            SetForegroundWindow(window);
+            if !probe_simulates_old_helper() {
+                ShowWindow(window, SW_SHOWNORMAL);
+                SetForegroundWindow(window);
+            }
             report.visible_after = IsWindowVisible(window) != 0;
         }
     }
@@ -2629,14 +2633,15 @@ fn run_console_helper(
         crate::paths::record_diagnostic(
             "provider-account-console",
             &format!(
-                "console window allocated={} visible_before_show={} visible_after_show={}",
-                found.window, found.visible_before, found.visible_after
+                "console window allocated={} visible_before_show={} foreground_before_show={} visible_after_show={}",
+                found.window, found.visible_before, found.foreground_before, found.visible_after
             ),
         );
         report.update(|progress| {
             progress.phase = progress.phase.max(LoginPhase::ConsoleOpen);
             progress.console_window = Some(found.window);
             progress.console_visible_before = Some(found.visible_before);
+            progress.console_foreground_before = Some(found.foreground_before);
             progress.console_visible = Some(found.visible_after);
         });
         console
@@ -2771,11 +2776,13 @@ fn run_interactive(
             if let Some(rows) = read_console_rows(400) {
                 screen = screen_findings(provider, &rows);
                 report.update(|progress| progress.observe(&screen));
+                dump_screen_for_probe(&rows);
             }
             if !logout
                 && screen.url.is_none()
                 && !screen.signed_in
                 && last_enter.elapsed() >= Duration::from_secs(2)
+                && !probe_simulates_old_helper()
             {
                 last_enter = Instant::now();
                 press_console_enter();
@@ -2783,6 +2790,49 @@ fn run_interactive(
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Debug builds only: the Windows sign-in probe sets
+/// `ACCOUNT_HELPER_SIMULATE_A452FAC` to run the helper as candidate a452fac
+/// did, which neither showed its console nor answered the CLI's questions.
+#[cfg(windows)]
+fn probe_simulates_old_helper() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("ACCOUNT_HELPER_SIMULATE_A452FAC").is_some()
+}
+
+/// Debug builds only: the Windows sign-in probe names a file in
+/// `ACCOUNT_HELPER_SCREEN_DUMP` to see the CLI's screen layout. Every long run
+/// of link characters is replaced by its length, so no link value is kept.
+#[cfg(windows)]
+fn dump_screen_for_probe(rows: &[String]) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let Some(path) = std::env::var_os("ACCOUNT_HELPER_SCREEN_DUMP") else {
+        return;
+    };
+    let mut text = String::new();
+    for row in rows.iter().filter(|row| !row.trim().is_empty()) {
+        let mut line = String::new();
+        let mut run = String::new();
+        for c in row.chars().chain(std::iter::once(' ')) {
+            if is_url_char(c) {
+                run.push(c);
+                continue;
+            }
+            if run.len() > 24 {
+                let head: String = run.chars().take(12).collect();
+                line.push_str(&format!("{head}<+{} chars>", run.len() - 12));
+            } else {
+                line.push_str(&run);
+            }
+            run.clear();
+            line.push(c);
+        }
+        text.push_str(line.trim_end());
+        text.push('\n');
+    }
+    let _ = fs::write(path, text);
 }
 
 fn with_last_output(message: String, screen: &ScreenFindings) -> String {
@@ -2834,6 +2884,8 @@ pub struct LoginProgress {
     pub console_window: Option<bool>,
     #[serde(default)]
     pub console_visible_before: Option<bool>,
+    #[serde(default)]
+    pub console_foreground_before: Option<bool>,
     #[serde(default)]
     pub console_visible: Option<bool>,
     #[serde(default)]
@@ -4613,10 +4665,15 @@ mod windows_sign_in_probe {
             provider: provider.into(),
             id,
         };
+        let dump = std::env::var_os("ACCOUNT_HELPER_SCREEN_DUMP");
         let pending = spawn_console(provider, id, false, &helper, |command| {
+            if let Some(dump) = &dump {
+                command.env("ACCOUNT_HELPER_SCREEN_DUMP", dump);
+            }
             if legacy {
                 use std::os::windows::process::CommandExt;
                 command.creation_flags(0x0800_0000);
+                command.env("ACCOUNT_HELPER_SIMULATE_A452FAC", "1");
             }
         })
         .expect("the helper starts");
@@ -4624,15 +4681,17 @@ mod windows_sign_in_probe {
         let started = Instant::now();
         let mut last_phase = None;
         let mut link_seen: Option<Instant> = None;
+        let mut cli_started: Option<Instant> = None;
         let progress = loop {
             let progress = login_progress(provider, &id_text).unwrap();
             if last_phase != Some(progress.phase) {
                 eprintln!(
-                    "[{:>5.1}s] phase={:?} console_window={:?} visible_before_show={:?} visible={:?} link={:?} message={:?}",
+                    "[{:>5.1}s] phase={:?} console_window={:?} visible_before_show={:?} foreground_before_show={:?} visible={:?} link={:?} message={:?}",
                     started.elapsed().as_secs_f32(),
                     progress.phase,
                     progress.console_window,
                     progress.console_visible_before,
+                    progress.console_foreground_before,
                     progress.console_visible,
                     progress.url.as_deref().map(host_and_path),
                     progress.message,
@@ -4642,8 +4701,12 @@ mod windows_sign_in_probe {
             if progress.url.is_some() && link_seen.is_none() {
                 link_seen = Some(Instant::now());
             }
+            if progress.phase >= LoginPhase::CliStarted && cli_started.is_none() {
+                cli_started = Some(Instant::now());
+            }
             if progress.phase >= LoginPhase::BrowserOpened
                 || link_seen.is_some_and(|seen| seen.elapsed() > Duration::from_secs(30))
+                || (legacy && cli_started.is_some_and(|at| at.elapsed() > Duration::from_secs(60)))
                 || started.elapsed() > Duration::from_secs(240)
             {
                 break progress;
@@ -4651,15 +4714,26 @@ mod windows_sign_in_probe {
             std::thread::sleep(Duration::from_millis(250));
         };
         let link_after = link_seen.map(|seen| (seen - started).as_secs_f32());
+        let cli_to_link = link_seen
+            .zip(cli_started)
+            .map(|(seen, at)| seen.saturating_duration_since(at).as_secs_f32());
+        if let Some(dump) = &dump {
+            eprintln!(
+                "SCREEN (link values replaced by their length):\n{}",
+                fs::read_to_string(dump).unwrap_or_else(|_| "no screen was read".into())
+            );
+        }
         let summary = json!({
             "legacy_no_window_launch": legacy,
             "phase": progress.phase,
             "console_window": progress.console_window,
             "console_visible_before_show": progress.console_visible_before,
+            "console_foreground_before_show": progress.console_foreground_before,
             "console_visible": progress.console_visible,
             "link": progress.url.as_deref().map(host_and_path),
             "link_is_google": progress.url.as_deref().is_some_and(|url| url.starts_with("https://accounts.google.com/")),
             "link_after_seconds": link_after,
+            "cli_start_to_link_seconds": cli_to_link,
             "message": progress.message,
         });
         fs::write(&result_file, serde_json::to_vec_pretty(&summary).unwrap()).unwrap();

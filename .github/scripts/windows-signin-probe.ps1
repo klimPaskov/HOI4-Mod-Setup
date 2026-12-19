@@ -12,6 +12,7 @@ $env:ACCOUNT_SIGNIN_SCRATCH = $scratch
 $env:LOCALAPPDATA = Join-Path $scratch 'local'
 $env:APPDATA = Join-Path $scratch 'roaming'
 $env:ACCOUNT_SIGNIN_RESULT = Join-Path $scratch 'result.json'
+$env:ACCOUNT_HELPER_SCREEN_DUMP = Join-Path $scratch 'screen.txt'
 $started = Get-Date
 & $env:TEST_BINARY windows_sign_in_probe --ignored --nocapture --test-threads=1 2>&1 | Tee-Object -FilePath (Join-Path $scratch 'probe.log')
 $testExit = $LASTEXITCODE
@@ -39,13 +40,15 @@ foreach ($record in $events) {
   }
 }
 $openers = @($openers | Sort-Object Process, Link -Unique)
+$started_names = @($events | ForEach-Object { $x = [xml]$_.ToXml(); ($x.Event.EventData.Data | Where-Object Name -eq 'NewProcessName').'#text' } | ForEach-Object { Split-Path $_ -Leaf } | Sort-Object -Unique)
+"process creation events since the run started: $($events.Count); programs: $($started_names -join ', ')"
 
 # Close the browser the CLI opened on this disposable runner before the next run.
 Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 $resultFile = $env:ACCOUNT_SIGNIN_RESULT
 $result = if (Test-Path $resultFile) { Get-Content -Raw $resultFile } else { 'no result file' }
-$lines = @("#### Run: $name (test exit $testExit)", '', '```json', $result, '```', '', 'Processes started with a link on their command line (Security event 4688):', '')
+$lines = @("#### Run: $name (test exit $testExit)", '', '```json', $result, '```', '', "Programs started during the run: $($started_names -join ', ')", '', 'Processes started with a link on their command line (Security event 4688):', '')
 if ($openers.Count -eq 0) { $lines += '- none' }
 foreach ($opener in $openers) { $lines += "- $($opener.Process): $($opener.Link)" }
 $lines | Set-Content (Join-Path $env:RUNNER_TEMP "probe-$name.md")
