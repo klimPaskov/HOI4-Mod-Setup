@@ -125,7 +125,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
     <ol>
       {platform === "windows" ? <>
         <li>In Downloads, right-click the ZIP and choose Extract All.</li>
-        <li>Click Browse and open Documents, then Paradox Interactive, Hearts of Iron IV and mod. Choose Select Folder. Extract All then adds the ZIP's name to the end of the path: delete that part, so the path ends in <span className="mono">Hearts of Iron IV\mod</span>. Click Extract.</li>
+        <li>Click Browse and choose <span className="mono">Documents\Paradox Interactive\Hearts of Iron IV\mod</span>. If the path then ends in the ZIP's name, delete that part, so it ends in <span className="mono">\mod</span>. Click Extract.</li>
       </> : platform === "macos" ? <>
         <li>In Downloads, double-click the ZIP. It opens into a folder.</li>
         <li>Open Documents, then Paradox Interactive, Hearts of Iron IV and mod, and drag the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> from that folder into it.</li>
@@ -186,7 +186,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
       beforeStart={
         <section className="web-done web-hero-unpack" aria-labelledby="web-unpack-title">
           <div className="web-hero-download">
-            <button type="button" className="button primary" onClick={onDownloadAgain}>Download ZIP</button>
+            <button type="button" className="button secondary" onClick={onDownloadAgain}>Download ZIP</button>
             <span className="muted">Your browser saved it already. Download it again here if you need to.</span>
           </div>
           <div className="web-unpack-head">
@@ -206,7 +206,8 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
               permissions={clientId === "codex"}
               followUp={<>
                 {!command && <p className="agent-launch-line">{`Open the mod folder in ${clientLabel}.`}</p>}
-                {clientNotes.length > 0 && <ul className="web-client-notes">{clientNotes.map((step) => <li key={step}><StepText text={step} /></li>)}</ul>}
+                {clientNotes.length === 1 && <p className="agent-launch-line web-client-note"><StepText text={clientNotes[0]} /></p>}
+                {clientNotes.length > 1 && <ul className="web-client-notes">{clientNotes.map((step) => <li key={step}><StepText text={step} /></li>)}</ul>}
                 <DesktopOnlyNote>{`The desktop app can open ${clientLabel} in the mod for you and check its tools.`}</DesktopOnlyNote>
               </>}
             />

@@ -360,8 +360,7 @@
 /* The ready box: Download ZIP is the one primary button, the Copy command button is secondary,
  * both 44 px high, and the sections sit at one even spacing. */
 .web-hero-download .button, .web-open-client .agent-launch-copy { min-height: 44px; }
-.web-shell .web-open-client .agent-launch-copy { border: 1px solid #33445c; color: var(--link-hover); background: #111a29; box-shadow: none; }
-.web-shell .web-open-client .agent-launch-copy:hover { border-color: #5b79ad; background: #162238; color: white; }
+/* Copy command is the one primary action in the box (the shared button style). Download ZIP is secondary. */
 .web-done-screen .completion-hero, .ready-screen .completion-hero { row-gap: 24px; }
 .web-hero-unpack ol { margin-bottom: 0; }
 .web-hero-download { margin-bottom: 24px; }
@@ -378,7 +377,9 @@
   .web-shell .completion-mark svg { width: 22px; height: 22px; }
 }
 /* A command wraps only between words, and on a phone its Copy button sits under it. */
-.web-shell .web-open-client .agent-launch-command code { overflow-wrap: normal; word-break: normal; white-space: pre-wrap; overflow-x: auto; }
+/* Every character of a command stays visible at 390 px: it wraps between words and, only when one word is wider
+ * than the box (the Windows Documents path), inside that word. Copy still copies the one-line command. */
+.web-shell .web-open-client .agent-launch-command code { overflow-wrap: anywhere; word-break: normal; white-space: pre-wrap; overflow-x: visible; }
 @media (max-width: 520px) {
   .web-shell .web-open-client .agent-launch-command { flex-wrap: wrap; }
   .web-shell .web-open-client .agent-launch-command code { flex: 1 1 100%; }
