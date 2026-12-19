@@ -1472,7 +1472,6 @@ fn add_portrait_check(checks: &mut Vec<ReadinessCheck>, provider: &str, status: 
         _ => "warn",
     };
     let provider_label = match provider {
-        "cloud" => "Cloud",
         "local" => "Local",
         "runpod" => "RunPod",
         _ => "Disabled",
