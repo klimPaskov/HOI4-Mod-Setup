@@ -68,7 +68,7 @@ function AccountBody({ email, verified, saveExport, status, onSignedOut }: { ema
         <dt>{ACCOUNT_COPY.email}</dt><dd dir="ltr">{email}</dd>
         <dt>{copy.emailStatus}</dt><dd>{verified ? copy.verified : copy.notVerified}</dd>
       </dl>
-      <div className="button-row">
+      <div className="button-row account-actions">
         <button type="button" className="button secondary" disabled={signOut.busy} onClick={() => void signOut.submit()}>{signOut.busy ? copy.signingOut : copy.signOut}</button>
       </div>
     </section>

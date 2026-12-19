@@ -104,3 +104,12 @@
 .sync-pill { display: inline-flex; align-items: center; gap: var(--space-2, 8px); padding: 4px 10px; border: 1px solid rgba(233, 181, 78, .7); border-radius: 999px; color: var(--amber, #e9b54e); background: rgba(233, 181, 78, .1); font-size: var(--text-body, 14px); line-height: 1.4; }
 .sync-status-line.is-error .sync-pill { border-color: rgba(231, 121, 135, .7); color: var(--red, #e77987); background: rgba(231, 121, 135, .1); }
 .sync-pill svg { flex: none; width: 16px; height: 16px; }
+/* One rhythm on every account screen: 21 px lines, 16 px between fields, 16 px from the last field to the action. */
+.account-screen p, .account-screen .muted { line-height: 1.5; }
+.account-form { gap: var(--space-4, 16px); }
+.account-form > .field, .account-form .field { margin-bottom: 0; }
+.account-form > .button-row { margin-top: 0; }
+.account-form > .account-check { margin-top: calc(-1 * var(--space-2, 8px)); }
+/* Account details: actions start at the left edge like every other card, and the facts stack on a phone. */
+.account-screen .button-row.account-actions { justify-content: flex-start; margin-top: var(--space-2, 8px); }
+@media (max-width: 640px) { .account-facts { grid-template-columns: 1fr; gap: 2px; } .account-facts dd + dt { margin-top: var(--space-2, 8px); } }
