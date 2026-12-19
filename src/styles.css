@@ -1112,3 +1112,12 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
 .usage-check { color: var(--text); font-size: inherit; }
 .usage-paragraph { margin: 0; color: var(--text-soft); overflow-wrap: anywhere; }
 .usage-sent { max-height: 240px; margin: 0; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The multi-select dropdown (src/ui/MultiSelect.tsx): a button like the single-choice dropdowns, with a listbox of ticked options under it. */
+.multi-select { position: relative; }
+.multi-select-button { display: block; width: 100%; text-align: left; cursor: pointer; padding-right: 38px; background-color: #0a111c; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23aab8cc' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+.multi-select-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 280px; overflow-y: auto; border: 1px solid #668dff; border-radius: 9px; background: #0a111c; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); outline: none; }
+.multi-select-option { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 6px; color: var(--text); cursor: pointer; }
+.multi-select-option.active { background: #1a2740; }
+.multi-select-list:focus-visible .multi-select-option.active { outline: 2px solid #668dff; outline-offset: -2px; }
+.multi-select-tick { width: 16px; flex: 0 0 auto; color: #9fb4ff; font-weight: 700; }

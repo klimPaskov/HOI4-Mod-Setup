@@ -19,6 +19,8 @@ export interface AccountScene {
   submit?: string | RegExp;
   /** Selects to set in the dialog, by label, after it opens: a saved Setup default shows its save state and Undo. */
   choose?: Record<string, string>;
+  /** The name of a multi-select dropdown in the dialog to open before the shot, after the scroll. */
+  open?: string | RegExp;
   /** Chooses a stand-in picture for the profile picture, which opens the crop editor. */
   picture?: boolean;
   /** Only the desktop app has this section (This computer, This mod). The web capture skips the scene. */
@@ -63,6 +65,7 @@ export const accountScenes: AccountScene[] = [
   { id: "account-section-data-offline", kind: "offline", scrollTo: "Your data", expect: "Offline. This list is this computer's copy." },
   // The settings window's other states: a saved default with Undo, the picture's crop editor, and the desktop-only sections.
   { id: "account-default-saved-undo", kind: "signed-in", choose: { "Setup assistant": "claude" }, scrollTo: "Setup defaults", expect: "Undo" },
+  { id: "account-multiselect-open", kind: "signed-in", scrollTo: "Setup defaults", open: /Other coding clients/, expect: "Other coding clients" },
   { id: "account-picture-menu", kind: "signed-in", links: ["Add a profile picture"], expect: "Upload a picture" },
   { id: "account-picture-crop", kind: "signed-in", picture: true, expect: "Use this picture" },
   { id: "account-section-computer", kind: "signed-in", desktopOnly: true, scrollTo: "This computer", expect: "This computer" },
@@ -167,6 +170,10 @@ export async function openAccount(page: Page, scene: AccountScene): Promise<void
     const heading = dialog.getByRole("heading", { name: scene.scrollTo, exact: true });
     await expect(heading).toBeVisible({ timeout: 15_000 });
     await heading.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  }
+  if (scene.open) {
+    await dialog.getByRole("button", { name: scene.open }).click();
+    await expect(dialog.getByRole("listbox")).toBeVisible({ timeout: 15_000 });
   }
   await expect(dialog.getByText(scene.expect).first()).toBeVisible({ timeout: 15_000 });
 }

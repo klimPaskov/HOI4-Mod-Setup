@@ -69,7 +69,7 @@ Each install screen pre-selects the account's value and stays changeable with no
 
 ### Value labels
 
-The site shows the same label as the Settings window for every stored id. A single choice is a select. Its first entry is the empty choice, shown as "Not chosen yet": picking it removes the key (`PATCH` with `remove`), and the install flow then uses its own default. A list key has one checkbox per id, and clearing the last one removes the key (except `extra_clients`, where an empty list is a real value: no other clients). An id that is stored but not offered in an edition shows as "<id> (not offered here)" and is kept.
+The site shows the same label as the Settings window for every stored id. A single choice is a select. Its first entry is the empty choice, shown as "Not chosen yet": picking it removes the key (`PATCH` with `remove`), and the install flow then uses its own default. A list key (`extra_clients`, `components`, `workflows`) is a multi-select dropdown in the same style: closed it shows a summary ("Codex, Cursor", "3 chosen" when long, "None" for a saved empty list, or "Not chosen yet"), and opened it is a listbox with a tick per id, reachable by keyboard (arrow keys move, Space or Enter toggle, Escape closes). Each tick saves at once as one per-key change, with the field's save state and Undo, and clearing the last tick removes the key (except `extra_clients`, where an empty list is a real value: no other clients). An id that is stored but not offered in an edition shows as "<id> (not offered here)" and is kept.
 
 | Key | id | Label |
 |---|---|---|
