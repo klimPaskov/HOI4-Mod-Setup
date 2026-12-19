@@ -70,6 +70,8 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
       await record(page, "01", "start", "home-welcome", viewport.name, errors);
       await page.getByRole("button", { name: /Create new mod/ }).click();
+      // The assistant settings fold behind Use my own AI, as on the desktop Home.
+      await page.getByText("Use my own AI").click();
       await page.getByLabel("AI provider").selectOption("claude");
       await page.getByLabel("API key", { exact: true }).fill("sk-ant-capture");
       await record(page, "02", "assistant-own-key", "provider-choice-own", viewport.name, errors);
@@ -101,6 +103,8 @@ for (const viewport of VIEWPORTS) {
       const errors = await mockServices(page, "limited");
       await page.goto("./");
       await page.getByRole("button", { name: /Create new mod/ }).click();
+      // The assistant settings fold behind Use my own AI, as on the desktop Home.
+      await page.getByText("Use my own AI").click();
       await page.getByLabel("AI provider").selectOption("claude");
       await page.getByLabel("API key", { exact: true }).fill("sk-ant-capture");
       await page.getByRole("button", { name: "Continue" }).click();

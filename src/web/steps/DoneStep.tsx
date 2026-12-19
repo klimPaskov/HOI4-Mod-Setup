@@ -157,18 +157,19 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
       state="pass"
       title={`${modName || "Your mod"} is ready`}
       line={`Unpack the ZIP, then open the mod in ${clientLabel} and tell the agent what to build.`}
-      start={<>
+      beforeStart={
         <section className="panel form-panel web-done" aria-labelledby="web-unpack-title">
           <h2 id="web-unpack-title" className="web-step-title">Unpack the ZIP</h2>
           {unpack}
           {firstGroups.map((group) => groupSection(group, true))}
-        </section>
+        </section>}
+      start={<>
         {clientGroup && (
           <section className="web-open-client" aria-labelledby="open-client-title">
             <h2 id="open-client-title" className="section-label">{`Open the mod in ${clientLabel}`}</h2>
             <AgentLaunch
               clientLabel={clientLabel}
-              manual={command ? { command } : undefined}
+              manual={command ? { command, line: `Open a terminal in the unpacked mod folder and run this to start ${clientLabel}:` } : undefined}
               permissions={clientId === "codex"}
               followUp={<>
                 {!command && <p className="agent-launch-line">{`Open the mod folder in ${clientLabel}.`}</p>}
