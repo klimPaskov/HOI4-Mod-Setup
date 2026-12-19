@@ -38,6 +38,13 @@ const requestedBundles = parseNativeBundles(requestedBundle);
 const buildArgs = tauriBuild
   ? ["tauri", "build", ...(requestedBundle ? ["--bundles", requestedBundle] : [])]
   : ["build"];
+// Full acceptance builds its candidate with the acceptance feature (a kit ref for Latest). A release never does.
+const cargoFeatures = process.env.HOI4_MOD_SETUP_FEATURES?.trim();
+if (cargoFeatures) {
+  if (cargoFeatures !== "acceptance") throw new Error(`HOI4_MOD_SETUP_FEATURES may only be "acceptance", not "${cargoFeatures}"`);
+  if (releaseBuild || !tauriBuild) throw new Error("the acceptance feature is for a full acceptance candidate, never a release build");
+  buildArgs.push("--features", cargoFeatures);
+}
 const tauriConfig = process.env.HOI4_MOD_SETUP_TAURI_CONFIG?.trim();
 if (tauriBuild && tauriConfig) {
   if (!/^(?:[A-Za-z]:[\\/]|[\\/])/.test(tauriConfig)) {

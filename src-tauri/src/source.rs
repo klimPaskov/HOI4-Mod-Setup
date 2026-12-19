@@ -278,6 +278,11 @@ impl HttpSourceClient {
         &self,
         request: &SourceRequest,
     ) -> Result<(String, Option<String>, Option<String>), AppError> {
+        if request.mode == SourceMode::Latest {
+            if let Some(kit_ref) = acceptance_kit_ref(|name| std::env::var(name).ok()) {
+                return self.resolve_acceptance_ref(&kit_ref);
+            }
+        }
         match self.resolve_commit_rest(request) {
             Err(AppError::Source(message))
                 if message.starts_with("GitHub rate limit") && self.local_repository.is_none() =>
@@ -286,6 +291,37 @@ impl HttpSourceClient {
             }
             result => result,
         }
+    }
+
+    /// Latest in an acceptance build pointed at an unmerged kit ref: a branch,
+    /// a tag or an exact commit of the same repository. The commit found is
+    /// then checked exactly like main's head (its commit page here, then its
+    /// own manifest, evidence and file hashes), so nothing is trusted that
+    /// main would not be.
+    fn resolve_acceptance_ref(
+        &self,
+        kit_ref: &str,
+    ) -> Result<(String, Option<String>, Option<String>), AppError> {
+        let commit_page = |revision: &str| {
+            self.get_bytes_limited(
+                &format!("{SOURCE_REPOSITORY}/commit/{revision}"),
+                8 * 1024 * 1024,
+            )
+        };
+        if kit_ref.len() == 40 && kit_ref.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            validate_commit(kit_ref)?;
+            commit_page(kit_ref)?;
+            return Ok((kit_ref.to_ascii_lowercase(), None, None));
+        }
+        let bytes = self.get_bytes_limited(
+            &format!("{SOURCE_REPOSITORY}.git/info/refs?service=git-upload-pack"),
+            8 * 1024 * 1024,
+        )?;
+        let advertisement = parse_ref_advertisement(&bytes)?;
+        let (revision, branch) = acceptance_ref_revision(&advertisement, kit_ref)?;
+        validate_commit(&revision)?;
+        commit_page(&revision)?;
+        Ok((revision.to_ascii_lowercase(), branch, None))
     }
 
     // Git's read-only ref advertisement has a separate public transport quota.
@@ -1436,8 +1472,104 @@ fn select_manifest_for_revision(
     Ok((remote_manifest_bytes.to_vec(), remote_manifest, "remote"))
 }
 
+/// The environment variable that points Latest at another kit ref in an
+/// acceptance build.
+pub const ACCEPTANCE_KIT_REF_VARIABLE: &str = "HOI4_SETUP_ACCEPTANCE_KIT_REF";
+
+/// The kit ref Latest resolves to in a build with the `acceptance` feature,
+/// read from `HOI4_SETUP_ACCEPTANCE_KIT_REF`. Every other build ignores the
+/// variable, so a release always resolves Latest to the kit's main.
+fn acceptance_kit_ref(lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if !cfg!(feature = "acceptance") {
+        return None;
+    }
+    lookup(ACCEPTANCE_KIT_REF_VARIABLE)
+        .map(|value| value.trim().to_owned())
+        .filter(|value| {
+            !value.is_empty()
+                && value.len() <= 256
+                && !value.starts_with('-')
+                && !value.contains("..")
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+        })
+}
+
+/// The commit an advertised branch or tag names, and the branch name when it
+/// is a branch.
+fn acceptance_ref_revision(
+    advertisement: &RefAdvertisement,
+    kit_ref: &str,
+) -> Result<(String, Option<String>), AppError> {
+    if let Some(revision) = advertisement.refs.get(&format!("refs/heads/{kit_ref}")) {
+        return Ok((revision.clone(), Some(kit_ref.to_owned())));
+    }
+    let tag = format!("refs/tags/{kit_ref}");
+    advertisement
+        .refs
+        .get(&format!("{tag}^{{}}"))
+        .or_else(|| advertisement.refs.get(&tag))
+        .map(|revision| (revision.clone(), None))
+        .ok_or_else(|| {
+            AppError::Source(format!(
+                "the acceptance kit ref {kit_ref} is not a branch, tag or commit of the source"
+            ))
+        })
+}
+
 #[cfg(test)]
 mod tests {
+    /// A release build (no `acceptance` feature) ignores the kit ref variable,
+    /// so Latest always resolves to the kit's main there.
+    #[cfg(not(feature = "acceptance"))]
+    #[test]
+    fn the_acceptance_kit_ref_is_ignored_without_the_feature() {
+        let lookup = |name: &str| {
+            (name == super::ACCEPTANCE_KIT_REF_VARIABLE)
+                .then(|| "fee52505fee52505fee52505fee52505fee52505".to_string())
+        };
+        assert_eq!(super::acceptance_kit_ref(lookup), None);
+    }
+
+    #[cfg(feature = "acceptance")]
+    #[test]
+    fn an_acceptance_build_reads_a_plain_kit_ref_only() {
+        let with = |value: &'static str| move |_: &str| Some(value.to_string());
+        assert_eq!(
+            super::acceptance_kit_ref(with(" hotfix/doctor-args ")),
+            Some("hotfix/doctor-args".into())
+        );
+        for refused in ["", "-x", "a..b", "a b", "refs:x"] {
+            assert_eq!(super::acceptance_kit_ref(with(refused)), None, "{refused}");
+        }
+        assert_eq!(super::acceptance_kit_ref(|_: &str| None), None);
+    }
+
+    #[test]
+    fn an_acceptance_ref_resolves_a_branch_or_a_peeled_tag() {
+        let advertisement = super::RefAdvertisement {
+            default_branch: Some("refs/heads/main".into()),
+            refs: [
+                ("refs/heads/main", "a".repeat(40)),
+                ("refs/heads/fix/doctor", "b".repeat(40)),
+                ("refs/tags/v1", "c".repeat(40)),
+                ("refs/tags/v1^{}", "d".repeat(40)),
+            ]
+            .into_iter()
+            .map(|(name, revision)| (name.to_string(), revision))
+            .collect(),
+        };
+        assert_eq!(
+            super::acceptance_ref_revision(&advertisement, "fix/doctor").unwrap(),
+            ("b".repeat(40), Some("fix/doctor".into()))
+        );
+        assert_eq!(
+            super::acceptance_ref_revision(&advertisement, "v1").unwrap(),
+            ("d".repeat(40), None)
+        );
+        assert!(super::acceptance_ref_revision(&advertisement, "missing").is_err());
+    }
     use super::{retry_delay, with_retries, Attempt, RetryPolicy, SOURCE_RETRY};
     use crate::AppError;
     use std::time::Duration;
