@@ -36,7 +36,7 @@ export const OPENROUTER_FREE_MODEL = "nvidia/nemotron-3.5-super-vl:free";
 
 /** The free route, once its relay is deployed. */
 export const FREE_PROVIDER: BrowserProvider | null = FREE_ASSISTANT.endpoint
-  ? { id: "free", label: "Free model (no account)", protocol: "openai_compatible", endpoint: FREE_ASSISTANT.endpoint, defaultModel: FREE_ASSISTANT.model, efforts: [], defaultEffort: "none", optimizationProfile: "Free setup analysis", keyUrl: "", free: true }
+  ? { id: "free", label: "Free model (no sign-up needed)", protocol: "openai_compatible", endpoint: FREE_ASSISTANT.endpoint, defaultModel: FREE_ASSISTANT.model, efforts: [], defaultEffort: "none", optimizationProfile: "Free setup analysis", keyUrl: "", free: true }
   : null;
 
 /** Providers whose APIs accept requests from a web page. Routes match the

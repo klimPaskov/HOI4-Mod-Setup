@@ -3550,3 +3550,190 @@ mod tests {
         }
     }
 }
+
+/// The real sign-in flow up to the provider's sign-in page, run by hand from
+/// `.github/workflows/account-signin-probe.yml` on a Linux runner and never in
+/// the ordinary test run. It downloads the pinned package, checks its
+/// integrity, prepares the private home and settings, starts the same
+/// interactive sign-in the terminal helper starts (`run_interactive`), waits
+/// until the CLI prints its sign-in link, then cancels the attempt and checks
+/// that the process and the attempt files are gone.
+///
+/// The CLIs print the link only to a terminal, so the workflow runs this test
+/// under `scripts/account_signin_pty.py`, which gives it a pseudo terminal and
+/// writes each URL it sees into `ACCOUNT_SIGNIN_URL_FILE`. No account, secret
+/// or browser is involved: the page is never opened and nobody signs in.
+#[cfg(all(test, target_os = "linux"))]
+mod real_sign_in_probe {
+    use super::*;
+
+    fn processes_running_from(root: &Path) -> Vec<String> {
+        let needle = root.to_string_lossy().into_owned();
+        let mut found = Vec::new();
+        for entry in fs::read_dir("/proc").unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.chars().all(|c| c.is_ascii_digit()) {
+                if let Ok(line) = fs::read(entry.path().join("cmdline")) {
+                    if String::from_utf8_lossy(&line).contains(&needle) {
+                        found.push(name);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Hosts only: the query of a sign-in link carries one-time values.
+    fn host_and_path(url: &str) -> String {
+        let url = reqwest::Url::parse(url).expect("a sign-in URL");
+        format!("{}{}", url.host_str().unwrap_or("?"), url.path())
+    }
+
+    fn probe(provider: &str, expected_host: Option<&str>) {
+        let scratch = PathBuf::from(
+            std::env::var_os("ACCOUNT_SIGNIN_SCRATCH").expect("ACCOUNT_SIGNIN_SCRATCH is set"),
+        );
+        let url_file = PathBuf::from(
+            std::env::var_os("ACCOUNT_SIGNIN_URL_FILE").expect("run under account_signin_pty.py"),
+        );
+        let root = provider_root(provider).unwrap();
+        assert!(
+            root.starts_with(&scratch),
+            "the probe must run in a throwaway data folder, not {}",
+            root.display()
+        );
+        let id_text = reserve_login(provider, false).unwrap();
+        let id = Uuid::parse_str(&id_text).unwrap();
+        // The same preparation as `wait_login`: download, integrity check,
+        // unpack, runtime check and isolation preflight.
+        let prepared = prepare_with_checks(
+            std::env::consts::OS,
+            || check_login_attempt(provider, id),
+            || prepare_package(provider),
+            || runtime(provider),
+            |runtime| isolation_preflight(runtime, provider),
+        )
+        .expect("the pinned runtime is downloaded, verified and prepared");
+        drop(prepared);
+        let pinned = pin(provider).unwrap();
+        assert!(root
+            .join(format!("runtime-{}.tgz", pinned.version))
+            .is_file());
+        eprintln!(
+            "{provider}: pinned package {} downloaded and verified",
+            pinned.version
+        );
+        // As `wait_login` does: claim the attempt and keep its reservation.
+        LOGINS
+            .get()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .get_mut(provider)
+            .unwrap()
+            .claim(id)
+            .unwrap();
+        let reservation = LoginReservation {
+            provider: provider.into(),
+            id,
+        };
+        let name = provider.to_owned();
+        let login = std::thread::spawn(move || {
+            let root = provider_root(&name)?;
+            let _access = HomeAccess::acquire(&root, "account.lock")?;
+            run_interactive(&name, id, false)
+        });
+        let deadline = Instant::now() + Duration::from_secs(300);
+        let mut urls: Vec<String>;
+        let sign_in = loop {
+            urls = fs::read_to_string(&url_file)
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let hit = urls.iter().find(|url| match expected_host {
+                Some(host) => reqwest::Url::parse(url)
+                    .ok()
+                    .and_then(|url| url.host_str().map(|found| found == host))
+                    .unwrap_or(false),
+                None => true,
+            });
+            if let Some(url) = hit {
+                break Some(url.clone());
+            }
+            if login.is_finished() || Instant::now() >= deadline {
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        };
+        let shown: Vec<String> = urls.iter().map(|url| host_and_path(url)).collect();
+        eprintln!("{provider}: every link the CLI printed: {shown:?}");
+        // Cancel the attempt as the Cancel button does, then check the cleanup
+        // whatever the outcome, before judging it.
+        cancel_login(provider, &id_text).unwrap();
+        let stop = Instant::now() + Duration::from_secs(30);
+        while !login.is_finished() && Instant::now() < stop {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let finished = login.is_finished();
+        let outcome = if finished {
+            Some(login.join().unwrap())
+        } else {
+            None
+        };
+        drop(reservation);
+        let mut remaining = processes_running_from(&root);
+        for _ in 0..50 {
+            if remaining.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+            remaining = processes_running_from(&root);
+        }
+        assert!(finished, "the sign-in did not stop after Cancel");
+        assert!(
+            matches!(outcome, Some(Err(AppError::Credential(_)))),
+            "Cancel should end the sign-in with a cancelled error: {outcome:?}"
+        );
+        assert!(
+            remaining.is_empty(),
+            "processes left after Cancel: {remaining:?}"
+        );
+        assert!(
+            read_login_marker(&root).unwrap().is_none(),
+            "the attempt marker stayed"
+        );
+        assert!(
+            fs::read_dir(&root)
+                .unwrap()
+                .flatten()
+                .all(|entry| !entry.file_name().to_string_lossy().starts_with("login-")),
+            "attempt files stayed"
+        );
+        assert_eq!(active_login(provider).unwrap(), None);
+        let sign_in = sign_in.expect("the CLI printed no sign-in link in time");
+        let url = reqwest::Url::parse(&sign_in).unwrap();
+        assert_eq!(url.scheme(), "https");
+        if let Some(host) = expected_host {
+            assert_eq!(url.host_str(), Some(host));
+        }
+        eprintln!(
+            "{provider}: SIGN-IN LINK {} (host {}), cancel and cleanup passed",
+            host_and_path(&sign_in),
+            url.host_str().unwrap_or("?")
+        );
+    }
+
+    #[test]
+    #[ignore = "downloads the pinned package; run by the account sign-in probe workflow"]
+    fn gemini_sign_in_reaches_the_google_page_and_cancels_cleanly() {
+        probe(GEMINI, Some("accounts.google.com"));
+    }
+
+    #[test]
+    #[ignore = "downloads the pinned package; run by the account sign-in probe workflow"]
+    fn grok_sign_in_prints_its_link_and_cancels_cleanly() {
+        // The host is recorded, not asserted: the workflow reports what Grok produces.
+        probe(GROK, None);
+    }
+}

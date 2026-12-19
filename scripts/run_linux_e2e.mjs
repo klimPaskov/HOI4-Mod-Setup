@@ -47,7 +47,7 @@ async function record(name) {
   console.log(`E2E linux ${scenario}: ${name}`);
 }
 async function next(name = "Next") { await session.click("button", name, { timeout: 180_000 }); }
-async function at(title) { await session.waitUntil(async () => (await heading()) === title, 180_000, `screen "${title}"`); }
+async function at(title) { await session.waitUntil(async () => title instanceof RegExp ? title.test(await heading() ?? "") : (await heading()) === title, 180_000, `screen "${title}"`); }
 
 // The app's data folder follows XDG_DATA_HOME, so find the journal folder instead of hard-coding the product name.
 async function journalRoot() {
@@ -109,8 +109,12 @@ async function applyAndReady(maintenance = false) {
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
     if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
-    await at("Project ready");
-    await session.waitUntil(async () => /\bis ready\b/.test(await session.text()), 90_000, "ready heading");
+    // A first run ends on "Project ready" with "<name> is ready". A Manage run ends on its result: "Updated to X" or "Repair complete".
+    if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
+    else {
+      await at("Project ready");
+      await session.waitUntil(async () => /\bis ready\b/.test(await session.text()), 90_000, "ready heading");
+    }
   });
   const readiness = JSON.parse(await readFile(join(await journalRoot(), journal.transaction_id, "readiness-report.json"), "utf8"));
   result.transactions ??= [];
@@ -191,17 +195,18 @@ try {
     await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
     await clock.measure("planning with the loopback model", async () => { await next(); await at("Project identity"); });
     // Since 1.0 the identity step is a summary card with its fields behind "Edit details".
-    if (await session.has("button", "Looks good")) await session.clickText("Edit details");
+    // The summary card is recognised by its "Edit details" disclosure; its primary reads "Next".
+    const oneClickIdentity = /Edit details/.test(await session.text());
+    if (oneClickIdentity) await session.clickText("Edit details");
     await session.fill("Project folder", project);
     await session.clickText("Launcher file location");
     await session.fill("Launcher descriptor path", launcherPath);
-    // Since 1.0 the identity summary's "Looks good" confirms and moves on in one click.
-    const oneClickIdentity = await session.has("button", "Looks good");
+    // Since 1.0 the identity summary's "Next" confirms the suggestions and moves on in one click.
     if (!oneClickIdentity) await approveSuggestions();
     assert.ok(!existsSync(project) && !existsSync(launcherPath), "Nothing may be written before the reviewed install.");
     assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
     assert.equal(planner.requests[1].correction, true);
-    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
+    await record("confirmed-identity"); await next("Next");
 
     await at("Coding environments");
     if (await session.has("radiogroup", "Primary coding environment")) {
@@ -279,7 +284,8 @@ try {
     await waitForReview(true);
     await applyAndReady(true);
     assert.equal(await fileHash(repairPath), repairFile.installed_sha256);
-    await next("Finish"); await at("Congratulations, you are all set!"); await record("finished");
+    // There is no Finish step: a Manage run ends on its result ("Updated to X" or "Repair complete").
+    await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/); await record("finished");
     assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
     } catch (error) {
       await diagnose(error);

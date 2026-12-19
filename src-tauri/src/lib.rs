@@ -59,6 +59,8 @@ pub fn run_desktop() {
 }
 
 #[cfg(feature = "desktop")]
+mod account_session;
+#[cfg(feature = "desktop")]
 mod commands;
 
 pub use hoi4_setup_core::live_testing;

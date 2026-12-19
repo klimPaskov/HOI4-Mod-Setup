@@ -21,6 +21,7 @@ pub const CLAUDE_CODE: &str = "claude_code";
 pub const CURSOR: &str = "cursor";
 pub const QODER: &str = "qoder";
 pub const OPENCODE: &str = "opencode";
+pub const GEMINI_CLI: &str = "gemini_cli";
 
 /// Environments declared by manifest formats before 6. Their packages and
 /// adapters predate per-client MCP declarations.
