@@ -2023,6 +2023,7 @@ fn is_allowed_external_url(url: &str) -> bool {
     ];
     ALLOWED_URLS.contains(&url)
         || url == tripo_signup_url()
+        || community_link_urls().iter().any(|link| link == url)
         || coding_environment::NATIVE_CLIENTS
             .iter()
             .filter_map(|client| client.documentation_url)
@@ -2031,6 +2032,26 @@ fn is_allowed_external_url(url: &str) -> bool {
             .iter()
             .filter_map(|profile| profile.account_url.as_deref())
             .any(|account_url| account_url == url)
+}
+
+/// The community, help and referral links, read from the renderer's one copy
+/// (src/community-links.json), so a link added there opens without a second list.
+fn community_link_urls() -> &'static [String] {
+    static URLS: OnceLock<Vec<String>> = OnceLock::new();
+    URLS.get_or_init(|| {
+        serde_json::from_str::<Value>(include_str!("../../src/community-links.json"))
+            .ok()
+            .and_then(|value| value.as_object().cloned())
+            .map(|links| {
+                links
+                    .values()
+                    .filter_map(Value::as_str)
+                    .filter(|url| url.starts_with("https://"))
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
 }
 
 /// The one copy of the Tripo invite link, shared with the renderer.
@@ -11828,6 +11849,15 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
         assert!(is_allowed_external_url(tripo_signup_url()));
         assert!(!is_allowed_external_url("https://studio.tripo3d.ai/"));
+        for url in [
+            "https://discord.gg/rAXesGcT2t",
+            "https://www.youtube.com/@ChaosRedux",
+            "https://ko-fi.com/klimpaskov",
+            "https://www.meshy.ai/?utm_source=meshy&utm_medium=referral-program&utm_content=PDYWQV&share_type=invite-friends",
+        ] {
+            assert!(is_allowed_external_url(url), "{url}");
+        }
+        assert!(!is_allowed_external_url("https://www.meshy.ai/"));
     }
 
     #[test]
