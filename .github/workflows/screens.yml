@@ -29,10 +29,26 @@ jobs:
         run: corepack enable
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+          rustup target add wasm32-unknown-unknown --toolchain 1.90.0
+      - name: Install the wasm-bindgen CLI that matches Cargo.lock
+        shell: bash
+        run: |
+          version="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: Build the web edition
+        run: pnpm web:build
       - name: Install browser test runtime
         run: pnpm test:e2e:install
-      # The capture builds the front end itself (scripts/start_browser_fixture.mjs) and serves it headless.
-      - name: Capture every screen at 1280x820
+      # The desktop capture builds the front end itself (scripts/start_browser_fixture.mjs) and serves it headless.
+      # The web edition is captured from dist-web/ at 1280x820 and 390x844.
+      # The layout report is report-only for now: add --strict once its count is zero.
+      # The job summary shows the layout finding counts.
+      - name: Capture every screen of the desktop app and the web edition
         run: node scripts/capture_all_screens.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

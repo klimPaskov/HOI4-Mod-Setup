@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { captureScenes } from "./capture-scenes";
-import { ALLOWED_FONT_SIZES, ALLOWED_FONT_WEIGHTS, CARD_SELECTOR, EXTRA_ALLOWED_COLORS, HEADING_SELECTOR, LOOSE_TEXT_EXEMPT, LOOSE_TEXT_SELECTOR, auditLayout } from "./layout-rules";
+import { ALLOWED_FONT_SIZES, ALLOWED_FONT_WEIGHTS, CARD_SELECTOR, EXTRA_ALLOWED_COLORS, HEADING_SELECTOR, LOOSE_TEXT_EXEMPT, LOOSE_TEXT_SELECTOR, SCROLLER_SELECTOR, auditLayout } from "./layout-rules";
 import type { Step } from "./capture-scenes";
 
 // Renders each capture scene at 1280x820 into HOI4_CAPTURE_DIR and leaves one
@@ -66,7 +66,7 @@ captureScenes.forEach((scene, index) => {
       }
       await expect(shot, `element ${scene.element.join(" or ")}`).not.toHaveText("");
     }
-    const layout = await page.evaluate(auditLayout, { card: CARD_SELECTOR, heading: HEADING_SELECTOR, loose: LOOSE_TEXT_SELECTOR, looseExempt: LOOSE_TEXT_EXEMPT, sizes: ALLOWED_FONT_SIZES, weights: ALLOWED_FONT_WEIGHTS, colors: EXTRA_ALLOWED_COLORS });
+    const layout = await page.evaluate(auditLayout, { scroller: SCROLLER_SELECTOR, card: CARD_SELECTOR, heading: HEADING_SELECTOR, loose: LOOSE_TEXT_SELECTOR, looseExempt: LOOSE_TEXT_EXEMPT, sizes: ALLOWED_FONT_SIZES, weights: ALLOWED_FONT_WEIGHTS, colors: EXTRA_ALLOWED_COLORS });
     if (scene.element) await shot.screenshot({ path: join(out, file) });
     else await page.screenshot({ path: join(out, file), fullPage: false });
     const size = page.viewportSize();

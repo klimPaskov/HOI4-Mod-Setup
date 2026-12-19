@@ -9,12 +9,12 @@ export const CARD_SELECTOR = [
 ].join(", ");
 
 /** Section headings and eyebrow labels that sit in a row beside each other. */
-export const HEADING_SELECTOR = ".section-label, .eyebrow, .panel-title, .content-scroll h2, .content-scroll h3";
+export const HEADING_SELECTOR = ".section-label, .eyebrow, .panel-title, h2, h3";
 
 /** Text blocks that must live inside a card when cards are around them. */
-export const LOOSE_TEXT_SELECTOR = ".content-scroll p, .content-scroll .muted";
+export const LOOSE_TEXT_SELECTOR = "p, .muted";
 /** Parts of the page where plain text is the layout (not a card grid). */
-export const LOOSE_TEXT_EXEMPT = ".screen-heading, .screen-banner, .footer-bar, .phase-rail, .stack > p:only-child";
+export const LOOSE_TEXT_EXEMPT = ".screen-heading, .screen-banner, .footer-bar, .phase-rail, .web-title, .web-steps, .web-step-summary, .web-source-line, .web-source, header, nav";
 
 /**
  * The type scale. Sizes and weights come from the tokens in styles.css
@@ -25,7 +25,11 @@ export const ALLOWED_FONT_SIZES = [12, 14, 16, 20, 24, 36];
 export const ALLOWED_FONT_WEIGHTS = [400, 600, 700];
 export const EXTRA_ALLOWED_COLORS = ["#e8edf6", "#f0f4fc", "#ffffff", "#a9bdff", "#cfd8e6", "#dce5f5", "#b3bfd0", "#a9b6c9", "#8c9ab0"];
 
+/** The scrolling content area of the desktop app and of the web edition. */
+export const SCROLLER_SELECTOR = ".content-scroll, .main-viewport";
+
 export interface LayoutConfig {
+  scroller: string;
   card: string;
   heading: string;
   loose: string;
@@ -44,7 +48,7 @@ export interface LayoutFinding {
 /** Runs inside the page. Everything it needs comes through `config`. */
 export function auditLayout(config: LayoutConfig): LayoutFinding[] {
   const findings: LayoutFinding[] = [];
-  const scroller = document.querySelector(".content-scroll");
+  const scroller = document.querySelector(config.scroller);
   const visible = (element: Element) => {
     const rect = element.getBoundingClientRect();
     const style = getComputedStyle(element);

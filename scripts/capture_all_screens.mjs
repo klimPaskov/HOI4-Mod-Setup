@@ -50,13 +50,26 @@ const run = spawnSync(process.execPath, [require.resolve("@playwright/test/cli")
 });
 if (run.error) throw run.error;
 
+// The web edition is captured from its build in dist-web/ (pnpm web:build).
+let webRun;
+if (existsSync(join(root, "dist-web", "index.html")) && !args.includes("--no-web")) {
+  webRun = spawnSync(process.execPath, [require.resolve("@playwright/test/cli"), "test", "--config", "playwright.capture-web.config.ts"], {
+    cwd: root, stdio: "inherit", windowsHide: true, env: { ...process.env, HOI4_CAPTURE_DIR: out },
+  });
+  if (webRun.error) throw webRun.error;
+} else {
+  console.log("Web edition not captured: dist-web/ is missing (run pnpm web:build) or --no-web was given.");
+}
+
 const partsDir = join(out, ".parts");
-const entries = existsSync(partsDir)
+const allEntries = existsSync(partsDir)
   ? readdirSync(partsDir).filter((name) => name.endsWith(".json")).sort().map((name) => JSON.parse(readFileSync(join(partsDir, name), "utf8")))
   : [];
+const entries = allEntries.filter((entry) => entry.edition !== "web");
+const webEntries = allEntries.filter((entry) => entry.edition === "web");
 rmSync(partsDir, { recursive: true, force: true });
 const RULES = ["card-row", "heading-row", "text-style", "loose-text"];
-const perState = entries.filter((entry) => entry.file).map((entry) => ({ number: entry.number, state: entry.id, findings: entry.layout ?? [] }));
+const perState = [...entries, ...webEntries].filter((entry) => entry.file).map((entry) => ({ number: entry.number, state: entry.id, findings: entry.layout ?? [] }));
 const summary = Object.fromEntries(RULES.map((rule) => [rule, perState.reduce((sum, state) => sum + state.findings.filter((finding) => finding.rule === rule).length, 0)]));
 const total = Object.values(summary).reduce((sum, count) => sum + count, 0);
 const layoutReport = {
@@ -77,7 +90,8 @@ const index = {
   layoutFindings: total,
   captured: entries.filter((entry) => entry.file).length,
   skipped: entries.filter((entry) => entry.skipped).length,
-  states: entries.map((entry) => ({ number: entry.number, state: entry.id, scenario: entry.scenario, file: entry.file, skipped: entry.skipped, title: entry.title ?? null, group: entry.group ?? null, scale: entry.scale ?? 1 })),
+  web: webEntries.map((entry) => ({ number: entry.number, state: entry.id, pairedWith: entry.pair, file: entry.file, skipped: entry.skipped, width: entry.width ?? null, height: entry.height ?? null })),
+  states: entries.map((entry) => ({ number: entry.number, state: entry.id, scenario: entry.scenario, file: entry.file, skipped: entry.skipped, title: entry.title ?? null, edition: "desktop", group: entry.group ?? null, scale: entry.scale ?? 1 })),
 };
 writeFileSync(join(out, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
 
@@ -88,13 +102,18 @@ if (before) {
     if (state.file) oldFiles.set(state.state, join(before, state.file));
   }
 }
+const webFor = (state) => webEntries.filter((entry) => entry.pair === state.state);
+const webCells = (state) => webFor(state).map((entry) => entry.file
+  ? `<div class="side"><span>Web ${entry.width}px</span><img src="${escape(entry.file)}" alt="${escape(entry.id)}"></div>`
+  : `<div class="side"><span>Web</span><div class="skip">${escape(entry.skipped)}</div></div>`).join("");
 const cell = (state) => {
   const label = `<figcaption>${state.group ? `${escape(state.group)} · ` : ""}${escape(state.number)} ${escape(state.state)}${state.scale > 1 ? ` (${state.scale}x)` : ""}</figcaption>`;
   const now = state.file ? `<img src="${escape(state.file)}" alt="${escape(state.state)}">` : `<div class="skip">Skipped: ${escape(state.skipped)}</div>`;
-  if (!before) return `<figure>${now}${label}</figure>`;
+  const web = webCells(state);
+  if (!before) return web ? `<figure class="pair web"><div class="side"><span>Desktop</span>${now}</div>${web}${label}</figure>` : `<figure>${now}${label}</figure>`;
   const old = oldFiles.get(state.state);
   const oldCell = old ? `<img src="${escape(pathToFileURL(old).href)}" alt="before">` : `<div class="skip">No earlier picture</div>`;
-  return `<figure class="pair"><div class="side"><span>Before</span>${oldCell}</div><div class="side"><span>Now</span>${now}</div>${label}</figure>`;
+  return `<figure class="pair"><div class="side"><span>Before</span>${oldCell}</div><div class="side"><span>Now</span>${now}</div>${web}${label}</figure>`;
 };
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Screens</title><style>
 body{margin:0;padding:16px;font:13px/1.3 system-ui,sans-serif;background:#1b1d21;color:#e8e8e8}
@@ -103,7 +122,7 @@ main{display:grid;grid-template-columns:repeat(${before ? 2 : 4},1fr);gap:14px}
 figure{margin:0;background:#26292e;border:1px solid #3a3e45;padding:8px;border-radius:4px}
 figure img{width:100%;display:block;border:1px solid #444}
 figcaption{margin-top:6px;font-weight:600;word-break:break-all}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pair figcaption{grid-column:1/-1}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}.pair figcaption{grid-column:1/-1}.web{grid-column:span 2}img[alt$="-narrow"]{width:auto;max-width:100%}.side img{max-height:620px;object-fit:contain;object-position:top left}
 .side span{display:block;font-size:11px;color:#9aa;margin-bottom:3px}
 .skip{aspect-ratio:1280/820;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;border:1px dashed #666;color:#bbb;font-size:12px}
 </style></head><body><h1>${index.captured} screens captured, ${index.skipped} skipped, at 1280x820</h1><main>${index.states.map(cell).join("")}</main></body></html>`;
@@ -125,4 +144,4 @@ if (args.includes("--strict") && total > 0) {
   console.error(`--strict: ${total} layout findings. See ${join(out, "layout-report.json")}.`);
   process.exit(1);
 }
-process.exit(run.status ?? 1);
+process.exit((run.status ?? 1) || (webRun?.status ?? 0));
