@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Account as AccountRecord, ProjectDraft, SessionInfo, SyncProject } from "../../accounts/client";
 import { ASSISTANT_PREFERENCE } from "../../accounts/preferences";
+import { MultiSelect } from "../MultiSelect";
 import { readSetupDefault, setupDefaultChange as changeOf } from "../../accounts/setupDefaults";
 import type { ChoiceOption, SetupDefaultField, SetupDefaultKey } from "../../accounts/setupDefaults";
 import { useAccountServices, useAuthState, useSyncStatus } from "./AccountsContext";
@@ -217,15 +218,13 @@ function DefaultField({ field, value, busy, state, onSave }: { field: SetupDefau
   const described = [helpId, state ? stateId : ""].filter(Boolean).join(" ");
   const stateLine = state && <span id={stateId} className={state.tone === "error" ? "account-field-error" : "muted account-save-state"} role="status">{state.text}</span>;
   if (field.multiple) {
-    const chosen = Array.isArray(value) ? value : [];
-    const toggle = (optionId: string, on: boolean) => onSave(on ? [...chosen.filter((item) => item !== optionId), optionId] : chosen.filter((item) => item !== optionId));
-    return <fieldset className="field account-choice-list" aria-describedby={described} disabled={busy}>
-      <legend className="field-label">{words.label}</legend>
+    const labelId = `${id}-label`;
+    return <div className="field">
+      <span className="field-label" id={labelId}>{words.label}</span>
+      <MultiSelect labelledBy={labelId} describedBy={described} options={field.options} value={Array.isArray(value) ? value : null} emptyText={copy.assistantNone} noneText={copy.noneChosen} chosenText={copy.countChosen} onChange={onSave} />
       <span id={helpId} className="muted">{words.help}</span>
-      {value === null && <span className="muted">{copy.defaultNone}</span>}
-      {field.options.map((option) => <label key={option.id} className="context-check"><input type="checkbox" checked={chosen.includes(option.id)} onChange={(event) => toggle(option.id, event.target.checked)} /> {option.label}</label>)}
       {stateLine}
-    </fieldset>;
+    </div>;
   }
   const single = typeof value === "string" ? value : "";
   const choices = [{ id: "", label: copy.assistantNone }, ...field.options];

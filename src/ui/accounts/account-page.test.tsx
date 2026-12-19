@@ -97,6 +97,34 @@ describe("Account page sections", () => {
     await waitFor(() => expect(calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH")).toHaveLength(3));
   });
 
+  it("a list default is a multi-select dropdown that saves each tick with a per-key PATCH, and undoes it", async () => {
+    let stored: Record<string, unknown> = { extra_clients: ["codex"] };
+    const { calls, sync } = await mount((url, init) => {
+      if (url.endsWith("/sync/preferences") && init.method === "GET") return json(200, { preferences: stored, version: 8 });
+      if (!url.endsWith("/sync/preferences") || init.method !== "PATCH") return undefined;
+      const body = JSON.parse(init.body as string) as { set: Record<string, unknown>; remove: string[] };
+      stored = { ...stored, ...body.set };
+      for (const key of body.remove) delete stored[key];
+      return json(200, { preferences: stored, version: 9 });
+    }, <Account assistantOptions={options} setupDefaults={[{ key: "extra_clients", multiple: true, options: [{ id: "codex", label: "Codex" }, { id: "cursor", label: "Cursor" }, { id: "qoder", label: "Qoder" }] }]} />);
+    await act(async () => { await sync.sync(); });
+    const button = await screen.findByRole("button", { name: /Other coding clients/ });
+    await waitFor(() => expect(button).toHaveTextContent("Codex"));
+    expect(screen.queryByRole("checkbox", { name: /Cursor/ })).toBeNull();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("option", { name: /Cursor/ }));
+    await waitFor(() => expect(stored.extra_clients).toEqual(["codex", "cursor"]));
+    expect(button).toHaveTextContent("Codex, Cursor");
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: /Qoder/ }));
+    await waitFor(() => expect(stored.extra_clients).toEqual(["codex", "cursor", "qoder"]));
+    expect(button).toHaveTextContent("3 chosen");
+    const patches = calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH").map(([, init]) => JSON.parse((init as RequestInit).body as string));
+    expect(patches).toEqual([{ set: { extra_clients: ["codex", "cursor"] }, remove: [] }, { set: { extra_clients: ["codex", "cursor", "qoder"] }, remove: [] }]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(stored.extra_clients).toEqual(["codex", "cursor"]));
+  });
+
   it("signs out everywhere with the API's route", async () => {
     const out = vi.fn();
     const { controller, calls } = await mount(() => undefined, <Account onSignedOut={out} />);

@@ -119,6 +119,8 @@ export const ACCOUNT_COPY = {
     // Setup defaults: one synced key each (ACCOUNT-FIELDS.md). New mods start from them, and every screen stays changeable.
     settingsSupporting: "New mods start from these choices, on every computer where you sign in and in the browser edition. Each setup screen still lets you change them.",
     assistantNone: "Not chosen yet",
+    noneChosen: "None",
+    countChosen: (count: number) => `${count} chosen`,
     assistantOther: (id: string) => `${id} (not offered here)`,
     defaultNone: "Not chosen yet. Setup uses its own default.",
     settingsSaving: "Saving…",
