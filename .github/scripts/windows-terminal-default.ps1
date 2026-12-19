@@ -49,20 +49,30 @@ New-Item -Path $key -Force | Out-Null
 Set-ItemProperty -Path $key -Name DelegationConsole -Value $console
 Set-ItemProperty -Path $key -Name DelegationTerminal -Value $terminal
 
-# A plain new console must now open in Windows Terminal.
-Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force
+# A plain new console must now open in Windows Terminal. Windows Terminal hosts a delegated console through an
+# OpenConsole.exe that it starts itself, so the check looks for a new OpenConsole.exe whose parent is WindowsTerminal.exe.
+# Windows Terminal processes that already run are left alone: on this image one of them can host the runner itself,
+# and stopping it stops the job (run 50541196865).
+function Get-Hosts {
+  Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'WindowsTerminal.exe', 'OpenConsole.exe', 'conhost.exe' }
+}
+"console hosts before the check:"
+$before = @(Get-Hosts)
+$before | ForEach-Object { "  $($_.Name) pid $($_.ProcessId) parent $($_.ParentProcessId)" }
+$known = @($before | ForEach-Object { $_.ProcessId })
 cmd /c start cmd /k "title delegation-check"
 $deadline = (Get-Date).AddSeconds(30)
-$wt = $null
-while (-not $wt -and (Get-Date) -lt $deadline) {
+$delegated = $null
+while (-not $delegated -and (Get-Date) -lt $deadline) {
   Start-Sleep -Seconds 1
-  $wt = Get-Process WindowsTerminal -ErrorAction SilentlyContinue
+  $now = @(Get-Hosts)
+  $terminals = @($now | Where-Object { $_.Name -eq 'WindowsTerminal.exe' } | ForEach-Object { $_.ProcessId })
+  $delegated = $now | Where-Object { $_.Name -eq 'OpenConsole.exe' -and $_.ProcessId -notin $known -and $_.ParentProcessId -in $terminals } |
+    Select-Object -First 1
 }
-$hosts = Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'WindowsTerminal.exe', 'OpenConsole.exe', 'conhost.exe' } |
-  ForEach-Object { "$($_.Name) pid $($_.ProcessId) parent $($_.ParentProcessId)" }
-$hosts
-Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" | Where-Object { $_.CommandLine -match 'delegation-check' } |
-  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-Get-Process WindowsTerminal -ErrorAction SilentlyContinue | Stop-Process -Force
-if (-not $wt) { throw 'a new console did not open in WindowsTerminal.exe: delegation is not in effect on this runner' }
-"delegation check: a new console opened in WindowsTerminal.exe"
+"console hosts after the check:"
+Get-Hosts | ForEach-Object { "  $($_.Name) pid $($_.ProcessId) parent $($_.ParentProcessId)" }
+$check = Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" | Where-Object { $_.CommandLine -match 'delegation-check' }
+$check | ForEach-Object { "check cmd pid $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+if (-not $delegated) { throw 'a new console did not open in Windows Terminal: delegation is not in effect on this runner' }
+"delegation check: the new console is hosted by OpenConsole.exe pid $($delegated.ProcessId) under WindowsTerminal.exe pid $($delegated.ParentProcessId)"
