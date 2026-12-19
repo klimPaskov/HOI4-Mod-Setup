@@ -7,7 +7,7 @@ agentic projects.
 Claude is the default assistant: user's Claude Code with Haiku 5.5
 at medium effort. Keep legacy Haiku 4.5 and the bounded Advanced exact-ID path.
 Also support Codex app-server, Gemini/Grok API keys, Kimi, GLM, DeepSeek, local loopback,
-and custom HTTPS routes. Experimental account routes use official CLIs
+and custom HTTPS routes. Account routes use official CLIs
 in private homes and never ask users to paste credentials. Do not invent
 providers, models, endpoints, commands, packages, MCP servers, platforms, or
 credentials.

@@ -29,12 +29,12 @@ async function startSignIn(attempt = "attempt-p") {
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
 }
 
-describe("experimental account access", () => {
+describe("Gemini and Grok account access", () => {
   it.each(["gemini_account", "grok_account"] as const)("shows account controls without credentials for %s", (provider) => {
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: provider }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
     expect(screen.getByRole("button", { name: /Sign in to/ })).toBeEnabled();
     expect(document.querySelector('input[type="password"]')).toBeNull();
-    expect(screen.getByText(/Experimental account integration/)).toBeVisible();
+    expect(screen.getByText(/Sign-in is handled by the official/)).toBeVisible();
   });
 
   it("shows immediate pending feedback, blocks duplicates, and ignores a cancelled login result", async () => {
@@ -150,7 +150,7 @@ describe("experimental account access", () => {
     vi.useFakeTimers();
     vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "cli_started", message: "Waiting for the trust question" }) });
     await startSignIn();
-    expect(screen.getByRole("status")).toHaveTextContent("Opening a sign-in window for Gemini…");
+    expect(screen.getByRole("status")).toHaveTextContent("Starting Gemini sign-in…");
     expect(screen.queryByRole("alert")).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -159,6 +159,17 @@ describe("experimental account access", () => {
     expect(alert).toHaveTextContent("No sign-in link appeared within 10 seconds.");
     expect(alert).toHaveTextContent("Last message: Waiting for the trust question");
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("gives the helper a minute to check the program before it calls the attempt stuck", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "console_open" }) });
+    await startSignIn();
+    expect(screen.getByRole("status")).toHaveTextContent("Checking the Gemini program…");
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("The Gemini sign-in window did not start within 60 seconds.");
   });
 
   it("keeps waiting on a terminal helper that cannot report a link", async () => {

@@ -1,9 +1,9 @@
-# Experimental provider-account CLI architecture
+# Provider-account CLI architecture
 
 ## Status and scope
 
-This is an accepted architecture decision for the experimental Gemini and
-Grok account routes. It documents the boundary being implemented and the
+This is an accepted architecture decision for the Gemini and Grok account
+routes. It documents the boundary being implemented and the
 remaining live-test gate; it does not claim that either real account flow has
 passed release validation. The hosted API profiles remain the stable bounded
 routes:
@@ -14,11 +14,10 @@ routes:
 | `grok` | xAI Responses API at `https://api.x.ai/v1/responses` | `grok-4.7` |
 
 The account profiles are separate IDs, `gemini_account` and `grok_account`.
-The current setup screen exposes them as experimental options with sign-in,
+The setup screen offers them with sign-in,
 Check again, cancellation, sign-out, and a switch to the corresponding API-key
 route. They use the official provider CLIs and never turn an account login into
-an app-owned API-key route. Their readiness and release status remains
-experimental until the completion gate below passes.
+an app-owned API-key route.
 
 ## Decision
 
@@ -93,10 +92,10 @@ complete and record:
 - output-schema acceptance, rejection, truncation/refusal handling, redaction,
   and no-secret persistence tests; and
 - a real-account smoke when an authorized tester has an account; its absence
-  remains an explicit experimental limitation rather than a request for credentials.
+  remains an explicit limitation rather than a request for credentials.
 
 As of this decision, no real Gemini or Grok account has been tested. The user
-accepted that limitation for these experimental routes. Mocked lifecycle and
+accepted that limitation for these routes. Mocked lifecycle and
 security checks, verified-package probes, and honest platform states remain
 required before release. Prompt cleanup covers success, error, cancellation,
 and a bounded no-follow sweep of recognized interrupted-run residue; unrelated

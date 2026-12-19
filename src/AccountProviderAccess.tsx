@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { cancelProviderAccountLogin, logoutProviderAccount, openProviderAccountLink, readAiAccountResult, readPendingProviderAccount, readProviderAccountProgress, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
 import type { AiAccountStatus, ProviderLoginProgress, WizardState } from "./types";
 
-/** How long the card waits for the sign-in helper to open the browser or show
- * a link before it reports the attempt as stuck. */
+/** How long the card waits, once the provider program has started, for the
+ * browser to open or a sign-in link to appear before it reports the attempt
+ * as stuck. */
 export const SIGN_IN_LINK_TIMEOUT_MS = 10_000;
+/** How long the helper may take to open its window and check the provider
+ * program before it has started it. */
+export const SIGN_IN_PREPARE_TIMEOUT_MS = 60_000;
 const PROGRESS_POLL_MS = 1_000;
 
 export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
@@ -47,7 +51,6 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     if (windowAction !== "login" || !attempt) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = setTimeout(() => { if (active) setTimedOut(true); }, SIGN_IN_LINK_TIMEOUT_MS);
     const poll = async () => {
       const result = await readProviderAccountProgress(provider, attempt);
       if (!active || attemptId.current !== attempt) return;
@@ -71,8 +74,19 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
       timer = setTimeout(() => void poll(), PROGRESS_POLL_MS);
     };
     void poll();
-    return () => { active = false; clearTimeout(deadline); if (timer) clearTimeout(timer); };
+    return () => { active = false; if (timer) clearTimeout(timer); };
   }, [windowAction, provider]);
+
+  // Each phase has its own time limit, counted from when it began, so a slow
+  // but moving helper is never reported as stuck.
+  const phase = progress?.phase ?? "starting";
+  useEffect(() => {
+    if (windowAction !== "login") return;
+    setTimedOut(false);
+    const preparing = phase === "starting" || phase === "console_open";
+    const deadline = setTimeout(() => setTimedOut(true), preparing ? SIGN_IN_PREPARE_TIMEOUT_MS : SIGN_IN_LINK_TIMEOUT_MS);
+    return () => clearTimeout(deadline);
+  }, [windowAction, phase]);
 
   const resetProgress = () => { setProgress(null); setTimedOut(false); setFailure(null); setLinkNote(null); };
 
@@ -151,10 +165,14 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
   };
 
   const signingIn = windowAction === "login";
+  const preparing = phase === "starting" || phase === "console_open";
   const stuck = signingIn && !failure && !link && timedOut && (progress?.capture ?? false)
-    && progress?.phase !== "browser_opened" && progress?.phase !== "signed_in";
+    && phase !== "browser_opened" && phase !== "signed_in";
+  const stuckText = preparing
+    ? `The ${label} sign-in window did not start within ${SIGN_IN_PREPARE_TIMEOUT_MS / 1000} seconds.`
+    : `No sign-in link appeared within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.`;
   const error = failure ? failure
-    : stuck ? `No sign-in link appeared within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.${progress?.message ? ` Last message: ${progress.message}` : ""}`
+    : stuck ? `${stuckText}${progress?.message ? ` Last message: ${progress.message}` : ""}`
       : null;
   const opening = `Opening a sign-in window for ${label}…`;
   const statusText = action === "login" ? opening : action === "check" ? `Checking ${label}…` : action === "logout" ? `Opening ${label} sign-out…`
@@ -162,10 +180,13 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
       : signingIn && progress?.phase === "signed_in" ? `Signed in. Close the ${label} window, then choose Check again.`
         : signingIn && progress?.phase === "browser_opened" ? `A browser page opened for ${label} sign-in. Finish there, then choose Check again.`
           : signingIn && link ? `If no browser page opened, open the ${label} sign-in link.`
-            : signingIn && (progress?.capture ?? true) ? opening
+            : signingIn && progress?.capture === false ? state.aiAccount?.error ?? opening
+              : signingIn && phase === "console_open" ? `Checking the ${label} program…`
+                : signingIn && phase === "cli_started" ? `Starting ${label} sign-in…`
+                  : signingIn ? opening
               : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Checking ${label} access…`;
   return <div className="provider-access" role="group" aria-label={`${label} account access`}>
-    <p className="muted">Experimental account integration. Sign-in is handled by the official {label} client.</p>
+    <p className="muted">Sign-in is handled by the official {label} client.</p>
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
     {desktop && <>
       <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>

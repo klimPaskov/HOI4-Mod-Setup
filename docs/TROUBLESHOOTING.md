@@ -59,11 +59,11 @@ choose **Check**. Gemini uses the reviewed OpenAI-compatible endpoint and
 Grok uses the reviewed Responses endpoint; use **Other provider** only for a
 deliberately different HTTPS host.
 
-## Experimental Gemini or Grok account sign-in is unavailable
+## Gemini or Grok account sign-in is unavailable
 
 > Complete sign-in in the provider terminal, close it, then choose Check again.
 
-**Cause:** The experimental account route delegates sign-in, token storage,
+**Cause:** The account route delegates sign-in, token storage,
 refresh, and logout to the official provider CLI in an app-private home. It
 does not accept pasted credentials. The package is downloaded only after the
 explicit sign-in action and is checked against its pinned integrity values.
@@ -71,8 +71,10 @@ explicit sign-in action and is checked against its pinned integrity values.
 **Fix:** Finish the provider's own terminal sign-in, close that terminal, and
 choose **Check again**. If the app says the route is unavailable on this
 computer, use the hosted API-key profile instead; macOS is not supported by the
-current experimental terminal worker. The account option is experimental: it
-has not yet been tested end to end with real accounts.
+current terminal worker. On Windows the card shows the sign-in link when the
+browser does not open: choose **Open link** or **Copy link**. When sign-in
+cannot start, the card shows the reason and **Try again**, and **Copy
+diagnostics** includes the details.
 
 ## Codex cannot be found
 

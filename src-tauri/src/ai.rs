@@ -89,7 +89,7 @@ fn account_and_hosted_profiles() -> Vec<AiProviderProfile> {
         ),
         (
             "gemini_account",
-            "Gemini (account, experimental)",
+            "Gemini (account)",
             "provider_cli",
             false,
             "Gemini account setup analysis",
@@ -100,7 +100,7 @@ fn account_and_hosted_profiles() -> Vec<AiProviderProfile> {
         ),
         (
             "grok_account",
-            "Grok (account, experimental)",
+            "Grok (account)",
             "provider_cli",
             false,
             "Grok account setup analysis",

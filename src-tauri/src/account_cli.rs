@@ -1,4 +1,4 @@
-//! Experimental account adapters for the official Gemini and Grok CLIs.
+//! Account adapters for the official Gemini and Grok CLIs.
 //!
 //! The provider CLI owns login, token storage, refresh, and logout. The app
 //! never reads token files. Its private CLI home may contain provider-owned
@@ -187,7 +187,7 @@ fn supported_host(platform: &str) -> Result<(), AppError> {
         Ok(())
     } else {
         Err(AppError::UnsupportedPlatform(
-            "experimental account sign-in is supported only on Windows and Linux".into(),
+            "account sign-in is supported only on Windows and Linux".into(),
         ))
     }
 }
@@ -525,7 +525,7 @@ fn pin(provider: &str) -> Result<PackagePin, AppError> {
         .cloned()
         .ok_or_else(|| {
             AppError::UnsupportedPlatform(
-                "the experimental Grok runtime is not verified for this platform".into(),
+                "the Grok account runtime is not verified for this platform".into(),
             )
         })?;
     validate_provider_pin(
@@ -1026,7 +1026,10 @@ fn reject_policy_directory(path: &Path) -> Result<(), AppError> {
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("toml"))
         {
-            return Err(AppError::Process("experimental Gemini setup cannot run while system tool policies override its isolation".into()));
+            return Err(AppError::Process(
+                "Gemini account setup cannot run while system tool policies override its isolation"
+                    .into(),
+            ));
         }
     }
     Ok(())
@@ -1761,9 +1764,16 @@ pub fn account_status(provider: &str, model: &str) -> AiAccountStatus {
                 AppError::Credential(_) | AppError::InvalidInput(_) | AppError::Protocol(_)
             );
             let message = match error {
-                AppError::Credential(message) | AppError::InvalidInput(message) | AppError::UnsupportedPlatform(message) => message,
-                AppError::Process(message) if message.contains("not prepared") || message.contains("Node.js") => message,
-                _ => "The experimental account connection could not be checked. Choose Sign in or Check again.".into(),
+                AppError::Credential(message)
+                | AppError::InvalidInput(message)
+                | AppError::UnsupportedPlatform(message) => message,
+                AppError::Process(message)
+                    if message.contains("not prepared") || message.contains("Node.js") =>
+                {
+                    message
+                }
+                _ => "The account connection could not be checked. Choose Sign in or Check again."
+                    .into(),
             };
             status(provider, model, available, false, Some(message))
         }
@@ -2263,7 +2273,7 @@ fn console_command(
         let terminal = PathBuf::from("/usr/bin/gnome-terminal");
         crate::process::verified_executable_sha256(&terminal, "Linux system").map_err(|_| {
             AppError::UnsupportedPlatform(
-                "a verified GNOME Terminal is required for experimental account sign-in".into(),
+                "a verified GNOME Terminal is required for account sign-in".into(),
             )
         })?;
         let mut command = Command::new(terminal);
@@ -2272,7 +2282,7 @@ fn console_command(
     };
     #[cfg(not(any(windows, target_os = "linux")))]
     return Err(AppError::UnsupportedPlatform(
-        "experimental account terminal sign-in is not yet verified on this platform".into(),
+        "account terminal sign-in is not yet verified on this platform".into(),
     ));
     #[cfg(any(windows, target_os = "linux"))]
     {

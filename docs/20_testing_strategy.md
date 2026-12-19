@@ -291,7 +291,7 @@ verify skill renames, subagents, adapted AGENTS, README, conflicts,
 flat-conflict preservation across a later source conflict, backup, interruption
 recovery, and rollback.
 
-The same E2E family must cover the visible experimental account-CLI state
+The same E2E family must cover the visible account-CLI state
 without asking for credentials, native structured-output failure messaging,
 Claude's exact model-ID field, automatic image-provider component selection,
 and restored HOI4 Live Tools selection plus its live-testing provider state.
