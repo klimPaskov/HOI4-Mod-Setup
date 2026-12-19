@@ -1,14 +1,16 @@
 // Renders every screen and state of the app as a 1280x820 PNG and builds a
 // contact sheet. Headless browser only: no desktop app is started.
 //
-//   node scripts/capture_all_screens.mjs [--out <dir>] [--before <dir>]
+//   node scripts/capture_all_screens.mjs [--out <dir>] [--before <dir>] [--strict]
 //
 // Writes <out>/<NN>-<state>.png, <out>/index.json, <out>/contact-sheet.html
 // and <out>/contact-sheet.png. With --before <dir> (an earlier output folder),
-// each cell shows the old picture beside the new one.
+// each cell shows the old picture beside the new one. layout-report.json lists
+// the layout findings of every state (rules in tests/capture/layout-rules.ts);
+// --strict exits non-zero when there is any finding.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -53,12 +55,29 @@ const entries = existsSync(partsDir)
   ? readdirSync(partsDir).filter((name) => name.endsWith(".json")).sort().map((name) => JSON.parse(readFileSync(join(partsDir, name), "utf8")))
   : [];
 rmSync(partsDir, { recursive: true, force: true });
+const RULES = ["card-row", "heading-row", "text-style", "loose-text"];
+const perState = entries.filter((entry) => entry.file).map((entry) => ({ number: entry.number, state: entry.id, findings: entry.layout ?? [] }));
+const summary = Object.fromEntries(RULES.map((rule) => [rule, perState.reduce((sum, state) => sum + state.findings.filter((finding) => finding.rule === rule).length, 0)]));
+const total = Object.values(summary).reduce((sum, count) => sum + count, 0);
+const layoutReport = {
+  total,
+  summary,
+  perState: perState.map((state) => ({ ...state, counts: Object.fromEntries(RULES.map((rule) => [rule, state.findings.filter((finding) => finding.rule === rule).length])) })),
+};
+writeFileSync(join(out, "layout-report.json"), `${JSON.stringify(layoutReport, null, 2)}\n`);
+const lines = [`Layout findings: ${total} (${RULES.map((rule) => `${rule} ${summary[rule]}`).join(", ")})`];
+const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+if (summaryFile) {
+  const rows = layoutReport.perState.filter((state) => state.findings.length).map((state) => `| ${state.number} ${state.state} | ${RULES.map((rule) => state.counts[rule]).join(" | ")} |`);
+  appendFileSync(summaryFile, `### Screens\n\n${perState.length} screens captured. Layout findings: **${total}** (report only until it reaches zero).\n\n| Rule | Count |\n|---|---|\n${RULES.map((rule) => `| ${rule} | ${summary[rule]} |`).join("\n")}\n\n${rows.length ? `| State | ${RULES.join(" | ")} |\n|---|${RULES.map(() => "---").join("|")}|\n${rows.join("\n")}\n` : ""}`);
+}
 const index = {
   viewport: { width: 1280, height: 820 },
   generated: new Date().toISOString(),
+  layoutFindings: total,
   captured: entries.filter((entry) => entry.file).length,
   skipped: entries.filter((entry) => entry.skipped).length,
-  states: entries.map((entry) => ({ number: entry.number, state: entry.id, scenario: entry.scenario, file: entry.file, skipped: entry.skipped, title: entry.title ?? null })),
+  states: entries.map((entry) => ({ number: entry.number, state: entry.id, scenario: entry.scenario, file: entry.file, skipped: entry.skipped, title: entry.title ?? null, group: entry.group ?? null, scale: entry.scale ?? 1 })),
 };
 writeFileSync(join(out, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
 
@@ -70,7 +89,7 @@ if (before) {
   }
 }
 const cell = (state) => {
-  const label = `<figcaption>${escape(state.number)} ${escape(state.state)}</figcaption>`;
+  const label = `<figcaption>${state.group ? `${escape(state.group)} · ` : ""}${escape(state.number)} ${escape(state.state)}${state.scale > 1 ? ` (${state.scale}x)` : ""}</figcaption>`;
   const now = state.file ? `<img src="${escape(state.file)}" alt="${escape(state.state)}">` : `<div class="skip">Skipped: ${escape(state.skipped)}</div>`;
   if (!before) return `<figure>${now}${label}</figure>`;
   const old = oldFiles.get(state.state);
@@ -101,4 +120,9 @@ try {
   await browser.close();
 }
 console.log(`Captured ${index.captured}, skipped ${index.skipped}. Output: ${out}`);
+console.log(lines.join("\n"));
+if (args.includes("--strict") && total > 0) {
+  console.error(`--strict: ${total} layout findings. See ${join(out, "layout-report.json")}.`);
+  process.exit(1);
+}
 process.exit(run.status ?? 1);

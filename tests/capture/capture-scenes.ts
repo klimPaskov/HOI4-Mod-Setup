@@ -1,4 +1,5 @@
-import { findingsFixture, scenes as auditScenes, type Scene, type Step } from "../browser/maintenance-scenes";
+import { findingsFixture, scenes as auditScenes, type Scene, type Step as AuditStep } from "../browser/maintenance-scenes";
+import { setupFilePaths } from "../../src/documentation-paths";
 import type { WizardState } from "../../src/types";
 import type { DocumentationScenario } from "../../src/documentation-scenarios";
 
@@ -9,12 +10,22 @@ import type { DocumentationScenario } from "../../src/documentation-scenarios";
 // UI: it stays on the list with its reason so it is captured the day the UI
 // can show it. Remove `skip` then.
 
+export type Step = AuditStep | { focus: string };
+
 export interface CaptureScene {
   id: string;
   scenario: DocumentationScenario;
   patch?: Scene["patch"];
   scan?: Scene["scan"];
   steps?: Step[];
+  /** Desktop commands the page may call, with the value each returns (a Tauri bridge stand-in). */
+  backend?: Record<string, unknown>;
+  /** Candidate selectors of one element to capture alone, the first that exists wins. */
+  element?: string[];
+  /** Device scale factor for an element capture. */
+  scale?: number;
+  /** A heading the contact sheet puts this state under. */
+  group?: string;
   /** Why the current UI cannot show this state. */
   skip?: string;
 }
@@ -31,16 +42,58 @@ function audit(id: string, as = id): CaptureScene {
 
 const stageIds = ["preflight", "repository source resolution", "selective download", "checksum verification", "dry-run review", "backup", "staging", "validation", "apply", "post-install checks", "readiness report", "rollback record"];
 const stagesUpTo = (active: number) => stageIds.map((id, index) => ({ id, status: index < active ? "complete" : index === active ? "active" : "pending" }));
-const noDocumentedUi = (what: string) => `The current UI has no ${what}.`;
 
-const requirement = (id: string, label: string, detail: string) => ({ planId, items: [{ id, label, status: "missing" as const, detail }] });
-const hostedError = (message: string) => ({ error: { code: "io", message, stage: "apply" } });
+// The messages below are the backend's own words: src-tauri/src/commands.rs
+// (planning_user_message, git_requirement, python_requirement,
+// node_requirement), agent_launch.rs and the OS error texts Rust prints.
+const modRoot = `${projectRoot}\\`;
+const diagnosticsLog = "C:\\Users\\Player\\AppData\\Local\\HOI4 Mod Setup\\logs\\diagnostics.log";
+const SOURCE_FAILED = `The setup source could not be downloaded or prepared. Check your connection and try again; nothing was changed. Technical details: ${diagnosticsLog}`;
+const requirements = (missing: "git" | "python" | "node") => ({
+  planId,
+  items: [
+    { id: "git.project", label: "Git", status: missing === "git" ? "missing" : "ready", detail: missing === "git" ? "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it." : "Git was found (C:\\Program Files\\Git\\cmd\\git.exe)." },
+    { id: "python.agent_tools_bootstrap", label: "Python for HOI4 Agent Tools", status: missing === "python" ? "missing" : "ready", detail: missing === "python" ? "Python 3.9 or newer was not found. C:\\Users\\Player\\AppData\\Local\\Programs\\Python\\Python38\\python.exe is older than Python 3.9. Install it from python.org (the Python install manager or the classic installer both work), then choose Check again." : "Python from python.org was found (C:\\Users\\Player\\AppData\\Local\\Programs\\Python\\Python312\\python.exe)." },
+    { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: missing === "node" ? "missing" : "ready", detail: missing === "node" ? "HOI4 Agent Tools needs Node.js 24 LTS, or Node.js 22.19 or later (64-bit), but this PC has Node.js 18.20.4. Install Node.js 24 LTS from https://nodejs.org/en/download (pick version 24 there; the newest LTS, 26, is not supported yet), or uninstall the current Node.js so Setup installs Node.js 24 for you. Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices." : "Node.js v24.11.1 was found (C:\\Program Files\\nodejs\\node.exe)." },
+  ],
+});
+const journalError = (message: string, stage: string) => ({ error: { code: "transaction_error", message, stage } });
+const recoveryOperations = (staged: number, status: string) => setupFilePaths(1145).map((path, index) => ({ id: `op-${index + 1}`, status: index < staged ? status : "pending", destination: `${modRoot}${path.replace(/\//g, "\\")}`, action: "create", external: false }));
+const installTransaction = (state: string, checkpoint: string, active: number, done: number, doneStatus: string, project: boolean) => ({
+  state,
+  last_checkpoint: checkpoint,
+  stages: stagesUpTo(active) as never,
+  error: null,
+  operations: recoveryOperations(done, doneStatus) as never,
+  recovery: { resume_allowed: !project, rollback_allowed: project, discard_staging_allowed: !project, project_apply_started: project, recommended_action: project ? "rollback" : "resume" },
+});
+
+const claudeCommand = { opened: false, problem: "not_verified", fix: "manual", command: "claude --permission-mode bypassPermissions", folder: projectRoot, message: "Claude Code was found on this computer, but Setup can start only the build from the official installer, because it can check who published it. To use the copy you have, open a terminal in the mod folder and run the command below." };
+const conflictContent = {
+  path: "CLAUDE.md",
+  kind: "text",
+  base: "# Atlantis Rising\n\nRules for the AI agent.\n\n- Edit only files under this folder.\n- Run the validator before every commit.\n",
+  local: "# Atlantis Rising\n\nRules for the AI agent.\n\n- Edit only files under this folder.\n- Run the validator before every commit.\n- Keep every focus id prefixed with atr_.\n",
+  incoming: "# Atlantis Rising\n\nRules for the AI agent.\n\n- Edit only files under this folder.\n- Run the validator before every commit.\n- Read the skill for a file type before editing it.\n",
+  truncated: false,
+  redacted: false,
+};
+const notAMod = [{ id: "descriptor.project.missing", label: "Project descriptor", value: "false", displayValue: "Project descriptor was not found.", confidence: 1, status: "needs_review" as const, evidence: "Project descriptor was not found.", evidencePath: "descriptor.mod" }];
+
+/** The completion screen's "Open in <client>" block: the shared component's test id, then its known wrappers. */
+const OPEN_IN_BLOCK = ['[data-testid="open-in-client"]', ".open-in-client", ".ready-action", ".agent-start-panel"];
+const OPEN_IN_PRIMARY = '[data-testid="open-in-client"] .button.primary, .open-in-client .button.primary, .ready-action .button.primary, .ready-action button';
+const centrepiece = { group: "Centrepiece", scale: 2, element: OPEN_IN_BLOCK, scenario: "ready" as const };
 
 export const captureScenes: CaptureScene[] = [
+  // Centrepiece
+  { ...centrepiece, id: "centrepiece-open-in-normal" },
+  { ...centrepiece, id: "centrepiece-open-in-focused", steps: [{ focus: OPEN_IN_PRIMARY }] },
+  { ...centrepiece, id: "centrepiece-open-in-not-verified", backend: { open_in_coding_environment: claudeCommand }, patch: { primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] }, steps: [{ click: "Open in" }] },
   // Start
   { id: "home-welcome", scenario: "welcome" },
-  { id: "provider-choice", scenario: "provider" },
-  { id: "provider-choice-free", scenario: "provider", patch: { aiProvider: "free", aiModel: "", aiAccount: { available: true, authenticated: true, provider: "free", model: "", auth_mode: "api_key", usage_limited: false } as never } },
+  { id: "provider-choice-own", scenario: "provider", steps: [{ open: "Claude API key" }] },
+  { id: "provider-choice-free", scenario: "welcome", steps: [{ open: "Free model" }] },
   // Setup steps
   { id: "step-description", scenario: "description" },
   { id: "step-identity", scenario: "identity" },
@@ -52,50 +105,53 @@ export const captureScenes: CaptureScene[] = [
   { id: "step-mcp", scenario: "mcp" },
   { id: "step-git", scenario: "git" },
   { id: "step-dry-run", scenario: "dry-run" },
-  // Install, ready, finished
-  { id: "install-in-progress", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, installProgress: 46, installStage: "Download selected files", transaction: { state: "staging", last_checkpoint: "selective download", stages: stagesUpTo(2) as never, error: null, operations: [] as never, recovery: { resume_allowed: true, rollback_allowed: false, discard_staging_allowed: true, project_apply_started: false, recommended_action: "resume" } } as never } },
-  { id: "install-applying", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, installProgress: 82, installStage: "Apply the setup", transaction: { state: "applying", last_checkpoint: "apply", stages: stagesUpTo(8) as never, error: null, recovery: { resume_allowed: false, rollback_allowed: true, discard_staging_allowed: false, project_apply_started: true, recommended_action: "rollback" } } as never } },
+  // Install, ready, finished (1,145 files, the 1,146th is the launcher file outside the project folder)
+  { id: "install-preparing-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("staging", "selective download", 6, 612, "staged", false) as never } },
+  { id: "install-applying-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("applying", "apply", 8, 700, "applied", true) as never } },
   { id: "ready", scenario: "ready" },
   { id: "finished", scenario: "ready", patch: { finished: true } },
+  { id: "focus-ring-primary-button", scenario: "description", steps: [{ focus: ".footer-bar .button.primary" }] },
   // Manage
   audit("update-pick", "manage-overview"),
   audit("update-update", "manage-update-target-latest"),
   audit("update-update-pinned", "manage-update-target-pinned"),
   audit("review-update", "manage-update-review"),
   audit("review-repair", "manage-repair-review"),
-  { id: "manage-repair-finish", scenario: "ready", patch: { maintenanceMode: "repair" } },
-  audit("ready-after-update", "manage-update-finish"),
+  { id: "manage-repair-result", scenario: "ready", patch: { maintenanceMode: "repair", maintenanceResult: { mode: "repair", version: "v1.0.0", added: 2, updated: 5, removed: 0, kept: 1 } as never } },
+  { id: "manage-update-result", scenario: "ready", patch: { maintenanceMode: "update", maintenanceResult: { mode: "update", version: "v1.0.0", added: 14, updated: 211, removed: 0, kept: 3 } as never } },
   audit("review-nothing-to-do", "manage-update-up-to-date"),
-  { id: "manage-update-invalid-commit", scenario: "maintenance", patch: { sourceMode: "pinned_commit", pinnedRef: "not-a-commit", transactionError: "That is not a commit of the source repository. Paste the full 40-character commit hash." }, steps: [{ click: "Update everything" }] },
+  { id: "manage-update-invalid-commit", scenario: "maintenance", patch: { sourceMode: "pinned_commit", pinnedRef: "not-a-commit", transactionError: SOURCE_FAILED }, steps: [{ click: "Update everything" }] },
   // Coding clients
-  { id: "clients-selected", scenario: "environments" },
+  { id: "clients-two-selected", scenario: "environments" },
+  { id: "clients-one-selected", scenario: "environments", patch: { primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] } },
   { id: "clients-deselected", scenario: "environments", patch: { primaryCodingEnvironment: "" as never, additionalCodingEnvironments: [] } },
   audit("update-parts-unavailable-client", "clients-unavailable-in-latest"),
-  { id: "clients-refused", scenario: "environments", skip: noDocumentedUi("state for a client that setup refuses; a refusal shows only as unavailable in the latest source") },
-  // Conflicts
-  audit("conflict-unresolved", "conflicts-unresolved"),
-  audit("conflict-resolved", "conflicts-diff"),
+  { id: "clients-refused", scenario: "dry-run", patch: { primaryCodingEnvironment: "qoder", additionalCodingEnvironments: [], plan: null as never, manifestPreview: { coding_environments: [{ id: "claude_code", display_name: "Claude Code", description: "Project instructions, skills, agents, and MCP" }, { id: "codex", display_name: "Codex", description: "Project instructions, skills, agents, and MCP" }], unavailable_coding_environments: [{ id: "qoder", display_name: "Qoder" }] } as never, transactionError: "The selected source version does not offer the coding client qoder." } },
+  // Conflicts (the comparison comes from the desktop bridge)
+  { id: "conflicts-unresolved", scenario: "maintenance", patch: audit("conflict-unresolved").patch, backend: { preview_installation_conflict: conflictContent } },
+  { id: "conflicts-diff", scenario: "maintenance", patch: audit("conflict-resolved").patch, backend: { preview_installation_conflict: conflictContent }, steps: [{ click: "Merge" }] },
   // Recovery
-  audit("recovery-resume", "recovery"),
-  { id: "recovery-rollback-complete", scenario: "recovery", patch: { recoveryChoice: "rollback", transaction: { state: "rolled_back", last_checkpoint: "rollback record", error: null, recovery: { resume_allowed: false, rollback_allowed: false, discard_staging_allowed: false, project_apply_started: true, recommended_action: "none" } } as never } },
-  { id: "recovery-without-provider", scenario: "recovery", patch: { aiAccount: { available: false, authenticated: false, provider: "claude_account", model: "", auth_mode: "unconfigured", usage_limited: false, error: "Claude Code could not be reached. Choose Check again." } as never } },
+  { id: "recovery-resume", scenario: "recovery", patch: { transaction: { ...journalError("transaction error: the launcher descriptor path did not match the selected project root", "validation"), operations: recoveryOperations(1145, "staged").concat([{ id: "op-1146", status: "staged", destination: "C:\\Users\\Player\\Documents\\Paradox Interactive\\Hearts of Iron IV\\mod\\atlantis_rising.mod", action: "create", external: true }] as never) } as never } },
+  { id: "recovery-undo-after-failure", scenario: "recovery", patch: { recoveryChoice: "rollback", aiAccount: { available: false, authenticated: false, provider: "claude_account", model: "", auth_mode: "unconfigured", usage_limited: false } as never, transaction: { ...installTransaction("applying", "apply", 8, 700, "applied", true), ...journalError("transaction error: post-install action mcp.hoi4_agent_tools could not use a file: Access is denied. (os error 5)", "post-install checks") } as never } },
+  { id: "recovery-rollback-complete", scenario: "welcome", patch: { transactionError: "The partial setup was undone and your mod is as it was. You can start again." } },
   // Failures
-  audit("errors-plan-failed", "error-source-download-failed"),
-  { id: "error-git-missing", scenario: "dry-run", patch: { setupRequirements: requirement("git", "Git", "Git was not found on this computer. Install Git and choose Check again.") as never } },
-  { id: "error-node-missing", scenario: "dry-run", patch: { setupRequirements: requirement("node.hoi4_agent_tools", "Node.js", "Node.js was not found. HOI4 Agent Tools needs Node.js 24, or 22.19 or later.") as never } },
-  { id: "error-python-unsupported", scenario: "dry-run", patch: { setupRequirements: requirement("python", "Python", "Python 3.9 was found. Python 3.10 or newer is needed.") as never } },
-  { id: "error-own-key-refused", scenario: "provider", patch: { aiProvider: "claude", aiModel: "claude-haiku-5-5", aiAccount: { available: true, authenticated: false, provider: "claude", model: "claude-haiku-5-5", auth_mode: "api_key", usage_limited: false, error: "The provider refused this key. Check that you copied all of it and that it has credit." } as never } },
-  { id: "error-free-model-daily-limit", scenario: "provider", patch: { aiProvider: "free", aiModel: "", aiAccount: { available: true, authenticated: true, provider: "free", model: "", auth_mode: "api_key", usage_limited: true } as never } },
-  { id: "error-disk-full", scenario: "recovery", patch: { transaction: hostedError("There is not enough free space on the drive. Free some space, then resume. (os error 112)") as never } },
-  { id: "error-no-write-permission", scenario: "recovery", patch: { transaction: hostedError("Setup cannot write to the project folder. Check the folder's permissions. (os error 5)") as never } },
+  { id: "error-source-download-failed", scenario: "dry-run", patch: { plan: null as never, transactionError: SOURCE_FAILED } },
+  { id: "error-git-missing", scenario: "dry-run", patch: { setupRequirements: requirements("git") as never } },
+  { id: "error-node-unsupported", scenario: "dry-run", patch: { setupRequirements: requirements("node") as never } },
+  { id: "error-python-unsupported", scenario: "dry-run", patch: { setupRequirements: requirements("python") as never } },
+  { id: "error-own-key-refused", scenario: "description", patch: { aiProvider: "claude", aiModel: "claude-haiku-5-5", aiAccount: { available: true, authenticated: true, provider: "claude", model: "claude-haiku-5-5", auth_mode: "api_key", usage_limited: false } as never, transactionError: "The selected provider credential needs attention. Reconnect the setup assistant and try again." } },
+  { id: "error-free-model-daily-limit", scenario: "description", patch: { aiProvider: "free", aiModel: "", aiAccount: { available: true, authenticated: true, provider: "free", model: "", auth_mode: "free", usage_limited: false } as never, transactionError: "The selected provider's usage is currently limited. Your draft and scan are unchanged; try again when usage is available." } },
+  { id: "error-disk-full", scenario: "recovery", patch: { transaction: { ...installTransaction("staging", "selective download", 6, 612, "staged", false), ...journalError("transaction error: There is not enough space on the disk. (os error 112)", "staging") } as never } },
+  { id: "error-no-write-permission", scenario: "recovery", patch: { transaction: { ...installTransaction("applying", "apply", 8, 40, "applied", true), ...journalError("transaction error: Access is denied. (os error 5)", "apply") } as never } },
   // Scan
   audit("import-scan-running", "scan-in-progress"),
   audit("import-scan-failed", "scan-failed"),
-  { id: "scan-not-a-mod-folder", scenario: "existing", patch: { recoveryEntry: false, screen: "scan" }, scan: { complete: true, findings: [] }, skip: noDocumentedUi("distinct state for a folder that is not a mod; an empty scan shows the empty findings page (see import-findings-empty)") },
+  { id: "scan-not-a-mod-folder", scenario: "existing", patch: { recoveryEntry: false, screen: "findings", codexAnalysis: null as never, codexAnalysisRecord: null as never }, scan: { complete: true, findings: notAMod } },
   audit("import-findings-empty", "scan-no-findings"),
-  // Other
-  { id: "about-licences", scenario: "welcome", skip: noDocumentedUi("About or licences view; the licences link in the side rail opens a file or a web page") },
-  { id: "agent-start-found-not-verifiable", scenario: "ready", skip: noDocumentedUi("agent start state for a client that is found but cannot be verified (the npm claude case)") },
+  // Agent start
+  { id: "agent-start-found-not-verifiable", scenario: "ready", backend: { open_in_coding_environment: claudeCommand }, patch: { primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] }, steps: [{ click: "Open in Claude Code" }] },
+  // No state in the product
+  { id: "about-licences", scenario: "welcome", skip: "The product has no About or licences view. The Third-party licences link in the side rail opens the licence file or a web page." },
 ];
 
 export { findingsFixture, projectRoot };
