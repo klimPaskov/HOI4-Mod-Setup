@@ -6286,15 +6286,20 @@ fn build_lock(
                 // base it recorded. An update that merges in nothing new (a
                 // client file the package's setup command rewrote after the
                 // install) replaced nothing, so its lock entry stays the same.
+                // The same holds when it writes again exactly the bytes its
+                // base records: a file the package's setup command rewrites
+                // after each install (.claude/agent-map.md) gets Setup's
+                // bytes back first, so nothing new reached it either.
+                let written = if merged_over_source {
+                    source_sha256.as_str()
+                } else {
+                    prepared.expected_sha256.as_str()
+                };
                 let unchanged_base = files
                     .get(&key)
                     .filter(|existing| {
-                        existing.installed_sha256
-                            == if merged_over_source {
-                                source_sha256.as_str()
-                            } else {
-                                prepared.expected_sha256.as_str()
-                            }
+                        existing.installed_sha256 == written
+                            || existing.base_sha256.as_deref() == Some(written)
                     })
                     .and_then(|existing| existing.base_sha256.clone());
                 let locked_file = LockedFile {
@@ -14097,6 +14102,12 @@ description: Example skill.
     fn an_update_that_leaves_a_file_unchanged_keeps_its_recorded_base() {
         for (label, incoming, keeps) in [
             ("unchanged", b"safe".as_slice(), true),
+            // Setup's own bytes again, which its setup command rewrites later.
+            (
+                "the bytes its base records",
+                b"what setup first wrote".as_slice(),
+                true,
+            ),
             ("changed", b"safe and new".as_slice(), false),
         ] {
             let project = tempdir().unwrap();
