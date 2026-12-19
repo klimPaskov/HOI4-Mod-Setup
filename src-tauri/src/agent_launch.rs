@@ -104,6 +104,40 @@ pub fn start_plan(environment: &str, root: &Path, command_permissions: bool) -> 
     }
 }
 
+/// The Linux terminals Setup can start an agent in.
+pub const SUPPORTED_TERMINALS: [&str; 3] = ["gnome-terminal", "konsole", "xterm"];
+
+/// The error text of a Linux start that found no usable terminal.
+pub const NO_TERMINAL_ERROR: &str =
+    "a verified desktop terminal is unavailable; open a terminal in the project folder";
+
+/// What the start button says when no verified executable was found: not
+/// found at all, found only as a desktop app, or found but not verifiable.
+pub fn missing_executable_result(
+    environment: &str,
+    label: &str,
+    root: &Path,
+    command_permissions: bool,
+    presence: &[crate::client_detection::ClientPresence],
+) -> AgentStartResult {
+    let found = presence.iter().find(|client| client.id == environment);
+    match found {
+        Some(client) if client.terminal => {
+            let command = manual_command(environment, command_permissions)
+                .unwrap_or_else(|| environment.to_string());
+            AgentStartResult::not_verified(label, &command, root)
+        }
+        Some(client) if client.desktop_app => AgentStartResult::started(
+            false,
+            format!(
+                "{label} was found only as a desktop app. Open the app, start a session and choose this folder: {}",
+                root.display()
+            ),
+        ),
+        _ => AgentStartResult::not_found(environment, label),
+    }
+}
+
 /// Result of the start button, shaped like the older open result plus a
 /// problem the screen can act on.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -119,6 +153,12 @@ pub struct AgentStartResult {
     /// The official install page when the fix is `install`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install_url: Option<String>,
+    /// The command to type by hand, when the fix is `manual`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The mod folder to open the terminal in, when the fix is `manual`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 impl AgentStartResult {
@@ -129,6 +169,8 @@ impl AgentStartResult {
             problem: None,
             fix: None,
             install_url: None,
+            command: None,
+            folder: None,
         }
     }
 
@@ -141,6 +183,40 @@ impl AgentStartResult {
             problem: Some("not_found".into()),
             fix: Some("install".into()),
             install_url: install_page(environment).map(str::to_owned),
+            command: None,
+            folder: None,
+        }
+    }
+
+    /// Found, but not an official build Setup can verify (for example one
+    /// installed with npm). Setup does not start it. The person can.
+    pub fn not_verified(label: &str, command: &str, folder: &Path) -> Self {
+        Self {
+            opened: false,
+            message: format!(
+                "{label} was found on this computer, but Setup can start only the build from the official installer, because it can check who published it. To use the copy you have, open a terminal in the mod folder and run the command below."
+            ),
+            problem: Some("not_verified".into()),
+            fix: Some("manual".into()),
+            install_url: None,
+            command: Some(command.to_owned()),
+            folder: Some(folder.display().to_string()),
+        }
+    }
+
+    /// Linux only: no terminal Setup can verify and use.
+    pub fn no_terminal(label: &str, command: &str, folder: &Path) -> Self {
+        Self {
+            opened: false,
+            message: format!(
+                "Setup found no terminal it can use to start {label}. It can use {}. Open any terminal in the mod folder and run the command below.",
+                SUPPORTED_TERMINALS.join(", ")
+            ),
+            problem: Some("no_terminal".into()),
+            fix: Some("manual".into()),
+            install_url: None,
+            command: Some(command.to_owned()),
+            folder: Some(folder.display().to_string()),
         }
     }
 
@@ -154,6 +230,8 @@ impl AgentStartResult {
             problem: Some("not_signed_in".into()),
             fix: Some("sign_in".into()),
             install_url: None,
+            command: None,
+            folder: None,
         }
     }
 
@@ -171,6 +249,8 @@ impl AgentStartResult {
             problem: Some("misconfigured".into()),
             fix: Some("repair".into()),
             install_url: None,
+            command: None,
+            folder: None,
         }
     }
 
@@ -181,6 +261,8 @@ impl AgentStartResult {
             problem: Some("needs_update".into()),
             fix: Some("install".into()),
             install_url: None,
+            command: None,
+            folder: None,
         }
     }
 }
@@ -701,5 +783,103 @@ mod manual_tests {
             Some("codex --ask-for-approval on-request --sandbox workspace-write")
         );
         assert!(manual_command("cursor", true).is_none());
+    }
+}
+
+#[cfg(test)]
+mod missing_executable_tests {
+    use super::*;
+    use crate::client_detection::ClientPresence;
+
+    fn presence(terminal: bool, desktop_app: bool) -> Vec<ClientPresence> {
+        vec![ClientPresence {
+            id: CLAUDE_CODE,
+            terminal,
+            desktop_app,
+        }]
+    }
+
+    #[test]
+    fn a_client_that_is_nowhere_is_not_found() {
+        let result =
+            missing_executable_result(CLAUDE_CODE, "Claude Code", Path::new("mod"), true, &[]);
+        assert_eq!(result.problem.as_deref(), Some("not_found"));
+        assert_eq!(result.fix.as_deref(), Some("install"));
+        assert!(result.install_url.is_some());
+        assert!(result.command.is_none());
+    }
+
+    #[test]
+    fn a_client_on_path_that_cannot_be_verified_is_not_called_missing() {
+        let result = missing_executable_result(
+            CLAUDE_CODE,
+            "Claude Code",
+            Path::new("mod"),
+            true,
+            &presence(true, false),
+        );
+        assert!(!result.opened);
+        assert_eq!(result.problem.as_deref(), Some("not_verified"));
+        assert_eq!(result.fix.as_deref(), Some("manual"));
+        assert!(result.install_url.is_none());
+        assert!(!result.message.contains("not found"));
+        assert!(result.message.contains("official installer"));
+        let command = result.command.unwrap();
+        assert!(command.starts_with("claude"), "{command}");
+        assert_eq!(command, manual_command(CLAUDE_CODE, true).unwrap());
+        assert_eq!(result.folder.as_deref(), Some("mod"));
+    }
+
+    #[test]
+    fn the_command_follows_the_permission_switch() {
+        let on = missing_executable_result(
+            CODEX,
+            "Codex",
+            Path::new("m"),
+            true,
+            &[ClientPresence {
+                id: CODEX,
+                terminal: true,
+                desktop_app: false,
+            }],
+        );
+        let off = missing_executable_result(
+            CODEX,
+            "Codex",
+            Path::new("m"),
+            false,
+            &[ClientPresence {
+                id: CODEX,
+                terminal: true,
+                desktop_app: false,
+            }],
+        );
+        assert_eq!(on.command, manual_command(CODEX, true));
+        assert_eq!(off.command, manual_command(CODEX, false));
+        assert_ne!(on.command, off.command);
+    }
+
+    #[test]
+    fn a_desktop_app_only_is_told_to_open_the_app() {
+        let result = missing_executable_result(
+            CLAUDE_CODE,
+            "Claude Code",
+            Path::new("mod"),
+            true,
+            &presence(false, true),
+        );
+        assert!(result.problem.is_none());
+        assert!(result.message.contains("desktop app"));
+    }
+
+    #[test]
+    fn no_terminal_lists_the_terminals_setup_can_use() {
+        let result = AgentStartResult::no_terminal("Codex", "codex", Path::new("mod"));
+        assert_eq!(result.problem.as_deref(), Some("no_terminal"));
+        assert_eq!(result.fix.as_deref(), Some("manual"));
+        for name in SUPPORTED_TERMINALS {
+            assert!(result.message.contains(name));
+        }
+        assert_eq!(result.command.as_deref(), Some("codex"));
     }
 }

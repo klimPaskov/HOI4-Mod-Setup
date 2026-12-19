@@ -8500,19 +8500,13 @@ fn start_agent(
             std::env::var_os("PATHEXT").as_deref(),
             &crate::client_detection::DesktopRoots::current(),
         );
-        let app_only = presence
-            .iter()
-            .any(|client| client.id == environment && client.desktop_app && !client.terminal);
-        if app_only {
-            return Ok(AgentStartResult::started(
-                false,
-                format!(
-                    "{label} was found only as a desktop app. Open the app, start a session and choose this folder: {}",
-                    root.display()
-                ),
-            ));
-        }
-        return Ok(AgentStartResult::not_found(environment, label));
+        return Ok(agent_launch::missing_executable_result(
+            environment,
+            label,
+            root,
+            permissions,
+            &presence,
+        ));
     };
     // Settings are merged into this mod only, never into the user's own
     // settings of the client.
@@ -8556,9 +8550,12 @@ fn start_agent(
                 "{label} started in a new terminal window in the mod folder. It asks its own questions first, such as trusting the folder and approving tools. Answer them there."
             ),
         )),
-        Err(_) => {
+        Err(error) => {
             let command = agent_launch::manual_command(environment, permissions)
                 .unwrap_or_else(|| environment.to_string());
+            if command_error(error).contains(agent_launch::NO_TERMINAL_ERROR) {
+                return Ok(AgentStartResult::no_terminal(label, &command, root));
+            }
             Ok(AgentStartResult::started(
                 false,
                 format!(
@@ -8701,8 +8698,7 @@ fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result
             .spawn_detached(&[terminal]);
         }
         Err(AppError::Process(
-            "a verified desktop terminal is unavailable; open a terminal in the project folder"
-                .into(),
+            crate::agent_launch::NO_TERMINAL_ERROR.into(),
         ))
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]

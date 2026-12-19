@@ -3869,6 +3869,32 @@ describe("one-click agent start", () => {
     expect(screen.getByRole("link", { name: /official install page/i })).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
   });
 
+  it("explains a found but unverifiable client and offers the command to copy", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "Codex was found on this computer, but Setup can start only the build from the official installer, because it can check who published it. To use the copy you have, open a terminal in the mod folder and run the command below.", problem: "not_verified", fix: "manual", command: "codex --sandbox workspace-write", folder: "C:\\mods\\cold-war-curtain" });
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("was found on this computer"));
+    expect(screen.queryByText(/was not found/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /official install page/i })).not.toBeInTheDocument();
+    expect(screen.getByText("codex --sandbox workspace-write")).toBeInTheDocument();
+    expect(screen.getByText("C:\\mods\\cold-war-curtain")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("codex --sandbox workspace-write"));
+  });
+
+  it("names the usable terminals when Linux has none Setup can use", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "Setup found no terminal it can use to start Codex. It can use gnome-terminal, konsole, xterm. Open any terminal in the mod folder and run the command below.", problem: "no_terminal", fix: "manual", command: "codex", folder: "/home/me/mod" });
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("gnome-terminal, konsole, xterm"));
+    expect(screen.getByRole("button", { name: "Copy command" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /official install page/i })).not.toBeInTheDocument();
+  });
+
   it("offers Repair for a damaged agent setup and opens the repair route", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
     const onMaintenance = vi.fn();
