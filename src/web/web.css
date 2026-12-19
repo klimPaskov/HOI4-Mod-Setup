@@ -1,7 +1,7 @@
 /* Web edition additions to the shared desktop styles. */
 .web-shell .titlebar { gap: 12px; }
-.web-badge { padding: 2px 8px; border: 1px solid #3a4f73; border-radius: 999px; color: #a9bdff; font-size: 12px; font-weight: 700; }
-.web-header-link { margin-left: 4px; font-size: 13px; white-space: nowrap; }
+.web-badge { padding: 2px 8px; border: 1px solid #3a4f73; border-radius: 999px; color: #a9bdff; font-size: var(--text-caption); font-weight: 700; }
+.web-header-link { margin-left: 4px; font-size: var(--text-body); white-space: nowrap; }
 .web-title { outline: none; }
 .web-dropzone { display: grid; gap: 10px; border-style: dashed; }
 .web-dropzone > .panel-title { margin: 0; }
@@ -13,7 +13,9 @@
  * and every web panel (folder, scan, context, source, community) across. */
 .web-home > :not(.tutorial-card):not(.home-assistant) { grid-column: 1 / -1; min-width: 0; }
 .web-home > .tutorial-card:not(:has(+ .home-assistant)) { grid-column: 1 / -1; max-width: 560px; }
-.web-start-drop .home-start { margin: 0; max-width: none; }
+/* The drop target adds no box, so the shared start cards sit in the Home grid exactly as on the desktop. */
+.web-start-drop { display: contents; }
+.web-start-drop > .home-start { grid-column: 1 / -1; max-width: none; gap: var(--gutter); }
 .web-assistant details { border-top: 0; }
 .web-assistant .home-card-more > summary { padding: 0; }
 .web-assistant .home-card-more > p { padding: 0; }
@@ -31,7 +33,7 @@
 .web-shell .stack > .stack { width: 100%; }
 .web-metrics { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .web-panel-text { margin: 0; padding: 0 18px 12px; }
-.web-detected { margin: 0; padding: 0 18px 14px; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.web-detected { margin: 0; padding: 0 18px 14px; list-style: none; display: grid; gap: 6px; font-size: var(--text-body); }
 .web-detected .status { display: inline-flex; justify-content: flex-start; }
 .web-detected-label { display: inline; }
 .web-source { max-width: 920px; }
@@ -44,24 +46,24 @@
 .web-counts { margin: 0; padding: 18px; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 24px; border-bottom: 1px solid var(--line); }
 .web-conflict { justify-content: space-between; }
 .web-path { min-width: 0; overflow-wrap: anywhere; }
-.web-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; border: 0; font-size: 14px; }
+.web-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; border: 0; font-size: var(--text-body); }
 .web-compare { padding: 16px; border-bottom: 1px solid var(--line); }
 .web-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
-.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+.web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-body); }
 .web-done ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
-.web-step-title { margin: 6px 0 8px; font-size: 15px; }
-.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: 13px; }
+.web-step-title { margin: 6px 0 8px; font-size: var(--text-title); }
+.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: var(--text-body); }
 /* Progress and errors stay between the content and the footer, never over the
  * form: a rejected folder shows even after a long scroll. */
 .web-status { max-height: 45vh; overflow: auto; padding: 10px clamp(16px, 5vw, 80px); border-top: 1px solid var(--line); background: var(--canvas); }
-.web-progress { max-width: 920px; margin: 0 auto; display: grid; gap: 8px; color: var(--muted-strong); font-size: 14px; }
+.web-progress { max-width: 920px; margin: 0 auto; display: grid; gap: 8px; color: var(--muted-strong); font-size: var(--text-body); }
 .web-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
 .web-status .banner { max-width: 920px; margin: 0 auto; }
 .web-status .banner + .banner { margin-top: 8px; }
-.web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: 12px; }
+.web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: var(--text-caption); }
 .web-network p { margin: 8px 0; }
-.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-caption); overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -78,9 +80,9 @@
 }
 
 @media (max-width: 420px) {
-  .web-shell .brand-name { font-size: 14px; }
-  .web-badge { padding: 1px 6px; font-size: 12px; }
-  .web-header-link { font-size: 12px; }
+  .web-shell .brand-name { font-size: var(--text-body); }
+  .web-badge { padding: 1px 6px; font-size: var(--text-caption); }
+  .web-header-link { font-size: var(--text-caption); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -88,7 +90,7 @@
 }
 .web-assistant { display: grid; gap: 12px; }
 .web-assistant p { margin: 0; }
-.web-assistant-result { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #2f4a7a; border-radius: 10px; background: #0f1a2e; font-size: 14px; }
+.web-assistant-result { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #2f4a7a; border-radius: 10px; background: #0f1a2e; font-size: var(--text-body); }
 .web-conventions { display: grid; gap: 6px; margin: 0; }
 .web-conventions div { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: 8px; }
 .web-conventions dd { margin: 0; overflow-wrap: anywhere; }
@@ -99,33 +101,33 @@
 .web-disabled-choice { opacity: .7; }
 .web-provider-detail { display: grid; gap: 8px; margin: 4px 0 12px; }
 .web-provider-detail p { margin: 0; }
-.web-requirements { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--muted-strong); font-size: 14px; }
-.web-needs { margin: 0; font-size: 14px; }
+.web-requirements { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--muted-strong); font-size: var(--text-body); }
+.web-needs { margin: 0; font-size: var(--text-body); }
 .web-provider-settings { margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
 .web-context { padding: 0; }
 .web-context-summary { display: block; padding: 14px 18px; }
 .web-context-body { display: grid; gap: 12px; padding: 0 18px 16px; }
 .web-context-body p { margin: 0; }
 .web-context-actions { justify-content: flex-start; }
-.web-refused { margin: 0; padding-left: 20px; font-size: 14px; }
+.web-refused { margin: 0; padding-left: 20px; font-size: var(--text-body); }
 .web-attachments { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.web-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.web-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--text-body); }
 .web-attachment-preview { border-radius: 6px; object-fit: cover; }
 .web-inline { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0; }
 .web-findings { margin-top: 4px; }
 .web-findings p { margin: 8px 0; }
 .web-finding-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; max-height: 320px; overflow: auto; }
-.web-finding { min-height: 0; padding: 6px 0; gap: 4px 12px; font-size: 14px; }
-.web-finding-value, .web-finding-path { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.web-finding { min-height: 0; padding: 6px 0; gap: 4px 12px; font-size: var(--text-body); }
+.web-finding-value, .web-finding-path { min-width: 0; overflow-wrap: anywhere; font-size: var(--text-caption); }
 .web-compare-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.web-merge-error { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; }
-.web-group-note { margin: 6px 0; font-size: 13px; }
-.web-unavailable { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.web-merge-error { flex-basis: 100%; margin: 4px 0 0; font-size: var(--text-body); }
+.web-group-note { margin: 6px 0; font-size: var(--text-body); }
+.web-unavailable { margin: 8px 0 0; padding-left: 18px; font-size: var(--text-body); }
 .web-checks { margin: 0; padding: 0 18px 12px; list-style: none; display: grid; }
 .web-check { align-items: flex-start; flex-wrap: nowrap; min-height: 0; padding: 10px 0; }
 .web-check > span:last-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .web-check-state { flex: 0 0 auto; min-width: 5.5rem; justify-content: flex-start; }
-.web-check-detail { display: block; margin-top: 2px; font-size: 13px; }
+.web-check-detail { display: block; margin-top: 2px; font-size: var(--text-body); }
 @media (max-width: 760px) {
   .web-compare-grid.three { grid-template-columns: 1fr; }
 }
@@ -172,13 +174,13 @@
 
 /* Audit round: small controls, the phone step bar, the phone error bar, long
  * commands, and the choice card's icon. */
-.web-shell .text-button, .web-shell summary.details, .web-network { font-size: 13px; }
-.web-network ul { font-size: 12px; }
-.web-desktop-only { color: var(--muted-strong); font-size: 13px; }
-.web-shell .web-row-note { display: block; margin-top: 2px; font-size: 13px; }
+.web-shell .text-button, .web-shell summary.details, .web-network { font-size: var(--text-body); }
+.web-network ul { font-size: var(--text-caption); }
+.web-desktop-only { color: var(--muted-strong); font-size: var(--text-body); }
+.web-shell .web-row-note { display: block; margin-top: 2px; font-size: var(--text-body); }
 .web-shell .choice-card.selected .choice-icon { background: #243a63; box-shadow: inset 0 0 0 1px #4a6fb8; }
 .web-command-block { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; margin: 6px 0; }
-.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: 13px; line-height: 1.5; }
+.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: var(--text-body); line-height: 1.5; }
 .web-command-block .text-button { flex: 0 0 auto; }
 .web-step-summary, .web-footer-privacy { display: none; }
 .web-review-summary { padding-bottom: 8px; }
@@ -190,7 +192,7 @@
 
 @media (max-width: 760px) {
   /* The steps become a short bar and one line, so no step is ever cut off. */
-  .web-shell .web-step-summary { display: block; margin: 0 0 8px; color: var(--muted-strong); font-size: 13px; font-weight: 650; }
+  .web-shell .web-step-summary { display: block; margin: 0 0 8px; color: var(--muted-strong); font-size: var(--text-body); font-weight: 600; }
   /* The rail's footer opens into the rail, so the step line sits above the bars. */
   .web-shell .rail-footer, .web-shell .web-rail-footer { display: contents; }
   .web-shell .web-step-summary { order: -1; }
@@ -200,11 +202,11 @@
   .web-shell .phase-list .phase-item.completed { background: var(--green); }
   .web-shell .phase-list .phase-item.active { background: var(--blue); }
   .web-shell .phase-list .phase-number { display: none; }
-  .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: 12px; }
+  .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: var(--text-caption); }
   /* A smaller error bar: the form stays in view above it. */
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }
   .web-shell .web-status .banner { padding: 10px 12px; }
-  .web-shell .web-status .banner-actions .button { padding: 4px 12px; font-size: 13px; }
+  .web-shell .web-status .banner-actions .button { padding: 4px 12px; font-size: var(--text-body); }
   /* A finger needs 44 px: buttons, text buttons, fields and every disclosure line. */
   .web-shell .button, .web-shell .text-button, .web-shell .web-pick { min-height: 44px; }
   .web-shell .text-button { display: inline-flex; align-items: center; }
@@ -215,7 +217,7 @@
 }
 
 /* Desktop-only lines: one calm sentence and the link, in the muted text colour. */
-.web-desktop-only { margin: 0; color: var(--muted-strong); font-size: 13px; line-height: 1.5; }
+.web-desktop-only { margin: 0; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
 .web-desktop-only .web-desktop-link { white-space: nowrap; }
 .web-panel-text > .banner { margin-top: 4px; }
 .web-rail-footer { display: grid; gap: 2px; }
@@ -231,7 +233,7 @@
 .web-open-client > .section-label { margin: 0; }
 .web-open-client p { margin: 0; }
 .web-open-client .web-command-block { margin: 0; }
-.web-client-notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted-strong); font-size: 14px; line-height: 1.5; }
+.web-client-notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
 .web-done ul { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
 .web-done-screen .completion-community .section-label { margin: 0 0 8px; }
 .web-readiness > summary { display: flex; align-items: center; min-height: 44px; padding: 0 18px; }
@@ -256,8 +258,8 @@
 .web-client-cards { grid-template-columns: minmax(0, 1fr); }
 .web-shell .coding-main-client.web-field { margin-top: 0; }
 
-/* An open assistant grows tall, so the video keeps its own height. */
-.web-home > .tutorial-card { align-self: start; }
+/* The video keeps the assistant card's height, as on the desktop, with its poster and caption at the top. */
+.web-home > .tutorial-card { align-content: start; }
 
 /* A long command or path scrolls inside its own block and never widens a screen. */
 .web-shell .stack { grid-template-columns: minmax(0, 1fr); }
