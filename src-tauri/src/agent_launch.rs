@@ -218,7 +218,9 @@ pub fn missing_executable_result(
     let found = presence.iter().find(|client| client.id == environment);
     match found {
         Some(client) if client.terminal => {
-            let command = manual_command(environment, command_permissions)
+            // A client that cannot be verified never gets the bypass flag.
+            let _ = command_permissions;
+            let command = manual_command(environment, false)
                 .unwrap_or_else(|| environment.to_string());
             AgentStartResult::not_verified(label, &command, root)
         }
@@ -1005,7 +1007,8 @@ mod missing_executable_tests {
         assert!(result.message.contains("official installer"));
         let command = result.command.unwrap();
         assert!(command.starts_with("claude"), "{command}");
-        assert_eq!(command, manual_command(CLAUDE_CODE, true).unwrap());
+        assert_eq!(command, manual_command(CLAUDE_CODE, false).unwrap());
+        assert!(!command.contains("bypass"), "{command}");
         assert_eq!(result.folder.as_deref(), Some("mod"));
     }
 

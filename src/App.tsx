@@ -4900,7 +4900,7 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
   // A client Setup cannot verify: what happened and what to do, in plain words, and one command that goes
   // to the mod folder first, so a beginner can paste it into any new terminal.
   const unverified = result?.problem === "not_verified";
-  const reason = unverified ? `${label} is on this computer, but Setup cannot confirm it came from ${environment === "claude_code" ? "claude.com" : "the official installer"}, so it will not start it for you.` : message || undefined;
+  const reason = unverified ? `${label} is on this computer, but Setup cannot confirm it came from ${environment === "claude_code" ? "Anthropic" : "the official installer"}, so it will not start it for you.` : message || undefined;
   // Where to paste the command, said once. On Windows the command needs PowerShell, which the line names and finds.
   const line = unverified ? /Windows/i.test(navigator.userAgent) ? "Open PowerShell (press Start, type PowerShell, press Enter), then paste this command and press Enter:" : "Open a terminal, then paste this command and press Enter:" : undefined;
   const command = result?.command && unverified && result.folder ? folderCommand(displayPath(result.folder), result.command) : result?.command;
