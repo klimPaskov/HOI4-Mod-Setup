@@ -18,11 +18,22 @@ fn the_live_store_accepts_a_setup_record_and_deletes_its_install() {
     let record = setup_run_record(&install_id, SetupRun::Install, "worked", "none", 0, 1);
     assert_eq!(validate(&record), Vec::<String>::new());
     let transport = HttpTransport::new();
-    let body = serde_json::to_vec(&vec![record]).unwrap();
+    let body = serde_json::to_vec(&[record]).unwrap();
     let (status, answer) = transport.post(&endpoint, &body);
-    assert!((200..300).contains(&status), "POST answered {status}: {answer}");
+    assert!(
+        (200..300).contains(&status),
+        "POST answered {status}: {answer}"
+    );
     assert_eq!(answer["accepted"], 1, "{answer}");
     let (status, answer) = transport.delete(&format!("{endpoint}?install_id={install_id}"));
-    assert!((200..300).contains(&status), "DELETE answered {status}: {answer}");
-    assert!(answer["deleted"].as_u64().is_some_and(|deleted| deleted >= 1), "{answer}");
+    assert!(
+        (200..300).contains(&status),
+        "DELETE answered {status}: {answer}"
+    );
+    assert!(
+        answer["deleted"]
+            .as_u64()
+            .is_some_and(|deleted| deleted >= 1),
+        "{answer}"
+    );
 }

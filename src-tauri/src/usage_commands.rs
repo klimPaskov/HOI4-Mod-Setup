@@ -80,7 +80,10 @@ pub async fn usage_data_record_setup_run(
     duration_s: u64,
 ) -> Result<bool, String> {
     let run = SetupRun::parse(&run).ok_or_else(|| "Unknown setup run.".to_string())?;
-    if !matches!(outcome.as_str(), "worked" | "worked_after_retry" | "failed" | "abandoned") {
+    if !matches!(
+        outcome.as_str(),
+        "worked" | "worked_after_retry" | "failed" | "abandoned"
+    ) {
         return Err("Unknown setup outcome.".into());
     }
     let written = blocking(move || {

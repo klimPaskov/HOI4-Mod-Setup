@@ -47,7 +47,9 @@ impl Recorder {
 
 impl Transport for Recorder {
     fn post(&self, _url: &str, body: &[u8]) -> (u16, Value) {
-        self.posts.borrow_mut().push(serde_json::from_slice(body).unwrap());
+        self.posts
+            .borrow_mut()
+            .push(serde_json::from_slice(body).unwrap());
         (self.status, self.answer.clone())
     }
 
@@ -88,7 +90,11 @@ fn the_shared_note_fixtures_follow_the_pattern_filter() {
         assert!(!note_has_pattern(note.as_str().unwrap()), "{note}");
     }
     for case in fixtures["notes_refused_by_pattern"].as_array().unwrap() {
-        assert!(note_has_pattern(case["note"].as_str().unwrap()), "{}", case["why"]);
+        assert!(
+            note_has_pattern(case["note"].as_str().unwrap()),
+            "{}",
+            case["why"]
+        );
     }
 }
 
@@ -106,7 +112,12 @@ fn a_setup_record_is_valid_and_holds_only_fixed_values() {
         }
     }
     let record = record_for(home.path());
-    let keys = record.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    let keys = record
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
     for key in &keys {
         assert!(REQUIRED.contains(&key.as_str()) || key == "counts", "{key}");
     }
@@ -135,7 +146,10 @@ fn consent_merges_into_the_settings_and_keeps_other_keys() {
     assert_eq!(saved["nested"]["a"], 1);
     assert_eq!(saved[SETTING], true);
     // Answering again keeps the id; turning it off keeps the id too.
-    assert_eq!(set_consent(home.path(), true).unwrap().install_id, Some(id.clone()));
+    assert_eq!(
+        set_consent(home.path(), true).unwrap().install_id,
+        Some(id.clone())
+    );
     let off = set_consent(home.path(), false).unwrap();
     assert_eq!(off.share_usage_data, Some(false));
     assert_eq!(off.install_id, Some(id));
@@ -146,7 +160,10 @@ fn a_settings_file_that_is_not_an_object_is_never_replaced() {
     let home = tempfile::tempdir().unwrap();
     fs::write(home.path().join("settings.json"), "[1, 2]").unwrap();
     assert!(set_consent(home.path(), true).is_err());
-    assert_eq!(fs::read_to_string(home.path().join("settings.json")).unwrap(), "[1, 2]");
+    assert_eq!(
+        fs::read_to_string(home.path().join("settings.json")).unwrap(),
+        "[1, 2]"
+    );
     assert_eq!(consent(home.path()), None);
 }
 
@@ -157,11 +174,23 @@ fn nothing_is_written_before_the_user_answered() {
     assert_eq!(consent(home.path()), None);
     let record = record_for(home.path());
     assert!(!emit(home.path(), &record, today()).unwrap());
-    assert!(!emit_setup_run(home.path(), SetupRun::Install, "worked", "codex", 0, 1, today()).unwrap());
+    assert!(!emit_setup_run(
+        home.path(),
+        SetupRun::Install,
+        "worked",
+        "codex",
+        0,
+        1,
+        today()
+    )
+    .unwrap());
     assert!(!home.path().join("settings.json").exists());
     assert!(!outbox_path(home.path()).exists());
     let transport = Recorder::new(200);
-    assert_eq!(send(home.path(), ENDPOINT, &transport, today()).status, "off");
+    assert_eq!(
+        send(home.path(), ENDPOINT, &transport, today()).status,
+        "off"
+    );
     assert!(transport.posts.borrow().is_empty());
 }
 
@@ -169,11 +198,24 @@ fn nothing_is_written_before_the_user_answered() {
 fn nothing_is_written_or_sent_when_off() {
     let home = tempfile::tempdir().unwrap();
     set_consent(home.path(), false).unwrap();
-    assert!(!emit_setup_run(home.path(), SetupRun::Update, "worked", "codex", 0, 1, today()).unwrap());
+    assert!(!emit_setup_run(
+        home.path(),
+        SetupRun::Update,
+        "worked",
+        "codex",
+        0,
+        1,
+        today()
+    )
+    .unwrap());
     assert!(!outbox_path(home.path()).exists());
     // A record another tool queued before the switch is not sent either.
     fs::create_dir_all(data_dir(home.path())).unwrap();
-    fs::write(outbox_path(home.path()), "{\"queued\":\"2026-12-19\",\"record\":{}}\n").unwrap();
+    fs::write(
+        outbox_path(home.path()),
+        "{\"queued\":\"2026-12-19\",\"record\":{}}\n",
+    )
+    .unwrap();
     let transport = Recorder::new(200);
     let result = send_at_start(home.path(), ENDPOINT, &transport, Utc::now());
     assert_eq!(result.status, "off");
@@ -185,7 +227,16 @@ fn nothing_is_written_or_sent_when_off() {
 fn turning_it_off_empties_the_outbox() {
     let home = tempfile::tempdir().unwrap();
     set_consent(home.path(), true).unwrap();
-    assert!(emit_setup_run(home.path(), SetupRun::Install, "worked", "claude_code", 0, 5, today()).unwrap());
+    assert!(emit_setup_run(
+        home.path(),
+        SetupRun::Install,
+        "worked",
+        "claude_code",
+        0,
+        5,
+        today()
+    )
+    .unwrap());
     assert_eq!(status(home.path()).pending, 1);
     set_consent(home.path(), false).unwrap();
     assert!(!outbox_path(home.path()).exists());
@@ -214,7 +265,10 @@ fn the_outbox_keeps_at_most_1000_records_from_30_days() {
     for _ in 0..1005 {
         rows.push(json!({ "queued": day(today()), "record": record_for(home.path()) }));
     }
-    let text = rows.iter().map(|row| format!("{row}\n")).collect::<String>();
+    let text = rows
+        .iter()
+        .map(|row| format!("{row}\n"))
+        .collect::<String>();
     fs::create_dir_all(data_dir(home.path())).unwrap();
     fs::write(outbox_path(home.path()), text).unwrap();
     let last = record_for(home.path());
@@ -232,8 +286,26 @@ fn accepted_records_move_to_the_sent_list_and_a_failure_keeps_them() {
     // The start-up sender trims by the real date, so queue on that date.
     let now = Utc::now();
     let queued_on = now.date_naive();
-    emit_setup_run(home.path(), SetupRun::Install, "worked", "claude_code", 0, 5, queued_on).unwrap();
-    emit_setup_run(home.path(), SetupRun::Repair, "failed", "codex", 1, 9, queued_on).unwrap();
+    emit_setup_run(
+        home.path(),
+        SetupRun::Install,
+        "worked",
+        "claude_code",
+        0,
+        5,
+        queued_on,
+    )
+    .unwrap();
+    emit_setup_run(
+        home.path(),
+        SetupRun::Repair,
+        "failed",
+        "codex",
+        1,
+        9,
+        queued_on,
+    )
+    .unwrap();
 
     let down = Recorder::new(503);
     let result = send_at_start(home.path(), ENDPOINT, &down, now);
@@ -243,7 +315,10 @@ fn accepted_records_move_to_the_sent_list_and_a_failure_keeps_them() {
     assert!(!sent_path(home.path()).exists());
     // The next start inside the wait does not try at all.
     let up = Recorder::new(200);
-    assert_eq!(send_at_start(home.path(), ENDPOINT, &up, now + TimeDelta::minutes(30)).status, "waiting");
+    assert_eq!(
+        send_at_start(home.path(), ENDPOINT, &up, now + TimeDelta::minutes(30)).status,
+        "waiting"
+    );
     assert!(up.posts.borrow().is_empty());
     // After the wait it sends, and the waits grow with each failure.
     let result = send_at_start(home.path(), ENDPOINT, &up, now + TimeDelta::hours(2));
@@ -263,8 +338,26 @@ fn accepted_records_move_to_the_sent_list_and_a_failure_keeps_them() {
 fn records_the_store_refuses_are_dropped() {
     let home = tempfile::tempdir().unwrap();
     set_consent(home.path(), true).unwrap();
-    emit_setup_run(home.path(), SetupRun::Install, "worked", "claude_code", 0, 5, today()).unwrap();
-    emit_setup_run(home.path(), SetupRun::Update, "worked", "claude_code", 0, 5, today()).unwrap();
+    emit_setup_run(
+        home.path(),
+        SetupRun::Install,
+        "worked",
+        "claude_code",
+        0,
+        5,
+        today(),
+    )
+    .unwrap();
+    emit_setup_run(
+        home.path(),
+        SetupRun::Update,
+        "worked",
+        "claude_code",
+        0,
+        5,
+        today(),
+    )
+    .unwrap();
     let mut store = Recorder::new(200);
     store.answer = json!({ "accepted": 1, "refused": [{ "index": 0, "problems": ["x"] }] });
     let result = send(home.path(), ENDPOINT, &store, today());
@@ -277,13 +370,25 @@ fn reset_empties_the_outbox_deletes_the_old_id_and_makes_a_new_one() {
     let home = tempfile::tempdir().unwrap();
     fs::write(home.path().join("settings.json"), "{\"keep\": true}").unwrap();
     let old = set_consent(home.path(), true).unwrap().install_id.unwrap();
-    emit_setup_run(home.path(), SetupRun::Install, "worked", "claude_code", 0, 5, today()).unwrap();
+    emit_setup_run(
+        home.path(),
+        SetupRun::Install,
+        "worked",
+        "claude_code",
+        0,
+        5,
+        today(),
+    )
+    .unwrap();
     let store = Recorder::new(200);
     let result = reset(home.path(), ENDPOINT, &store).unwrap();
     assert_eq!(result.old_deleted, Some(true));
     assert_ne!(result.install_id, old);
     assert_eq!(install_id(home.path()), Some(result.install_id.clone()));
-    assert_eq!(store.deletes.borrow().as_slice(), [format!("{ENDPOINT}?install_id={old}")]);
+    assert_eq!(
+        store.deletes.borrow().as_slice(),
+        [format!("{ENDPOINT}?install_id={old}")]
+    );
     assert!(!outbox_path(home.path()).exists());
     assert_eq!(consent(home.path()), Some(true));
     let saved: Value =
@@ -347,7 +452,16 @@ fn serve_once(listener: TcpListener, answer: &'static str) -> std::thread::JoinH
 fn a_record_is_posted_in_the_exact_wire_format() {
     let home = tempfile::tempdir().unwrap();
     set_consent(home.path(), true).unwrap();
-    emit_setup_run(home.path(), SetupRun::Install, "worked", "claude_code", 0, 12, today()).unwrap();
+    emit_setup_run(
+        home.path(),
+        SetupRun::Install,
+        "worked",
+        "claude_code",
+        0,
+        12,
+        today(),
+    )
+    .unwrap();
     let queued = read_rows(&outbox_path(home.path()))[0]["record"].clone();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}/v1/records", listener.local_addr().unwrap());
@@ -372,7 +486,16 @@ fn a_record_is_posted_in_the_exact_wire_format() {
 fn nothing_is_posted_when_off() {
     let home = tempfile::tempdir().unwrap();
     set_consent(home.path(), true).unwrap();
-    emit_setup_run(home.path(), SetupRun::Install, "worked", "claude_code", 0, 12, today()).unwrap();
+    emit_setup_run(
+        home.path(),
+        SetupRun::Install,
+        "worked",
+        "claude_code",
+        0,
+        12,
+        today(),
+    )
+    .unwrap();
     // The sender reads the key again: switched off after the write, nothing goes.
     set_consent(home.path(), false).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -39,28 +39,88 @@ pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The contract's paragraph, word for word (section 2).
 pub const CONSENT_PARAGRAPH: &str = "Help improve these tools. When this is on, the tools send short anonymous reports: the kind of task, whether it worked, which tool step failed with its error code, counts such as retries, your system and agent type, a random id you can reset, and sometimes one generic sentence about a feature you missed, shown to you first. They never send your prompts or conversations, your mod's files or names, file paths, account names or keys. Reports are kept for 180 days. You can turn this off at any time, and ~/.hoi4-agent/usage-data/sent.jsonl lists every report sent.";
 
-const CLIENTS: &[&str] = &["setup", "kit", "agent_tools", "imagegen", "live_tools", "chaosx"];
+const CLIENTS: &[&str] = &[
+    "setup",
+    "kit",
+    "agent_tools",
+    "imagegen",
+    "live_tools",
+    "chaosx",
+];
 const OS_VALUES: &[&str] = &["windows", "macos", "linux"];
 const AGENT_CLIENTS: &[&str] = &["claude_code", "codex", "other", "none"];
 const MODEL_FAMILIES: &[&str] = &["haiku", "sonnet", "opus", "fable", "gpt", "other", "none"];
 const TASK_CATEGORIES: &[&str] = &[
-    "country_setup", "focus_tree", "events", "decisions", "ideas", "technology", "characters", "map",
-    "localisation", "interface", "graphics", "portraits", "units_3d", "ai", "balance", "compatibility",
-    "crash_debug", "live_testing", "install_setup", "release", "explain", "other",
+    "country_setup",
+    "focus_tree",
+    "events",
+    "decisions",
+    "ideas",
+    "technology",
+    "characters",
+    "map",
+    "localisation",
+    "interface",
+    "graphics",
+    "portraits",
+    "units_3d",
+    "ai",
+    "balance",
+    "compatibility",
+    "crash_debug",
+    "live_testing",
+    "install_setup",
+    "release",
+    "explain",
+    "other",
 ];
-const REQUEST_SHAPES: &[&str] = &["broad_idea", "detailed_spec", "fix", "question", "continue", "review"];
+const REQUEST_SHAPES: &[&str] = &[
+    "broad_idea",
+    "detailed_spec",
+    "fix",
+    "question",
+    "continue",
+    "review",
+];
 const AUTONOMY: &[&str] = &["interactive", "balanced", "autonomous"];
-const OUTCOMES: &[&str] = &["worked", "worked_after_retry", "refused", "failed", "abandoned"];
+const OUTCOMES: &[&str] = &[
+    "worked",
+    "worked_after_retry",
+    "refused",
+    "failed",
+    "abandoned",
+];
 const CORRECTIONS: &[&str] = &[
-    "ignored_instruction", "wrong_target", "too_many_questions", "stopped_early", "broke_mod", "other",
+    "ignored_instruction",
+    "wrong_target",
+    "too_many_questions",
+    "stopped_early",
+    "broke_mod",
+    "other",
 ];
 const COUNTS: &[&str] = &["tool_calls", "retries", "turns", "duration_s"];
 const REQUIRED: &[&str] = &[
-    "schema", "record_id", "install_id", "client", "client_version", "os", "agent_client",
-    "model_family", "task_category", "request_shape", "autonomy", "outcome",
+    "schema",
+    "record_id",
+    "install_id",
+    "client",
+    "client_version",
+    "os",
+    "agent_client",
+    "model_family",
+    "task_category",
+    "request_shape",
+    "autonomy",
+    "outcome",
 ];
 const OPTIONAL: &[&str] = &[
-    "tools_used", "faults", "failed_checks", "corrections", "counts", "missing_capability", "note",
+    "tools_used",
+    "faults",
+    "failed_checks",
+    "corrections",
+    "counts",
+    "missing_capability",
+    "note",
 ];
 
 fn enums() -> [(&'static str, &'static [&'static str]); 8] {
@@ -175,7 +235,10 @@ pub fn validate(record: &Value) -> Vec<String> {
         }
     }
     if let Some(value) = object.get("client_version") {
-        if !value.as_str().is_some_and(|text| version_re().is_match(text)) {
+        if !value
+            .as_str()
+            .is_some_and(|text| version_re().is_match(text))
+        {
             problems.push("client_version is not a version".into());
         }
     }
@@ -297,7 +360,9 @@ fn read_settings(home: &Path) -> Result<Map<String, Value>, String> {
     }
     match serde_json::from_str::<Value>(text) {
         Ok(Value::Object(object)) => Ok(object),
-        _ => Err("~/.hoi4-agent/settings.json is not a JSON object, so it was left as it is".into()),
+        _ => {
+            Err("~/.hoi4-agent/settings.json is not a JSON object, so it was left as it is".into())
+        }
     }
 }
 
@@ -305,9 +370,11 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "the settings folder is not available".to_string())?;
-    fs::create_dir_all(parent).map_err(|_| "the settings folder could not be created".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|_| "the settings folder could not be created".to_string())?;
     let temporary = path.with_extension("tmp");
-    fs::write(&temporary, bytes).map_err(|_| "the settings file could not be written".to_string())?;
+    fs::write(&temporary, bytes)
+        .map_err(|_| "the settings file could not be written".to_string())?;
     fs::rename(&temporary, path).map_err(|_| "the settings file could not be saved".to_string())
 }
 
@@ -399,7 +466,9 @@ fn read_rows(path: &Path) -> Vec<Map<String, Value>> {
 fn write_rows(path: &Path, rows: &[Map<String, Value>]) -> Result<(), String> {
     let mut text = String::new();
     for row in rows {
-        text.push_str(&serde_json::to_string(row).map_err(|_| "a record could not be encoded".to_string())?);
+        text.push_str(
+            &serde_json::to_string(row).map_err(|_| "a record could not be encoded".to_string())?,
+        );
         text.push('\n');
     }
     write_atomic(path, text.as_bytes())
@@ -418,7 +487,9 @@ pub fn trim(rows: Vec<Map<String, Value>>, today: NaiveDate) -> Vec<Map<String, 
     let mut rows = rows
         .into_iter()
         .filter(|row| {
-            row.get("queued").and_then(Value::as_str).is_some_and(|queued| queued >= oldest.as_str())
+            row.get("queued")
+                .and_then(Value::as_str)
+                .is_some_and(|queued| queued >= oldest.as_str())
                 && row.get("record").is_some_and(Value::is_object)
         })
         .collect::<Vec<_>>();
@@ -626,7 +697,12 @@ pub struct SendResult {
 /// Records the store refused, or that fail the schema here, are dropped,
 /// because they would be refused again. When the store is down the outbox
 /// stays as it is. The key is read again first: off empties the outbox.
-pub fn send(home: &Path, endpoint: &str, transport: &dyn Transport, today: NaiveDate) -> SendResult {
+pub fn send(
+    home: &Path,
+    endpoint: &str,
+    transport: &dyn Transport,
+    today: NaiveDate,
+) -> SendResult {
     let mut result = SendResult {
         sent: 0,
         refused: 0,
@@ -653,7 +729,10 @@ pub fn send(home: &Path, endpoint: &str, transport: &dyn Transport, today: Naive
             kept.extend(batch.iter().cloned());
             continue;
         }
-        let records = batch.iter().map(|row| row["record"].clone()).collect::<Vec<_>>();
+        let records = batch
+            .iter()
+            .map(|row| row["record"].clone())
+            .collect::<Vec<_>>();
         let body = serde_json::to_vec(&records).unwrap_or_default();
         let (code, answer) = transport.post(endpoint, &body);
         if code != 200 {
@@ -740,7 +819,12 @@ fn read_retry(home: &Path) -> (u32, Option<DateTime<Utc>>) {
 /// The sender Setup runs once at each start: it reads the key, honours the
 /// growing wait after a failure, sends, and records the next wait when the
 /// store could not be reached. It never raises; run it on its own thread.
-pub fn send_at_start(home: &Path, endpoint: &str, transport: &dyn Transport, now: DateTime<Utc>) -> SendResult {
+pub fn send_at_start(
+    home: &Path,
+    endpoint: &str,
+    transport: &dyn Transport,
+    now: DateTime<Utc>,
+) -> SendResult {
     if consent(home) != Some(true) {
         remove_file(&outbox_path(home));
         remove_file(&retry_path(home));
@@ -793,7 +877,11 @@ pub struct ResetResult {
 
 /// Empty the outbox, ask the store to delete the old id's records, then make
 /// a new id.
-pub fn reset(home: &Path, endpoint: &str, transport: &dyn Transport) -> Result<ResetResult, String> {
+pub fn reset(
+    home: &Path,
+    endpoint: &str,
+    transport: &dyn Transport,
+) -> Result<ResetResult, String> {
     let old = install_id(home);
     remove_file(&outbox_path(home));
     remove_file(&retry_path(home));
@@ -820,7 +908,9 @@ pub fn sent_text(home: &Path, max_bytes: usize) -> String {
         start += 1;
     }
     let tail = &text[start..];
-    tail.find('\n').map_or(tail, |line| &tail[line + 1..]).to_owned()
+    tail.find('\n')
+        .map_or(tail, |line| &tail[line + 1..])
+        .to_owned()
 }
 
 #[cfg(test)]
