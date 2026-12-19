@@ -52,7 +52,7 @@ const mailLinks = edition === "web" && process.env.ACCOUNTS_MAIL_LINKS !== "0";
 const singleDevice = edition === "desktop" && process.env.ACCOUNTS_SINGLE_DEVICE === "1";
 const output = resolve(repository, "test-results", `accounts-${edition}-${platform}`);
 await mkdir(output, { recursive: true });
-const workRoot = await mkdtemp(join(process.env.RUNNER_TEMP ?? "/tmp", "hoi4-accounts-acceptance-"));
+const workRoot = await mkdtemp(join(process.env.RUNNER_TEMP ?? "/tmp", "hoi4-mod-setup-installer-e2e-"));
 
 const email = uniqueEmail(edition, platform);
 const password = newPassword();
