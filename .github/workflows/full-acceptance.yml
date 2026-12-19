@@ -7,6 +7,10 @@ name: Full acceptance
 on:
   workflow_dispatch:
     inputs:
+      kit_ref:
+        description: "Kit branch, tag or 40-hex commit that Latest resolves to (an unmerged kit change). main is the kit's own Latest."
+        required: false
+        default: main
       only:
         description: "updater: run only the updater jobs (no candidate build or scenarios)"
         required: false
@@ -66,6 +70,8 @@ jobs:
         env:
           HOI4_MOD_SETUP_TAURI: "1"
           HOI4_MOD_SETUP_BUNDLE: ${{ matrix.bundle }}
+          # Only this workflow builds with the acceptance feature, which reads HOI4_SETUP_ACCEPTANCE_KIT_REF.
+          HOI4_MOD_SETUP_FEATURES: acceptance
         run: pnpm release:build
       - name: Verify native package
         shell: bash
@@ -122,6 +128,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HOI4_E2E_CANDIDATE_DIR: ${{ github.workspace }}/dist/release
           E2E_SCENARIO: ${{ matrix.scenario }}
+          HOI4_SETUP_ACCEPTANCE_KIT_REF: ${{ github.event.inputs.kit_ref != 'main' && github.event.inputs.kit_ref || '' }}
         run: node scripts/run_full_acceptance.mjs $env:E2E_SCENARIO
       - name: Keep screenshots and the sanitized result
         if: always()
@@ -190,6 +197,7 @@ jobs:
           HOI4_E2E_CANDIDATE_DIR: ${{ github.workspace }}/dist/release
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
           E2E_SCENARIO: ${{ matrix.scenario }}
+          HOI4_SETUP_ACCEPTANCE_KIT_REF: ${{ github.event.inputs.kit_ref != 'main' && github.event.inputs.kit_ref || '' }}
         run: xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/run_full_acceptance.mjs "$E2E_SCENARIO"
       - name: Keep screenshots and the sanitized result
         if: always()

@@ -145,6 +145,8 @@ async function launchWindows() {
   const port = await freePort();
   const env = cleanAppEnvironment(profile, port, join(profile, `webview-${result.stages.length}`));
   for (const [name, value] of Object.entries(appOverrides)) setEnv(env, name, value);
+  // An acceptance candidate resolves Latest to this kit ref (the workflow's kit_ref input). A release build ignores it.
+  if (process.env.HOI4_SETUP_ACCEPTANCE_KIT_REF) setEnv(env, "HOI4_SETUP_ACCEPTANCE_KIT_REF", process.env.HOI4_SETUP_ACCEPTANCE_KIT_REF);
   const clearPolicy = await configureHostedWebView(env);
   const app = spawn(executable, [], { cwd: workRoot, env, stdio: "ignore", windowsHide: true });
   await new Promise((done, reject) => { app.once("spawn", done); app.once("error", reject); });
@@ -172,6 +174,8 @@ async function launchWindows() {
 async function launchLinux() {
   const env = linuxBaseEnvironment();
   for (const [name, value] of Object.entries(appOverrides)) setEnv(env, name, value);
+  // An acceptance candidate resolves Latest to this kit ref (the workflow's kit_ref input). A release build ignores it.
+  if (process.env.HOI4_SETUP_ACCEPTANCE_KIT_REF) setEnv(env, "HOI4_SETUP_ACCEPTANCE_KIT_REF", process.env.HOI4_SETUP_ACCEPTANCE_KIT_REF);
   const started = await WebDriverSession.start({ binary: executable, env, cwd: workRoot });
   stopApp = async () => { await started.close().catch(() => {}); stopApp = async () => {}; await pause(1000); };
   return started;
@@ -503,6 +507,9 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   const readiness = JSON.parse(await readFile(join(await journalRoot(), journal.transaction_id, "readiness-report.json"), "utf8"));
   result.readinessChecks = readiness.checks.map((check) => ({ id: check.id, status: check.status, blocking: check.blocking, message: String(check.message ?? "").slice(0, 200) }));
   assert.equal(readiness.core_ready, true, `core readiness: ${JSON.stringify(result.readinessChecks.filter((check) => check.status !== "pass"))}`);
+  // The kit commit the install resolved, for the step summary (Latest, or the kit_ref an acceptance candidate was given).
+  const installedRevision = currentProject ? (await lockOf(currentProject).catch(() => undefined))?.source?.revision : undefined;
+  if (installedRevision && !(result.kitRevisions ??= []).includes(installedRevision)) result.kitRevisions.push(installedRevision);
   await record(maintenance ? "maintenance-ready" : "installed-ready");
   if (!maintenance && gitCommitExpected && currentProject && !previousReleaseRunning) {
     const dirty = (await git(currentProject, ["status", "--porcelain", "--untracked-files=all"])).trim().split("\n").filter(Boolean);
@@ -2009,7 +2016,7 @@ try {
   Object.assign(result, sanitizeReport(result));
   await writeFile(join(output, "result.json"), JSON.stringify(result, null, 2) + "\n");
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const lines = [`### ${platform} ${scenario}: ${result.success ? "passed" : "FAILED"}`, "", ...result.steps.map((item) => `- ${item.name}`), result.error ? `\n**Error:** ${result.error.slice(0, 600)}` : "", "", timingSummary(result)];
+    const lines = [`### ${platform} ${scenario}: ${result.success ? "passed" : "FAILED"}`, "", ...result.steps.map((item) => `- ${item.name}`), result.error ? `\n**Error:** ${result.error.slice(0, 600)}` : "", `Kit: ${process.env.HOI4_SETUP_ACCEPTANCE_KIT_REF ? `kit_ref ${process.env.HOI4_SETUP_ACCEPTANCE_KIT_REF}` : "Latest (main)"}, installed ${(result.kitRevisions ?? []).join(", ") || "no install recorded"}`, "", timingSummary(result)];
     await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n").catch(() => {});
   }
   await rm(workRoot, { recursive: true, force: true }).catch(() => {});
