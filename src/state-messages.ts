@@ -21,6 +21,8 @@ export interface StateMessageContext {
   freeAssistant?: boolean;
   /** Display names of installed clients the selected source version does not offer. */
   unavailableClients?: string[];
+  /** False for a new setup, where no client files exist yet; true or unset for Manage. */
+  maintenance?: boolean;
 }
 
 const PATH_PATTERN = /(?:[A-Za-z]:[\\/]|\\\\|~\/|\/(?:Users|home|tmp|var|mnt|opt|private|Volumes|etc)\/)[^\s"'`,;()]+/g;
@@ -74,10 +76,14 @@ function describe(message: string, context: StateMessageContext): StateMessage {
   }
   if (context.unavailableClients?.length && /coding (?:client|environment)|client|cannot keep|not (?:in|offered by) this (?:source )?version|not offered|does not offer/i.test(text)) {
     const names = context.unavailableClients;
+    if (context.maintenance === false) {
+      const list = names.join(" and ");
+      return { tone: "warning", kind: "client", heading: `${list} ${names.length === 1 ? "is" : "are"} not available in this version`, body: `The selected version of the kit has no files for ${list}. Choose another coding client, then prepare the changes again.`, details: text };
+    }
     return {
       tone: "warning",
       kind: "client",
-      heading: `This version can't keep ${names.join(" and ")}`,
+      heading: `This version cannot keep ${names.join(" and ")}`,
       body: `Your mod has files for ${names.join(" and ")}, but the selected version of the kit does not include ${names.length === 1 ? "that client" : "those clients"}. Choose another version under Update source, or untick ${names.length === 1 ? "it" : "them"} in Add or remove parts. Its files stay until you decide.`,
       details: text,
     };
@@ -86,9 +92,9 @@ function describe(message: string, context: StateMessageContext): StateMessage {
     return { tone: "error", kind: "disk", heading: "Your disk is full", body: "Free some space on this drive, then try again. Setup changes nothing until there is room.", details: text };
   }
   if (/permission denied|access is denied|os error (?:5|13)\b|EACCES|EPERM|read-only file system|not allowed to write|cannot write/i.test(text)) {
-    return { tone: "error", kind: "permission", heading: "Setup can't write to this folder", body: "Another program may be using a file there, or your account may not be allowed to change it. Close your coding clients and the game, or choose a folder in your own user folder, then try again.", details: text };
+    return { tone: "error", kind: "permission", heading: "Setup cannot write to this folder", body: "Another program may be using a file there, or your account may not be allowed to change it. Close your coding clients and the game, or choose a folder in your own user folder, then try again.", details: text };
   }
-  if (/authentication was not accepted|invalid (?:api )?key|key (?:was )?(?:rejected|not accepted)|credential (?:was )?(?:rejected|not accepted)|unauthori[sz]ed|\b401\b|\b403\b/i.test(text)) {
+  if (/authentication was not accepted|invalid (?:api )?key|key (?:was )?(?:rejected|not accepted)|credential (?:was )?(?:rejected|not accepted)|credential needs attention|reconnect the setup assistant|unauthori[sz]ed|\b401\b|\b403\b/i.test(text)) {
     return { tone: "error", kind: "key", heading: "Your key or sign-in was not accepted", body: "Check that the key is copied in full and still active in your account, then connect again. Or choose the free assistant, which needs no key.", details: text };
   }
   if (/free assistant is not available/i.test(text)) {
@@ -99,8 +105,8 @@ function describe(message: string, context: StateMessageContext): StateMessage {
       ? { tone: "warning", kind: "limit", heading: "The free assistant has reached today's limit", body: "Everyone shares one daily limit for the free model. Try again later, or choose Use my own AI to connect your own account or key. Recovery still works.", details }
       : { tone: "warning", kind: "limit", heading: `${assistant} has reached its usage limit`, body: "Try again when your plan allows it, or choose another assistant on the first step. Recovery still works.", details };
   }
-  if (/(?:commit|release|revision|\bref\b|tag)[^.]*(?:not found|invalid|unknown|does not exist|could not be (?:found|resolved))|(?:not found|invalid|unknown)[^.]*(?:commit|release|revision|\bref\b|tag)/i.test(text)) {
-    return { tone: "error", kind: "version", heading: "That version was not found", body: "Check the commit or release under Update source. A commit is the 7 to 40 letter and digit code shown on GitHub. Or choose Latest verified source.", details: text };
+  if (/full immutable commit SHA|(?:commit|release|revision|\bref\b|tag)[^.]*(?:not found|invalid|unknown|does not exist|could not be (?:found|resolved))|(?:not found|invalid|unknown)[^.]*(?:commit|release|revision|\bref\b|tag)/i.test(text)) {
+    return { tone: "error", kind: "version", heading: "That version was not found", body: "Check the commit or release under Update source. A commit is the full 40-character code shown on GitHub. Or choose Latest verified source.", details: text };
   }
   const tool = text.match(/\b(Git|Node\.js|Python)\b[^.]*\b(?:is missing|was not found|not found|is not installed|not installed)\b/i);
   if (tool) {
@@ -109,7 +115,7 @@ function describe(message: string, context: StateMessageContext): StateMessage {
   }
   if (/download|could not (?:be )?(?:fetched|fetch)|could not resolve the source|network error|timed out|source (?:is )?unavailable|installation plan is unavailable|plan is unavailable|HTTP \d{3}/i.test(text)) {
     const { first, rest } = firstSentence(safe);
-    return { tone: "error", kind: "download", heading: /plan is unavailable/i.test(text) ? "The changes could not be prepared" : "The setup files could not be downloaded", body: [capitalise(rest || first), "Check your internet connection, then choose Try again. Nothing was changed."].filter((part, index, all) => part && all.indexOf(part) === index).join(" "), details: details ?? text };
+    return { tone: "error", kind: "download", heading: /plan is unavailable/i.test(text) ? "The changes could not be prepared" : "The setup files could not be downloaded", body: /plan is unavailable/i.test(text) ? [capitalise(rest || first), "Choose Try again. Nothing was changed."].filter(Boolean).join(" ") : "Check your internet connection, then choose Try again. Nothing was changed.", details: details ?? text };
   }
   if (/^(?:Preparing|Running|Checking|Scan results are ready|Review returned|Review and confirm|Confirm the|Run .* and confirm)/i.test(text)) {
     const { first, rest } = firstSentence(safe);

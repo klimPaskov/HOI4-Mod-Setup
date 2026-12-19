@@ -2,7 +2,7 @@
 // the one banner and the plain-words state messages.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import App, { Completion, TutorialCard, initialState, maintenanceChangeSentence, maintenanceResultFor, maintenanceResultHeading, navigationSteps, stepLabel } from "../App";
+import App, { FIRST_MESSAGE, assistantProblemMessage, pinnedRefProblem, Ready, TutorialCard, initialState, maintenanceChangeSentence, maintenanceResultFor, maintenanceResultHeading, navigationSteps, stepLabel } from "../App";
 import type { WizardState } from "../types";
 import { Banner } from "./Banner";
 import { COMMUNITY_LINKS, CommunityRow, helpUrl, tutorialVideoUrl } from "./community";
@@ -17,7 +17,8 @@ describe("Home video tutorial card", () => {
     expect(screen.getByRole("heading", { name: "Video tutorial, coming soon" })).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(container.querySelector(".tutorial-play")).toBeNull();
+    expect(container.querySelector(".tutorial-badge")).toHaveTextContent("Coming soon");
+    expect(container.querySelector(".tutorial-play-pending")).not.toBeNull();
   });
 
   it("opens the published video once the URL is set", () => {
@@ -61,13 +62,17 @@ describe("completion screen", () => {
   const finished = {
     ...initialState,
     screen: "ready",
-    finished: true,
     identity: { ...initialState.identity, displayName: "Atlantis", projectRoot: "C:\\mods\\atlantis" },
-  } as WizardState;
+    readiness: { openInCodex: false, coreReady: true, blockingCheckIds: [], checks: [] },
+  } as unknown as WizardState;
 
   it("shows the success mark, the open action, the folder with Copy and the community links", () => {
-    render(<Completion state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "Setup complete" })).toBeInTheDocument();
+    render(<Ready state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Atlantis is ready" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Open in / })).toBeInTheDocument();
+    expect(screen.getByText(FIRST_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy the first message" })).toBeInTheDocument();
+    expect(screen.getByText("Readiness details", { selector: "summary" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy mod folder" })).toBeInTheDocument();
     expect(screen.getByText("C:\\mods\\atlantis")).toBeInTheDocument();
     const community = screen.getByRole("list", { name: "Community" });
@@ -77,7 +82,7 @@ describe("completion screen", () => {
   });
 
   it("gives every link and button on the completion screen an accessible name", () => {
-    render(<Completion state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
+    render(<Ready state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
     for (const control of [...screen.queryAllByRole("link"), ...screen.queryAllByRole("button")]) {
       expect(control.textContent?.trim() || control.getAttribute("aria-label")).toBeTruthy();
     }
@@ -125,7 +130,7 @@ describe("state messages in plain words", () => {
 
   it("names a client the selected version cannot keep", () => {
     const message = describeStateMessage("The selected source version does not offer the coding client gemini_cli.", { unavailableClients: ["Gemini CLI"] });
-    expect(message.heading).toBe("This version can't keep Gemini CLI");
+    expect(message.heading).toBe("This version cannot keep Gemini CLI");
   });
 
   it("says what to do for a full disk, a refused key and the free daily limit", () => {
@@ -146,7 +151,9 @@ describe("one navigation language", () => {
     const state = { ...initialState, screen: "git" } as WizardState;
     const { items, active } = navigationSteps(state);
     expect(stepLabel(state)).toBe(items[active].label);
-    expect(navigationSteps({ ...initialState, screen: "welcome" } as WizardState).items[0].label).toBe("Home");
+    expect(navigationSteps({ ...initialState, screen: "welcome" } as WizardState).active).toBe(-1);
+    const install = navigationSteps({ ...initialState, mode: "new", screen: "install" } as WizardState);
+    expect(navigationSteps({ ...initialState, mode: "new", screen: "description" } as WizardState).items).toEqual(install.items);
   });
 
   it("keeps a repair or update result in Manage and names what changed", () => {
@@ -159,5 +166,32 @@ describe("one navigation language", () => {
     const nav = navigationSteps({ ...initialState, screen: "ready", maintenanceResult: result } as WizardState);
     expect(nav.manage).toBe(true);
     expect(nav.items[nav.active].label).toBe("Result");
+  });
+});
+
+describe("round 1 messages", () => {
+  it("checks a pinned commit before anything is fetched", () => {
+    expect(pinnedRefProblem({ sourceMode: "pinned_commit", pinnedRef: "abc123" })).toMatch(/full 40-character code/);
+    expect(pinnedRefProblem({ sourceMode: "pinned_commit", pinnedRef: "a".repeat(40) })).toBeUndefined();
+    expect(pinnedRefProblem({ sourceMode: "latest", pinnedRef: "" })).toBeUndefined();
+  });
+
+  it("names an invalid commit as a missing version, not a download failure", () => {
+    const message = describeStateMessage("Source download failed: expected a full immutable commit SHA: abc123");
+    expect(message.heading).toBe("That version was not found");
+    expect(message.kind).toBe("version");
+  });
+
+  it("says a refused client plainly in a new setup", () => {
+    const message = describeStateMessage("The selected source version does not offer the coding client qoder.", { unavailableClients: ["Qoder"], maintenance: false });
+    expect(message.heading).toBe("Qoder is not available in this version");
+    expect(message.body).toMatch(/Choose another coding client/);
+  });
+
+  it("puts a refused key and a reached free limit inside the assistant card", () => {
+    const refused = { ...initialState, aiProvider: "claude", aiAccount: { available: true, authenticated: false, provider: "claude", model: "m", auth_mode: "api_key", usage_limited: false, error: "Authentication was not accepted (401)." } } as unknown as WizardState;
+    expect(assistantProblemMessage(refused)?.heading).toBe("Your key or sign-in was not accepted");
+    const limited = { ...initialState, aiProvider: "free", aiAccount: { available: true, authenticated: true, provider: "free", model: "", auth_mode: "free", usage_limited: true } } as unknown as WizardState;
+    expect(assistantProblemMessage(limited)?.heading).toBe("The free assistant has reached today's limit");
   });
 });

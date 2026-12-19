@@ -282,7 +282,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(install).toBeChecked();
     expect(screen.queryByRole("radio", { name: /^None, I make art myself/ })).toBeNull();
     // Nothing else needs choosing: the default backend is the ChatGPT sign-in and the rest sit in a disclosure.
-    const disclosure = screen.getByText("Use another backend").closest("details")!;
+    const disclosure = screen.getByText("Use another picture service").closest("details")!;
     expect(disclosure).not.toHaveAttribute("open");
     const backends = within(disclosure).getAllByRole("radio");
     expect(backends.map((radio) => radio.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "gemini", "fal", "comfyui"]);
@@ -294,7 +294,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByLabelText("Gemini API key")).toBeNull();
     fireEvent.click(install);
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
-    expect(screen.queryByText("Use another backend")).toBeNull();
+    expect(screen.queryByText("Use another picture service")).toBeNull();
   });
 
   it("selects the hoi4-imagegen component with the checkbox and leaves no image component behind for none", () => {
@@ -310,7 +310,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
     expect(screen.getByLabelText("selected image components")).not.toHaveTextContent("imagegen");
-    expect(screen.queryByText("Use another backend")).toBeNull();
+    expect(screen.queryByText("Use another picture service")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("selected image components")).toHaveTextContent("imagegen.hoi4_imagegen");
   });
@@ -805,12 +805,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     render(<App />);
     const rail = () => within(screen.getByRole("navigation", { name: "Setup phases" }));
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
-    expect(rail().queryByText("Review")).not.toBeInTheDocument();
-    for (const label of ["Project", "Components", "Workflows", "Git", "Review and install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
+    expect(rail().queryByText("Scan")).not.toBeInTheDocument();
+    for (const label of ["Project", "Components", "Workflows", "Git", "Install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
     expect(rail().getByText("6")).toBeInTheDocument();
     expect(rail().queryByText("7")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
-    expect(rail().getByText("Review")).toBeInTheDocument();
+    expect(rail().getByText("Scan")).toBeInTheDocument();
     expect(rail().getByText("7")).toBeInTheDocument();
   });
 
@@ -1603,7 +1603,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       maintenanceCodexAnalysisRecord: record,
     };
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /Check for updates/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Review changes/ }));
     await waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
     expect(scanProject).not.toHaveBeenCalled();
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][2]).toBe(record);
@@ -2135,9 +2135,9 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     render(<Conflict state={state} update={vi.fn()} onChoice={vi.fn()} />);
 
-    expect(screen.getByText(/All conflicts are resolved\. You can review or change an earlier choice below\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Keep current" })).toHaveClass("primary");
-    expect(screen.getByRole("button", { name: "Use new" })).toHaveClass("secondary");
+    expect(screen.getByText(/All conflicts are resolved\. Choose another option below to change this file\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep current" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Use new" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("shows correlated scan stage, path, counters, and cancellation", () => {
@@ -2951,8 +2951,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("Step 8 of 12")).toBeInTheDocument();
     expect(screen.getByText(/Backup checked.*Project changes had not started.*3 files prepared/)).toBeInTheDocument();
     expect(screen.getByText("Check the prepared files", { selector: ".recovery-checkpoint-name" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /continue setup/i }).find((button) => button.classList.contains("recovery-card"))).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /discard prepared files/i })).toBeInTheDocument();
+    // Continuing after a path mismatch stops at the same point, so only Discard is offered, and it is preselected.
+    expect(screen.queryAllByRole("button", { name: /continue setup/i }).find((button) => button.classList.contains("recovery-card"))).toBeUndefined();
+    expect(screen.getAllByRole("button", { name: /discard prepared files/i }).find((button) => button.classList.contains("recovery-card"))).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("button", { name: /undo changes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /manage installed components/i })).not.toBeInTheDocument();
 
@@ -3279,10 +3280,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByText("2 of 4 files")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Installation progress" }).getAttribute("aria-valuetext")).toContain("2 of 4 files");
     const prepareRow = screen.getByText("Prepare the setup").closest(".timeline-row") as HTMLElement;
-    expect(within(prepareRow).getByText("50%")).toBeInTheDocument();
+    // The active step counts its files; finished and waiting steps carry no percentages.
+    expect(within(prepareRow).getByText("2 of 4")).toBeInTheDocument();
     expect(within(prepareRow).getByRole("progressbar", { name: "Prepare the setup progress" })).toHaveAttribute("aria-valuenow", "50");
-    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).getByText("100%")).toBeInTheDocument();
-    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).getByText("0%")).toBeInTheDocument();
+    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).queryByText("100%")).not.toBeInTheDocument();
+    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).queryByText("0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("Calculating time remaining")).not.toBeInTheDocument();
 
     await act(async () => finishInstallation?.({
       value: {
@@ -3403,7 +3406,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByText("Install the Codex configuration component to enable this action.")).not.toBeInTheDocument();
   });
 
-  it("opens a completion page in the existing Ready phase when Finish is pressed", () => {
+  it("ends on one Ready screen with Close and no Finish page", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = {
       ...initialState,
       ...readyState(),
@@ -3411,12 +3414,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     };
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-
-    expect(screen.getByRole("heading", { name: "Congratulations, you are all set!" })).toBeInTheDocument();
-    expect(screen.getByText("Setup complete")).toBeInTheDocument();
-    expect(screen.getByLabelText("Setup phases").querySelector('[aria-current="step"]')).toHaveTextContent("Ready");
+    expect(screen.getByRole("heading", { name: "Project ready" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Finish" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveClass("secondary");
+    expect(screen.getByLabelText("Setup phases").querySelector('[aria-current="step"]')).toHaveTextContent("Ready");
   });
 
   it("does not offer an MCP health action when the verified route is unavailable", () => {
@@ -3477,22 +3478,17 @@ describe("live testing selection", () => {
     expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    // The only checkbox is the experimental accelerator, which cannot be chosen yet.
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-    expect(screen.getByRole("checkbox", { name: /Engine Accelerator/ })).toBeDisabled();
+    // The accelerator stays hidden until a verified release is pinned.
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
-  it("shows the engine accelerator as Experimental, off and not available yet", () => {
-    for (const [agent, name] of [["Windows NT 10.0", "Windows"], ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "macOS"], ["Mozilla/5.0 (X11; Linux x86_64)", "Linux"]]) {
+  it("hides the engine accelerator and every experimental label while no release is pinned", () => {
+    for (const agent of ["Windows NT 10.0", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "Mozilla/5.0 (X11; Linux x86_64)"]) {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
       window.history.replaceState({}, "", "/?screenshot=live-testing");
       const state = documentationFixture(initialState)!;
       const { unmount } = render(<LiveTestingSetup state={state} update={vi.fn()} />);
-      const box = screen.getByRole("checkbox", { name: /Engine Accelerator.*Experimental/ });
-      expect(box).not.toBeChecked();
-      expect(box).toBeDisabled();
-      expect(screen.getByText(`Not available yet for ${name}`)).toBeInTheDocument();
-      expect(screen.getByText(/changes the running game in memory/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /Source/ })).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: /Engine Accelerator/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/experimental|not (?:fully|thoroughly) tested/i)).not.toBeInTheDocument();
       unmount();
     }
   });
@@ -3777,7 +3773,7 @@ describe("3D workflow sub-steps", () => {
 
   it("recommends Tripo with the shared invite link and keeps Meshy fully supported", () => {
     render(<Workflows state={wizardState} update={vi.fn()} />);
-    expect(screen.getByRole("link", { name: /maintainer's invite link/i })).toHaveAttribute("href", expect.stringContaining("invite_code=WZ7AIS"));
+    expect(screen.getByRole("link", { name: /Tripo \(referral link\)/i })).toHaveAttribute("href", expect.stringContaining("invite_code=WZ7AIS"));
     expect(screen.getByText(/Meshy is fully supported for every kind of model/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/old Meshy|deprecated/i);
   });

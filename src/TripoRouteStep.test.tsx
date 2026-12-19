@@ -49,12 +49,9 @@ describe("Tripo route sub-step", () => {
     expect(kitShipsTripoMcp(undefined)).toBe(true);
   });
 
-  it("states the cost difference honestly", () => {
+  it("keeps the dated cost measurement out of the step (it lives in the docs)", () => {
     render(<TripoRouteStep state={stateFor("claude_code")} update={vi.fn()} />);
-    // The tripo-mcp lane's measured figure, in at most two sentences.
-    const note = screen.getByText(/^Measured on 5 December 2026, the Tripo MCP charged about two thirds of Tripo's listed prices\./);
-    expect(note).toHaveTextContent(/The website stays cheaper for animated units, because preset clips, free trials and free retries are free only there, while each preset clip is a paid retarget on the MCP\.$/);
-    expect(note.textContent?.split(". ").length).toBe(2);
+    expect(screen.queryByText(/Measured on/)).not.toBeInTheDocument();
   });
 
   it("shows the address, the sign-in line and the Claude Code notes on the MCP route", () => {
