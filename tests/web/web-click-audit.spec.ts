@@ -148,10 +148,13 @@ for (const width of WIDTHS) {
       await openAssistant(page);
       const providers = await providerSelect(page).locator("option").evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value));
       for (const provider of providers.slice(1)) {
+        // The audit pass folds the assistant settings again, so each assistant opens them first.
+        await openAssistant(page);
         await providerSelect(page).selectOption(provider);
         await a.shot(`start-${provider}`);
         await a.controls(`start-${provider}`);
       }
+      await openAssistant(page);
       await providerSelect(page).selectOption(providers[0]);
 
       await go(a, "start", "Continue");
