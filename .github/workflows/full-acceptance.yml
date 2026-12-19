@@ -126,6 +126,7 @@ jobs:
           path: |
             test-results/full-windows-${{ matrix.scenario }}/*.png
             test-results/full-windows-${{ matrix.scenario }}/result.json
+            test-results/full-windows-${{ matrix.scenario }}/diagnostics/**
           if-no-files-found: warn
           retention-days: 14
 
@@ -193,6 +194,7 @@ jobs:
           path: |
             test-results/full-linux-${{ matrix.scenario }}/*.png
             test-results/full-linux-${{ matrix.scenario }}/result.json
+            test-results/full-linux-${{ matrix.scenario }}/diagnostics/**
           if-no-files-found: warn
           retention-days: 14
 

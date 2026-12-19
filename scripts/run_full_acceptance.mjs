@@ -386,6 +386,78 @@ async function completedJournal(previousIds, kind = "installation") {
     return false;
   }, 20 * 60_000, "transaction completion");
 }
+// Diagnostics for an install screen that does not move on: Setup's log and setup details, the kit's own doctor and
+// setup run by hand in the mod folder, the mod's .mcp.json and every process still running under this harness.
+// Best effort: each part that fails records why, and nothing here changes the verdict.
+async function installDiagnostics(reason) {
+  const folder = join(output, "diagnostics");
+  await mkdir(folder, { recursive: true }).catch(() => {});
+  const save = (name, text) => writeFile(join(folder, name), String(text ?? ""), "utf8").catch(() => {});
+  const notes = [`${new Date().toISOString()} ${reason}`];
+  // (d) first, while the install step still runs.
+  try {
+    const rows = platform === "windows"
+      ? JSON.parse((await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,@{n='Created';e={$_.CreationDate.ToString('o')}} | ConvertTo-Json -Depth 2 -Compress"],
+      { timeout: 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true })).stdout || "[]")
+      : (await exec("ps", ["-eo", "pid=,ppid=,etimes=,args="], { timeout: 60_000, maxBuffer: 32 * 1024 * 1024 })).stdout.split("\n").filter(Boolean).map((line) => {
+        const [, pid, ppid, elapsed, args] = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/) ?? [];
+        return { ProcessId: Number(pid), ParentProcessId: Number(ppid), ElapsedSeconds: Number(elapsed), Name: (args ?? "").split(" ")[0], CommandLine: args };
+      });
+    const list = Array.isArray(rows) ? rows : [rows];
+    const below = new Set([process.pid]);
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const row of list) if (!below.has(row.ProcessId) && below.has(row.ParentProcessId)) { below.add(row.ProcessId); grown = true; }
+    }
+    const now = Date.now();
+    const tree = list.filter((row) => row.ProcessId !== process.pid && below.has(row.ProcessId)).map((row) => ({
+      pid: row.ProcessId, parent: row.ParentProcessId, name: row.Name,
+      elapsedSeconds: row.ElapsedSeconds ?? (row.Created ? Math.round((now - Date.parse(row.Created)) / 1000) : undefined),
+      command: String(row.CommandLine ?? "").slice(0, 1000) }));
+    result.installDiagnosticsProcesses = tree.map((row) => `${row.name} ${row.elapsedSeconds ?? "?"} s`).slice(0, 40);
+    await save("processes.json", JSON.stringify(tree, null, 1));
+  } catch (error) { notes.push(`processes: ${error.message}`); }
+  // (a) Setup's own log, its transaction folders' small files, and the setup details on the screen.
+  try {
+    const transactions = await journalRoot();
+    const appData = transactions ? dirname(transactions) : undefined;
+    for (const name of ["diagnostics.log", "diagnostics.previous.log"]) {
+      const path = appData && join(appData, "logs", name);
+      if (path && existsSync(path)) await copyFile(path, join(folder, `app-${name}`));
+      else notes.push(`no ${name} under ${appData ?? "the app data folder"}`);
+    }
+    const last = (await journals()).at(-1);
+    if (last && transactions) {
+      for (const name of await readdir(join(transactions, last.transaction_id)).catch(() => [])) {
+        if (/\.(json|log|txt)$/.test(name)) await copyFile(join(transactions, last.transaction_id, name), join(folder, `transaction-${name}`)).catch(() => {});
+      }
+    }
+  } catch (error) { notes.push(`app log: ${error.message}`); }
+  try {
+    await session.clickText("Show setup details");
+    await pause(1000);
+    await save("setup-details.txt", await session.text());
+  } catch (error) { notes.push(`setup details: ${error.message}`); }
+  // (c) and (b): the mod's .mcp.json, then the kit's doctor and setup run by hand with the Python Setup would find.
+  const project = currentProject;
+  if (project && existsSync(project)) {
+    await copyFile(join(project, ".mcp.json"), join(folder, "mcp.json")).catch((error) => notes.push(`.mcp.json: ${error.message}`));
+    const [python, prefix] = platform === "windows" ? ["py", ["-3"]] : ["python3", []];
+    for (const args of [["doctor"], ["setup", "--no-install"]]) {
+      const label = `check-${args.join("-").replace(/[^a-z-]/g, "")}`;
+      const started = Date.now();
+      const outcome = await exec(python, [...prefix, "-B", ".tools/check.py", ...args], { cwd: project, timeout: 300_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true })
+        .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }))
+        .catch((error) => ({ code: error.code ?? "error", killed: error.killed, signal: error.signal, stdout: error.stdout ?? "", stderr: error.stderr ?? error.message }));
+      const seconds = Math.round((Date.now() - started) / 100) / 10;
+      (result.installDiagnosticsChecks ??= []).push({ command: `check.py ${args.join(" ")}`, seconds, code: outcome.code, killed: Boolean(outcome.killed) });
+      await save(`${label}.txt`, `${python} ${[...prefix, "-B", ".tools/check.py", ...args].join(" ")}\nin ${project}\nexit ${outcome.code}${outcome.killed ? " (stopped at the 300 s cap)" : ""} after ${seconds} s\n\n--- stdout\n${outcome.stdout}\n--- stderr\n${outcome.stderr}\n`);
+    }
+  } else notes.push("no project folder to run the kit's checks in");
+  await save("notes.txt", notes.join("\n") + "\n");
+  result.installDiagnostics = "diagnostics/ in this artifact";
+}
 // The rows under Readiness details on the Ready screen, opened if needed, or "" when the screen has none.
 async function readinessDetails() {
   const opened = await session.run(`
@@ -409,7 +481,17 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   const journal = await clock.measure(maintenance ? "maintenance: apply" : "install: apply", () => completedJournal(previousIds));
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
-  if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
+  if (!maintenance) {
+    // The paths scenario waits longer, so a slow install step is told apart from a stuck one, and records the time.
+    const limit = scenario === "paths" ? 180_000 : 60_000;
+    const started = Date.now();
+    await session.waitUntil(() => session.isEnabled("button", "Continue"), limit, "Continue enabled").catch(async (error) => {
+      await installDiagnostics(`Continue stayed off for ${Math.round((Date.now() - started) / 1000)} s after the journal completed`);
+      throw error;
+    });
+    (result.continueWaits ??= []).push({ seconds: Math.round((Date.now() - started) / 100) / 10, limitSeconds: limit / 1000 });
+    await next("Continue");
+  }
   await at("Project ready");
   await session.waitUntil(async () => (needsReview ? /\bneeds review\b/ : /\bis ready\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
     .catch(async (error) => {
