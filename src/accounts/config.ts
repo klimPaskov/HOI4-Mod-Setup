@@ -1,0 +1,58 @@
+// Where the account server is. Nothing in the app names a host: the default
+// comes from the build (VITE_HOI4_ACCOUNTS_URL) and a person can override it
+// in settings. The first deploy sits on a temporary host name that will change.
+
+export const API_PREFIX = "/api/v1";
+
+interface AccountsEnv { VITE_HOI4_ACCOUNTS_URL?: string }
+
+/** The address baked in at build time, or an empty string when the build has none. */
+export function buildTimeServerUrl(): string {
+  const env = (import.meta as unknown as { env?: AccountsEnv }).env;
+  return normalizeServerUrl(env?.VITE_HOI4_ACCOUNTS_URL ?? "") ?? "";
+}
+
+/** Accepts an address with or without a trailing slash or `/api/v1`. Returns null when it is not an http(s) address. */
+export function normalizeServerUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.username || url.password) return null;
+  const path = url.pathname.replace(/\/+$/, "").replace(/\/api\/v1$/, "");
+  return `${url.origin}${path}`;
+}
+
+/** The one config value both the client and the settings screen read. */
+export class ServerConfig {
+  private override: string | null;
+  constructor(private readonly defaultUrl: string = buildTimeServerUrl(), override: string | null = null) {
+    this.override = override ? normalizeServerUrl(override) : null;
+  }
+  /** The address in use, or an empty string when none is set up. */
+  get url(): string {
+    return this.override ?? this.defaultUrl;
+  }
+  get configured(): boolean {
+    return this.url !== "";
+  }
+  get overridden(): boolean {
+    return this.override !== null;
+  }
+  /** Returns false when the address is not usable. An empty value goes back to the default. */
+  setOverride(value: string | null): boolean {
+    if (value === null || value.trim() === "") {
+      this.override = null;
+      return true;
+    }
+    const normalized = normalizeServerUrl(value);
+    if (!normalized) return false;
+    this.override = normalized;
+    return true;
+  }
+}

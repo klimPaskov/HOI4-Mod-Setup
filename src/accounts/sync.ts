@@ -1,0 +1,361 @@
+// Sync that only adds. Setup works fully signed out and this module does
+// nothing then. Signed in, it pulls on start and on demand and pushes each
+// change with the version it was based on. A change that meets a newer one on
+// the server is kept next to it as a conflict and waits for a person's choice:
+// nothing is ever overwritten silently. Changes made offline wait in the saved
+// snapshot (a dirty flag per record) and go out when the server is back.
+//
+// Pure logic: the client, the saved snapshot and the clock are injected.
+
+import type { ApiError, PreferencesRecord, ProjectDraft, SyncProject } from "./client";
+
+export interface SyncClientLike {
+  listProjects(): Promise<Result<SyncProject[]>>;
+  putProject(draft: ProjectDraft, baseVersion: number): Promise<Result<SyncProject>>;
+  deleteProject(id: string, version: number): Promise<Result<null>>;
+  getPreferences(): Promise<Result<PreferencesRecord>>;
+  putPreferences(preferences: Record<string, unknown>, baseVersion: number): Promise<Result<PreferencesRecord>>;
+}
+type Result<T> = { ok: true; value: T } | { ok: false; error: ApiError };
+
+export interface LocalProjectState {
+  draft: ProjectDraft;
+  baseVersion: number;
+  dirty: boolean;
+  deleted: boolean;
+}
+export interface ProjectConflict { local: ProjectDraft; remote: SyncProject }
+export interface PreferencesConflict { local: Record<string, unknown>; remote: PreferencesRecord }
+
+export interface SyncSnapshot {
+  projects: Record<string, LocalProjectState>;
+  conflicts: Record<string, ProjectConflict>;
+  preferences: { value: Record<string, unknown>; baseVersion: number; dirty: boolean };
+  preferencesConflict: PreferencesConflict | null;
+  lastSyncedAt: string | null;
+}
+
+export interface SyncStore {
+  load(): Promise<SyncSnapshot | null>;
+  save(snapshot: SyncSnapshot): Promise<void>;
+}
+
+export class MemorySyncStore implements SyncStore {
+  saved: SyncSnapshot | null = null;
+  async load() { return this.saved ? structuredClone(this.saved) : null; }
+  async save(snapshot: SyncSnapshot) { this.saved = structuredClone(snapshot); }
+}
+
+export type SyncStatus =
+  | { kind: "signed-out" }
+  | { kind: "idle" }
+  | { kind: "syncing" }
+  | { kind: "synced"; at: string }
+  | { kind: "offline"; queued: number }
+  | { kind: "conflict"; count: number }
+  | { kind: "error"; message: string };
+
+export type ConflictChoice = "mine" | "theirs" | "both";
+
+export interface SyncDeps {
+  client: SyncClientLike;
+  store: SyncStore;
+  isSignedIn: () => boolean;
+  now?: () => Date;
+  newId?: () => string;
+  /** The server refused the sign-in (it ended elsewhere). */
+  onUnauthenticated?: () => void;
+}
+
+function emptySnapshot(): SyncSnapshot {
+  return { projects: {}, conflicts: {}, preferences: { value: {}, baseVersion: 0, dirty: false }, preferencesConflict: null, lastSyncedAt: null };
+}
+
+function draftOf(project: SyncProject): ProjectDraft {
+  return { id: project.id, name: project.name, mod_folder: project.mod_folder, git_remote: project.git_remote, config: project.config, preferences: project.preferences };
+}
+
+export class SyncEngine {
+  private snapshot: SyncSnapshot = emptySnapshot();
+  private loaded = false;
+  private syncing = false;
+  private offline = false;
+  private lastError: string | null = null;
+  private listeners = new Set<() => void>();
+  private chain: Promise<unknown> = Promise.resolve();
+  private readonly now: () => Date;
+  private readonly newId: () => string;
+
+  constructor(private readonly deps: SyncDeps) {
+    this.now = deps.now ?? (() => new Date());
+    this.newId = deps.newId ?? (() => crypto.randomUUID());
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+  private notify() { for (const listener of [...this.listeners]) listener(); }
+
+  /** Loads the saved snapshot. Call once when the app starts. */
+  async init(): Promise<void> {
+    this.snapshot = (await this.deps.store.load()) ?? emptySnapshot();
+    this.loaded = true;
+    this.notify();
+  }
+
+  status(): SyncStatus {
+    if (!this.deps.isSignedIn()) return { kind: "signed-out" };
+    if (this.syncing) return { kind: "syncing" };
+    const conflicts = Object.keys(this.snapshot.conflicts).length + (this.snapshot.preferencesConflict ? 1 : 0);
+    if (conflicts > 0) return { kind: "conflict", count: conflicts };
+    if (this.offline) return { kind: "offline", queued: this.queued() };
+    if (this.lastError) return { kind: "error", message: this.lastError };
+    if (this.snapshot.lastSyncedAt) return { kind: "synced", at: this.snapshot.lastSyncedAt };
+    return { kind: "idle" };
+  }
+
+  /** Changes waiting to go to the server. */
+  queued(): number {
+    const projects = Object.values(this.snapshot.projects).filter((state) => state.dirty).length;
+    return projects + (this.snapshot.preferences.dirty ? 1 : 0);
+  }
+  /** The projects this device holds, not counting ones deleted and waiting to be sent. */
+  projects(): ProjectDraft[] {
+    return Object.values(this.snapshot.projects).filter((state) => !state.deleted).map((state) => state.draft);
+  }
+  preferences(): Record<string, unknown> { return this.snapshot.preferences.value; }
+  conflicts(): Array<{ id: string } & ProjectConflict> {
+    return Object.entries(this.snapshot.conflicts).map(([id, conflict]) => ({ id, ...conflict }));
+  }
+  preferencesConflict(): PreferencesConflict | null { return this.snapshot.preferencesConflict; }
+
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.chain.then(work, work);
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+  private async persist() {
+    await this.deps.store.save(this.snapshot);
+    this.notify();
+  }
+
+  /** Signed out, these do nothing. Setup keeps working from its own files. */
+  async setProject(draft: ProjectDraft): Promise<void> {
+    if (!this.deps.isSignedIn() || !this.loaded) return;
+    const existing = this.snapshot.projects[draft.id];
+    this.snapshot.projects[draft.id] = { draft, baseVersion: existing?.baseVersion ?? 0, dirty: true, deleted: false };
+    const conflict = this.snapshot.conflicts[draft.id];
+    if (conflict) conflict.local = draft;
+    await this.persist();
+    await this.push();
+  }
+
+  async removeProject(id: string): Promise<void> {
+    if (!this.deps.isSignedIn() || !this.loaded) return;
+    const state = this.snapshot.projects[id];
+    if (!state) return;
+    if (state.baseVersion === 0) delete this.snapshot.projects[id];
+    else this.snapshot.projects[id] = { ...state, dirty: true, deleted: true };
+    delete this.snapshot.conflicts[id];
+    await this.persist();
+    await this.push();
+  }
+
+  async setPreferences(value: Record<string, unknown>): Promise<void> {
+    if (!this.deps.isSignedIn() || !this.loaded) return;
+    this.snapshot.preferences = { ...this.snapshot.preferences, value, dirty: true };
+    if (this.snapshot.preferencesConflict) this.snapshot.preferencesConflict.local = value;
+    await this.persist();
+    await this.push();
+  }
+
+  /** After signing in: upload the projects this device already has, as new records. Existing ones are never replaced. */
+  async adoptLocal(drafts: ProjectDraft[], preferences?: Record<string, unknown>): Promise<void> {
+    if (!this.deps.isSignedIn() || !this.loaded) return;
+    for (const draft of drafts) {
+      if (this.snapshot.projects[draft.id]) continue;
+      this.snapshot.projects[draft.id] = { draft, baseVersion: 0, dirty: true, deleted: false };
+    }
+    if (preferences && !this.snapshot.preferences.dirty && this.snapshot.preferences.baseVersion === 0) {
+      this.snapshot.preferences = { value: preferences, baseVersion: 0, dirty: Object.keys(preferences).length > 0 };
+    }
+    await this.persist();
+  }
+
+  /** Pull then push. Safe to call as often as wanted. */
+  sync(): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.deps.isSignedIn() || !this.loaded) return;
+      await this.run(async () => {
+        if (await this.pullNow()) await this.pushNow();
+      });
+    });
+  }
+  pull(): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.deps.isSignedIn() || !this.loaded) return;
+      await this.run(() => this.pullNow().then(() => undefined));
+    });
+  }
+  push(): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.deps.isSignedIn() || !this.loaded) return;
+      await this.run(() => this.pushNow().then(() => undefined));
+    });
+  }
+
+  private async run(work: () => Promise<void>) {
+    this.syncing = true;
+    this.lastError = null;
+    this.notify();
+    try {
+      await work();
+    } finally {
+      this.syncing = false;
+      await this.persist();
+    }
+  }
+
+  /** True when the server answered, so the caller may go on. */
+  private async handle(error: ApiError): Promise<void> {
+    if (error.kind === "network") this.offline = true;
+    else if (error.kind === "unauthenticated") this.deps.onUnauthenticated?.();
+    else this.lastError = error.message;
+  }
+
+  private async pullNow(): Promise<boolean> {
+    const listed = await this.deps.client.listProjects();
+    if (!listed.ok) { await this.handle(listed.error); return false; }
+    this.offline = false;
+    const remoteIds = new Set<string>();
+    for (const remote of listed.value) {
+      remoteIds.add(remote.id);
+      const local = this.snapshot.projects[remote.id];
+      if (!local) {
+        this.snapshot.projects[remote.id] = { draft: draftOf(remote), baseVersion: remote.version, dirty: false, deleted: false };
+      } else if (!local.dirty) {
+        if (remote.version !== local.baseVersion) this.snapshot.projects[remote.id] = { draft: draftOf(remote), baseVersion: remote.version, dirty: false, deleted: false };
+      } else if (remote.version !== local.baseVersion) {
+        this.snapshot.conflicts[remote.id] = { local: local.draft, remote };
+        if (local.deleted) this.snapshot.projects[remote.id] = { ...local, deleted: false };
+      } else if (this.snapshot.conflicts[remote.id]) {
+        this.snapshot.conflicts[remote.id].remote = remote;
+      }
+    }
+    for (const [id, local] of Object.entries(this.snapshot.projects)) {
+      if (remoteIds.has(id) || local.baseVersion === 0) continue;
+      // Gone from the server. Keep this copy and send it again as a new record.
+      if (local.deleted) delete this.snapshot.projects[id];
+      else this.snapshot.projects[id] = { ...local, baseVersion: 0, dirty: true };
+    }
+    const prefs = await this.deps.client.getPreferences();
+    if (!prefs.ok) { await this.handle(prefs.error); return false; }
+    const local = this.snapshot.preferences;
+    const remote = prefs.value;
+    if (!local.dirty) {
+      if (remote.version !== local.baseVersion) this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: false };
+    } else if (remote.version !== local.baseVersion) {
+      this.snapshot.preferencesConflict = { local: local.value, remote };
+    }
+    this.snapshot.lastSyncedAt = this.now().toISOString();
+    return true;
+  }
+
+  private async pushNow(): Promise<boolean> {
+    for (const [id, state] of Object.entries({ ...this.snapshot.projects })) {
+      if (!state.dirty || this.snapshot.conflicts[id]) continue;
+      if (state.deleted) {
+        const result = await this.deps.client.deleteProject(id, state.baseVersion);
+        if (result.ok || result.error.status === 404) delete this.snapshot.projects[id];
+        else if (result.error.kind === "conflict") this.keepBoth(id, state, result.error.current);
+        else { await this.handle(result.error); if (result.error.kind === "network" || result.error.kind === "unauthenticated") return false; }
+        continue;
+      }
+      const sent = state.draft;
+      const result = await this.deps.client.putProject(sent, state.baseVersion);
+      if (result.ok) {
+        const now = this.snapshot.projects[id];
+        this.snapshot.projects[id] = { draft: now?.draft ?? sent, baseVersion: result.value.version, dirty: now ? now.draft !== sent : false, deleted: false };
+      } else if (result.error.kind === "conflict") {
+        this.keepBoth(id, state, result.error.current);
+      } else {
+        await this.handle(result.error);
+        if (result.error.kind === "network" || result.error.kind === "unauthenticated") return false;
+      }
+    }
+    const prefs = this.snapshot.preferences;
+    if (prefs.dirty && !this.snapshot.preferencesConflict) {
+      const sent = prefs.value;
+      const result = await this.deps.client.putPreferences(sent, prefs.baseVersion);
+      if (result.ok) {
+        const now = this.snapshot.preferences;
+        this.snapshot.preferences = { value: now.value, baseVersion: result.value.version, dirty: now.value !== sent };
+      } else if (result.error.kind === "conflict" && isPreferences(result.error.current)) {
+        this.snapshot.preferencesConflict = { local: sent, remote: result.error.current };
+      } else {
+        await this.handle(result.error);
+        if (result.error.kind === "network" || result.error.kind === "unauthenticated") return false;
+      }
+    }
+    this.offline = false;
+    return true;
+  }
+
+  private keepBoth(id: string, state: LocalProjectState, current: unknown) {
+    if (!isProject(current)) { this.lastError = "A project changed on another device and could not be compared."; return; }
+    this.snapshot.conflicts[id] = { local: state.draft, remote: current };
+    if (state.deleted) this.snapshot.projects[id] = { ...state, deleted: false };
+  }
+
+  /**
+   * mine: send this device's version over the other one. theirs: take the other one.
+   * both: take the other one and keep this device's version as a new project.
+   */
+  resolve(id: string, choice: ConflictChoice): Promise<void> {
+    return this.enqueue(async () => {
+      const conflict = this.snapshot.conflicts[id];
+      if (!conflict) return;
+      delete this.snapshot.conflicts[id];
+      if (choice === "mine") {
+        this.snapshot.projects[id] = { draft: conflict.local, baseVersion: conflict.remote.version, dirty: true, deleted: false };
+      } else {
+        this.snapshot.projects[id] = { draft: draftOf(conflict.remote), baseVersion: conflict.remote.version, dirty: false, deleted: false };
+        if (choice === "both") {
+          const copyId = this.newId();
+          this.snapshot.projects[copyId] = { draft: { ...conflict.local, id: copyId, name: `${conflict.local.name} (this device)`.slice(0, 200) }, baseVersion: 0, dirty: true, deleted: false };
+        }
+      }
+      await this.persist();
+      if (this.deps.isSignedIn()) await this.run(() => this.pushNow().then(() => undefined));
+    });
+  }
+
+  resolvePreferences(choice: "mine" | "theirs"): Promise<void> {
+    return this.enqueue(async () => {
+      const conflict = this.snapshot.preferencesConflict;
+      if (!conflict) return;
+      this.snapshot.preferencesConflict = null;
+      this.snapshot.preferences = choice === "mine"
+        ? { value: conflict.local, baseVersion: conflict.remote.version, dirty: true }
+        : { value: conflict.remote.preferences, baseVersion: conflict.remote.version, dirty: false };
+      await this.persist();
+      if (this.deps.isSignedIn()) await this.run(() => this.pushNow().then(() => undefined));
+    });
+  }
+
+  /** Forget this device's copy of the sync state, for example after signing out of another account. */
+  async reset(): Promise<void> {
+    this.snapshot = emptySnapshot();
+    this.offline = false;
+    this.lastError = null;
+    await this.persist();
+  }
+}
+
+function isProject(value: unknown): value is SyncProject {
+  return !!value && typeof value === "object" && typeof (value as SyncProject).id === "string" && typeof (value as SyncProject).version === "number";
+}
+function isPreferences(value: unknown): value is PreferencesRecord {
+  return !!value && typeof value === "object" && typeof (value as PreferencesRecord).version === "number" && typeof (value as PreferencesRecord).preferences === "object";
+}
