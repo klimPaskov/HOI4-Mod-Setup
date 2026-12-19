@@ -139,8 +139,8 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
     expect(zip.includes(Buffer.from(name)), name).toBe(true);
   }
   await expect(page.getByRole("heading", { name: "Your ZIP is ready" })).toBeVisible();
-  // The checks the desktop's Ready screen shows, computed by the core.
-  await expect(page.getByRole("heading", { name: "Checks" })).toBeVisible();
+  // The checks the desktop's Ready screen shows, computed by the core, under the shared Readiness details.
+  await page.getByText("Readiness details").click();
   await expect(page.getByText("descriptor.mod names the mod for the launcher.")).toBeVisible();
   const hosts = (page as Page & { hosts?: Set<string> }).hosts!;
   const external = [...hosts].filter((host) => !host.startsWith("127.0.0.1"));
@@ -172,7 +172,8 @@ test("checkboxes sit beside their labels, and the ZIP page gives the Linux steps
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download ZIP" }).click();
   await download;
-  await expect(page.getByText("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/")).toBeVisible();
+  await expect(page.getByText("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy mod folder" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
