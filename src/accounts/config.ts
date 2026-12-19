@@ -1,15 +1,17 @@
-// Where the account server is. Nothing in the app names a host: the default
-// comes from the build (VITE_HOI4_ACCOUNTS_URL) and a person can override it
-// in settings. The first deploy sits on a temporary host name that will change.
+// Where the account server is: the build's VITE_HOI4_ACCOUNTS_URL when set,
+// otherwise the public service, and a person can override it in settings.
 
 export const API_PREFIX = "/api/v1";
 
+/** The public account service (D-403). */
+export const DEFAULT_SERVER_URL = "https://api.hoi4factory.app";
+
 interface AccountsEnv { VITE_HOI4_ACCOUNTS_URL?: string }
 
-/** The address baked in at build time, or an empty string when the build has none. */
+/** The address baked in at build time, or the public service when the build names none. */
 export function buildTimeServerUrl(): string {
   const env = (import.meta as unknown as { env?: AccountsEnv }).env;
-  return normalizeServerUrl(env?.VITE_HOI4_ACCOUNTS_URL ?? "") ?? "";
+  return normalizeServerUrl(env?.VITE_HOI4_ACCOUNTS_URL ?? "") ?? DEFAULT_SERVER_URL;
 }
 
 /** Accepts an address with or without a trailing slash or `/api/v1`. Returns null when it is not an http(s) address. */
