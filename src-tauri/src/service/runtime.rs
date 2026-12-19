@@ -169,20 +169,61 @@ pub fn mcp_client_launch(
             vec![entry.display().to_string()],
         ))
     } else if platform == Platform::Windows && Platform::current() == Platform::Windows {
-        Ok((
-            crate::paths::user_facing_path(
-                &crate::paths::windows_npm_prefix()?.join(&target.target),
-            ),
-            vec![],
-        ))
+        let prefix = crate::paths::windows_npm_prefix()?;
+        // The same Node.js the review names and the runtime starts. With none
+        // installed yet (the bootstrap installs one) or none supported, the
+        // registration keeps npm's wrapper, which the review already reports.
+        match crate::mcp::resolve_windows_node() {
+            Ok(node) => Ok(windows_node_launch(target, &node, &prefix)),
+            Err(_) => Ok((
+                crate::paths::user_facing_path(&prefix.join(&target.target)),
+                vec![],
+            )),
+        }
     } else {
         Ok((target.target.clone(), vec![]))
     }
 }
 
+/// The Windows registration that names the resolved `node.exe` and the
+/// package's reviewed entry script under the npm prefix, so a client cannot
+/// start another Node.js through npm's wrapper (which runs the first `node`
+/// on Path). The wrapper passes no other arguments.
+pub(crate) fn windows_node_launch(
+    target: &crate::mcp::VerifiedMcpTarget,
+    node: &Path,
+    npm_prefix: &Path,
+) -> (String, Vec<String>) {
+    let mut entry = npm_prefix.join("node_modules").join(&target.package_name);
+    for part in target.runtime_entry.split('/') {
+        entry.push(part);
+    }
+    (
+        crate::paths::user_facing_path(node),
+        vec![crate::paths::user_facing_path(&entry)],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_windows_registration_names_node_and_the_entry_script() {
+        let (command, arguments) = windows_node_launch(
+            &target(),
+            Path::new("C:/Program Files/nodejs/node.exe"),
+            Path::new("C:/Users/u/AppData/Roaming/npm"),
+        );
+        assert!(command.ends_with("node.exe"));
+        assert!(command.contains("nodejs"));
+        assert_eq!(arguments.len(), 1);
+        let entry = arguments[0].replace('\\', "/");
+        assert_eq!(
+            entry,
+            "C:/Users/u/AppData/Roaming/npm/node_modules/hoi4-agent-tools/dist/index.js"
+        );
+    }
 
     #[test]
     fn a_relative_runtime_or_prefix_is_refused() {
