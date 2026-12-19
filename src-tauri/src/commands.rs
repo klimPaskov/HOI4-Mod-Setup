@@ -3723,14 +3723,14 @@ fn run_reviewed_mcp_bootstrap(
             return Ok(PostInstallActionOutcome {
                 component_id: crate::mcp::COMPONENT_ID.into(),
                 state: "incomplete".into(),
-                evidence: "Python is unavailable for the source-declared MCP bootstrap".into(),
+                evidence: crate::mcp::PYTHON_MISSING_EVIDENCE.into(),
             });
         }
         Err(McpPython::PublisherNotVerified(_)) => {
             return Ok(PostInstallActionOutcome {
                 component_id: crate::mcp::COMPONENT_ID.into(),
                 state: "incomplete".into(),
-                evidence: "Python publisher validation did not pass for the MCP bootstrap".into(),
+                evidence: crate::mcp::PYTHON_PUBLISHER_EVIDENCE.into(),
             });
         }
     };
@@ -4266,7 +4266,9 @@ fn installed_mcp_target(
             1024 * 1024,
         )?;
         if crate::mcp::client_registration(&bytes, destination)? != Some(expected.clone()) {
-            return Err(AppError::Process("a selected coding client's MCP registration differs from the locked manifest launch".into()));
+            return Err(AppError::Process(format!(
+                "the HOI4 Agent Tools registration in {destination} differs from the launch Setup writes on this computer; Update or Repair rewrites it"
+            )));
         }
     }
     Ok(target)
@@ -4500,7 +4502,34 @@ fn evaluate_installed_readiness(
         .map(|lock| cached_three_d_state(project_root, &lock))
         .unwrap_or(workflow_3d_state);
     detected.notes.extend(notes);
-    Ok(crate::readiness::evaluate(&detected))
+    let mut report = crate::readiness::evaluate(&detected);
+    name_failed_mcp_health(&mut report, || mcp_bootstrap_python().is_err());
+    Ok(report)
+}
+
+/// What Readiness details says when the tools could not be installed
+/// because no python.org Python was found.
+pub(crate) const MCP_PYTHON_REPAIR_MESSAGE: &str = "Python for HOI4 Agent Tools is missing, so the tools are not installed yet. Install Python from python.org, then choose Repair to finish HOI4 Agent Tools.";
+
+/// A blocked tools check names what failed, so Readiness details says why and
+/// not only that it is blocked: a missing Python (the install keeps its files
+/// and Repair finishes the tools), or else the note the health refresh wrote.
+fn name_failed_mcp_health(report: &mut ReadinessReport, python_missing: impl FnOnce() -> bool) {
+    let Some(check) = report
+        .checks
+        .iter_mut()
+        .find(|check| check.id == "mcp.hoi4" && check.status == "block")
+    else {
+        return;
+    };
+    if python_missing() {
+        check.message = Some(MCP_PYTHON_REPAIR_MESSAGE.into());
+    } else if let Some(detail) = report.notes.iter().find_map(|note| {
+        note.strip_prefix("MCP initialize health unavailable or failed: ")
+            .map(|detail| detail.chars().take(736).collect::<String>())
+    }) {
+        check.message = Some(detail);
+    }
 }
 
 #[tauri::command(async)]
@@ -7361,7 +7390,13 @@ fn build_maintenance_plan_blocking(
                     operation.action = OperationAction::Merge;
                     operation.resolution = Some("merge".into());
                     operation.rollback = RollbackAction::RestoreBackup;
-                    bytes = merged;
+                    // The tools launch is Setup's own entry: an earlier
+                    // release's launch is replaced, never kept as an edit.
+                    bytes = crate::service::plans::carry_setup_mcp_launch(
+                        &operation.destination,
+                        merged,
+                        &bytes,
+                    );
                 }
                 crate::service::plans::MergedUpdate::NeedsReview => {
                     // The file can still be merged by hand from the
@@ -8968,6 +9003,38 @@ mod tests {
             &readme,
             false
         ));
+    }
+
+    /// Readiness details name why the tools are blocked, not only that they are.
+    #[test]
+    fn a_failed_tools_health_check_is_named_in_its_readiness_row() {
+        let detail = "the HOI4 Agent Tools registration in .mcp.json differs from the launch Setup writes on this computer; Update or Repair rewrites it";
+        let mut report = crate::readiness::evaluate(&crate::readiness::ReadinessInput {
+            selected_components: vec![crate::mcp::COMPONENT_ID.into()],
+            mcp_status: "block".into(),
+            mcp_blocking: true,
+            notes: vec![format!(
+                "MCP initialize health unavailable or failed: {detail}"
+            )],
+            ..Default::default()
+        });
+        let mut without_python = report.clone();
+        name_failed_mcp_health(&mut report, || false);
+        let row = report
+            .checks
+            .iter()
+            .find(|check| check.id == "mcp.hoi4")
+            .unwrap();
+        assert_eq!(row.status, "block");
+        assert_eq!(row.message.as_deref(), Some(detail));
+        // With no python.org Python the row says to install it and choose Repair.
+        name_failed_mcp_health(&mut without_python, || true);
+        let row = without_python
+            .checks
+            .iter()
+            .find(|check| check.id == "mcp.hoi4")
+            .unwrap();
+        assert_eq!(row.message.as_deref(), Some(MCP_PYTHON_REPAIR_MESSAGE));
     }
 
     #[test]

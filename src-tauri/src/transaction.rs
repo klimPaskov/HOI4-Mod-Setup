@@ -5863,9 +5863,21 @@ fn build_transaction_readiness(
         .as_ref()
         .map(|record| record.confirmed_fields.len() as u32)
         .unwrap_or(0);
+    // Windows keeps a failed tools install from writing the lock. A bootstrap
+    // that stopped only for a missing python.org Python is the exception: the
+    // review named it and said Repair finishes it, so the files stay and the
+    // Ready screen shows the tools as needing Repair, as on Linux.
+    let mcp_python_deferred = crate::mcp::python_only_deferral(
+        journal
+            .stages
+            .iter()
+            .filter(|stage| stage.id == "post-install checks")
+            .flat_map(|stage| stage.evidence.iter()),
+    );
     let mcp_blocking = has_component("mcp.hoi4_agent_tools")
         && cfg!(target_os = "windows")
-        && mcp_status == "block";
+        && mcp_status == "block"
+        && !mcp_python_deferred;
     let mut report = crate::readiness::evaluate(&crate::readiness::ReadinessInput {
         project_id: plan.project_id.clone(),
         project_root: project_root.display().to_string(),
@@ -6042,7 +6054,11 @@ fn build_transaction_readiness(
             })
         {
             let bounded: String = redact_secrets(detail, &[]).chars().take(736).collect();
-            check.message = Some(redact_secrets(&bounded, &[]));
+            check.message = Some(if mcp_python_deferred {
+                format!("{bounded}. Install Python from python.org, then choose Repair to finish HOI4 Agent Tools.")
+            } else {
+                redact_secrets(&bounded, &[])
+            });
         }
     }
     Ok(report)
@@ -6266,6 +6282,21 @@ fn build_lock(
                     && ownership == Ownership::Managed
                     && !operation.external
                     && prepared.expected_sha256 != source_sha256;
+                // A file this plan leaves byte for byte as it was keeps the
+                // base it recorded. An update that merges in nothing new (a
+                // client file the package's setup command rewrote after the
+                // install) replaced nothing, so its lock entry stays the same.
+                let unchanged_base = files
+                    .get(&key)
+                    .filter(|existing| {
+                        existing.installed_sha256
+                            == if merged_over_source {
+                                source_sha256.as_str()
+                            } else {
+                                prepared.expected_sha256.as_str()
+                            }
+                    })
+                    .and_then(|existing| existing.base_sha256.clone());
                 let locked_file = LockedFile {
                     path: operation.destination.clone(),
                     location_scope: Some(if operation.external {
@@ -6286,13 +6317,15 @@ fn build_lock(
                     // A fresh install has no earlier version, so the bytes it
                     // writes are the base of the first three-way merge. An
                     // update records the version it replaced.
-                    base_sha256: operation.base_sha256.clone().or_else(|| {
-                        Some(if merged_over_source {
-                            source_sha256.clone()
-                        } else {
-                            prepared.expected_sha256.clone()
-                        })
-                    }),
+                    base_sha256: unchanged_base
+                        .or_else(|| operation.base_sha256.clone())
+                        .or_else(|| {
+                            Some(if merged_over_source {
+                                source_sha256.clone()
+                            } else {
+                                prepared.expected_sha256.clone()
+                            })
+                        }),
                     installed_sha256: if merged_over_source {
                         source_sha256.clone()
                     } else {
@@ -13758,6 +13791,58 @@ description: Example skill.
         assert_eq!(report.checks[0].id, "installation.removed");
     }
 
+    /// The review says Python is missing and that Repair finishes the tools.
+    /// Windows used to roll the whole install back at the end for it, while
+    /// Linux kept the files and showed the tools as needing Repair. A bootstrap
+    /// that stopped only for Python no longer blocks the lock. Any other
+    /// tools failure still does on Windows.
+    #[test]
+    fn a_tools_bootstrap_left_only_without_python_does_not_block_the_lock() {
+        if cfg!(target_os = "macos") {
+            return;
+        }
+        let project = tempdir().unwrap();
+        let mut plan = plan();
+        plan.selected_components
+            .push(crate::mcp::COMPONENT_ID.into());
+        plan.optional_workflows
+            .insert(crate::mcp::COMPONENT_ID.into(), "incomplete".into());
+        let mcp_check = |evidence: &str| {
+            let mut journal = new_journal(&plan, &plan.project_id, project.path());
+            journal
+                .stages
+                .iter_mut()
+                .find(|stage| stage.id == "post-install checks")
+                .unwrap()
+                .evidence
+                .push(format!(
+                    "external-action:{}:incomplete:{evidence}",
+                    crate::mcp::COMPONENT_ID
+                ));
+            build_transaction_readiness(project.path(), &plan, &journal, None)
+                .unwrap()
+                .checks
+                .into_iter()
+                .find(|check| check.id == "mcp.hoi4")
+                .unwrap()
+        };
+        for reason in [
+            crate::mcp::PYTHON_MISSING_EVIDENCE,
+            crate::mcp::PYTHON_PUBLISHER_EVIDENCE,
+        ] {
+            let check = mcp_check(reason);
+            assert_eq!(check.status, "block", "{reason}");
+            assert!(!check.blocking, "{reason}");
+            let message = check.message.unwrap_or_default();
+            assert!(message.starts_with(reason), "{message}");
+            assert!(message.contains("then choose Repair"), "{message}");
+        }
+        let failed = mcp_check("package installed but MCP health failed: refused");
+        assert_eq!(failed.status, "block");
+        assert_eq!(failed.blocking, cfg!(target_os = "windows"));
+        assert!(!failed.message.unwrap_or_default().contains("Repair"));
+    }
+
     #[test]
     fn all_skip_removal_writes_an_empty_managed_lock_and_clears_workflow_refs() {
         let project = tempdir().unwrap();
@@ -13999,6 +14084,89 @@ description: Example skill.
                 "{}",
                 file.path
             );
+        }
+    }
+
+    /// The package's setup command rewrites some installed files after the
+    /// install, and the lock then records their new hash while the base stays
+    /// the bytes Setup wrote. Check for updates with nothing new merged those
+    /// files into their own bytes and recorded the rewritten hash as the base,
+    /// so the lock changed while no file did. A file left byte for byte keeps
+    /// its base. A file whose bytes change records the version it replaced.
+    #[test]
+    fn an_update_that_leaves_a_file_unchanged_keeps_its_recorded_base() {
+        for (label, incoming, keeps) in [
+            ("unchanged", b"safe".as_slice(), true),
+            ("changed", b"safe and new".as_slice(), false),
+        ] {
+            let project = tempdir().unwrap();
+            let app = tempdir().unwrap();
+            let first = ready_plan(project.path());
+            let (_, installed) = run_test_transaction(
+                project.path(),
+                &first,
+                &[PreparedFile {
+                    operation_id: "op-1".into(),
+                    destination: "AGENTS.md".into(),
+                    bytes: b"safe".to_vec(),
+                    expected_sha256: sha256_bytes(b"safe"),
+                }],
+                &TransactionOptions {
+                    app_data_root: Some(app.path().into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let lock_path = project.path().join(".hoi4-mod-setup/install.lock.json");
+            let mut rewritten = installed.clone();
+            let written_base = sha256_bytes(b"what setup first wrote");
+            rewritten
+                .files
+                .iter_mut()
+                .find(|file| file.path == "AGENTS.md")
+                .unwrap()
+                .base_sha256 = Some(written_base.clone());
+            atomic_write_json(&lock_path, &rewritten).unwrap();
+            let mut update = ready_plan(project.path());
+            update.plan_id = Uuid::new_v4();
+            update.maintenance_mode = Some("update".into());
+            let operation = &mut update.operations[0];
+            operation.action = OperationAction::Merge;
+            operation.ownership = Some(Ownership::Merged);
+            operation.local_state = LocalState::Unmodified;
+            operation.local_sha256 = Some(sha256_bytes(b"safe"));
+            operation.base_sha256 = Some(sha256_bytes(b"safe"));
+            operation.result_sha256 = Some(sha256_bytes(incoming));
+            operation.rollback = RollbackAction::RestoreBackup;
+            let (journal, lock) = run_test_transaction(
+                project.path(),
+                &update,
+                &[PreparedFile {
+                    operation_id: "op-1".into(),
+                    destination: "AGENTS.md".into(),
+                    bytes: incoming.to_vec(),
+                    expected_sha256: sha256_bytes(incoming),
+                }],
+                &TransactionOptions {
+                    app_data_root: Some(app.path().into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(journal.state, "completed", "{label}");
+            let base = lock
+                .files
+                .iter()
+                .find(|file| file.path == "AGENTS.md")
+                .unwrap()
+                .base_sha256
+                .clone();
+            let expected = if keeps {
+                written_base
+            } else {
+                sha256_bytes(b"safe")
+            };
+            assert_eq!(base.as_deref(), Some(expected.as_str()), "{label}");
         }
     }
 

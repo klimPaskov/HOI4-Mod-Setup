@@ -126,6 +126,34 @@ pub(crate) fn reconcile_merged_update_for_kind(
     }
 }
 
+/// The HOI4 Agent Tools entry of a client MCP file is Setup's own: it names
+/// the launch this Setup computes for this computer. A merge keeps local
+/// values, and its base is the old source adapted with today's launch, so a
+/// launch an earlier release wrote (0.9.8 named npm's `hoi4-agent-tools.cmd`
+/// wrapper on Windows, 1.0.0 names `node.exe` and the entry script) reads as
+/// a user edit and would be kept. Readiness then refuses the registration.
+/// This carries the incoming launch into the merged file. Every other entry
+/// and value stays as merged. A file the incoming bytes do not register the
+/// tools in, or that cannot be read, is returned unchanged.
+pub(crate) fn carry_setup_mcp_launch(
+    destination: &str,
+    merged: Vec<u8>,
+    incoming: &[u8],
+) -> Vec<u8> {
+    let Some((_, route)) = crate::coding_environment::mcp_route_for_path(destination) else {
+        return merged;
+    };
+    let Ok(Some(launch)) = crate::native_mcp::registration(route.format, incoming) else {
+        return merged;
+    };
+    match crate::native_mcp::registration(route.format, &merged) {
+        Ok(Some(current)) if current != launch => {
+            crate::native_mcp::retarget(route.format, &merged, Some(&launch)).unwrap_or(merged)
+        }
+        _ => merged,
+    }
+}
+
 /// The descriptor, thumbnail and README an existing mod already has are the
 /// mod's own files, not setup output. A valid one is kept by default so the
 /// first import of a real mod does not ask the user to compare their own
@@ -829,6 +857,102 @@ last
             }
             other => panic!("expected a clean merge, got {other:?}"),
         }
+    }
+
+    /// A project made by 0.9.8 on Windows registers npm's wrapper. 1.0.0
+    /// writes node.exe and the entry script. The update rebuilds the base with
+    /// today's launch, so the old launch looked like a user edit and was kept,
+    /// and readiness then blocked the MCP. The merge now carries Setup's launch
+    /// and keeps every other entry.
+    #[test]
+    fn an_update_replaces_the_launch_an_earlier_release_wrote_and_keeps_the_rest() {
+        const WRAPPER: &str = r"C:\Users\u\AppData\Roaming\npm\hoi4-agent-tools.cmd";
+        const NODE: &str = r"C:\Program Files\nodejs\node.exe";
+        const ENTRY: &str =
+            r"C:\Users\u\AppData\Roaming\npm\node_modules\hoi4-agent-tools\dist\index.js";
+        let json = |command: &str, args: &[&str]| {
+            serde_json::to_vec_pretty(&serde_json::json!({"mcpServers": {
+                "hoi4_agent_tools": {"command": command, "args": args, "env": {}},
+                "hoi4_imagegen": {"command": "imagegen.cmd", "args": []},
+                "my_own": {"command": "mine"}
+            }}))
+            .unwrap()
+        };
+        let toml_form = |command: &str, args: &[&str]| {
+            let mut config = toml::map::Map::new();
+            let mut route = toml::map::Map::new();
+            route.insert("command".into(), command.into());
+            route.insert(
+                "args".into(),
+                toml::Value::Array(args.iter().map(|arg| (*arg).into()).collect()),
+            );
+            route.insert("startup_timeout_sec".into(), 60.into());
+            let mut servers = toml::map::Map::new();
+            servers.insert("hoi4_agent_tools".into(), toml::Value::Table(route));
+            let mut mine = toml::map::Map::new();
+            mine.insert("command".into(), "mine".into());
+            servers.insert("my_own".into(), toml::Value::Table(mine));
+            config.insert("mcp_servers".into(), toml::Value::Table(servers));
+            config.insert("model".into(), "kept".into());
+            toml::to_string_pretty(&toml::Value::Table(config))
+                .unwrap()
+                .into_bytes()
+        };
+        let cases: [(&str, FileKind, Vec<u8>, Vec<u8>); 2] = [
+            (
+                ".mcp.json",
+                FileKind::Json,
+                json(WRAPPER, &[]),
+                json(NODE, &[ENTRY]),
+            ),
+            (
+                ".codex/config.toml",
+                FileKind::Toml,
+                toml_form(WRAPPER, &[]),
+                toml_form(NODE, &[ENTRY]),
+            ),
+        ];
+        for (destination, kind, local, incoming) in cases {
+            // The source did not change, so the base and the incoming bytes
+            // are the same adaptation, made with today's launch.
+            let merged =
+                match reconcile_merged_update_for_kind(kind, &incoming, &local, &incoming, false) {
+                    MergedUpdate::Merged(bytes) => bytes,
+                    other => panic!("{destination}: expected the local file, got {other:?}"),
+                };
+            assert_eq!(
+                merged, local,
+                "{destination}: the merge alone keeps the old launch"
+            );
+            let carried = carry_setup_mcp_launch(destination, merged, &incoming);
+            let (_, route) = crate::coding_environment::mcp_route_for_path(destination).unwrap();
+            assert_eq!(
+                crate::native_mcp::registration(route.format, &carried).unwrap(),
+                Some((NODE.to_string(), vec![ENTRY.to_string()])),
+                "{destination}"
+            );
+            let text = String::from_utf8(carried).unwrap();
+            assert!(text.contains("mine"), "{destination}: {text}");
+            if kind == FileKind::Json {
+                assert!(text.contains("imagegen.cmd"), "{text}");
+            } else {
+                assert!(
+                    text.contains("startup_timeout_sec") && text.contains("kept"),
+                    "{text}"
+                );
+            }
+            // Linux and an up-to-date file: the bytes stay exactly as they are.
+            assert_eq!(
+                carry_setup_mcp_launch(destination, incoming.clone(), &incoming),
+                incoming,
+                "{destination}"
+            );
+        }
+        // A file that is not a client MCP file is never touched.
+        assert_eq!(
+            carry_setup_mcp_launch("AGENTS.md", b"text".to_vec(), b"other"),
+            b"text".to_vec()
+        );
     }
 
     #[test]
