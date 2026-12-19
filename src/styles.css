@@ -1028,3 +1028,12 @@ fieldset.stack, fieldset.maintenance-content, fieldset.update-source-options { m
 fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space-2); color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .field-hint { display: block; margin-top: var(--space-1); color: var(--muted-strong); font-size: var(--text-caption); }
 .footer-note-problem { color: var(--amber); }
+/* Home's assistant card: How this works is a plain link-style disclosure, and Use my own AI a plain secondary button at the card's left edge, with no frame of its own. */
+.home-card-more { border-top: 0; }
+.home-card-more > summary { padding: 0; }
+.home-card-more > p { padding: 0; }
+.home-assistant .home-card-action > .provider-choice { border-top: 0; }
+.home-assistant .home-card-action > .provider-choice > summary.button { display: inline-flex; width: fit-content; padding: 8px 16px; border: 1px solid #33445c; border-radius: 10px; }
+.home-assistant .home-card-action > .provider-choice[open] > summary.button { margin-bottom: var(--space-3); border-bottom: 1px solid #33445c; border-radius: 10px; }
+/* The card's text, the disclosure and the button sit together. The spare height goes below them, so the bottom still lines up with the video card. */
+.home-assistant { grid-template-rows: auto auto auto auto 1fr; }

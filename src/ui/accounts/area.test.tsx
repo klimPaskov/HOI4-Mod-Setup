@@ -147,3 +147,11 @@ describe("review fixes", () => {
     expect(screen.getByLabelText("Type the new password again")).toHaveAttribute("type", "text");
   });
 });
+
+describe("the rail entry at rest", () => {
+  it("never takes the focus on the first render, so it shows no focus ring until someone tabs to it", async () => {
+    const { controller, sync } = await services(false);
+    render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
+    expect(screen.getByRole("button", { name: "Account" })).not.toHaveFocus();
+  });
+});
