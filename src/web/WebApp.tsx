@@ -14,7 +14,13 @@ import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { ChoiceIcon } from "../ui/shared";
+import { Banner } from "../ui/Banner";
+import type { BannerAction } from "../ui/Banner";
+import { describeStateMessage } from "../state-messages";
+import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
+import { COMMUNITY_LINKS, CommunityIcon, helpUrl, tutorialVideoUrl } from "../ui/community";
+import { DesktopAppLink, DESKTOP_APP_URL } from "./parts/DesktopOnly";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
 import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
@@ -964,7 +970,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
         <span className="brand-name">HOI4 Agentic Setup</span>
         <span className="web-badge">Web edition</span>
-        <a className="web-header-link external-link" href="https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest" target="_blank" rel="noreferrer noopener">Desktop app</a>
+        <a className="external-link titlebar-help" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></a>
+        <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
       </header>
       <div className="workspace">
         <nav className="phase-rail" aria-label="Setup steps">
@@ -979,6 +986,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             ))}
           </ol>
           <NetworkPanel records={network} />
+          <div className="rail-footer">
+            <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
+            <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
+          </div>
         </nav>
         <main className="main-viewport">
           <div className="content-scroll">
@@ -1009,7 +1020,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         {touch && <p>Phones and tablets often cannot choose a whole folder. A computer works best.</p>}
                       </>
                     ) : (
-                      <p className="status-review">{canDropFolder ? "Drop the mod folder here. This browser cannot open a folder chooser." : "This browser cannot open a folder. Use a computer's browser, or the desktop app."}</p>
+                      <Banner tone="warning" announce="status" heading={canDropFolder ? "Drop the mod folder here" : "This browser cannot open a folder"}><p>{canDropFolder ? "This browser cannot open a folder chooser." : <>Use a computer's browser, or <a className="external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">get the desktop app</a>.</>}</p></Banner>
                     )}
                   </div>
                 </div>
@@ -1030,13 +1041,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         ))}
                       </ul>
                     )}
-                    {scan.issues.length > 0 && <p className="web-panel-text status-review">{scan.issues.join(" ")}</p>}
+                    {scan.issues.length > 0 && <div className="web-panel-text"><Banner tone="warning" announce="status" heading="Some files need a look"><p>{scan.issues.join(" ")}</p></Banner></div>}
                     {!scan.descriptor && (
-                      <p className="web-panel-text status-review">
-                        {folder.files.some((file) => file.path.toLowerCase() === "descriptor.mod")
-                          ? "descriptor.mod is in this folder but could not be read. The setup offers a new one; check the file first."
-                          : "This folder has no descriptor.mod at its top level. If it is a folder of mods, drop one mod's own folder instead. If it is the right folder, the setup adds a descriptor."}
-                      </p>
+                      <div className="web-panel-text">{folder.files.some((file) => file.path.toLowerCase() === "descriptor.mod")
+                        ? <Banner tone="warning" announce="status" heading="descriptor.mod could not be read"><p>The setup offers a new one. Check the file first.</p></Banner>
+                        : <Banner tone="warning" announce="status" heading="This folder has no descriptor.mod at its top level"><p>If it is a folder of mods, drop one mod's own folder instead. If it is the right folder, the setup adds a descriptor.</p></Banner>}</div>
                     )}
                     {usesAssistant && <div className="web-panel-text"><FindingsPanel findings={scan.findings} excluded={excluded} onToggle={(id, include) => { setExcluded((current) => { const next = new Set(current); if (include) next.delete(id); else next.add(id); return next; }); resetAnalysis(); }} assistantName={assistantLabel} /></div>}
                   </section>
@@ -1094,8 +1103,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         {signInAbort && <button type="button" className="text-button" onClick={() => signInAbort.abort()}>Cancel</button>}
                       </div>
                     )}
-                    {signedIn && <p className="status status-pass" role="status">Signed in with {assistantLabel}. The key stays in this tab's memory.</p>}
-                    {signInError && <p className="callout review" role="alert">{signInError}</p>}
+                    {signedIn && <Banner tone="success" heading={`Signed in with ${assistantLabel}`}><p>The key stays in this tab's memory.</p></Banner>}
+                    {signInError && (() => { const message = webErrorMessage(signInError); return <Banner tone={message.tone} announce="alert" heading={message.heading} details={message.details ? <code className="path-text">{message.details}</code> : undefined}>{message.body && <p>{message.body}</p>}</Banner>; })()}
                     {assistantProvider.keyUrl && <a className="external-link" href={assistantProvider.keyUrl} target="_blank" rel="noreferrer noopener">{assistantProvider.local ? "Local model setup" : `Get ${withArticle(assistantLabel)} API key`}</a>}
                   </section>
                 )}
@@ -1141,7 +1150,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${assistantName} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
                 {analysis && <section className="panel web-assistant-result" aria-label={`${assistantName} summary`}>
                   <p>{analysis.project_summary}</p>
-                  {analysis.warnings.map((warning) => <p key={warning} className="status-review">{warning}</p>)}
+                  {analysis.warnings.map((warning) => <Banner key={warning} tone="warning" announce="status" heading={`${assistantName} noted`}><p>{warning}</p></Banner>)}
                   {conventionSuggestions.length > 0 && (
                     <dl className="web-conventions">
                       {conventionSuggestions.map(([label, value]) => <div key={label}><dt className="field-label">{label}</dt><dd>{value}</dd></div>)}
@@ -1203,7 +1212,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       return (
                         <label key={item.id} className="radio-row">
                           <input type="radio" name="profile" disabled={Boolean(desktopPart) && profileId !== item.id} checked={profileId === item.id} onChange={() => setProfileId(item.id)} />
-                          <span>{item.display_name}{desktopPart && <span className="web-desktop-only web-row-note">{capitalize(DESKTOP_ONLY_COMPONENTS[desktopPart])}</span>}</span>
+                          <span>{item.display_name}{desktopPart && <span className="web-desktop-only web-row-note">{`${capitalize(DESKTOP_ONLY_COMPONENTS[desktopPart])}.`} <DesktopAppLink /></span>}</span>
                         </label>
                       );
                     })}
@@ -1212,7 +1221,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       return (
                         <label key={component.id} className="check-row">
                           <input type="checkbox" disabled={desktopOnly} checked={optional.has(component.id)} onChange={(event) => setOptional((current) => { const next = new Set(current); if (event.target.checked) next.add(component.id); else next.delete(component.id); return next; })} />
-                          <span>{component.display_name}{desktopOnly && <span className="web-desktop-only web-row-note">{capitalize(DESKTOP_ONLY_COMPONENTS[component.id])}</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info web-row-note">Recommended by {assistantName}</span>}</span>
+                          <span>{component.display_name}{desktopOnly && <span className="web-desktop-only web-row-note">{`${capitalize(DESKTOP_ONLY_COMPONENTS[component.id])}.`} <DesktopAppLink /></span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info web-row-note">Recommended by {assistantName}</span>}</span>
                         </label>
                       );
                     })}
@@ -1278,23 +1287,26 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 <progress max={busy.total || undefined} ref={(element) => { if (element && busy.total) element.value = busy.done; }} />
               </div>
             )}
-            {error && (
-              <div className="web-error-row">
-                <p className="web-error status-block" role="alert"><span className="status-symbol" aria-hidden="true">!</span> {error}</p>
-                {retryable && mainAction && <button type="button" className="button" disabled={busy !== null} onClick={asMain(mainAction)}>Try again</button>}
-                {assistantFailed && (step === "describe" || step === "details") && <button type="button" className="button" disabled={busy !== null} onClick={() => { setError(null); setStep("start"); }}>Choose another assistant</button>}
-                {/* The only way to type the details: offered once the assistant has failed. */}
-                {assistantFailed && canFillInMyself && (step === "start" || step === "describe") && <button type="button" className="button" disabled={busy !== null} onClick={fillInMyself}>Fill in myself</button>}
-                <CopyDetails error={error} step={STEP_LABELS[step]} revision={source?.revision ?? null} network={network} />
-              </div>
-            )}
+            {error && (() => {
+              const message = webErrorMessage(error);
+              const actions: BannerAction[] = [
+                ...(retryable && mainAction ? [{ label: "Try again", primary: true, disabled: busy !== null, onClick: asMain(mainAction) }] : []),
+                ...(assistantFailed && (step === "describe" || step === "details") ? [{ label: "Choose another assistant", disabled: busy !== null, onClick: () => { setError(null); setStep("start"); } }] : []),
+                // The only way to type the details: offered once the assistant has failed.
+                ...(assistantFailed && canFillInMyself && (step === "start" || step === "describe") ? [{ label: "Fill in myself", disabled: busy !== null, onClick: fillInMyself }] : []),
+              ];
+              return <Banner tone={message.tone} announce="alert" className="web-error-banner" heading={message.heading} actions={actions}
+                details={message.details ? <code className="path-text">{message.details}</code> : undefined}>
+                {message.body && <p>{message.body}</p>}
+                <p><CopyDetails error={error} step={STEP_LABELS[step]} revision={source?.revision ?? null} network={network} /></p>
+              </Banner>;
+            })()}
           </div>}
           <footer className="footer-bar">
             <span className="footer-note">
               <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
               {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}
               <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
-            <a className="external-link footer-discord" href={DISCORD.url} target="_blank" rel="noreferrer noopener">{DISCORD.label} <span aria-hidden="true">↗</span></a>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
               {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
@@ -1315,7 +1327,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   );
 }
 
-/** Optional components offered beside the chosen workflow profile. */
+/**
+ * The banner for an error the page shows. A known kind of problem gets the
+ * shared plain heading, and the web edition's own sentence stays as the body,
+ * because the desktop's advice for that kind names things a page does not have.
+ */
+export function webErrorMessage(error: string): StateMessage {
+  const described = describeStateMessage(error);
+  const tone = described.tone === "success" ? "info" : described.tone;
+  if (described.kind && described.kind !== "progress") return { tone, kind: described.kind, heading: described.heading, body: error };
+  return { ...described, tone };
+}
+
 /** "1 file", "2 files", with the number formatted for the reader. */
 export function countOf(count: number, noun: string): string {
   return `${count.toLocaleString()} ${count === 1 ? noun : `${noun}s`}`;

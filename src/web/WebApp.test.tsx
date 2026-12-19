@@ -566,7 +566,8 @@ describe("web edition", () => {
     const { client } = fakeCore({ scan: () => ({ findings: [], detected: [], descriptor: null, stats: null, issues: [] }) });
     const { container } = render(<WebApp client={client} />);
     pickFolder(container);
-    expect(await screen.findByText(/could not be read. The setup offers a new one/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /descriptor.mod could not be read/ })).toBeInTheDocument();
+    expect(screen.getByText(/The setup offers a new one/)).toBeInTheDocument();
     cleanup();
     const other = render(<WebApp client={fakeCore({ scan: () => ({ findings: [], detected: [], descriptor: null, stats: null, issues: [] }) }).client} />);
     const file = new File(["x"], "events.txt");
@@ -619,7 +620,8 @@ describe("web edition", () => {
     expect(screen.queryByText("Codex image generation")).toBeNull();
     expect(screen.queryByText(/More image providers/)).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
-    expect(screen.getByText(/A browser cannot save it there/)).toBeInTheDocument();
+    expect(screen.getByText(/credential store, which a browser cannot reach/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Get the desktop app/ }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("radio", { name: "ComfyUI on this computer" }));
     // The browser cannot install a server, so live testing offers HOI4 Live Tools as a desktop-only choice.
     expect(screen.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();

@@ -40,7 +40,8 @@
 .web-status { max-height: 45vh; overflow: auto; padding: 10px clamp(16px, 5vw, 80px); border-top: 1px solid var(--line); background: var(--canvas); }
 .web-progress { max-width: 920px; margin: 0 auto; display: grid; gap: 8px; color: var(--muted-strong); font-size: 14px; }
 .web-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
-.web-error { max-width: 920px; margin: 0 auto; justify-content: flex-start; text-align: left; font-size: 14px; }
+.web-status .banner { max-width: 920px; margin: 0 auto; }
+.web-status .banner + .banner { margin-top: 8px; }
 .web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: 12px; }
 .web-network p { margin: 8px 0; }
 .web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 11px; overflow-wrap: anywhere; }
@@ -111,8 +112,6 @@
 @media (max-width: 760px) {
   .web-compare-grid.three { grid-template-columns: 1fr; }
 }
-.web-error-row { max-width: 920px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.web-error-row .web-error { margin: 0; }
 .web-problem { display: block; color: var(--muted-strong); }
 .web-problem:empty { display: none; }
 
@@ -183,9 +182,8 @@
   .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: 12px; }
   /* A smaller error bar: the form stays in view above it. */
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }
-  .web-shell .web-error { font-size: 13px; }
-  .web-shell .web-error-row { gap: 6px 8px; }
-  .web-shell .web-error-row .button { padding: 4px 12px; font-size: 13px; }
+  .web-shell .web-status .banner { padding: 10px 12px; }
+  .web-shell .web-status .banner-actions .button { padding: 4px 12px; font-size: 13px; }
   /* A finger needs 44 px: buttons, text buttons, fields and every disclosure line. */
   .web-shell .button, .web-shell .text-button, .web-shell .web-pick { min-height: 44px; }
   .web-shell .text-button { display: inline-flex; align-items: center; }
@@ -193,4 +191,16 @@
   .web-shell summary { padding-block: 14px; }
   .web-shell .web-tag, .web-shell label.web-inline { min-height: 44px; }
   .web-shell .web-decision label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+}
+
+/* Desktop-only lines: one calm sentence and the link, in the muted text colour. */
+.web-desktop-only { margin: 0; color: var(--muted-strong); font-size: 13px; line-height: 1.5; }
+.web-desktop-only .web-desktop-link { white-space: nowrap; }
+.web-panel-text > .banner { margin-top: 4px; }
+.web-shell .rail-footer { margin-top: 12px; }
+@media (max-width: 900px) {
+  .web-shell .rail-footer { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 0; padding-top: 6px; border-top: 0; }
+}
+@media (max-width: 760px) {
+  .web-shell .rail-footer { display: none; }
 }
