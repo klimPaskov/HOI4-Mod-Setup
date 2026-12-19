@@ -83,6 +83,23 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, fields
     { id: "account-data", label: copy.data },
   ];
   const [current, setCurrent] = useState(sections[0].id);
+  const nav = useRef<HTMLElement>(null);
+  const sectionIds = sections.map((section) => section.id).join(" ");
+  // The rail follows the scroll: the current section is the last one whose heading has reached the top of the window's scroller.
+  useEffect(() => {
+    const ids = sectionIds.split(" ");
+    const onScroll = (event: Event) => {
+      const scroller = event.target instanceof Element ? event.target : document.scrollingElement;
+      if (!scroller || !nav.current || !scroller.contains(nav.current)) return;
+      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) { setCurrent(ids[ids.length - 1]); return; }
+      const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+      let next = ids[0];
+      for (const id of ids) { const heading = document.getElementById(id); if (heading && heading.getBoundingClientRect().top <= top + 96) next = id; }
+      setCurrent(next);
+    };
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  }, [sectionIds]);
 
   const jump = (id: string) => {
     setCurrent(id);
@@ -111,7 +128,7 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, fields
 
     <div className="account-settings-layout">
       {/* The left rail of the settings window. On a phone it wraps above the sections. */}
-      <nav className="account-nav" aria-label={copy.sections}>
+      <nav ref={nav} className="account-nav" aria-label={copy.sections}>
         {sections.map((section) => <a key={section.id} href={`#${section.id}`} aria-current={current === section.id ? "true" : undefined} onClick={(event) => { event.preventDefault(); jump(section.id); }}>{section.label}</a>)}
       </nav>
       <div className="account-sections">

@@ -195,3 +195,5 @@
 .account-avatar-edit svg { width: 12px; height: 12px; }
 .account-picture-menu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
 .account-profile-fields { display: grid; gap: var(--space-3, 12px); flex: 1 1 auto; min-width: 0; }
+/* The This device pill sits beside the name at its own width, never stretched across the row. */
+.account-row-text .account-pill { justify-self: start; align-self: start; width: fit-content; margin-left: 0; }
