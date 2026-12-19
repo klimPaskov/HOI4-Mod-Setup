@@ -33,6 +33,7 @@ const HEIGHT: Record<number, number> = { 1296: 859, 820: 1180, 390: 844 };
 
 const ERROR_BAR = { scopes: [".web-status", ".web-network"] };
 const heading = (page: Page, name: string) => page.getByRole("heading", { name, exact: true });
+const readyHeading = (page: Page) => page.getByRole("heading", { name: /^(Removal )?ZIP downloaded$/ });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const SLOW = { timeout: 180_000 };
 
@@ -216,7 +217,7 @@ for (const width of WIDTHS) {
       const download = page.waitForEvent("download");
       await go(a, "review", "Download ZIP");
       await download;
-      await expect(heading(page, "Ready")).toBeVisible(SLOW);
+      await expect(readyHeading(page)).toBeVisible(SLOW);
       expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Ready" });
       await a.shot("done");
       await a.controls("done");
@@ -226,7 +227,7 @@ for (const width of WIDTHS) {
       const again = page.waitForEvent("download");
       await go(a, "review", "Download ZIP");
       await again;
-      await expect(heading(page, "Ready")).toBeVisible(SLOW);
+      await expect(readyHeading(page)).toBeVisible(SLOW);
       await go(a, "done", "Prepare another mod");
       await expect(heading(page, "Start a mod project")).toBeVisible();
       await expect(page.getByRole("button", { name: /Create new mod/ })).toHaveAttribute("aria-pressed", "false");
@@ -256,7 +257,7 @@ for (const width of WIDTHS) {
       const download = page.waitForEvent("download");
       await go(a, "review", "Download ZIP");
       await download;
-      await expect(heading(page, "Ready")).toBeVisible(SLOW);
+      await expect(readyHeading(page)).toBeVisible(SLOW);
       await finish(a);
     });
 
@@ -407,7 +408,7 @@ for (const width of WIDTHS) {
       const download = page.waitForEvent("download");
       await go(a, "review", "Download ZIP");
       await download;
-      await expect(heading(page, "Ready")).toBeVisible(SLOW);
+      await expect(readyHeading(page)).toBeVisible(SLOW);
       await a.shot("done");
       await a.controls("done");
       await finish(a);
@@ -452,7 +453,7 @@ for (const width of WIDTHS) {
         const download = page.waitForEvent("download");
         await go(a, "review", "Download ZIP");
         await download;
-        await expect(heading(page, "Ready")).toBeVisible(SLOW);
+        await expect(readyHeading(page)).toBeVisible(SLOW);
         await a.shot(`done-${label.split(" ")[0].toLowerCase()}`);
         await a.controls(`done-${label.split(" ")[0].toLowerCase()}`);
       }
