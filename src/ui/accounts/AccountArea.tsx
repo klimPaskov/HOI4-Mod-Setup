@@ -16,6 +16,7 @@ import { ServerAddress } from "./ServerAddress";
 import { LinkButton } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import type { Edition } from "./device";
+import { Avatar } from "./avatar";
 import "./accounts.css";
 
 export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
@@ -106,7 +107,10 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...a
   const label = auth.status === "signed-in" && auth.account.email ? auth.account.email : "Account";
   return <>
     <button ref={opener} type="button" className={["rail-link", "account-entry", className].filter(Boolean).join(" ")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></svg>
+      {/* Signed in, the rail shows the same avatar as the account page. */}
+      {auth.status === "signed-in" && auth.account.email
+        ? <Avatar account={auth.account} size="small" />
+        : <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></svg>}
       <span>{label}</span>
     </button>
     {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>

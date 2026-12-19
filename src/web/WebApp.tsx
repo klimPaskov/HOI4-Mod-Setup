@@ -21,6 +21,7 @@ import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
 import { AccountEntry, useAccountSync, useMaybeAccountServices } from "../ui/accounts";
+import { assistantPreferences } from "../accounts/preferences";
 import { takeMailLink } from "./mail-links";
 import type { ProjectDraft } from "../accounts/client";
 import type { BannerAction } from "../ui/Banner";
@@ -186,7 +187,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const accountDraft: ProjectDraft | null = PROJECT_ID.test(identity.projectId) && folder
     ? { id: identity.projectId, name: identity.displayName.trim() || identity.projectId, mod_folder: folder.name, git_remote: null, config: {}, preferences: {} }
     : null;
-  useAccountSync({ draft: accountDraft, preferences: { assistant: assistantId } });
+  useAccountSync({ draft: accountDraft, preferences: assistantPreferences(assistantId) });
   const assistantProvider = BROWSER_PROVIDERS.find((item) => item.id === assistantId) ?? BROWSER_PROVIDERS[0];
   const [assistantModel, setAssistantModel] = useState(BROWSER_PROVIDERS[0].defaultModel);
   const [assistantEffort, setAssistantEffort] = useState(BROWSER_PROVIDERS[0].defaultEffort);

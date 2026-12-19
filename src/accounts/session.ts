@@ -4,7 +4,7 @@
 // browser's IndexedDB, as the source cache does, because the lint rule forbids
 // localStorage writes.
 
-import { AccountsClient, type Account, type ApiError, type ApiResult, type SignInResult } from "./client";
+import { AccountsClient, type Account, type ApiError, type ApiResult, type ProfileChange, type SignInResult } from "./client";
 import { ServerConfig } from "./config";
 import { isTauriRuntime } from "../lib/tauri";
 
@@ -198,6 +198,14 @@ export class AccountController {
     const me = await this.client.me();
     if (me.ok) this.set({ status: "signed-in", account: me.value });
     else if (me.error.kind === "unauthenticated") await this.forget();
+  }
+
+  /** Saves a profile change and shows the account the server returns. */
+  async updateProfile(change: ProfileChange): Promise<ApiResult<Account>> {
+    const result = await this.client.updateProfile(change);
+    if (result.ok) this.set({ status: "signed-in", account: result.value });
+    else await this.noteError(result.error);
+    return result;
   }
 
   /** Call after any request that can return 401 so an ended session shows as signed out. */

@@ -96,6 +96,33 @@ describe("accounts client", () => {
   });
 });
 
+describe("profile", () => {
+  it("sends only the fields given with PATCH and returns the account", async () => {
+    const changed = { id: "a", email: "a@b.c", email_verified: true, display_name: "Ana", avatar_color: "teal" };
+    const { calls, fetchImpl } = fake(200, { account: changed });
+    const client = new AccountsClient({ config, getToken: () => "tok", fetchImpl });
+    expect(await client.updateProfile({ display_name: "Ana" })).toEqual({ ok: true, value: changed });
+    expect(calls[0].url).toBe("https://accounts.example.test/api/v1/account/profile");
+    expect(calls[0].init.method).toBe("PATCH");
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ display_name: "Ana" });
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+    await client.updateProfile({ avatar_color: null });
+    expect(JSON.parse(calls[1].init.body as string)).toEqual({ avatar_color: null });
+  });
+
+  it("names the refused field from affected_ids", async () => {
+    const { fetchImpl } = fake(400, { error: { code: "invalid_input", message: "Use 80 characters or fewer.", affected_ids: { field: "display_name" } } });
+    const result = await new AccountsClient({ config, getToken: () => "tok", fetchImpl }).updateProfile({ display_name: "x".repeat(81) });
+    expect(result).toEqual({ ok: false, error: { kind: "server", status: 400, code: "invalid_input", message: "Use 80 characters or fewer.", field: "display_name" } });
+  });
+
+  it("reports a 404 while the profile route is not live", async () => {
+    const { fetchImpl } = fake(404, { error: { code: "not_found", message: "Not found." } });
+    const result = await new AccountsClient({ config, getToken: () => "tok", fetchImpl }).updateProfile({ avatar_color: "red" });
+    expect(result).toMatchObject({ ok: false, error: { status: 404 } });
+  });
+});
+
 describe("server address", () => {
   it("normalizes and lets settings override the build default", () => {
     expect(normalizeServerUrl("https://x.example.test/api/v1/")).toBe("https://x.example.test");
