@@ -197,4 +197,36 @@ describe("sync engine", () => {
     await engine.sync();
     expect(refused).toBe(1);
   });
+  it("adopts the server's version when a second device holds the same settings", async () => {
+    const { engine, server } = await setup();
+    server.prefs = { preferences: { theme: "dark", lang: "en" }, version: 1 };
+    // Never synced, same content, keys in another order.
+    await engine.adoptLocal([], { lang: "en", theme: "dark" });
+    await engine.sync();
+    expect(engine.status().kind).toBe("synced");
+    expect(engine.preferencesConflict()).toBeNull();
+    expect(server.prefs.version).toBe(1);
+  });
+
+  it("never reports a conflict for a project with equal content", async () => {
+    const { engine, server } = await setup();
+    server.projects.set("p1", record(draft("p1", "same"), 3));
+    await engine.adoptLocal([draft("p1", "same")]);
+    await engine.sync();
+    expect(engine.conflicts()).toEqual([]);
+    expect(engine.status().kind).toBe("synced");
+    expect(server.puts).toEqual([]);
+    // A later change goes out on the adopted version.
+    await engine.setProject(draft("p1", "changed"));
+    expect(server.projects.get("p1")).toMatchObject({ name: "changed", version: 4 });
+  });
+
+  it("settles a refused write whose content already matches the server", async () => {
+    const { engine, server } = await setup();
+    await engine.setPreferences({ v: 1 });
+    server.prefs = { preferences: { v: 2 }, version: 7 };
+    await engine.setPreferences({ v: 2 });
+    expect(engine.status().kind).not.toBe("conflict");
+    expect(server.prefs.version).toBe(7);
+  });
 });

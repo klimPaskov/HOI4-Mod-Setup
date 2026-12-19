@@ -75,6 +75,24 @@ function draftOf(project: SyncProject): ProjectDraft {
   return { id: project.id, name: project.name, mod_folder: project.mod_folder, git_remote: project.git_remote, config: project.config, preferences: project.preferences };
 }
 
+/** JSON with object keys sorted, so equal content compares equal whatever the key order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
+/** Equal content is never a conflict: two devices that hold the same values agree. */
+export function sameContent(a: unknown, b: unknown): boolean {
+  return canonical(a) === canonical(b);
+}
+
+function sameDraft(local: ProjectDraft, remote: SyncProject): boolean {
+  return sameContent({ ...local, git_remote: local.git_remote ?? null }, { ...draftOf(remote), git_remote: remote.git_remote ?? null });
+}
+
 export class SyncEngine {
   private snapshot: SyncSnapshot = emptySnapshot();
   private loaded = false;
@@ -236,6 +254,9 @@ export class SyncEngine {
         this.snapshot.projects[remote.id] = { draft: draftOf(remote), baseVersion: remote.version, dirty: false, deleted: false };
       } else if (!local.dirty) {
         if (remote.version !== local.baseVersion) this.snapshot.projects[remote.id] = { draft: draftOf(remote), baseVersion: remote.version, dirty: false, deleted: false };
+      } else if (remote.version !== local.baseVersion && sameDraft(local.draft, remote) && !local.deleted) {
+        this.snapshot.projects[remote.id] = { draft: draftOf(remote), baseVersion: remote.version, dirty: false, deleted: false };
+        delete this.snapshot.conflicts[remote.id];
       } else if (remote.version !== local.baseVersion) {
         this.snapshot.conflicts[remote.id] = { local: local.draft, remote };
         if (local.deleted) this.snapshot.projects[remote.id] = { ...local, deleted: false };
@@ -256,7 +277,12 @@ export class SyncEngine {
     if (!local.dirty) {
       if (remote.version !== local.baseVersion) this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: false };
     } else if (remote.version !== local.baseVersion) {
-      this.snapshot.preferencesConflict = { local: local.value, remote };
+      if (sameContent(local.value, remote.preferences)) {
+        this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: false };
+        this.snapshot.preferencesConflict = null;
+      } else {
+        this.snapshot.preferencesConflict = { local: local.value, remote };
+      }
     }
     this.snapshot.lastSyncedAt = this.now().toISOString();
     return true;
@@ -291,6 +317,9 @@ export class SyncEngine {
       if (result.ok) {
         const now = this.snapshot.preferences;
         this.snapshot.preferences = { value: now.value, baseVersion: result.value.version, dirty: now.value !== sent };
+      } else if (result.error.kind === "conflict" && isPreferences(result.error.current) && sameContent(sent, result.error.current.preferences)) {
+        const now = this.snapshot.preferences;
+        this.snapshot.preferences = { value: now.value, baseVersion: result.error.current.version, dirty: now.value !== sent };
       } else if (result.error.kind === "conflict" && isPreferences(result.error.current)) {
         this.snapshot.preferencesConflict = { local: sent, remote: result.error.current };
       } else {
@@ -304,6 +333,11 @@ export class SyncEngine {
 
   private keepBoth(id: string, state: LocalProjectState, current: unknown) {
     if (!isProject(current)) { this.lastError = "A project changed on another device and could not be compared."; return; }
+    if (!state.deleted && sameDraft(state.draft, current)) {
+      const now = this.snapshot.projects[id];
+      this.snapshot.projects[id] = { draft: now?.draft ?? state.draft, baseVersion: current.version, dirty: now ? now.draft !== state.draft : false, deleted: false };
+      return;
+    }
     this.snapshot.conflicts[id] = { local: state.draft, remote: current };
     if (state.deleted) this.snapshot.projects[id] = { ...state, deleted: false };
   }
