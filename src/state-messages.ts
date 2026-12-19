@@ -115,7 +115,7 @@ function describe(message: string, context: StateMessageContext): StateMessage {
   }
   if (/download|could not (?:be )?(?:fetched|fetch)|could not resolve the source|network error|timed out|source (?:is )?unavailable|installation plan is unavailable|plan is unavailable|HTTP \d{3}/i.test(text)) {
     const { first, rest } = firstSentence(safe);
-    return { tone: "error", kind: "download", heading: /plan is unavailable/i.test(text) ? "The changes could not be prepared" : "The setup files could not be downloaded", body: [capitalise(rest || first), "Check your internet connection, then choose Try again. Nothing was changed."].filter((part, index, all) => part && all.indexOf(part) === index).join(" "), details: details ?? text };
+    return { tone: "error", kind: "download", heading: /plan is unavailable/i.test(text) ? "The changes could not be prepared" : "The setup files could not be downloaded", body: /plan is unavailable/i.test(text) ? [capitalise(rest || first), "Choose Try again. Nothing was changed."].filter(Boolean).join(" ") : "Check your internet connection, then choose Try again. Nothing was changed.", details: details ?? text };
   }
   if (/^(?:Preparing|Running|Checking|Scan results are ready|Review returned|Review and confirm|Confirm the|Run .* and confirm)/i.test(text)) {
     const { first, rest } = firstSentence(safe);

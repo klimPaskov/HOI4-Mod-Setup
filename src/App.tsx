@@ -451,7 +451,7 @@ export const screenCopy: Record<ScreenId, { title: string; supporting?: string; 
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
   environments: { title: "Coding environments", supporting: "Tick the coding clients you use, then choose how they make mod artwork." },
   "live-testing": { title: "Live testing", supporting: "Choose how your coding clients can test the running game." },
-  "image-generation": { title: "Image generation", supporting: "Choose how your coding clients can create or edit mod artwork." },
+  "image-generation": { title: "Image generation", supporting: "Let your coding client draw portraits, flags and other mod art." },
   components: { ...SCREEN_COPY.components },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
   mesh: { title: "3D models workflow", supporting: "A Meshy key is optional. Tripo models need none.", status: { label: "Key optional", tone: "info" } },
@@ -2266,7 +2266,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
     <footer className="footer-bar">
       <span className="footer-note" role="status">{note}</span>
       <div className="footer-actions">
-        {screen === "dry-run" && (!state.plan || unresolvedConflicts) && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
+        {screen === "dry-run" && (!state.plan || unresolvedConflicts) && banner?.kind !== "download" && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
         {showBack && <button className="button secondary" onClick={onBack}>Back</button>}
         {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => void closeApp()}>Close</button>}
         {primaryLabel && <button className="button primary" onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
@@ -2384,7 +2384,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     return "Online actions always ask for separate approval.";
   }
   if (screen === "dry-run") {
-    if (!state.plan) return "Prepare the changes before installation.";
+    if (!state.plan) return state.transactionError ? "" : "Prepare the changes before installation.";
     if (state.plan.conflicts.some((conflict) => !conflict.selected)) return "Resolve blocking conflicts before installation.";
     const missing = missingSetupRequirements(state);
     // Install refuses before any change while Node.js is missing or unsupported, so Repair cannot finish it later.
@@ -2403,7 +2403,14 @@ function footerNote(screen: ScreenId, state: WizardState): string {
   if (screen === "ready") return state.maintenanceResult || state.removalSummary ? "Changes saved." : "Readiness checks saved.";
   if (screen === "update") return manageReviewReady(state) ? "Files you changed are never overwritten without asking." : maintenanceTaskOf(state) === "pick" ? "Choose a task." : "Files you changed are never overwritten without asking.";
   if (screen === "conflict") return state.plan?.conflicts.some((conflict) => !conflict.selected) ? "Choose what to do with each changed file to continue." : "Preview the result of your choice.";
-  if (screen === "recovery") return state.transaction ? "Your original files stay in the backup until recovery finishes." : "";
+  if (screen === "recovery") {
+    if (!state.transaction) return "";
+    const recovery = state.transaction.recovery;
+    // A disabled primary always says why.
+    if (!recovery.resume_allowed && !recovery.rollback_allowed && !recovery.discard_staging_allowed) return "Setup cannot undo or continue this attempt by itself. Copy the diagnostics and ask on Discord.";
+    if (!recoveryChoiceAllowed(state)) return "That option is not available for this attempt. Choose another one above.";
+    return "Your original files stay in the backup until recovery finishes.";
+  }
   return state.draftSaved ? "Draft saved locally." : "";
 }
 
@@ -4072,9 +4079,10 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
       {!catalog && <p className="muted image-loading" role="status">{loadMessage}</p>}
       {catalog && imagegen && legacyIds.length === 0 && <label className="image-install">
         <span className="image-install-copy">
-          <strong>Install hoi4-imagegen</strong>
-          <small>{imagegen.description}</small>
+          <strong>Let the AI make mod pictures</strong>
+          <small>{imagegen.description} <span className="image-install-tool">Install hoi4-imagegen</span></small>
         </span>
+        <span className={`switch-state ${usingImagegen ? "on" : ""}`} aria-hidden="true">{usingImagegen ? "On" : "Off"}</span>
         <input className="switch" type="checkbox" name="image-generation" checked={usingImagegen} disabled={!compatible(imagegen)} onChange={(event) => chooseImagegen(event.target.checked)} />
       </label>}
       {catalog && imagegen && legacyIds.length === 0 && (usingImagegen
@@ -4085,7 +4093,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
         </ul>
         : <p className="muted image-off">No image tool is installed. You add artwork yourself.</p>)}
       {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <details className="image-backend-details" open={Boolean(backend && !backend.default)}>
-        <summary><span>Use another backend</span>{backend && <small className="image-backend-current">Now: {backend.display_name}</small>}</summary>
+        <summary><span>Use another picture service</span>{backend && <small className="image-backend-current">Now: {backend.display_name}</small>}</summary>
         <div className="image-backend-panel">
           <span className="visually-hidden" id="image-backend-label">Generate with</span>
           <div className="image-backend-grid" role="radiogroup" aria-labelledby="image-backend-label">{backends.map((option) => <div className="image-backend-option" key={option.id}>
@@ -5567,7 +5575,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
   if (task === "parts") {
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
   }
-  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => onStartMaintenance("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more"><button type="button" className="text-button" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="text-button" onClick={() => onStartMaintenance("remove")}>Remove components</button></div></fieldset>;
+  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => onStartMaintenance("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => onStartMaintenance("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">Remove components</button></div></fieldset>;
 }
 
 export function Conflict({ state, update, onChoice }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onChoice: (choice: ConflictChoice) => void | Promise<void> }) {
@@ -5576,7 +5584,7 @@ export function Conflict({ state, update, onChoice }: { state: WizardState; upda
   const unresolvedConflict = conflicts.find((candidate) => !candidate.selected);
   const conflict = unresolvedConflict ?? conflicts[0];
   const allConflictsResolved = conflicts.length > 0 && !unresolvedConflict;
-  const choices = (conflict?.options ?? []).filter((choice): choice is ConflictChoice => ["keep", "replace", "merge", "rename", "skip"].includes(choice));
+  const offered = (conflict?.options ?? []).filter((choice): choice is ConflictChoice => ["keep", "replace", "merge", "rename", "skip"].includes(choice));
   const operation = conflict && state.plan?.operations.find((candidate) => candidate.destination === conflict.path);
   const [preview, setPreview] = useState<ConflictPreview>();
   const [previewMessage, setPreviewMessage] = useState<string>();
@@ -5619,13 +5627,24 @@ export function Conflict({ state, update, onChoice }: { state: WizardState; upda
   const localText = content(preview?.local, preview?.local_sha256 ?? operation?.local_sha256, preview ? "No current content is present." : previewFailed ? "Preview unavailable." : "Loading preview…");
   const incomingText = content(preview?.incoming, preview?.incoming_sha256, preview ? "No new text preview is available." : previewFailed ? "Preview unavailable." : "Loading preview…");
   const actionMessage = allConflictsResolved
-    ? "All conflicts are resolved. You can review or change an earlier choice below."
+    ? "All conflicts are resolved. Choose another option below to change this file."
     : conflict
       ? `Choose what to do with ${conflict.path}. Any merged result is checked before it is saved.`
       : "All conflicts are resolved.";
   const selectedChoice = conflict?.selected ?? state.conflictChoice;
-  return <div className="stack"><div className="diff-grid"><DiffPane title="Original" badge={preview?.base ? "Previously installed" : "Reference"} text={`${conflict?.path ?? "No conflict selected"}\n\n${baseText}`} tone="neutral" /><DiffPane title="Current" badge={operation?.local_state === "modified" ? "Your changes" : preview?.local != null || operation?.local_sha256 ? "Current file" : "Not present"} text={`${conflict?.path ?? "No conflict selected"}\n\n${localText}`} tone="minus" /><DiffPane title="New" badge={preview?.kind ? "Available update" : "Incoming file"} text={`${conflict?.path ?? "No conflict selected"}\n\n${incomingText}`} tone="plus" /></div>{previewMessage && <p className="muted" role="status">{previewMessage}</p>}{choosing && <p className="muted" role="status">Saving your choice and checking the result…</p>}<section className="panel conflict-actions"><p className="muted" role={allConflictsResolved ? "status" : undefined}>{actionMessage}</p><div className="button-row">{choices.map((choice) => <button type="button" key={choice} className={`button ${selectedChoice === choice ? "primary" : "secondary"}`} aria-pressed={selectedChoice === choice} disabled={choosing} onClick={() => { update({ conflictChoice: choice }); setChoosing(true); void Promise.resolve(onChoice(choice)).finally(() => setChoosing(false)); }}>{choice === "keep" ? "Keep current" : choice === "replace" ? "Use new" : choice === "merge" ? "Merge" : choice === "rename" ? "Keep both" : "Skip"}</button>)}</div></section></div>;
+  // Keep current and Keep both need a current file; they are not offered when there is none.
+  const currentMissing = Boolean(preview && preview.local == null && !preview.local_sha256 && !operation?.local_sha256);
+  const choices = offered.filter((choice) => !(currentMissing && (choice === "keep" || choice === "rename")));
+  return <div className="stack"><div className="diff-grid"><DiffPane title="Original" badge={preview?.base ? "Previously installed" : "Reference"} text={`${conflict?.path ?? "No conflict selected"}\n\n${baseText}`} tone="neutral" /><DiffPane title="Current" badge={operation?.local_state === "modified" ? "Your changes" : preview?.local != null || operation?.local_sha256 ? "Current file" : "Not present"} text={`${conflict?.path ?? "No conflict selected"}\n\n${localText}`} tone="minus" /><DiffPane title="New" badge={preview?.kind ? "Available update" : "Incoming file"} text={`${conflict?.path ?? "No conflict selected"}\n\n${incomingText}`} tone="plus" /></div><section className="panel conflict-actions">{previewMessage && <p className="muted" role="status">{previewMessage}</p>}{choosing && <p className="muted" role="status">Saving your choice and checking the result…</p>}<p className="muted" role={allConflictsResolved ? "status" : undefined}>{actionMessage}</p><div className="conflict-choice-group" role="group" aria-label="What to do with this file">{choices.map((choice) => <button type="button" key={choice} title={CONFLICT_CHOICE_HINTS[choice]} className={`conflict-choice ${selectedChoice === choice ? "selected" : ""}`} aria-pressed={selectedChoice === choice} disabled={choosing} onClick={() => { update({ conflictChoice: choice }); setChoosing(true); void Promise.resolve(onChoice(choice)).finally(() => setChoosing(false)); }}>{choice === "keep" ? "Keep current" : choice === "replace" ? "Use new" : choice === "merge" ? "Merge" : choice === "rename" ? "Keep both" : "Skip"}<small aria-hidden="true">{CONFLICT_CHOICE_HINTS[choice]}</small></button>)}</div></section></div>;
 }
+
+const CONFLICT_CHOICE_HINTS: Record<ConflictChoice, string> = {
+  keep: "Leave your file as it is",
+  replace: "Use the new file from the kit",
+  merge: "Combine both, checked before saving",
+  rename: "Save the new file beside yours",
+  skip: "Change nothing for now",
+};
 
 export function recoveryProgress(journal: TransactionJournal | null | undefined) {
   if (!journal) return undefined;

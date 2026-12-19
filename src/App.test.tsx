@@ -282,7 +282,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(install).toBeChecked();
     expect(screen.queryByRole("radio", { name: /^None, I make art myself/ })).toBeNull();
     // Nothing else needs choosing: the default backend is the ChatGPT sign-in and the rest sit in a disclosure.
-    const disclosure = screen.getByText("Use another backend").closest("details")!;
+    const disclosure = screen.getByText("Use another picture service").closest("details")!;
     expect(disclosure).not.toHaveAttribute("open");
     const backends = within(disclosure).getAllByRole("radio");
     expect(backends.map((radio) => radio.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "gemini", "fal", "comfyui"]);
@@ -294,7 +294,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByLabelText("Gemini API key")).toBeNull();
     fireEvent.click(install);
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
-    expect(screen.queryByText("Use another backend")).toBeNull();
+    expect(screen.queryByText("Use another picture service")).toBeNull();
   });
 
   it("selects the hoi4-imagegen component with the checkbox and leaves no image component behind for none", () => {
@@ -310,7 +310,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
     expect(screen.getByLabelText("selected image components")).not.toHaveTextContent("imagegen");
-    expect(screen.queryByText("Use another backend")).toBeNull();
+    expect(screen.queryByText("Use another picture service")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("selected image components")).toHaveTextContent("imagegen.hoi4_imagegen");
   });
@@ -2135,9 +2135,9 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     render(<Conflict state={state} update={vi.fn()} onChoice={vi.fn()} />);
 
-    expect(screen.getByText(/All conflicts are resolved\. You can review or change an earlier choice below\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Keep current" })).toHaveClass("primary");
-    expect(screen.getByRole("button", { name: "Use new" })).toHaveClass("secondary");
+    expect(screen.getByText(/All conflicts are resolved\. Choose another option below to change this file\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep current" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Use new" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("shows correlated scan stage, path, counters, and cancellation", () => {

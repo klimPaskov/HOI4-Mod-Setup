@@ -991,3 +991,21 @@ summary.button::-webkit-details-marker { display: none; }
 .scan-percent.stopped { color: var(--red); }
 .scan-cancel { margin-top: var(--space-4); }
 .client-card input:disabled:checked { opacity: 1; accent-color: var(--blue); cursor: not-allowed; }
+
+/* Conflict choices: one segmented group; the chosen option is marked, not styled as the page's primary. */
+.conflict-actions { display: grid; gap: var(--space-3); }
+.conflict-actions > p { margin: 0; }
+.conflict-choice-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); }
+.conflict-choice { display: grid; gap: 2px; min-height: 56px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: #0d1422; color: var(--text); font-size: var(--text-body); font-weight: 600; text-align: left; }
+.conflict-choice small { color: var(--muted-strong); font-size: var(--text-caption); font-weight: 400; }
+.conflict-choice:hover { border-color: #4a6290; }
+.conflict-choice.selected { border-color: var(--blue); background: rgba(61, 95, 216, .18); box-shadow: inset 0 0 0 1px var(--blue); }
+.conflict-choice.selected::before { content: "Chosen"; justify-self: start; padding: 0 6px; border-radius: 999px; background: var(--blue); color: var(--on-accent); font-size: var(--text-caption); font-weight: 700; }
+.conflict-choice:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.conflict-choice:disabled { opacity: .6; cursor: progress; }
+.button.secondary.danger { border-color: rgba(231, 121, 135, .55); color: var(--red); }
+.button.secondary.danger:hover { background: rgba(231, 121, 135, .12); }
+.maintenance-more { justify-content: flex-start; margin-top: var(--space-2); }
+.image-install-tool { display: block; margin-top: 2px; color: var(--muted); }
+.switch-state { align-self: center; margin-left: auto; color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.switch-state.on { color: var(--green); }
