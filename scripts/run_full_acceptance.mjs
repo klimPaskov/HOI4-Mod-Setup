@@ -1557,6 +1557,16 @@ async function assertManualStart(which, label, permissions, project, where) {
   assert.equal(platform === "windows" ? resolve(folder).toLowerCase() : resolve(folder), platform === "windows" ? resolve(project).toLowerCase() : resolve(project), `${where}: the mod folder shown`);
   assert.ok(shown.copy, `${where}: no Copy command button`);
 }
+// The switch is saved through the app, and Setup 1.0.0 showed the new state only once the save returned. Wait for
+// the saved state instead of reading it right after the click (it raced on Windows: "did not become checked" while
+// the screen already said On).
+async function setCommandPermissions(on) {
+  if ((await session.isChecked("checkbox", /^Command permissions/)) !== on) {
+    const element = await session.element("checkbox", /^Command permissions/);
+    await session.run("arguments[0].click();", element);
+  }
+  await session.waitUntil(async () => (await session.isChecked("checkbox", /^Command permissions/)) === on, 30_000, `Command permissions ${on ? "on" : "off"}`);
+}
 async function oneClickMod({ name, project, launcher, primary, additional, label }) {
   const logPath = join(workRoot, "standin-runs.jsonl");
   await createNew({ name, project, launcher });
@@ -1586,14 +1596,14 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   assert.ok(!(await session.text()).includes("Open the official install page"), "a found client is sent to the install page");
   // Command permissions: off in the Agent settings, then the action again, then on.
   await session.clickText("Agent settings");
-  await session.check("checkbox", /^Command permissions/, false);
+  await setCommandPermissions(false);
   await session.waitUntil(async () => (await session.text()).includes("The agent asks before it runs commands in this mod."), 30_000, "the off-state sentence");
   const off = Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false);
   assert.equal(off.length, 1, "switching Command permissions off did not persist one per-mod record");
   const offMessage = await pressStart(new RegExp(`^Open in ${label}`), "ready");
   assert.match(offMessage, notVerifiedPattern(label), `unexpected start result with command permissions off: ${offMessage}`);
   await assertManualStart("ready", label, false, project, "Ready screen, command permissions off");
-  await session.check("checkbox", /^Command permissions/, true);
+  await setCommandPermissions(true);
   await session.waitUntil(async () => (await session.text()).includes(sentence), 30_000, "the on-state sentence");
   assert.equal(Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false).length, 0, "switching Command permissions back on left the off record");
   step("command permissions off then on persisted per mod, and the shown command followed the switch");
