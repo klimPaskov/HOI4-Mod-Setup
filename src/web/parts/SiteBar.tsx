@@ -11,8 +11,8 @@ export function webEmbedded(): boolean {
 
 /** The site's own pages. Paths are on the same host as this page. */
 export const SITE_LINKS = [
-  { label: "Get started", href: "/#get-started" },
-  { label: "Downloads", href: "/downloads.html" },
+  { label: "Get started", href: "/get-started" },
+  { label: "Downloads", href: "/downloads" },
   { label: "Docs", href: "https://docs.hoi4factory.app" },
 ] as const;
 
