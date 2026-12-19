@@ -385,6 +385,19 @@ async function completedJournal(previousIds, kind = "installation") {
     return false;
   }, 20 * 60_000, "transaction completion");
 }
+// The rows under Readiness details on the Ready screen, opened if needed, or "" when the screen has none.
+async function readinessDetails() {
+  const opened = await session.run(`
+    const details = [...document.querySelectorAll("details")].find((item) => item.querySelector("summary")?.innerText.trim() === "Readiness details");
+    if (!details) return false;
+    details.open = true;
+    return true;`);
+  if (!opened) return "";
+  return session.waitUntil(() => session.run(`
+    const details = [...document.querySelectorAll("details")].find((item) => item.querySelector("summary")?.innerText.trim() === "Readiness details");
+    const rows = [...(details?.querySelectorAll(".manifest-details > div") ?? [])].map((row) => row.innerText.replace(/\\s*\\n\\s*/g, " | ").trim());
+    return rows.length ? rows.join("\\n") : false;`), 60_000, "Readiness details rows");
+}
 // `needsReview`: the install completes, but the Ready screen must say the mod needs review (a tools install left
 // for Repair). Its core readiness in the transaction report is still checked.
 async function applyAndReady(maintenance = false, { needsReview = false } = {}) {
@@ -397,7 +410,13 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
   await at("Project ready");
-  await session.waitUntil(async () => (needsReview ? /\bneeds review\b/ : /\bis ready\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading");
+  await session.waitUntil(async () => (needsReview ? /\bneeds review\b/ : /\bis ready\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
+    .catch(async (error) => {
+      // An unexpected "needs review": open Readiness details and keep what they say, so the failure names its cause.
+      const details = await readinessDetails().catch((detailError) => `HARNESS: Readiness details could not be read: ${detailError.message}`);
+      if (details) result.readinessDetails = details;
+      throw new Error(`${error.message}${details ? `; Readiness details: ${details.slice(0, 1500)}` : ""}`);
+    });
   const readiness = JSON.parse(await readFile(join(await journalRoot(), journal.transaction_id, "readiness-report.json"), "utf8"));
   result.readinessChecks = readiness.checks.map((check) => ({ id: check.id, status: check.status, blocking: check.blocking, message: String(check.message ?? "").slice(0, 200) }));
   assert.equal(readiness.core_ready, true, `core readiness: ${JSON.stringify(result.readinessChecks.filter((check) => check.status !== "pass"))}`);
@@ -562,11 +581,17 @@ async function scenarioRepeat() {
     step(`repair ${round} changed no file, no .mcp.json or .codex/config.toml byte, and nothing in the lock but its time and transaction fields`, { files: state.files.size });
   }
   if (process.env.E2E_REPEAT_CODEX !== "0") await assertMcpWorks(project);
-  // An update on Latest over the repaired project must also leave it as it is.
+  // An update over the repaired project must also leave it as it is. Latest is resolved when the update runs, and
+  // the kit's main can move during the run (kit PR 315 merged mid-run in 50485151093), so the update targets the
+  // commit the project was installed from.
+  const installedRevision = (await lockOf(project)).source?.revision;
+  assert.match(String(installedRevision), /^[0-9a-f]{40}$/, "HARNESS: the lock names no installed source revision");
   await stopApp(); await launch();
   await importExisting(project, { expectExisting: true });
   await session.click("button", "Repair or add workflows"); await at("Update and repair");
   await maintenanceTask("Update everything");
+  await session.selectOption("Target version", "pinned_commit");
+  await session.fill("Commit", installedRevision);
   await reanalyse();
   await session.click("button", /^Check for updates/);
   assert.equal(await waitForReview(true), undefined);
@@ -580,8 +605,11 @@ async function scenarioRepeat() {
   const dropAnalysis = (value) => Array.isArray(value) ? value.map(dropAnalysis) : value && typeof value === "object"
     ? Object.fromEntries(Object.entries(value).filter(([key]) => !/^analysis_|^(evidence|input|output)_sha256$/.test(key)).map(([key, inner]) => [key, dropAnalysis(inner)])) : value;
   const withoutAnalysis = (state) => ({ ...state, lock: JSON.stringify(dropAnalysis(JSON.parse(state.lock)), null, 1) });
-  assertSameState("Check for updates after two repairs", withoutAnalysis(installed), withoutAnalysis(await projectState(project)));
-  step("Check for updates after two repairs changed nothing");
+  assert.equal(lockAfterUpdate.source?.revision, installedRevision, "the pinned update did not stay on the installed revision");
+  // The target the user picked (Latest or a pinned commit) is recorded as the source mode and requested ref.
+  const withoutTarget = (state) => { const lock = JSON.parse(state.lock); if (lock.source) { delete lock.source.mode; delete lock.source.requested_ref; delete lock.source.release; } return { ...state, lock: JSON.stringify(lock, null, 1) }; };
+  assertSameState("Check for updates after two repairs", withoutTarget(withoutAnalysis(installed)), withoutTarget(withoutAnalysis(await projectState(project))));
+  step("Check for updates to the installed revision after two repairs changed nothing", { revision: installedRevision });
 }
 // B4 before a release is published: the updater runs the new installer over the old install, so do exactly that.
 async function installDeb(path) {
@@ -1687,12 +1715,6 @@ async function scenarioPython() {
     const details = await session.waitUntil(async () => { const text = await session.text(); return /Install Python from python\.org, then choose Repair/.test(text) && text; }, 60_000, "the Python and Repair hint in Readiness details");
     step("with no Python the install completed, Ready needs review with the tools blocked and says to install Python and choose Repair", { mcp, hint: details.slice(details.indexOf("Python for HOI4 Agent Tools is missing"), details.indexOf("Python for HOI4 Agent Tools is missing") + 200) });
     assert.ok(existsSync(join(project, ".hoi4-mod-setup", "install.lock.json")), "the install did not write its lock");
-    const development = result.readinessChecks.find((check) => check.id === "tools.development");
-    assert.ok(development, `HARNESS OR PRODUCT: the readiness report has no tools.development row: ${JSON.stringify(result.readinessChecks.map((check) => check.id))}`);
-    assert.equal(development.status, "warn", `tools.development is ${development.status}`);
-    assert.equal(development.blocking, false);
-    assert.match(development.message, /Python 3\.9 or newer was not found/);
-    step("with no Python the install completed and tools.development is a non-blocking warning naming the missing Python", development);
   } finally { await restore(); }
   // (b) The runner's supported Python.
   appOverrides = {};
@@ -1709,9 +1731,10 @@ async function scenarioPython() {
   assert.ok(Number(major) === 3 && Number(minor) >= 9 && Number(minor) <= 13, `HARNESS: the found Python is ${stdout.trim()}, outside 3.9 to 3.13`);
   step("the Found row names a supported Python", { version: stdout.trim() });
   await applyAndReady();
-  const ready = result.readinessChecks.find((check) => check.id === "tools.development");
-  assert.ok(ready, "HARNESS OR PRODUCT: the readiness report has no tools.development row");
-  assert.equal(ready.status, "pass", `tools.development is ${ready.status}: ${ready.message}`);
+  // The product reports Python through the HOI4 Agent Tools row (there is no separate development tools row).
+  const ready = result.readinessChecks.find((check) => check.id === "mcp.hoi4");
+  assert.ok(ready, "HARNESS OR PRODUCT: the readiness report has no mcp.hoi4 row");
+  assert.equal(ready.status, "pass", `mcp.hoi4 is ${ready.status}: ${ready.message}`);
   await assertMcpWorks(projectB);
 }
 
