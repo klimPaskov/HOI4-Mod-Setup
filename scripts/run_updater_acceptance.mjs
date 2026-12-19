@@ -123,10 +123,20 @@ async function windows() {
       if (!found) throw new Error(`open pages: ${pages.map((candidate) => candidate.url()).join(", ") || "none"}`);
       return found;
     }, 60_000, "page");
+    // The released app installs within seconds and then exits, so a poll can miss its short-lived titlebar text.
+    // An observer inside the page records every text the update status shows, from the moment the page is found.
+    await page.evaluate(() => {
+      const record = () => { const text = document.querySelector(".app-update")?.textContent?.trim(); if (text) (window.__updateTexts ??= new Set()).add(text); };
+      record();
+      new MutationObserver(record).observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+    }).catch(() => {});
     // Watch the titlebar status until the app exits for the install.
     await waitUntil(async () => {
       if (!profileBefore && await page.locator("#screen-title").count().catch(() => 0)) profileBefore = await profileInventory();
+      try { for (const text of await page.evaluate(() => [...(window.__updateTexts ?? [])])) seen.add(text); } catch { /* the page is closing */ }
       try { const text = await page.locator(".app-update").innerText({ timeout: 1000 }); if (text.trim()) seen.add(text.trim()); } catch { /* the page is closing */ }
+      // From 1.0.0 the app offers "Update now" and "Later" and installs nothing on its own: choose Update now.
+      await page.getByRole("button", { name: "Update now" }).click({ timeout: 1000 }).catch(() => {});
       if (app.exitCode !== null) return true;
       if ([...seen].some((text) => /Update failed/.test(text))) throw new Error(`the update failed: ${[...seen].join(" | ")}`);
       return false;

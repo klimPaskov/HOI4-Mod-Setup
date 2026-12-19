@@ -368,6 +368,8 @@ async function waitForReview(maintenance, { conflicts = "fail" } = {}) {
     const note = await footerText();
     if (/nothing was changed|could not be|unavailable/i.test(note) && !/preparing/i.test(note)) { refusal = note; return true; }
     if (/\bis missing\b.*Check again/i.test(note) && await session.isEnabled("button", "Check again").catch(() => false)) { refusal = `blocked: ${note}`; return true; }
+    // Since 1.0 the footer names the blocking tool: "Install Node.js for HOI4 Agent Tools to continue, or go Back ...".
+    if (/^Install .+ to continue/i.test(note.trim()) && await session.isEnabled("button", "Check again").catch(() => false)) { refusal = `blocked: ${note}`; return true; }
     return false;
   }, 15 * 60_000, "reviewed plan"));
   await record(maintenance ? "maintenance-review" : "dry-run");
@@ -1081,7 +1083,7 @@ async function scenarioNode() {
     // Since 1.0 the review keeps Start installation off while Node.js is missing or unsupported, and says so.
     assert.equal(await session.isEnabled("button", "Start installation"), false, "Start installation stays disabled with only Node.js 20");
     const message = await footerText();
-    assert.match(message, /Node\.js for HOI4 Agent Tools is missing\. Install it and choose Check again/, `unexpected review hint: ${message}`);
+    assert.match(message, /^Install Node\.js for HOI4 Agent Tools to continue, or go Back and turn off HOI4 Agent Tools\./, `unexpected review hint: ${message}`);
     assert.ok(!existsSync(project), "the blocked review created the project folder");
     await record("node-unsupported-refused");
     step("Install with only Node.js 20 refused before any change", { message: message.slice(0, 600) });
@@ -1584,7 +1586,7 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   assert.equal(await waitForReview(false), undefined);
   await applyAndReady();
   const head = (await git(project, ["rev-parse", "HEAD"])).trim();
-  assert.match(await session.text(), new RegExp(`${label}: Found on this computer`), `${label} is not reported as found on the Ready screen`);
+  assert.match(await session.text(), new RegExp(`${label}: found on this computer\\.`), `${label} is not reported as found on the Ready screen`);
   const sentence = "The agent runs commands on this computer without asking each time.";
   assert.ok((await session.text()).includes(sentence), "the command-permissions sentence is missing while the switch is on");
   step(`${label} shown as found on this computer on the Ready screen`);
@@ -1711,7 +1713,7 @@ async function scenarioPython() {
     step("review screen with no Python", missing);
     assert.equal(missing.status, "Missing");
     assert.match(missing.text, /Python 3\.9 or newer was not found/);
-    assert.match(await footerText(), /Python for HOI4 Agent Tools is missing\. You can install now and finish it later with Repair\./);
+    assert.match(await footerText(), /You can install now and add the missing tool later with Repair\./);
     assert.equal(await session.isEnabled("button", "Start installation"), true, "a missing Python blocks Start installation, which the product says it does not");
     // The install keeps its files on Windows and Linux alike. HOI4 Agent Tools could not be installed, so the Ready
     // screen says the mod needs review, the MCP row is blocked and Readiness details say to install Python and Repair.
