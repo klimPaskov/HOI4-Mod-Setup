@@ -2136,11 +2136,10 @@ export function stepLabel(state: WizardState): string {
 
 function PhaseRail({ state }: { state: WizardState }) {
   const { manage, items, active } = navigationSteps(state);
-  // The completion screen has its own community row, so the rail repeats neither link there.
-  const completion = state.screen === "ready" && !manage;
   return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} footer={<>
-    {!completion && <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>}
-    {!completion && <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>}
+    {/* The same footer on every screen, so the links and the divider never move. */}
+    <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
+    <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <AccountEntry saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: { aiProvider: state.aiProvider } })} />
     <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_ONLINE_URL} onClick={(event) => {
       if (!isTauriRuntime()) return;
@@ -2394,7 +2393,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     const active = state.transaction?.stages.find((stage) => stage.status === "active");
     return active && INSTALL_CHECK_PROGRESS[active.id] ? `${installStageLabel(active.id)}…` : "Installing selected files…";
   }
-  if (screen === "ready") return state.maintenanceResult || state.removalSummary ? "Changes saved." : "Readiness checks saved.";
+  if (screen === "ready") return state.maintenanceResult || state.removalSummary ? "Changes saved." : "You can close Setup now. Your mod stays in its folder.";
   if (screen === "update") return manageReviewReady(state) ? "Files you changed are never overwritten without asking." : maintenanceTaskOf(state) === "pick" ? "Choose a task." : "Files you changed are never overwritten without asking.";
   if (screen === "conflict") return state.plan?.conflicts.some((conflict) => !conflict.selected) ? "Choose what to do with each changed file to continue." : "Preview the result of your choice.";
   if (screen === "recovery") {
@@ -4898,9 +4897,12 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     }
   };
   // On the last screen the mod folder has its own card; on Manage the command block names the folder too.
-  // A client Setup cannot verify gets one plain sentence instead of the long backend message.
-  const reason = result?.problem === "not_verified" ? `Setup can only start ${label} installed from ${environment === "claude_code" ? "claude.com" : "its official installer"}.` : message || undefined;
-  const manual = result?.fix === "manual" && result.command ? { command: result.command, folder: announce === "message" && result.folder ? displayPath(result.folder) : undefined, reason, copyFolder: announce === "opened" && result.folder ? displayPath(result.folder) : undefined } : undefined;
+  // A client Setup cannot verify: what happened and what to do, in plain words, and one command that goes
+  // to the mod folder first, so a beginner can paste it into any new terminal.
+  const unverified = result?.problem === "not_verified";
+  const reason = unverified ? `${label} is on this computer, but Setup cannot confirm it came from ${environment === "claude_code" ? "claude.com" : "the official installer"}, so it will not start it for you. Open a terminal and run this command:` : message || undefined;
+  const command = result?.command && unverified && result.folder ? folderCommand(displayPath(result.folder), result.command) : result?.command;
+  const manual = result?.fix === "manual" && command ? { command, folder: announce === "message" && result?.folder ? displayPath(result.folder) : undefined, reason } : undefined;
   const isManual = Boolean(manual);
   useEffect(() => { onManualChange?.(isManual); }, [isManual, onManualChange]);
   return <AgentLaunch
@@ -4909,6 +4911,8 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     pending={pending}
     opened={Boolean(result?.opened && !result.problem)}
     disabledReason={disabledReason}
+    // On the last screen the hero line already says to open the mod, so the help line says what happens next.
+    description={announce === "opened" ? `${label} starts in its own window, already in your mod folder.` : undefined}
     // With a manual command, the reason sits above it, since it tells the person to run the command.
     statusMessage={manual ? undefined : message}
     manual={manual}
@@ -4921,6 +4925,13 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     onPermissionsChange={(enabled) => void toggle(enabled)}
     features={showFeatures ? features : undefined}
   />;
+}
+
+/** A command that enters the mod folder first: PowerShell on Windows, a POSIX shell elsewhere. */
+export function folderCommand(folder: string, command: string): string {
+  // Windows forbids a double quote in a folder name, and on other systems it is escaped.
+  const quoted = folder.replace(/"/g, '\\"');
+  return /Windows/i.test(navigator.userAgent) ? `cd "${quoted}"; ${command}` : `cd "${quoted}" && ${command}`;
 }
 
 /** The fix that goes with a start problem: the official install page, a command to run by hand, or the repair. */
