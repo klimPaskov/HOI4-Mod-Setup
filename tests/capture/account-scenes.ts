@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 // is put in the browser's own storage first, exactly where the app keeps it.
 // No server and no network.
 
-export type AccountKind = "signed-out" | "signed-in" | "conflict" | "offline";
+export type AccountKind = "signed-out" | "signed-in" | "unverified" | "conflict" | "offline";
 
 export interface AccountScene {
   id: string;
@@ -16,6 +16,8 @@ export interface AccountScene {
   /** Fields to fill in the dialog, by label, then the button to press. */
   fill?: Record<string, string>;
   submit?: string;
+  /** A heading in the dialog to scroll to the top before the shot, for sections below the first screen. */
+  scrollTo?: string;
   /** The text the capture expects to see before it shoots. */
   expect: string | RegExp;
 }
@@ -36,6 +38,12 @@ export const accountScenes: AccountScene[] = [
   // The project the open screen edits is queued too, so the count is 1 or more.
   { id: "account-sync-offline", kind: "offline", expect: /Offline\. \d+ (change waits|changes wait) to be sent\./ },
   { id: "account-sync-conflicts", kind: "conflict", links: ["Review"], expect: "Changed on two devices" },
+  // Added after the r10 review. They come last so a01 to a11 keep their numbers.
+  { id: "account-reset-code-entry", kind: "signed-out", links: ["Forgot your password?", "I already have a reset code from the email"], expect: "Code from the email" },
+  { id: "account-unverified", kind: "unverified", expect: "Not verified yet." },
+  { id: "account-devices", kind: "signed-in", scrollTo: "Signed-in devices", expect: "Signed-in devices" },
+  // Changes are still queued (offline) when the person signs out: the shot shows what the dialog says next.
+  { id: "account-sign-out-queued", kind: "offline", submit: "Sign out", expect: "Sign in to keep your project settings" },
 ];
 
 const SERVER = "https://api.hoi4factory.app";
@@ -51,7 +59,7 @@ function snapshot(kind: AccountKind) {
     base.conflicts[local.id] = { local, remote };
   } else if (kind === "offline") {
     base.projects[local.id] = { draft: local, baseVersion: 3, dirty: true, deleted: false };
-  } else if (kind === "signed-in") {
+  } else if (kind === "signed-in" || kind === "unverified") {
     base.projects[remote.id] = { draft: { ...local, name: remote.name }, baseVersion: 3, dirty: false, deleted: false };
   }
   return base;
@@ -72,7 +80,8 @@ export async function stubAccountServer(page: Page, kind: AccountKind): Promise<
       return reply({ account: { ...account, email, email_verified: false }, session_token: "capture-new", verification_email_sent: true });
     }
     if (path === "/auth/password-reset/request") return route.fulfill({ status: 204, headers: CORS });
-    if (path === "/auth/me") return kind === "signed-out" ? reply({ error: { code: "unauthenticated", message: "Sign in first." } }, 401) : reply({ account });
+    if (path === "/auth/signout") return route.fulfill({ status: 204, headers: CORS });
+    if (path === "/auth/me") return kind === "signed-out" ? reply({ error: { code: "unauthenticated", message: "Sign in first." } }, 401) : reply({ account: kind === "unverified" ? { ...account, email_verified: false } : account });
     if (path === "/account/sessions") return reply({ sessions: [
       { id: "s1", created_at: "2026-12-01T08:00:00Z", last_seen_at: "2026-12-19T09:30:00Z", user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", current: true },
       { id: "s2", created_at: "2026-11-20T18:00:00Z", last_seen_at: "2026-12-17T21:05:00Z", user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", current: false },
@@ -116,5 +125,10 @@ export async function openAccount(page: Page, scene: AccountScene): Promise<void
   for (const link of scene.links ?? []) await dialog.getByRole("button", { name: link, exact: true }).first().click();
   for (const [label, value] of Object.entries(scene.fill ?? {})) await dialog.getByLabel(label, { exact: true }).fill(value);
   if (scene.submit) await dialog.getByRole("button", { name: scene.submit, exact: true }).click();
+  if (scene.scrollTo) {
+    const heading = dialog.getByRole("heading", { name: scene.scrollTo, exact: true });
+    await expect(heading).toBeVisible({ timeout: 15_000 });
+    await heading.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  }
   await expect(dialog.getByText(scene.expect).first()).toBeVisible({ timeout: 15_000 });
 }
