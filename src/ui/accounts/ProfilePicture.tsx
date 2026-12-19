@@ -1,8 +1,8 @@
-// The profile picture: choose an image, crop it to a square with a zoom and a
-// position, and the client resizes it to PICTURE_SIZE pixels (webp, or
-// png where the browser cannot write webp) before it is sent. The initials on
-// the avatar colour stay the fallback. Every control is a native input, so the
-// keyboard reaches all of it.
+// The profile picture, changed on the avatar itself: the avatar opens Upload
+// (or Replace) and Remove. A chosen image is cropped to a square with a zoom
+// and a position, then resized to PICTURE_SIZE pixels (webp, or png where the
+// browser writes no webp) before it is sent. One plain initial is the fallback.
+// Every control is a native button or slider, so the keyboard reaches all of it.
 
 import { useEffect, useId, useRef, useState } from "react";
 import { PICTURE_LIMIT, PICTURE_SIZE } from "../../accounts/client";
@@ -10,6 +10,7 @@ import type { Account, ApiError } from "../../accounts/client";
 import { useAccountServices } from "./AccountsContext";
 import { AccountMessage, describeError } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
+import { Avatar } from "./avatar";
 
 export interface Crop { zoom: number; x: number; y: number }
 
@@ -96,16 +97,27 @@ export function ProfilePicture({ account, offline, reasonId, onSaved }: { accoun
     await save(picture);
   };
   const waits = offline || busy;
+  const hasPicture = account.picture_version != null;
+  const [menu, setMenu] = useState(false);
+  const avatarButton = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu's first action takes the focus when it opens, and Escape closes it back onto the avatar.
+  useEffect(() => { if (menu) menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); }, [menu]);
+  const closeMenu = () => { setMenu(false); avatarButton.current?.focus(); };
 
   return <div className="account-picture">
-    <span className="field-label" id={`${id}-label`}>{copy.picture}</span>
-    {!image && <div className="button-row account-actions">
-      <input ref={input} id={`${id}-file`} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" tabIndex={-1} onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ""; }} />
-      <button type="button" className="button secondary" disabled={waits} aria-describedby={offline ? reasonId : `${id}-hint`} onClick={() => input.current?.click()}>{account.picture_version != null ? copy.pictureChange : copy.pictureChoose}</button>
-      {account.picture_version != null && <button type="button" className="button secondary" disabled={waits} aria-describedby={offline ? reasonId : undefined} onClick={() => void save(null)}>{copy.pictureRemove}</button>}
+    <input ref={input} className="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif" tabIndex={-1} aria-hidden="true" onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ""; }} />
+    {/* The avatar itself is the picture control. */}
+    <button ref={avatarButton} type="button" className="account-avatar-button" aria-label={hasPicture ? copy.pictureChange : copy.pictureChoose} aria-expanded={menu} aria-controls={`${id}-menu`}
+      disabled={waits || image !== null} aria-describedby={offline ? reasonId : undefined} onClick={() => setMenu((open) => !open)}>
+      <Avatar account={account} />
+      <span className="account-avatar-edit" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg></span>
+    </button>
+    {menu && <div ref={menuRef} id={`${id}-menu`} className="account-picture-menu" role="group" aria-label={copy.picture} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); closeMenu(); } }}>
+      <button type="button" className="button secondary" onClick={() => { setMenu(false); input.current?.click(); }}>{hasPicture ? copy.pictureReplace : copy.pictureUpload}</button>
+      {hasPicture && <button type="button" className="account-link" onClick={() => { setMenu(false); void save(null); }}>{copy.pictureRemove}</button>}
     </div>}
-    {!image && <span id={`${id}-hint`} className="muted">{copy.pictureHint}</span>}
-    {image && <div ref={editor} className="account-crop" role="group" aria-labelledby={`${id}-label`}>
+    {image && <div ref={editor} className="account-crop" role="group" aria-label={copy.pictureCrop}>
       <canvas ref={preview} className="account-crop-preview" width={160} height={160} role="img" aria-label={copy.picturePreview} />
       <div className="account-crop-controls">
         <label className="field-label" htmlFor={`${id}-zoom`}>{copy.pictureZoom}</label>
@@ -118,7 +130,7 @@ export function ProfilePicture({ account, offline, reasonId, onSaved }: { accoun
         </> : null}
         <div className="button-row account-actions">
           <button type="button" className="button secondary" disabled={waits} aria-describedby={offline ? reasonId : undefined} onClick={() => void use()}>{busy ? copy.pictureSaving : copy.pictureUse}</button>
-          <button type="button" className="button secondary" disabled={busy} onClick={() => setImage(null)}>{copy.cancel}</button>
+          <button type="button" className="button secondary" disabled={busy} onClick={() => { setImage(null); avatarButton.current?.focus(); }}>{copy.cancel}</button>
         </div>
       </div>
     </div>}

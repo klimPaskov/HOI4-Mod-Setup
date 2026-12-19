@@ -17,23 +17,22 @@ A Settings window with a left rail. Sections in this order:
 |---|---|---|---|
 | Profile | yes | yes | yes |
 | Setup defaults | yes | yes | yes (read and edit, same keys) |
-| This computer | yes | no, one line that the desktop app asks for it | no, the same line |
-| This mod | yes, for the open project | no | no |
+| This computer | yes, with the open mod's setting under it | no | no |
 | Security | yes | yes | yes |
 | Your data | yes | yes | yes |
 
-Every field shows its save state (Saving, Saved, Saved here and syncs when you are back online, or the problem). The last change can be undone. Offline, every action that needs the server is disabled and says "Needs a connection." Signed out, the window is not offered and every install screen works exactly as today.
+Every control earns its place: nothing decorative and nothing shown twice. Every field shows its save state (Saving, Saved, Saved here and syncs when you are back online, or the problem). The last change can be undone. Offline, every action that needs the server is disabled and says "Needs a connection." Signed out, the window is not offered and every install screen works exactly as today.
 
 ## Profile
 
 | Field | Label | API field | Help line | Status |
 |---|---|---|---|---|
 | Display name | Display name | `display_name` (PATCH /account/profile) | Up to 80 characters. Leave it empty to use the first part of your email address. | built |
-| Avatar colour | Avatar colour | `avatar_color`, one of red, orange, amber, green, teal, blue, indigo, purple, pink, slate, or null for Automatic | Automatic picks a colour from your account, the same on every device. | built |
-| Profile picture | Profile picture | `picture_version` (read), PUT, GET and DELETE /account/picture | A square picture. Without one, your initials on your colour show. Buttons: Choose a picture (Change picture), Remove picture. Crop: Zoom, Left and right, Up and down, Use this picture. | built |
+| Profile picture | Profile picture | `picture_version` (read), PUT, GET and DELETE /account/picture | Changed on the avatar itself. The avatar is a button (Add a profile picture, or Change profile picture) that opens Upload a picture (Replace picture) and a small Remove picture. Crop: Zoom, Left and right, Up and down, Use this picture. | built |
 | Email address | Email address | `email`, `email_verified` | Pill: Verified or Not verified. | built |
 | Verification | Check your inbox for the verification link. | POST /auth/resend-verification | Button: Send the link again. 429 says: Too many emails in a short time. Wait a few minutes and try again. | built |
-| Member since | Member since (date) | `created_at` | none | built |
+
+There is no avatar colour choice. Clients ignore `avatar_color` and never send it. The avatar is the picture, or one plain initial in one neutral colour from the app's tokens, the same for every account.
 
 ### Profile picture: the API (accounts 0.3.0)
 
@@ -41,9 +40,9 @@ Every field shows its save state (Saving, Saved, Saved here and syncs when you a
 - 415 `unsupported_picture` and 413 (over 64 KiB) carry `affected_ids.field = "picture"` and a message, shown as it is. 429 after 10 quick uploads, shown as "Too many pictures in a short time. Wait a few minutes and try again."
 - `GET /api/v1/account/picture?v=N` is for the owner only. The client fetches it as a blob with the Bearer token and shows an object URL, fetched once per N (`AccountController.pictureUrl`). 404 means none.
 - `DELETE /api/v1/account/picture` answers 204.
-- The account object has `picture_version`. Null means the colour avatar with initials.
+- The account object has `picture_version`. Null means the plain avatar: one initial on the app's neutral colour.
 - Until the route is live (404 or 405), the field says "Profile pictures are not available yet. Try again later." and keeps its controls.
-- Where the avatar shows (the rail entry, the profile, the site header), the picture replaces the initials. The colour circle with initials stays the fallback when `picture_version` is null or the image fails to load.
+- Where the avatar shows (the rail entry, the profile, the site header), the picture replaces the initials. One neutral initial stays the fallback when `picture_version` is null or the image fails to load.
 - Undo of a picture change reads the earlier version back and sends it again, or removes the picture when there was none.
 
 ## Setup defaults
@@ -62,31 +61,24 @@ Each install screen pre-selects the account's value and stays changeable with no
 | `agent_permissions` | Command permissions | `ask_each_time`, `run_without_asking` | Whether the agent asks before it runs commands in a mod. | planned, proposed value (the flow keeps a true or false switch) |
 | `components` | Components | A list of component ids from the source manifest, the ticked default | The parts ticked when you start a new mod. | planned |
 | `workflows` | Workflows | A list of `workflow.*` component ids, for example `workflow.live_testing`, `workflow.super_events` | The workflows ticked when you start a new mod. | planned |
-| `git_mode` | Git | `initialize`, `preserve`, `skip` (the flow's own ids. `preserve` keeps an existing repository and its remote) | How Setup prepares Git in a new mod. | planned |
+| `git_mode` | Git | `initialize`, `preserve`, `skip` (the flow's own ids. `preserve` keeps an existing repository and its remote) | How Setup prepares Git in a new mod. | built on desktop: the flow on another device pre-selects `initialize` or `skip` for a new mod (`src/setup-defaults.test.tsx`) |
 | `imagegen_route` | Image generation | `chatgpt`, `runpod`, `own_comfyui` | Where hoi4-imagegen makes pictures. | planned, `own_comfyui` to confirm against the flow's id |
 | `portraits_route` | Portraits | `disabled`, `local`, `runpod` (the flow's `PortraitProviderId`) | Off, ComfyUI on this computer, or RunPod. | planned |
-| `models_3d_route` | 3D models | `mcp`, `website` (the flow's `TripoRoute`), `meshy` | Tripo's MCP server, the Tripo website, or Meshy. | planned, `meshy` is a proposed value |
+| `models_3d_route` | 3D models | `mcp`, `website` (the flow's `TripoRoute`), `meshy` | Tripo's MCP server, the Tripo website, or Meshy. | built on desktop for `mcp` and `website` (`src/setup-defaults.test.tsx`), `meshy` is a proposed value |
 | `mod_folder` | Mod folder | `auto`, `ask` | Use the suggested folder, or ask each time. | planned, proposed value |
 
 Legacy key: `aiProvider` is read once as `assistant` and never written (`src/accounts/preferences.ts`).
 
 Suggestion for the site: the site's Settings list is empty today (`window.HF_PREFS` is not set), so it says "No settings to change here yet." It should list the keys above with the labels above. Unknown keys are kept on save, as the site already does.
 
-## This computer (desktop app only)
+## This computer (desktop app only, one section)
 
 | Field | Label | Where it is stored | Help line | Status |
 |---|---|---|---|---|
-| Usage sharing | Help improve these tools | This computer, through the existing usage commands (`usageDataStatus`, `usageDataConsent`) | The same sentence as the Workflows box says what is sent and what never is. | planned |
+| Usage sharing | Help improve these tools | This computer, through the existing usage commands (`usageDataStatus`, `usageDataConsent`) | The same switch and sentence as the Workflows box. | built |
+| This mod: fault reports | Report tool faults | The open mod, through the existing fault-report setting | When a tool fails at something that should work, your agent files an issue on that tool's page. | built |
 
-The web edition and the site show one line instead: "Usage sharing and fault reports are not account settings. The desktop app and the tools ask for them on each computer."
-
-## This mod (desktop app, the open project)
-
-| Field | Label | Where it is stored | Help line | Status |
-|---|---|---|---|---|
-| Fault reports | Report tool faults | The open mod, through the existing fault-report command | When a tool fails at something that should work, your agent files an issue on that tool's page. | planned |
-
-Shown only when a project is open. Otherwise the section says which mod it would apply to and how to open one.
+The mod's setting sits under a small "This mod" heading in the same section. With no mod open it says so with one Go to Manage button. The web edition and the site do not show the section, because neither setting belongs to the account.
 
 ## Security
 

@@ -53,7 +53,7 @@ export const accountScenes: AccountScene[] = [
   { id: "account-sign-out-queued", kind: "offline", submit: /^Sign out .*, this device$/, expect: "Sign in to keep your project settings" },
   // The account page's four sections, the website's order and wording (src/ui/accounts/ACCOUNT-FIELDS.md),
   // each signed in and offline. The capture runs every scene at the window size and at 390 px as well.
-  { id: "account-section-profile", kind: "signed-in", scrollTo: "Profile", expect: "Member since" },
+  { id: "account-section-profile", kind: "signed-in", scrollTo: "Profile", expect: "Display name" },
   { id: "account-section-settings", kind: "signed-in", scrollTo: "Setup defaults", expect: "Setup assistant" },
   { id: "account-section-security", kind: "signed-in", scrollTo: "Security", expect: "Sign out everywhere" },
   { id: "account-section-data", kind: "signed-in", scrollTo: "Your data", expect: "Synced projects" },
@@ -63,16 +63,16 @@ export const accountScenes: AccountScene[] = [
   { id: "account-section-data-offline", kind: "offline", scrollTo: "Your data", expect: "Offline. This list is this computer's copy." },
   // The settings window's other states: a saved default with Undo, the picture's crop editor, and the desktop-only sections.
   { id: "account-default-saved-undo", kind: "signed-in", choose: { "Setup assistant": "claude" }, scrollTo: "Setup defaults", expect: "Undo" },
+  { id: "account-picture-menu", kind: "signed-in", links: ["Add a profile picture"], expect: "Upload a picture" },
   { id: "account-picture-crop", kind: "signed-in", picture: true, expect: "Use this picture" },
   { id: "account-section-computer", kind: "signed-in", desktopOnly: true, scrollTo: "This computer", expect: "This computer" },
-  { id: "account-section-mod", kind: "signed-in", desktopOnly: true, scrollTo: "This mod", expect: "Open a mod in Manage to change the settings of that mod." },
 ];
 
 /** An 8 by 6 PNG with a colour gradient, enough for the crop editor's preview and its sliders. */
 const PICTURE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAaklEQVR4nAXBIQEAIBADQOJQgxqrsQboaTRmBo2epsHX4a51vIEAlzjCNlagwmydbzDgJY+4zRWqOFvXGwp0qSNta0Uqzdb9hgNf+sjbXrHKs/W8kSCXOcp2VqLKbL3eqKAu66i2a6VUNT/qkFNxFCr5IQAAAABJRU5ErkJggg==", "base64");
 
 const SERVER = "https://api.hoi4factory.app";
-const account = { id: "acc-1", email: "modder@example.com", email_verified: true, display_name: "Modder", avatar_color: "teal", has_password: true, created_at: "2026-11-02T10:00:00Z" };
+const account = { id: "acc-1", email: "modder@example.com", email_verified: true, display_name: "Modder", has_password: true, created_at: "2026-11-02T10:00:00Z" };
 const remote = { id: "atlantis_rising", name: "Atlantis Rising", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["mcp.hoi4_agent_tools", "wiki.snapshot", "core.agents", "core.skills", "runtime.agent_sync"] }, preferences: {}, version: 3, updated_at: "2026-12-18T09:12:00Z" };
 const local = { id: "atlantis_rising", name: "Atlantis Rising (laptop)", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["mcp.hoi4_agent_tools"] }, preferences: {} };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, PUT, DELETE" };

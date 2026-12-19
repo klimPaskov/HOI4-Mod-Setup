@@ -51,15 +51,15 @@ describe("Account page sections", () => {
     fireEvent.click(nav.getByRole("link", { name: "Security" }));
     expect(screen.getByRole("heading", { name: "Security" })).toHaveFocus();
     expect(nav.getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "true");
-    expect(screen.getByText("Member since November 2, 2026")).toBeInTheDocument();
     expect(screen.getByText("Verified")).toBeInTheDocument();
   });
 
-  it("the desktop app adds This computer and This mod, and shows what the host gives them", async () => {
+  it("the desktop app adds one This computer section, with the open mod's settings in it", async () => {
     const open = vi.fn();
     await mount(() => undefined, <Account edition="desktop" onOpenManage={open} thisComputer={<p>usage switch</p>} />);
     const headings = (await screen.findAllByRole("heading", { level: 2 })).map((heading) => heading.textContent);
-    expect(headings).toEqual(["Profile", "Setup defaults", "This computer", "This mod", "Security", "Your data"]);
+    expect(headings).toEqual(["Profile", "Setup defaults", "This computer", "Security", "Your data"]);
+    expect(screen.getByRole("heading", { level: 3, name: "This mod" })).toBeInTheDocument();
     expect(screen.getByText("usage switch")).toBeInTheDocument();
     // No mod is open in Manage: the section says so and offers the way there.
     expect(screen.getByText("Open a mod in Manage to change the settings of that mod.")).toBeInTheDocument();
@@ -141,10 +141,10 @@ describe("Account page sections", () => {
 
 describe("rail Account entry", () => {
   it("shows the avatar and the display name, with the email address on hover", async () => {
-    await mount(() => undefined, <AccountEntry />, { ...base, avatar_color: "teal" });
+    await mount(() => undefined, <AccountEntry />);
     const entry = await screen.findByRole("button", { name: "Mira Stone" });
     expect(entry).toHaveAttribute("title", base.email);
-    expect(entry.querySelector(".account-avatar")).toHaveAttribute("data-color", "teal");
+    expect(entry.querySelector(".account-avatar")).toHaveTextContent(/^M$/);
   });
 
   it("shows the first part of the email address when no display name is set", async () => {
@@ -186,9 +186,14 @@ describe("profile picture", () => {
 
   it("says plainly when the picture route is not live yet, and keeps the controls", async () => {
     const { controller } = await mount((url) => url.endsWith("/account/picture") ? json(404, { error: { code: "not_found", message: "Not found." } }) : undefined, <Account />);
-    await screen.findByRole("button", { name: "Choose a picture" });
+    await screen.findByRole("button", { name: "Add a profile picture" });
     const result = await controller.setPicture(new Blob(["x"], { type: "image/png" }));
     expect(result.ok).toBe(false);
-    expect(screen.getByRole("button", { name: "Choose a picture" })).toBeEnabled();
+    cleanup();
+    await mount((url) => url.includes("/account/picture") ? json(404, { error: { code: "not_found", message: "Not found." } }) : undefined, <Account />, { ...base, picture_version: 2 });
+    fireEvent.click(await screen.findByRole("button", { name: "Change profile picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    expect(await screen.findByText("Profile pictures are not available yet. Try again later.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change profile picture" })).toBeEnabled();
   });
 });

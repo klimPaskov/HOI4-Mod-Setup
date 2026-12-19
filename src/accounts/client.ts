@@ -8,10 +8,8 @@ export interface Account {
   email: string;
   email_verified: boolean;
   display_name?: string | null;
-  /** The profile picture's version, or null (or absent) for the initials on the avatar colour. GET /account/picture?v=N. */
+  /** The profile picture's version, or null (or absent) for the plain initial. GET /account/picture?v=N. */
   picture_version?: number | null;
-  /** A colour name, or null (or absent from an older server) for one derived from the id. */
-  avatar_color?: string | null;
   github_linked?: boolean;
   /** False for an account that signs in with GitHub only. Absent from an older server: treat as true. */
   has_password?: boolean;
@@ -74,8 +72,6 @@ export interface ApiError {
 export interface ProfileChange {
   /** At most 80 characters. Empty goes back to the address's local part. */
   display_name?: string;
-  /** A colour name, or null for the colour derived from the account id. */
-  avatar_color?: string | null;
 }
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: ApiError };
@@ -170,7 +166,6 @@ export class AccountsClient {
   updateProfile(change: ProfileChange): Promise<ApiResult<Account>> {
     const body: Record<string, unknown> = {};
     if (change.display_name !== undefined) body.display_name = change.display_name;
-    if (change.avatar_color !== undefined) body.avatar_color = change.avatar_color;
     return this.call("PATCH", "/account/profile", body, (json) => (json as { account: Account }).account);
   }
   /** Saves the profile picture as its raw bytes: a square the client already resized (PICTURE_SIZE, webp or png). Answers the new version. */

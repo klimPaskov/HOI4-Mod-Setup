@@ -98,7 +98,7 @@ describe("accounts client", () => {
 
 describe("profile", () => {
   it("sends only the fields given with PATCH and returns the account", async () => {
-    const changed = { id: "a", email: "a@b.c", email_verified: true, display_name: "Ana", avatar_color: "teal" };
+    const changed = { id: "a", email: "a@b.c", email_verified: true, display_name: "Ana" };
     const { calls, fetchImpl } = fake(200, { account: changed });
     const client = new AccountsClient({ config, getToken: () => "tok", fetchImpl });
     expect(await client.updateProfile({ display_name: "Ana" })).toEqual({ ok: true, value: changed });
@@ -106,8 +106,6 @@ describe("profile", () => {
     expect(calls[0].init.method).toBe("PATCH");
     expect(JSON.parse(calls[0].init.body as string)).toEqual({ display_name: "Ana" });
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
-    await client.updateProfile({ avatar_color: null });
-    expect(JSON.parse(calls[1].init.body as string)).toEqual({ avatar_color: null });
   });
 
   it("names the refused field from affected_ids", async () => {
@@ -118,7 +116,7 @@ describe("profile", () => {
 
   it("reports a 404 while the profile route is not live", async () => {
     const { fetchImpl } = fake(404, { error: { code: "not_found", message: "Not found." } });
-    const result = await new AccountsClient({ config, getToken: () => "tok", fetchImpl }).updateProfile({ avatar_color: "red" });
+    const result = await new AccountsClient({ config, getToken: () => "tok", fetchImpl }).updateProfile({ display_name: "Ana" });
     expect(result).toMatchObject({ ok: false, error: { status: 404 } });
   });
 });

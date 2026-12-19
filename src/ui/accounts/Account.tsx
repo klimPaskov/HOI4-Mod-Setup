@@ -78,7 +78,7 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, fields
   const sections = [
     { id: "account-profile", label: copy.profile },
     { id: "account-settings", label: copy.settings },
-    ...(desktop ? [{ id: "account-computer", label: copy.thisComputer }, { id: "account-mod", label: copy.thisMod }] : []),
+    ...(desktop ? [{ id: "account-computer", label: copy.thisComputer }] : []),
     { id: "account-security", label: copy.security },
     { id: "account-data", label: copy.data },
   ];
@@ -117,17 +117,15 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, fields
       <div className="account-sections">
         <Profile account={account} offline={offline} onChanged={setLast} />
         <SetupDefaults edition={edition} fields={fields} onChanged={setLast} />
+        {/* One section for what does not sync: this computer's usage sharing, and the open mod's fault reports. */}
         {desktop && <section className="panel form-panel" aria-labelledby="account-computer">
           <h2 className="panel-title" id="account-computer" tabIndex={-1}>{copy.thisComputer}</h2>
-          <p className="muted">{copy.thisComputerSupporting}</p>
           {thisComputer ?? <p className="muted">{copy.desktopOnly}</p>}
-        </section>}
-        {desktop && <section className="panel form-panel" aria-labelledby="account-mod">
-          <h2 className="panel-title" id="account-mod" tabIndex={-1}>{copy.thisMod}</h2>
-          {thisMod ?? <>
-            <p className="muted">{copy.noModOpen}</p>
-            {onOpenManage && <div className="button-row account-actions"><button type="button" className="button secondary" onClick={onOpenManage}>{copy.openManage}</button></div>}
-          </>}
+          <h3 className="account-subtitle">{copy.thisMod}</h3>
+          {thisMod ?? <div className="account-verify">
+            <span className="muted">{copy.noModOpen}</span>
+            {onOpenManage && <button type="button" className="button secondary" onClick={onOpenManage}>{copy.openManage}</button>}
+          </div>}
         </section>}
         <Security account={account} edition={edition} offline={offline} refresh={`${syncedAt}-${reload}`} onUnreachable={setUnreachable} onSignedOut={onSignedOut} />
         <YourData account={account} offline={offline} refresh={`${syncedAt}-${reload}`} saveExport={saveExport} onDeleted={async () => { await controller.forget(); await sync.reset(); onSignedOut?.(); }} />
