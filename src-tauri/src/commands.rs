@@ -1067,9 +1067,6 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            crate::account_session::account_secret_store,
-            crate::account_session::account_secret_read,
-            crate::account_session::account_secret_clear,
             app_info,
             detect_coding_environments,
             app_update_check,

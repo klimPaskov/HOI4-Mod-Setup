@@ -9,6 +9,3 @@ createRoot(document.getElementById("root")!).render(
     <WebApp />
   </StrictMode>,
 );
-
-// Test mount, drop when the real account mount merges (accounts acceptance only).
-if (import.meta.env.VITE_HOI4_ACCOUNTS_ACCEPTANCE === "1") void import("../accounts/acceptance-mount").then((module) => module.mountAccountsForAcceptance());
