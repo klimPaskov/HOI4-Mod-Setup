@@ -70,7 +70,7 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, assist
 
   const jump = (id: string) => {
     const heading = document.getElementById(id);
-    heading?.scrollIntoView({ block: "start" });
+    heading?.scrollIntoView?.({ block: "start" });
     heading?.focus({ preventScroll: true });
   };
 
@@ -296,7 +296,7 @@ function YourData({ account, offline, refresh, saveExport, onDeleted }: { accoun
       // Offline, the list is this computer's copy of the synced projects.
       else if (result.error.kind === "network") setProjects({ kind: "local", projects: sync.projects() });
       else { await controller.noteError(result.error); if (live) setProjects({ kind: "error" }); }
-    });
+    }, () => { if (live) setProjects({ kind: "error" }); });
     return () => { live = false; };
   }, [controller, sync, refresh]);
 

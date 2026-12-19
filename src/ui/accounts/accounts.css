@@ -118,7 +118,7 @@
 /* Profile: the avatar circle with initials, the display name with Edit, and the colour swatches. */
 .account-avatar { display: inline-grid; flex: none; place-items: center; border-radius: 50%; font-weight: 700; line-height: 1; letter-spacing: .02em; user-select: none; }
 .account-avatar.large { width: 56px; height: 56px; font-size: 20px; }
-.account-avatar.small { width: 20px; height: 20px; font-size: 9px; }
+.account-avatar.small { width: 24px; height: 24px; font-size: 12px; }
 .account-profile-head { display: flex; align-items: flex-start; gap: var(--space-4, 16px); }
 .account-name { display: grid; gap: 2px; min-width: 0; }
 .account-name-label { color: var(--muted, #8a98ad); font-size: var(--text-caption, 12px); }
@@ -141,5 +141,34 @@
 .account-swatch:has(input:focus-visible) { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
 .account-colors-hint { font-size: var(--text-caption, 12px); }
 /* The rail's Account entry carries the small avatar in place of the person icon. */
-.rail-link.account-entry .account-avatar.small { width: 20px; height: 20px; max-width: none; overflow: visible; }
+.rail-link.account-entry .account-avatar.small { width: 24px; height: 24px; max-width: none; overflow: visible; }
 @media (max-width: 640px) { .account-profile-head { flex-direction: column; } }
+/* The account page: the site's four sections, a row of section links at the top, and subheadings inside a section. */
+.account-nav { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+.account-nav a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid var(--field-line, #6b7d98); border-radius: 999px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); text-decoration: none; }
+.account-nav a:hover { color: var(--text-strong, #f0f4fc); background: rgba(255, 255, 255, .06); }
+.account-nav a:focus-visible, .account-screen h2[tabindex="-1"]:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+.account-screen h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+.account-screen h2[id] { scroll-margin-top: var(--space-4, 16px); }
+.account-screen .account-subtitle { margin: var(--space-2, 8px) 0 0; color: var(--text, #e8edf6); font-size: var(--text-body, 14px); font-weight: 700; }
+.account-screen .panel > h2 + .account-subtitle { margin-top: 0; }
+/* The email address with its state as a pill, and the date the account was made. */
+.account-email { display: grid; gap: 2px; min-width: 0; }
+.account-email-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); }
+.account-email-value { color: var(--text, #e8edf6); overflow-wrap: anywhere; }
+.account-since { font-size: var(--text-caption, 12px); }
+.account-pill { display: inline-flex; align-items: center; margin-left: var(--space-2, 8px); padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--text-caption, 12px); font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.account-email-row .account-pill { margin-left: 0; }
+.account-pill.ok { border-color: rgba(72, 211, 154, .6); color: var(--green, #48d39a); background: rgba(72, 211, 154, .1); }
+.account-pill.warn { border-color: rgba(233, 181, 78, .7); color: var(--amber, #e9b54e); background: rgba(233, 181, 78, .1); }
+.account-verify { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px) var(--space-3, 12px); margin-top: var(--space-2, 8px); color: var(--text-soft, #cfd8e6); }
+/* Devices and projects: the name and a muted line, the action at the right, stacking on a phone. */
+.account-row-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+.account-row-text strong { color: var(--text, #e8edf6); }
+.account-row-line { font-size: var(--text-caption, 12px); }
+.account-reason { margin: 0; font-size: var(--text-caption, 12px); }
+.account-local-settings { display: grid; gap: var(--space-2, 8px); padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, #26344a); }
+.account-delete { padding: var(--space-3, 12px); border: 1px solid rgba(231, 121, 135, .55); border-radius: 10px; }
+.account-delete > p { margin: 0; }
+.account-colors:disabled .account-swatch { cursor: not-allowed; opacity: .6; }
+@media (max-width: 640px) { .account-list li > .button { width: 100%; } }

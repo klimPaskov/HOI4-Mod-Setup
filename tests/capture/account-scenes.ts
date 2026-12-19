@@ -15,7 +15,8 @@ export interface AccountScene {
   links?: string[];
   /** Fields to fill in the dialog, by label, then the button to press. */
   fill?: Record<string, string>;
-  submit?: string;
+  /** The button's accessible name, exact for a string. */
+  submit?: string | RegExp;
   /** A heading in the dialog to scroll to the top before the shot, for sections below the first screen. */
   scrollTo?: string;
   /** The text the capture expects to see before it shoots. */
@@ -40,20 +41,30 @@ export const accountScenes: AccountScene[] = [
   { id: "account-sync-conflicts", kind: "conflict", links: ["Review"], expect: "Changed on two devices" },
   // Added after the r10 review. They come last so a01 to a11 keep their numbers.
   { id: "account-reset-code-entry", kind: "signed-out", links: ["Forgot your password?", "I already have the code from the email"], expect: "Code from the email" },
-  { id: "account-unverified", kind: "unverified", expect: "Not verified yet." },
-  { id: "account-devices", kind: "signed-in", scrollTo: "Signed-in devices", expect: "Signed-in devices" },
+  { id: "account-unverified", kind: "unverified", expect: "Check your inbox for the verification link." },
+  { id: "account-devices", kind: "signed-in", scrollTo: "Devices and sessions", expect: "Devices and sessions" },
   // Changes are still queued (offline) when the person signs out: the shot shows what the dialog says next.
-  { id: "account-sign-out-queued", kind: "offline", submit: "Sign out", expect: "Sign in to keep your project settings" },
+  { id: "account-sign-out-queued", kind: "offline", submit: /^Sign out .*, this device$/, expect: "Sign in to keep your project settings" },
+  // The account page's four sections, the website's order and wording (src/ui/accounts/ACCOUNT-FIELDS.md),
+  // each signed in and offline. The capture runs every scene at the window size and at 390 px as well.
+  { id: "account-section-profile", kind: "signed-in", scrollTo: "Profile", expect: "Member since" },
+  { id: "account-section-settings", kind: "signed-in", scrollTo: "Settings", expect: "Setup assistant" },
+  { id: "account-section-security", kind: "signed-in", scrollTo: "Security", expect: "Sign out everywhere" },
+  { id: "account-section-data", kind: "signed-in", scrollTo: "Your data", expect: "Synced projects" },
+  { id: "account-section-profile-offline", kind: "offline", scrollTo: "Profile", expect: "Needs a connection." },
+  { id: "account-section-settings-offline", kind: "offline", scrollTo: "Settings", expect: "Setup assistant" },
+  { id: "account-section-security-offline", kind: "offline", scrollTo: "Security", expect: "Needs a connection." },
+  { id: "account-section-data-offline", kind: "offline", scrollTo: "Your data", expect: "Offline. This list is this computer's copy." },
 ];
 
 const SERVER = "https://api.hoi4factory.app";
-const account = { id: "acc-1", email: "modder@example.com", email_verified: true, display_name: "Modder", created_at: "2026-11-02T10:00:00Z" };
+const account = { id: "acc-1", email: "modder@example.com", email_verified: true, display_name: "Modder", avatar_color: "teal", has_password: true, created_at: "2026-11-02T10:00:00Z" };
 const remote = { id: "atlantis_rising", name: "Atlantis Rising", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["mcp.hoi4_agent_tools", "wiki.snapshot", "core.agents", "core.skills", "runtime.agent_sync"] }, preferences: {}, version: 3, updated_at: "2026-12-18T09:12:00Z" };
 const local = { id: "atlantis_rising", name: "Atlantis Rising (laptop)", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["mcp.hoi4_agent_tools"] }, preferences: {} };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, PUT, DELETE" };
 
 function snapshot(kind: AccountKind) {
-  const base = { projects: {} as Record<string, unknown>, conflicts: {} as Record<string, unknown>, preferences: { value: {}, baseVersion: 1, dirty: false }, preferencesConflict: null, lastSyncedAt: "2026-12-19T09:40:00Z" };
+  const base = { projects: {} as Record<string, unknown>, conflicts: {} as Record<string, unknown>, preferences: { value: { assistant: "openrouter" }, baseVersion: 1, dirty: false }, preferencesConflict: null, lastSyncedAt: "2026-12-19T09:40:00Z" };
   if (kind === "conflict") {
     base.projects[local.id] = { draft: local, baseVersion: 2, dirty: true, deleted: false };
     base.conflicts[local.id] = { local, remote };
@@ -65,13 +76,13 @@ function snapshot(kind: AccountKind) {
   return base;
 }
 
-/** Answers the account server's routes from memory. Offline drops the sync routes as a lost connection would. */
+/** Answers the account server's routes from memory. Offline drops every route but the account itself, as a lost connection would after the app started. */
 export async function stubAccountServer(page: Page, kind: AccountKind): Promise<void> {
   await page.route(`${SERVER}/**`, async (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const path = new URL(request.url()).pathname.replace(/^\/api\/v1/, "");
-    if (kind === "offline" && path.startsWith("/sync")) return route.abort("internetdisconnected");
+    if (kind === "offline" && path !== "/auth/me") return route.abort("internetdisconnected");
     const reply = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
     if (path === "/auth/signin") return reply({ error: { code: "invalid_credentials", message: "The email address or password is not correct." } }, 401);
     if (path === "/auth/signup") {
@@ -80,14 +91,15 @@ export async function stubAccountServer(page: Page, kind: AccountKind): Promise<
       return reply({ account: { ...account, email, email_verified: false }, session_token: "capture-new", verification_email_sent: true });
     }
     if (path === "/auth/password-reset/request") return route.fulfill({ status: 204, headers: CORS });
-    if (path === "/auth/signout") return route.fulfill({ status: 204, headers: CORS });
+    if (path === "/auth/signout" || path === "/auth/signout-all") return route.fulfill({ status: 204, headers: CORS });
+    if (path === "/auth/resend-verification") return reply({ sent: true, already_verified: false }, 202);
     if (path === "/auth/me") return kind === "signed-out" ? reply({ error: { code: "unauthenticated", message: "Sign in first." } }, 401) : reply({ account: kind === "unverified" ? { ...account, email_verified: false } : account });
     if (path === "/account/sessions") return reply({ sessions: [
       { id: "s1", created_at: "2026-12-01T08:00:00Z", last_seen_at: "2026-12-19T09:30:00Z", user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", current: true },
       { id: "s2", created_at: "2026-11-20T18:00:00Z", last_seen_at: "2026-12-17T21:05:00Z", user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", current: false },
     ] });
     if (path === "/sync/projects" && request.method() === "GET") return reply({ projects: [remote] });
-    if (path === "/sync/preferences" && request.method() === "GET") return reply({ preferences: {}, version: 1 });
+    if (path === "/sync/preferences" && request.method() === "GET") return reply({ preferences: { assistant: "openrouter" }, version: 1 });
     if (path.startsWith("/sync/") && request.method() === "PUT") return reply(path.startsWith("/sync/projects/") ? { ...remote, version: remote.version + 1 } : { preferences: {}, version: 2 });
     return reply({ error: { code: "not_found", message: "Not in the capture stand-in." } }, 404);
   });
@@ -118,13 +130,14 @@ export async function seedAccount(page: Page, kind: AccountKind): Promise<void> 
 export async function openAccount(page: Page, scene: AccountScene): Promise<void> {
   const entry = page.locator(".account-entry").first();
   await expect(entry, "the rail's Account entry").toBeVisible({ timeout: 15_000 });
-  if (scene.kind !== "signed-out") await expect(entry).toHaveText(account.email, { timeout: 15_000 });
+  // Signed in, the rail names the account by its display name.
+  if (scene.kind !== "signed-out") await expect(entry).toHaveText(account.display_name, { timeout: 15_000 });
   await entry.click();
   const dialog = page.getByRole("dialog", { name: "Account" });
   await expect(dialog).toBeVisible();
   for (const link of scene.links ?? []) await dialog.getByRole("button", { name: link, exact: true }).first().click();
   for (const [label, value] of Object.entries(scene.fill ?? {})) await dialog.getByLabel(label, { exact: true }).fill(value);
-  if (scene.submit) await dialog.getByRole("button", { name: scene.submit, exact: true }).click();
+  if (scene.submit) await dialog.getByRole("button", { name: scene.submit, exact: typeof scene.submit === "string" }).click();
   if (scene.scrollTo) {
     const heading = dialog.getByRole("heading", { name: scene.scrollTo, exact: true });
     await expect(heading).toBeVisible({ timeout: 15_000 });

@@ -162,7 +162,7 @@ describe("Profile", () => {
 describe("AccountEntry avatar", () => {
   it("shows the same avatar on the rail's Account entry", async () => {
     await mount(() => json(200, {}), <AccountEntry />, { ...base, avatar_color: "green" });
-    const entry = await screen.findByRole("button", { name: base.email });
+    const entry = await screen.findByRole("button", { name: base.display_name });
     const avatar = entry.querySelector(".account-avatar");
     expect(avatar).toHaveTextContent("AL");
     expect(avatar).toHaveAttribute("data-color", "green");
@@ -184,7 +184,7 @@ describe("Signed-in devices", () => {
     const { fetchImpl } = await mount(() => json(200, {}), <AccountEntry />);
     const syncCalls = () => fetchImpl.mock.calls.filter(([url]) => String(url).endsWith("/sync/preferences")).length;
     const before = syncCalls();
-    fireEvent.click(await screen.findByRole("button", { name: base.email }));
+    fireEvent.click(await screen.findByRole("button", { name: base.display_name }));
     await waitFor(() => expect(syncCalls()).toBeGreaterThan(before));
     await waitFor(() => expect(sessionsCalls(fetchImpl)).toBeGreaterThanOrEqual(2));
   });

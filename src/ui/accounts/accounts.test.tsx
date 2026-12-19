@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountController, MemorySessionStore } from "../../accounts/session";
 import { ServerConfig } from "../../accounts/config";
@@ -153,9 +153,11 @@ describe("Account", () => {
   it("shows email, verification state and devices, and ends another device", async () => {
     await mount(handler, <Account />, true);
     expect(await screen.findByText("me@example.test")).toBeInTheDocument();
-    expect(screen.getByText(/Not verified yet/)).toBeInTheDocument();
+    // The site's wording: a "Not verified" pill and the verification note.
+    expect(screen.getByText("Not verified")).toBeInTheDocument();
+    expect(screen.getByText("Check your inbox for the verification link.")).toBeInTheDocument();
     expect(await screen.findByText("Old laptop")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Sign out this device: Old laptop/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out Old laptop" }));
     expect(await screen.findByText("That device is signed out.")).toBeInTheDocument();
   });
 
@@ -172,23 +174,30 @@ describe("Account", () => {
     await mount(handler, <Account />, true);
     await screen.findByText("me@example.test");
     type("Current password", "old");
-    type("New password", "new-secret-1");
+    type("New password (at least 10 characters)", "new-secret-1");
     type("Type the new password again", "different");
     fireEvent.click(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByText("The two new passwords are not the same.")).toBeInTheDocument();
     type("Type the new password again", "new-secret-1");
     fireEvent.click(screen.getByRole("button", { name: "Change password" }));
-    expect(await screen.findByText(/other devices were signed out/)).toBeInTheDocument();
+    expect(await screen.findByText("Password changed. Your other devices are signed out.")).toBeInTheDocument();
   });
 
   it("deletes only after the email is typed", async () => {
     const out = vi.fn();
     const { controller } = await mount(handler, <Account onSignedOut={out} />, true);
     await screen.findByText("me@example.test");
-    const button = screen.getByRole("button", { name: "Delete my account for good" });
+    // The site's flow: Delete my account opens the confirmation, which asks for the email address and the password.
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    const form = within(screen.getByRole("form", { name: "Delete account" }));
+    await waitFor(() => expect(form.getByLabelText("Email address")).toHaveFocus());
+    const button = form.getByRole("button", { name: "Delete my account" });
     expect(button).toBeDisabled();
-    type("To confirm, type your email address", "me@example.test");
+    type("Email address", "me@example.test");
     expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(await screen.findByText("Enter your password.")).toBeInTheDocument();
+    fireEvent.change(form.getByLabelText("Password"), { target: { value: "secret-secret" } });
     fireEvent.click(button);
     await waitFor(() => expect(out).toHaveBeenCalled());
     expect(controller.state.status).toBe("signed-out");

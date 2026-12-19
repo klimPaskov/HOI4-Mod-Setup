@@ -61,7 +61,7 @@ describe("AccountEntry", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(adopt).toHaveBeenCalledWith([draft], { assistant: "free" }));
-    expect(await screen.findByRole("button", { name: "me@example.test" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "me" })).toBeInTheDocument();
     await waitFor(() => expect(puts.some((url) => url.endsWith("/sync/projects/iron_dawn"))).toBe(true));
   });
 });
@@ -284,8 +284,8 @@ describe("review fixes", () => {
   it("keeps Change password enabled, with a Show button on each field, and says what is missing", async () => {
     const { controller, sync } = await services(true, (url) => url.endsWith("/auth/me") ? json(200, { account }) : url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, { projects: [], preferences: {}, version: 1 }));
     render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
-    fireEvent.click(await screen.findByRole("button", { name: "me@example.test" }));
-    const group = within(screen.getByRole("region", { name: "Change password" }));
+    fireEvent.click(await screen.findByRole("button", { name: "me" }));
+    const group = within(screen.getByRole("form", { name: "Password" }));
     for (const name of ["Show current password", "Show new password", "Show repeated new password"]) expect(group.getByRole("button", { name })).toHaveClass("input-action");
     const button = group.getByRole("button", { name: "Change password" });
     expect(button).toBeEnabled();
@@ -293,7 +293,7 @@ describe("review fixes", () => {
     expect(await screen.findByText("Fill in your current password and the new password twice.")).toBeInTheDocument();
     fireEvent.click(group.getByRole("button", { name: "Show current password" }));
     expect(screen.getByLabelText("Current password")).toHaveAttribute("type", "text");
-    expect(screen.getByLabelText("New password")).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText("New password (at least 10 characters)")).toHaveAttribute("type", "password");
     fireEvent.click(group.getByRole("button", { name: "Show repeated new password" }));
     expect(screen.getByLabelText("Type the new password again")).toHaveAttribute("type", "text");
   });
@@ -303,9 +303,9 @@ describe("review round: offline, used email, conflicts", () => {
   it("offline: one banner with the saved changes, and Change password waits with its reason", async () => {
     const { controller, sync } = await services(true, (url) => { if (url.endsWith("/auth/me")) return json(200, { account }); throw new TypeError("offline"); });
     render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
-    fireEvent.click(await screen.findByRole("button", { name: "me@example.test" }));
+    fireEvent.click(await screen.findByRole("button", { name: "me" }));
     expect(await screen.findByText(/^Offline\. .*will sync when you're back online\.$/)).toBeInTheDocument();
-    const change = within(screen.getByRole("region", { name: "Change password" })).getByRole("button", { name: "Change password" });
+    const change = within(screen.getByRole("form", { name: "Password" })).getByRole("button", { name: "Change password" });
     expect(change).toBeDisabled();
     expect(change).toHaveAccessibleDescription("Needs a connection.");
   });

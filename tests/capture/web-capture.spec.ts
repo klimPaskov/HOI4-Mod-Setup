@@ -202,7 +202,8 @@ for (const viewport of VIEWPORTS) {
       const dialog = page.getByRole("dialog", { name: "Account" });
       await expect(dialog.getByRole("heading", { name: "Choose a new password" })).toBeVisible({ timeout: 15_000 });
       expect(new URL(page.url()).search).toBe("");
-      await record(page, "a20", "account-reset-from-link", "account-forgot-password", viewport.name, errors);
+      // a40 and up: the scene list above holds a01 to a23, so these two keep numbers of their own.
+      await record(page, "a40", "account-reset-from-link", "account-forgot-password", viewport.name, errors);
       expect(errors).toEqual([]);
     });
 
@@ -219,7 +220,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByText("Email confirmed")).toBeVisible({ timeout: 15_000 });
       expect(token).toBe("capture-verify-token");
       expect(new URL(page.url()).search).toBe("");
-      await record(page, "a21", "account-email-confirmed", "account-sign-in", viewport.name, errors);
+      await record(page, "a41", "account-email-confirmed", "account-sign-in", viewport.name, errors);
       expect(errors).toEqual([]);
     });
   });
