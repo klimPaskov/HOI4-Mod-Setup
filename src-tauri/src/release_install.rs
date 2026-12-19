@@ -60,7 +60,7 @@ pub fn extract_declared(
         return Err(refused("the declared entries are not distinct"));
     }
     let found = match kind {
-        ArchiveKind::Zip => extract_zip(bytes, &wanted_set)?,
+        ArchiveKind::Zip => extract_zip(bytes, Some(&wanted_set))?,
         ArchiveKind::TarGz => extract_tar_gz(bytes, &wanted_set)?,
     };
     // Return in the declared order and require every declared entry once.
@@ -157,7 +157,15 @@ fn le32(bytes: &[u8], at: usize) -> Result<u32, AppError> {
         .ok_or_else(|| refused("truncated zip"))
 }
 
-fn extract_zip(bytes: &[u8], wanted: &BTreeSet<&str>) -> Result<Vec<ExtractedFile>, AppError> {
+/// Every regular file of a zip archive, with the same checks as `extract_declared`.
+pub fn extract_all_zip(bytes: &[u8]) -> Result<Vec<ExtractedFile>, AppError> {
+    extract_zip(bytes, None)
+}
+
+fn extract_zip(
+    bytes: &[u8],
+    wanted: Option<&BTreeSet<&str>>,
+) -> Result<Vec<ExtractedFile>, AppError> {
     const EOCD: u32 = 0x0605_4b50;
     const CENTRAL: u32 = 0x0201_4b50;
     const LOCAL: u32 = 0x0403_4b50;
@@ -220,7 +228,7 @@ fn extract_zip(bytes: &[u8], wanted: &BTreeSet<&str>) -> Result<Vec<ExtractedFil
         if size > MAX_EXTRACTED_FILE_BYTES || total > MAX_EXTRACTED_TOTAL_BYTES {
             return Err(refused("the archive is larger than the allowed size"));
         }
-        if !wanted.contains(name.as_str()) {
+        if wanted.is_some_and(|wanted| !wanted.contains(name.as_str())) {
             continue;
         }
         if found.iter().any(|file| file.archive_path == name) {
@@ -311,6 +319,18 @@ impl HttpReleaseDownloader {
 
 impl ReleaseDownloader for HttpReleaseDownloader {
     fn download(&self, url: &str, size: u64) -> Result<Vec<u8>, AppError> {
+        self.fetch(url, Some(size), size)
+    }
+}
+
+impl HttpReleaseDownloader {
+    /// Download one approved GitHub release URL whose size is not declared
+    /// in advance. Anything larger than `limit` bytes is refused.
+    pub fn download_up_to(&self, url: &str, limit: u64) -> Result<Vec<u8>, AppError> {
+        self.fetch(url, None, limit)
+    }
+
+    fn fetch(&self, url: &str, exact: Option<u64>, limit: u64) -> Result<Vec<u8>, AppError> {
         let parsed = reqwest::Url::parse(url)
             .map_err(|error| AppError::Source(format!("invalid release URL: {error}")))?;
         if !release_redirect_allowed(&parsed, 0) || parsed.host_str() != Some("github.com") {
@@ -337,7 +357,7 @@ impl ReleaseDownloader for HttpReleaseDownloader {
         }
         if response
             .content_length()
-            .is_some_and(|length| length != size)
+            .is_some_and(|length| exact.is_some_and(|size| length != size) || length > limit)
         {
             return Err(AppError::Source(
                 "the release download size differs from the manifest".into(),
@@ -345,9 +365,14 @@ impl ReleaseDownloader for HttpReleaseDownloader {
         }
         let mut bytes = Vec::new();
         response
-            .take(size + 1)
+            .take(limit + 1)
             .read_to_end(&mut bytes)
             .map_err(|error| AppError::Source(format!("release download interrupted: {error}")))?;
+        if bytes.len() as u64 > limit {
+            return Err(AppError::Source(
+                "the release download is larger than allowed".into(),
+            ));
+        }
         Ok(bytes)
     }
 }
