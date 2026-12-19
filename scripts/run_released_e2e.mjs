@@ -327,13 +327,23 @@ async function reviewProject() {
   await page.getByRole("button", { name: CONFIRM_SUGGESTIONS }).waitFor({ timeout: 180_000 });
   await approveSuggestions();
 }
+// Since the 1.0 design every client is a card with its own checkbox in the Coding clients group, and a Main
+// client choice appears once more than one is ticked. Older releases put the extra clients in an
+// "Additional environments" disclosure under a radio list. A card is found by its exact name, because the
+// checkbox's accessible name runs on into the card's description.
 function clientCheckbox(label) {
-  return page.locator(".maintenance-environment-panel").getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(label)}(?:\\s|$)`) });
+  const panel = page.locator(".maintenance-environment-panel");
+  const inCard = panel.locator(".client-card")
+    .filter({ has: page.locator("strong", { hasText: new RegExp(`^${escapeRegExp(label)}$`) }) })
+    .getByRole("checkbox");
+  const older = panel.getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(label)}(?:\\s|$)`) });
+  return inCard.or(older).first();
 }
 async function openAdditionalClients() {
   await showMaintenanceTask("Add or remove parts");
+  await expect(page.locator(".maintenance-environment-panel")).toBeVisible({ timeout: 180_000 });
   const details = page.locator(".maintenance-environment-panel details");
-  if (!await details.evaluate((element) => element.open)) await details.locator("summary").click();
+  if (await details.count() && !await details.first().evaluate((element) => element.open)) await details.first().locator("summary").click();
 }
 async function clientPackagesFlow() {
   // 1. Move the Latest (format 5) install to the pinned format 6 source and
