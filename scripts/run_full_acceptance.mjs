@@ -253,9 +253,11 @@ async function connectLocal() {
   await session.click("button", /^(Connect|Check) Local model$/);
   await next("Continue");
 }
+// Since the 1.0 design the local provider's role reads "Setup assistant" on the Update page and in the review; older builds say "Local model".
+const ASSISTANT = "(?:Local model|Setup assistant)";
 async function approveSuggestions() {
-  await session.click("button", "Confirm Local model suggestions", { timeout: 180_000 });
-  await session.textVisible("Local model suggestions confirmed");
+  await session.click("button", new RegExp(`^Confirm ${ASSISTANT} suggestions$`), { timeout: 180_000 });
+  await session.waitUntil(async () => new RegExp(`${ASSISTANT} suggestions confirmed`).test(await session.text()), 30_000, "the suggestions confirmed text");
 }
 async function createNew({ name, project, launcher }) {
   currentProject = project;
@@ -286,7 +288,7 @@ async function importExisting(project, { expectExisting = false } = {}) {
   await at("Confirm scan findings");
   await record("findings");
   if (expectExisting) return;
-  await next("Review with Local model");
+  await next(new RegExp(`^Review with ${ASSISTANT}$`));
   await approveSuggestions();
   await next();
 }
@@ -478,7 +480,7 @@ async function maintenanceTask(tile) {
 }
 async function reanalyse() {
   await session.click("button", "Scan the project");
-  await session.click("button", "Run Local model reanalysis", { timeout: 180_000 });
+  await session.click("button", new RegExp(`^Run ${ASSISTANT} reanalysis$`), { timeout: 180_000 });
   await approveSuggestions();
 }
 async function assertMcpWorks(project, env) {

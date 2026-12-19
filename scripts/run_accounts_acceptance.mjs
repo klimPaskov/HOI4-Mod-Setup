@@ -77,9 +77,9 @@ async function waitFor(check, ms, label) {
   while (Date.now() < end) { try { const value = await check(); if (value) return value; } catch (error) { last = error; } await pause(300); }
   throw new Error(`Timed out: ${label}${last ? ` (${String(last.message).slice(0, 200)})` : ""}`);
 }
-async function startService(name, bin, args, env, readyUrl) {
+async function startService(name, bin, args, env, readyUrl, cwd = workRoot) {
   const log = [];
-  const child = spawn(bin, args, { env, cwd: workRoot, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  const child = spawn(bin, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   const keep = (chunk) => { log.push(String(chunk)); while (log.join("").length > 8000) log.shift(); };
   child.stdout.on("data", keep); child.stderr.on("data", keep);
   owned.push({ name, child, log });
@@ -516,7 +516,7 @@ try {
   } else if (edition === "web") {
     assert.ok(existsSync(join(repository, "dist-web", "index.html")), "dist-web/ is not built: run pnpm web:build with VITE_HOI4_ACCOUNTS_URL set.");
     const nodeBin = process.execPath;
-    await startService("web-preview", nodeBin, ["node_modules/vite/bin/vite.js", "preview", "--config", "vite.web.config.ts", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort"], { ...baseEnvironment, WEB_BASE: "/HOI4-Mod-Setup/app/" }, webUrl);
+    await startService("web-preview", nodeBin, ["node_modules/vite/bin/vite.js", "preview", "--config", "vite.web.config.ts", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort"], { ...baseEnvironment, WEB_BASE: "/HOI4-Mod-Setup/app/" }, webUrl, repository);
     launchDevice = launchWeb;
     await scenarios();
   } else {

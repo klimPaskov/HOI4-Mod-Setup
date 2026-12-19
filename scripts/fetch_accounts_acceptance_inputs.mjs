@@ -73,7 +73,9 @@ assert.ok(response.ok, `Mailpit download failed: HTTP ${response.status}`);
 const bytes = Buffer.from(await response.arrayBuffer());
 assert.equal(createHash("sha256").update(bytes).digest("hex"), MAILPIT.sha256, "Mailpit does not match its pinned hash.");
 await writeFile(archive, bytes);
-await exec("tar", ["-xf", archive, "-C", mailpitDir]);
+// Git for Windows puts GNU tar first on PATH, which cannot read a zip: use the system bsdtar there.
+const tar = platform === "windows" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+await exec(tar, ["-xf", archive, "-C", mailpitDir]);
 const mailpitBin = join(mailpitDir, MAILPIT.binary);
 if (platform !== "windows") await chmod(mailpitBin, 0o755);
 record.mailpit = { version: MAILPIT_VERSION, sha256: MAILPIT.sha256 };
