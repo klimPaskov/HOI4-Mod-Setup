@@ -110,12 +110,15 @@ export function ClientCheckboxCard({ label, detail, checked, disabled, lockedRea
 export function CompletionLayout({ banner, state, title, line, beforeStart, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; beforeStart?: ReactNode; start: ReactNode; folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode }) {
   return <div className="stack ready-screen">
     {banner}
-    <section className={`completion-hero ready-hero ready-banner ${state}`} aria-live="polite" aria-busy={state === "checking" || undefined}>
-      <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
-      <div><h2>{title}</h2><p>{line}</p></div>
+    {/* One green hero: the result, then how to start the agent, with no box of its own. */}
+    <section className={`completion-hero ready-hero ready-banner ${state}`} aria-labelledby="completion-hero-title">
+      <div className="completion-hero-head" aria-live="polite" aria-busy={state === "checking" || undefined}>
+        <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
+        <div><h2 id="completion-hero-title">{title}</h2><p>{line}</p></div>
+      </div>
+      {beforeStart && <div className="completion-hero-before">{beforeStart}</div>}
+      <div className="ready-start">{start}</div>
     </section>
-    {beforeStart}
-    <div className="ready-start">{start}</div>
     {folder}
     {firstMessage}
     {followUps}
