@@ -195,3 +195,14 @@ describe("round 1 messages", () => {
     expect(assistantProblemMessage(limited)?.heading).toBe("The free assistant has reached today's limit");
   });
 });
+
+describe("pieces the web edition uses", () => {
+  it("gives web bodies without desktop advice", () => {
+    const desktop = describeStateMessage("No space left on device (os error 28)");
+    const web = describeStateMessage("No space left on device (os error 28)", { web: true });
+    expect(web.heading).toBe(desktop.heading);
+    expect(web.body).toMatch(/download it again/);
+    const limit = describeStateMessage("The selected provider's usage is currently limited.", { web: true, assistant: "Claude" });
+    expect(limit.body).not.toMatch(/Recovery still works/);
+  });
+});

@@ -1187,7 +1187,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Project identity" });
-    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Coding environments" });
     expect(screen.getByRole("region", { name: "Image generation" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -2411,13 +2411,13 @@ describe("HOI4 Agentic Setup wizard", () => {
     // The installer creates the folder under the project ID, so another name would only fail at install time.
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/Paths Mod \u00fc" } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     expect(screen.getAllByText(/The project folder must be named iron_dawn/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Use C:/mods/iron_dawn" }));
     expect(screen.getByLabelText("Project folder")).toHaveValue("C:/mods/iron_dawn");
     expect(screen.queryByText(/The project folder must be named/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
   it("keeps edited suggestions and paths confirmable without rerunning analysis", async () => {
@@ -2452,7 +2452,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(within(review).getByDisplayValue("Alternative History, Military")).toBeInTheDocument();
     expect(within(summary).getByRole("heading", { name: "Iron Dawn Reforged" })).toBeInTheDocument();
     // No mod folder was found in this test, so the user picks a location first.
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     const modId = within(summary).getByText("Project ID").parentElement!.querySelector("code")!.textContent;
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/mods/${modId}` } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
@@ -2461,7 +2461,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: true, launcher_descriptor_exists: false, parent_exists: true, parent: "C:/mods" } });
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/taken" } });
     expect((await screen.findAllByText(/A folder already exists there/)).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     // A folder whose parent is missing says which folder is missing.
     vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: false, launcher_descriptor_exists: false, parent_exists: false, parent: "C:/missing" } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/missing/${modId}.mod` } });
@@ -2472,10 +2472,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/other.mod" } });
     expect((await screen.findAllByText(/The launcher file must be named/)).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
     // One click confirms the edited suggestions and moves on.
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(1));
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][0]).toMatchObject({ analysis_id: "analysis-edit" });
@@ -2492,7 +2492,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       if (edit.disclosure) fireEvent.click(screen.getByText(edit.disclosure));
       fireEvent.change(screen.getByLabelText(edit.label), { target: { value: edit.value } });
       for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview, `edit ${index} ${edit.label}`).toBeDisabled();
-      fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
       await screen.findByRole("heading", { name: "Coding environments" });
       await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(index + 2));
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][0]).toMatchObject({ analysis_id: "analysis-edit" });

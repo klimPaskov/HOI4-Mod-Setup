@@ -13,6 +13,8 @@ export interface AgentLaunchManual {
   folder?: string;
   /** Why the app cannot start the client itself, in one sentence. */
   reason?: string;
+  /** Where to run the command, replacing the default "Open a terminal in the mod folder" line (the web names the unpacked folder). */
+  line?: string;
 }
 
 export interface AgentLaunchProps {
@@ -67,7 +69,7 @@ export function ManualCommand({ manual, clientLabel, copyText = browserCopy }: {
   };
   return <div className="agent-launch-manual">
     {manual.reason && <p className="agent-launch-line">{manual.reason}</p>}
-    <p className="agent-launch-line">{`Open a terminal in the mod folder and run this to start ${clientLabel}:`}</p>
+    <p className="agent-launch-line">{manual.line ?? `Open a terminal in the mod folder and run this to start ${clientLabel}:`}</p>
     {manual.folder && <p className="agent-launch-folder"><span>Mod folder</span><code>{manual.folder}</code></p>}
     <div className="agent-launch-command"><code>{manual.command}</code><button type="button" className="button primary agent-launch-copy" onClick={() => void copy()}>Copy command</button></div>
     <span className="visually-hidden" aria-live="polite">{status}</span>{status && <small className="muted" aria-hidden="true">{status}</small>}

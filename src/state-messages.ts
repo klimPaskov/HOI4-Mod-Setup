@@ -23,6 +23,22 @@ export interface StateMessageContext {
   unavailableClients?: string[];
   /** False for a new setup, where no client files exist yet; true or unset for Manage. */
   maintenance?: boolean;
+  /** True in the web edition: bodies then give no advice that needs the desktop app. */
+  web?: boolean;
+}
+
+/** Web bodies for the kinds whose desktop advice (a folder on disk, Repair, recovery) does not apply in a browser. */
+const WEB_BODIES: Partial<Record<NonNullable<StateMessage["kind"]>, string>> = {
+  disk: "Your browser could not save the ZIP. Free some space where downloads go, then download it again.",
+  permission: "Your browser could not read or save a file. Choose the folder again, or allow downloads for this page.",
+  tool: "The ZIP still works. Install the tool on your computer before you start your coding client.",
+  rollback: "Nothing was changed on your computer. You can start again.",
+  progress: undefined,
+};
+
+function forWeb(described: StateMessage): StateMessage {
+  const body = (described.kind && WEB_BODIES[described.kind]) ?? described.body?.replace(/\s*Recovery still works\./g, "").replace(/\s*Repair under Manage installation[^.]*\./g, "");
+  return { ...described, body };
 }
 
 const PATH_PATTERN = /(?:[A-Za-z]:[\\/]|\\\\|~\/|\/(?:Users|home|tmp|var|mnt|opt|private|Volumes|etc)\/)[^\s"'`,;()]+/g;
@@ -58,7 +74,7 @@ function trimHeading(text: string): string {
 
 /** One banner for a message a setup step reported. The exact message stays under Show details for a report. */
 export function describeStateMessage(message: string, context: StateMessageContext = {}): StateMessage {
-  const described = describe(message, context);
+  const described = context.web ? forWeb(describe(message, context)) : describe(message, context);
   const text = message.trim();
   const shown = [described.heading, described.body].filter(Boolean).join(" ");
   return described.details || shown.replace(/[.\s]+$/, "") === text.replace(/[.\s]+$/, "") ? described : { ...described, details: text };

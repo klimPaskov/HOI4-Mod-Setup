@@ -7,12 +7,14 @@ import { Fragment, useState, type ReactNode } from "react";
 export interface RailItem { id: string; label: string }
 
 /**
- * The step list beside every screen. One fixed list per task; the active step
+ * The step list beside every screen. summary sits above the list (the web
+ * shows "Step 3 of 6" there in its phone bar view). One fixed list per task; the active step
  * is marked, earlier steps carry a tick. footer holds the links below it.
  */
-export function StepRail({ heading, label, items, active, footer }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode }) {
+export function StepRail({ heading, label, items, active, footer, summary }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode }) {
   return <nav className="phase-rail" aria-label={label}>
     <div className="rail-label">{heading}</div>
+    {summary && <div className="rail-summary">{summary}</div>}
     <ol className="phase-list">
       {items.map((item, index) => {
         const isActive = index === active;
@@ -96,13 +98,14 @@ export function ClientCheckboxCard({ label, detail, checked, disabled, lockedRea
  * success mark, the start action (the hero), the folder, the first message,
  * follow-ups, the tutorial, the community row and the readiness details.
  */
-export function CompletionLayout({ banner, state, title, line, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; start: ReactNode; folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode }) {
+export function CompletionLayout({ banner, state, title, line, beforeStart, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; beforeStart?: ReactNode; start: ReactNode; folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode }) {
   return <div className="stack ready-screen">
     {banner}
     <section className={`completion-hero ready-hero ready-banner ${state}`} aria-live="polite" aria-busy={state === "checking" || undefined}>
       <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
       <div><h2>{title}</h2><p>{line}</p></div>
     </section>
+    {beforeStart}
     <div className="ready-start">{start}</div>
     {folder}
     {firstMessage}
