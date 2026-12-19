@@ -77,7 +77,7 @@ export function ManualCommand({ manual, clientLabel, copyText = browserCopy }: {
 export function AgentLaunch(props: AgentLaunchProps) {
   const { clientLabel, onOpen, pending, opened, disabledReason, statusMessage, manual, followUp, found, getIt, onCheckAgain, checking, permissions, onPermissionsChange, features, copyText } = props;
   const description = props.description ?? `Opens your mod in ${clientLabel} and starts the agent.`;
-  return <section className="agent-launch" aria-label="Start the agent">
+  return <section className="panel agent-launch" aria-label="Start the agent">
     <div className="agent-launch-main">
       {manual
         ? <ManualCommand manual={manual} clientLabel={clientLabel} copyText={copyText} />
@@ -107,4 +107,9 @@ export function AgentLaunch(props: AgentLaunchProps) {
     </div>
     {features && features.length > 0 && <div className="agent-start-features"><strong>Turned on for this mod</strong><ul className="check-list">{features.map((feature) => <li key={feature}>{feature}</li>)}</ul></div>}
   </section>;
+}
+
+/** The permission sentence as one calm note with an icon; detail names where it applies. */
+export function PermissionNote({ text = COMMAND_PERMISSIONS_SENTENCE, detail }: { text?: string; detail?: string }) {
+  return <p className="agent-launch-note permission-note"><PermissionIcon /><span>{text}</span>{detail && <span className="permission-note-detail">{detail}</span>}</p>;
 }

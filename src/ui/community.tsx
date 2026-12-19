@@ -13,6 +13,10 @@ export const COMMUNITY_LINKS = links as {
   github: string;
   /** The maintainer's Meshy referral link, for the 3D workflow. */
   meshyReferral: string;
+  /** Official download pages for the tools Setup checks before installing. */
+  pythonDownload: string;
+  nodeDownload: string;
+  gitDownload: string;
 };
 
 /** The published tutorial, or undefined while it is not set. */
