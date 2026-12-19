@@ -95,7 +95,7 @@ accountScenes.forEach((scene, index) => {
     const layout = await page.evaluate(auditLayout, { scroller: SCROLLER_SELECTOR, card: CARD_SELECTOR, heading: HEADING_SELECTOR, loose: LOOSE_TEXT_SELECTOR, looseExempt: LOOSE_TEXT_EXEMPT, sizes: ALLOWED_FONT_SIZES, weights: ALLOWED_FONT_WEIGHTS, colors: EXTRA_ALLOWED_COLORS });
     await page.screenshot({ path: join(out, file), fullPage: false });
     const size = page.viewportSize();
-    writeFileSync(join(parts, `${number}.json`), JSON.stringify({ number, id: scene.id, scenario: "description", file, skipped: null, group: "Account", scale: 1, element: false, width: size?.width, height: size?.height, title: scene.expect, pageErrors: errors, layout }));
+    writeFileSync(join(parts, `${number}.json`), JSON.stringify({ number, id: scene.id, scenario: "description", file, skipped: null, group: "Account", scale: 1, element: false, width: size?.width, height: size?.height, title: String(scene.expect), pageErrors: errors, layout }));
     await context.close();
     expect(errors).toEqual([]);
   });

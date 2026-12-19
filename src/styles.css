@@ -9,6 +9,8 @@
   --surface: #101725;
   --surface-strong: #131d2d;
   --line: #26344a;
+  /* Form field borders: at least 3:1 against the cards. */
+  --field-line: #6b7d98;
   --muted: #8a98ad;
   --muted-strong: #aab5c7;
   --blue: #5d89ff;

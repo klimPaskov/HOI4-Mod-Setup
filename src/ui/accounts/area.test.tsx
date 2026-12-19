@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountController, MemorySessionStore } from "../../accounts/session";
 import { ServerConfig } from "../../accounts/config";
@@ -113,5 +113,37 @@ describe("AccountsHost", () => {
     const ready = await services(false);
     render(<AccountsHost create={async () => ready}><AccountEntry /></AccountsHost>);
     expect(await screen.findByRole("button", { name: "Account" })).toBeInTheDocument();
+  });
+});
+
+describe("review fixes", () => {
+  it("shows the password rule before submit and stops a short password without a request", async () => {
+    const { controller, sync, fetchImpl } = await services(false);
+    render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByLabelText("Email address")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    expect(screen.getByText("Use at least 10 characters.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "new@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
+    const calls = fetchImpl.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Use a password of at least 10 characters.");
+    expect(fetchImpl.mock.calls.length).toBe(calls);
+  });
+
+  it("keeps Change password enabled, with one Show password box that says what is missing", async () => {
+    const { controller, sync } = await services(true, (url) => url.endsWith("/auth/me") ? json(200, { account }) : url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, { projects: [], preferences: {}, version: 1 }));
+    render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "me@example.test" }));
+    const group = within(screen.getByRole("region", { name: "Change password" }));
+    expect(group.getAllByLabelText("Show password")).toHaveLength(1);
+    const button = group.getByRole("button", { name: "Change password" });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(await screen.findByText("Fill in your current password and the new password twice.")).toBeInTheDocument();
+    fireEvent.click(group.getByLabelText("Show password"));
+    expect(screen.getByLabelText("Current password")).toHaveAttribute("type", "text");
+    expect(screen.getByLabelText("Type the new password again")).toHaveAttribute("type", "text");
   });
 });

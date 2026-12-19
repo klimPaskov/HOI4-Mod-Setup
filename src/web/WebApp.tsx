@@ -1005,10 +1005,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           summary={rail.active >= 0 ? <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p> : undefined}
           footer={<div className="web-rail-footer" ref={railRef}>
           <NetworkPanel records={network} />
-          <AccountEntry localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
           {/* The last screen has its own community row, so the rail repeats neither link there. */}
           {step !== "done" && <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>}
           {step !== "done" && <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>}
+          <AccountEntry localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">

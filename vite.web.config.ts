@@ -21,6 +21,9 @@ export const WEB_CONNECT_SOURCES = [
   "https://openrouter.ai",
   // The free assistant relay, once it is deployed.
   ...(freeAssistant.endpoint ? [new URL(freeAssistant.endpoint).origin] : []),
+  // The optional account server (sign-in and sync), and a build's own address when it sets one.
+  "https://api.hoi4factory.app",
+  ...(process.env.VITE_HOI4_ACCOUNTS_URL ? [new URL(process.env.VITE_HOI4_ACCOUNTS_URL).origin] : []),
   // A local model server the user runs, on this computer only.
   "http://127.0.0.1:*",
   "http://localhost:*",

@@ -35,14 +35,14 @@ export function TextField({ label, value, onChange, type = "text", autoComplete,
 }
 
 /** A password field with its own "Show password" checkbox. */
-export function PasswordField({ label, value, onChange, autoComplete, error }: {
-  label: string; value: string; onChange: (value: string) => void; autoComplete: "current-password" | "new-password"; error?: string | null;
+export function PasswordField({ label, value, onChange, autoComplete, error, hint }: {
+  label: string; value: string; onChange: (value: string) => void; autoComplete: "current-password" | "new-password"; error?: string | null; hint?: string;
 }) {
   const [shown, setShown] = useState(false);
   const checkId = useId();
   return <>
-    <TextField label={label} value={value} onChange={onChange} type={shown ? "text" : "password"} autoComplete={autoComplete} error={error} />
-    <label className="muted" htmlFor={checkId}><input id={checkId} type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} /> {ACCOUNT_COPY.showPassword}</label>
+    <TextField label={label} value={value} onChange={onChange} type={shown ? "text" : "password"} autoComplete={autoComplete} error={error} hint={hint} />
+    <label className="account-check" htmlFor={checkId}><input id={checkId} type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} /> {ACCOUNT_COPY.showPassword}</label>
   </>;
 }
 

@@ -13,6 +13,8 @@ import { Account } from "./Account";
 import { SyncStatusLine } from "./SyncStatusLine";
 import { SyncConflicts } from "./SyncConflicts";
 import { ServerAddress } from "./ServerAddress";
+import { LinkButton } from "./parts";
+import { ACCOUNT_COPY } from "./copy";
 import "./accounts.css";
 
 export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
@@ -32,22 +34,29 @@ export function AccountArea({ initialView, saveExport, localData }: AccountAreaP
   const auth = useAuthState();
   const signedIn = auth.status === "signed-in";
   const [view, setView] = useState<AccountView>(initialView ?? (signedIn ? "account" : "sign-in"));
+  const area = useRef<HTMLDivElement>(null);
+  const shownView = useRef(view);
+  // A new screen in the dialog puts the focus on its first field, as the dialog did when it opened.
+  useEffect(() => {
+    if (shownView.current === view) return;
+    shownView.current = view;
+    area.current?.querySelector<HTMLElement>("input:not([type=checkbox]), h1")?.focus();
+  }, [view]);
   const afterSignIn = async () => {
     const local = localData?.();
     if (local) await services.sync.adoptLocal(local.drafts, local.preferences);
     void services.sync.sync();
     setView("account");
   };
-  return <div className="account-area">
-    {signedIn && view !== "conflicts" && <SyncStatusLine onReview={() => setView("conflicts")} />}
+  return <div className="account-area" ref={area}>
     {view === "sign-in" && <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />}
     {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} />}
     {view === "forgot" && <ForgotPassword onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
     {view === "reset" && <ResetPassword onDone={() => setView("sign-in")} />}
-    {view === "account" && (signedIn ? <Account saveExport={saveExport} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
-    {view === "conflicts" && <><SyncConflicts /><button type="button" className="button secondary" onClick={() => setView("account")}>Back to your account</button></>}
+    {view === "account" && (signedIn ? <Account saveExport={saveExport} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
+    {view === "conflicts" && <SyncConflicts footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
     {/* The account server address is a setting few people change, so it folds away. */}
-    <details className="account-advanced"><summary>Advanced</summary><ServerAddress /></details>
+    {view !== "conflicts" && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.serverLabel}</summary><ServerAddress /></details>}
   </div>;
 }
 
@@ -67,14 +76,21 @@ function AccountEntryInner({ className, ...area }: AccountAreaProps & { classNam
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (!open) return;
-    dialog.current?.focus();
+    // The first field takes the focus, or the dialog itself when the screen has none.
+    const first = dialog.current?.querySelector<HTMLElement>(".account-area input:not([type=checkbox]), .account-area button");
+    (first ?? dialog.current)?.focus();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
-  useEffect(() => { if (!open) opener.current?.focus({ preventScroll: true }); }, [open]);
+  // Focus goes back to the entry only when the dialog closes, never on the first render.
+  useEffect(() => {
+    if (open) wasOpen.current = true;
+    else if (wasOpen.current) { wasOpen.current = false; opener.current?.focus({ preventScroll: true }); }
+  }, [open]);
   const label = auth.status === "signed-in" && auth.account.email ? auth.account.email : "Account";
   return <>
     <button ref={opener} type="button" className={["rail-link", "account-entry", className].filter(Boolean).join(" ")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -82,7 +98,7 @@ function AccountEntryInner({ className, ...area }: AccountAreaProps & { classNam
       <span>{label}</span>
     </button>
     {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
-      <div ref={dialog} className="account-dialog panel" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
+      <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
         <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="button secondary" onClick={() => setOpen(false)}>Close</button></div>
         <AccountArea {...area} />
       </div>

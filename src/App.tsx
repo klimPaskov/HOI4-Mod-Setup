@@ -669,7 +669,8 @@ export function accountDraft(state: WizardState): ProjectDraft | null {
   return {
     id,
     name: state.identity.displayName || id,
-    mod_folder: displayPath(state.identity.projectRoot),
+    // The folder name only: the full path differs from one computer to the next.
+    mod_folder: displayPath(state.identity.projectRoot).split(/[\\/]/).filter(Boolean).pop() ?? id,
     git_remote: state.gitRemoteUrl?.trim() || null,
     config: { primaryCodingEnvironment: state.primaryCodingEnvironment, additionalCodingEnvironments: state.additionalCodingEnvironments, selectedComponents: state.selectedComponents },
     preferences: {},

@@ -13,16 +13,28 @@ export interface AccountScene {
   kind: AccountKind;
   /** Link buttons to press inside the account dialog after it opens, in order. */
   links?: string[];
-  /** The element the capture expects to see before it shoots. */
-  expect: string;
+  /** Fields to fill in the dialog, by label, then the button to press. */
+  fill?: Record<string, string>;
+  submit?: string;
+  /** The text the capture expects to see before it shoots. */
+  expect: string | RegExp;
 }
+
+const signIn = { "Email address": "modder@example.com", Password: "not-my-password" };
+const register = (email: string, password: string) => ({ "Email address": email, Password: password });
 
 export const accountScenes: AccountScene[] = [
   { id: "account-sign-in", kind: "signed-out", expect: "Sign in" },
-  { id: "account-register", kind: "signed-out", links: ["Create an account"], expect: "Create an account" },
+  { id: "account-sign-in-wrong-password", kind: "signed-out", fill: signIn, submit: "Sign in", expect: "The email address or password is not correct." },
+  { id: "account-register", kind: "signed-out", links: ["Create an account"], expect: "Use at least 10 characters." },
+  { id: "account-register-password-too-short", kind: "signed-out", links: ["Create an account"], fill: register("new@example.com", "short"), submit: "Create account", expect: "Use a password of at least 10 characters." },
+  { id: "account-register-email-used", kind: "signed-out", links: ["Create an account"], fill: register("taken@example.com", "a-long-password"), submit: "Create account", expect: "An account with this email address already exists." },
+  { id: "account-register-created", kind: "signed-out", links: ["Create an account"], fill: register("new@example.com", "a-long-password"), submit: "Create account", expect: "Check your mail" },
   { id: "account-forgot-password", kind: "signed-out", links: ["Forgot your password?"], expect: "Reset your password" },
+  { id: "account-reset-sent", kind: "signed-out", links: ["Forgot your password?"], fill: { "Email address": "modder@example.com" }, submit: "Email me a reset link", expect: "a mail with a reset link" },
   { id: "account-signed-in", kind: "signed-in", expect: "Your account" },
-  { id: "account-sync-offline", kind: "offline", expect: "change waits to be sent" },
+  // The project the open screen edits is queued too, so the count is 1 or more.
+  { id: "account-sync-offline", kind: "offline", expect: /Offline\. \d+ (change waits|changes wait) to be sent\./ },
   { id: "account-sync-conflicts", kind: "conflict", links: ["Review"], expect: "Changed on two devices" },
 ];
 
@@ -53,6 +65,13 @@ export async function stubAccountServer(page: Page, kind: AccountKind): Promise<
     const path = new URL(request.url()).pathname.replace(/^\/api\/v1/, "");
     if (kind === "offline" && path.startsWith("/sync")) return route.abort("internetdisconnected");
     const reply = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
+    if (path === "/auth/signin") return reply({ error: { code: "invalid_credentials", message: "The email address or password is not correct." } }, 401);
+    if (path === "/auth/signup") {
+      const email = (JSON.parse(request.postData() ?? "{}") as { email?: string }).email;
+      if (email === "taken@example.com") return reply({ error: { code: "email_taken", message: "An account with this email address already exists." } }, 409);
+      return reply({ account: { ...account, email, email_verified: false }, session_token: "capture-new", verification_email_sent: true });
+    }
+    if (path === "/auth/password-reset/request") return route.fulfill({ status: 204, headers: CORS });
     if (path === "/auth/me") return kind === "signed-out" ? reply({ error: { code: "unauthenticated", message: "Sign in first." } }, 401) : reply({ account });
     if (path === "/account/sessions") return reply({ sessions: [
       { id: "s1", created_at: "2026-12-01T08:00:00Z", last_seen_at: "2026-12-19T09:30:00Z", user_agent: "HOI4 Agentic Setup on Windows", current: true },
@@ -95,5 +114,7 @@ export async function openAccount(page: Page, scene: AccountScene): Promise<void
   const dialog = page.getByRole("dialog", { name: "Account" });
   await expect(dialog).toBeVisible();
   for (const link of scene.links ?? []) await dialog.getByRole("button", { name: link, exact: true }).first().click();
+  for (const [label, value] of Object.entries(scene.fill ?? {})) await dialog.getByLabel(label, { exact: true }).fill(value);
+  if (scene.submit) await dialog.getByRole("button", { name: scene.submit, exact: true }).click();
   await expect(dialog.getByText(scene.expect).first()).toBeVisible({ timeout: 15_000 });
 }

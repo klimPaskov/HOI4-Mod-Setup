@@ -21,6 +21,7 @@ export function Register({ onDone, onSignIn }: RegisterProps) {
     setTouched(true);
     setProblem(null);
     if (requiredError(email) || requiredError(password)) return;
+    if ([...password].length < 10) { setProblem(copy.passwordShort); return; }
     const result = await controller.signUp(email.trim(), password);
     if (!result.ok) { setProblem(describeError(result.error)); return; }
     // A "check your mail" step only when a mail really went out.
@@ -37,7 +38,7 @@ export function Register({ onDone, onSignIn }: RegisterProps) {
     <p className="muted">{copy.supporting}</p>
     <form className="account-form" onSubmit={submit} noValidate>
       <TextField label={ACCOUNT_COPY.email} type="email" autoComplete="email" value={email} onChange={setEmail} error={touched ? requiredError(email) : null} />
-      <PasswordField label={ACCOUNT_COPY.password} autoComplete="new-password" value={password} onChange={setPassword} error={touched ? requiredError(password) : null} />
+      <PasswordField label={ACCOUNT_COPY.password} autoComplete="new-password" value={password} onChange={setPassword} error={touched ? requiredError(password) : null} hint={copy.passwordRule} />
       {problem && <AccountMessage tone="error" heading={problem} />}
       <div className="button-row"><button type="submit" className="button primary" disabled={busy} aria-busy={busy || undefined}>{busy ? copy.busy : copy.button}</button></div>
     </form>
