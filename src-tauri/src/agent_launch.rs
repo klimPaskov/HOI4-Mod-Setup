@@ -1057,10 +1057,7 @@ mod missing_executable_tests {
         );
         assert_eq!(result.problem.as_deref(), Some("not_verified"));
         assert_eq!(result.fix.as_deref(), Some("manual"));
-        assert_eq!(
-            result.command.as_deref(),
-            Some("gemini")
-        );
+        assert_eq!(result.command.as_deref(), Some("gemini"));
         let nowhere =
             missing_executable_result(GEMINI_CLI, "Gemini CLI", Path::new("mod"), true, &[]);
         assert_eq!(nowhere.problem.as_deref(), Some("not_found"));
