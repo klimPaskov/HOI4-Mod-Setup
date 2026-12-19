@@ -7,7 +7,8 @@ const COMPONENT_NAMES: Record<string, string> = {
   "runtime.agent_sync": "Runtime synchronizers",
   "runtime.claude": "Claude Code setup",
   "runtime.claude.mcp": "Claude Code tool connection",
-  "mcp.hoi4_agent_tools": "HOI4 Agent Tools MCP",
+  // The wizard says "MCP" here, a word a beginner does not know; the tool's own name is enough.
+  "mcp.hoi4_agent_tools": "HOI4 Agent Tools",
   "docs.mcp_integration": "HOI4 Agent Tools integration guide",
   "wiki.snapshot": "HOI4 wiki (kit)",
   "workflow.3d": "3D models workflow",

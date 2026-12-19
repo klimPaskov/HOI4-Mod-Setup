@@ -224,7 +224,7 @@ describe("SyncStatusLine and SyncConflicts", () => {
     expect(await screen.findByText("1 item was changed on two devices.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
     expect(screen.getByText("mine 2")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Use the other device's" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
     await waitFor(() => expect(screen.queryByText("Changed on two devices")).toBeNull());
   });
 });

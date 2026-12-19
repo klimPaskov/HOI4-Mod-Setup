@@ -9,19 +9,20 @@ import "./accounts.css";
 function when(iso: string | undefined): string {
   if (!iso) return "";
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  // A no-break space keeps the time and its AM or PM on one line.
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).replace(/\s(?=[AP]M\b)/i, "\u00a0");
 }
 
 type Row = { label: string; mine: ReactNode; theirs: ReactNode };
 
-/** A few names read inline. A long list shows its count and opens on request. */
+/** One template on both cards: the count, and the names on request. The summary row is the whole control. */
 function ComponentList({ ids }: { ids: string[] }) {
   const copy = ACCOUNT_COPY.sync;
+  const [open, setOpen] = useState(false);
   const names = ids.map(componentName);
   if (names.length === 0) return <>{copy.noComponents}</>;
-  if (names.length <= 3) return <>{names.join(", ")}</>;
-  return <details className="sync-list">
-    <summary>{copy.componentCount(names.length)} <span className="sync-list-show">{copy.showList}</span></summary>
+  return <details className="sync-list" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary>{copy.componentCount(names.length)}, <span className="sync-list-show">{open ? copy.hideList : copy.showList}</span></summary>
     <ul>{names.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul>
   </details>;
 }
@@ -42,7 +43,8 @@ function differences(local: ProjectDraft, remote: SyncProject): Row[] {
 
 /** One version of the project as a card, so two versions sit side by side or stack on a narrow screen. */
 function VersionCard({ title, rows, side }: { title: string; rows: Row[]; side: "mine" | "theirs" }) {
-  return <section className="sync-version" aria-label={title}>
+  // Both cards share the rows of one grid, so each field sits level with the same field on the other card.
+  return <section className="sync-version" aria-label={title} style={{ gridRow: `span ${rows.length + 1}` }}>
     <h3 className="sync-version-title">{title}</h3>
     <dl>{rows.map((row) => <div key={row.label} className="sync-field"><dt>{row.label}</dt><dd>{row[side]}</dd></div>)}</dl>
   </section>;

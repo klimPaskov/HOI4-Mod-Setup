@@ -53,7 +53,7 @@
 /* Changed on two devices: what differs, then one line under each choice. */
 .sync-conflict { display: grid; gap: var(--space-3, 12px); }
 .sync-choices { display: grid; gap: var(--space-3, 12px); }
-.sync-choice { display: grid; grid-template-columns: 240px 1fr; align-items: start; gap: var(--space-3, 12px); }
+.sync-choice { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; gap: var(--space-3, 12px); }
 .sync-choice-hint { padding-top: 10px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.45; overflow-wrap: break-word; }
 @media (max-width: 560px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } }
 .account-screen > p { margin: 0; }
@@ -72,18 +72,18 @@
 
 /* Sync conflicts: the two versions as cards, side by side when wide and stacked when narrow. Words never break mid-word. */
 .sync-versions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3, 12px); }
-.sync-version { grid-row: span 2; display: grid; grid-template-rows: subgrid; align-content: start; gap: 0; min-width: 0; padding: var(--space-3, 12px); border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; background: rgba(255, 255, 255, .03); }
-.sync-version-title { margin: 0 0 var(--space-2, 8px); color: var(--text, #e8edf6); font-size: var(--text-body, 14px); font-weight: 700; }
-.sync-version dl { display: grid; gap: var(--space-2, 8px); margin: 0; }
+.sync-version { display: grid; grid-template-rows: subgrid; align-content: start; gap: var(--space-2, 8px); min-width: 0; padding: var(--space-3, 12px); border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.sync-version-title { margin: 0; color: var(--text, #e8edf6); font-size: var(--text-body, 14px); font-weight: 700; }
+.sync-version dl { display: contents; }
 .sync-field { display: grid; gap: 2px; min-width: 0; }
 .sync-field dt { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 600; }
 .sync-field dd { margin: 0; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.4; overflow-wrap: break-word; word-break: normal; }
-.sync-list summary { cursor: pointer; }
+.sync-list summary { display: block; width: fit-content; padding: 0; list-style: none; white-space: nowrap; cursor: pointer; }
+.sync-list summary::-webkit-details-marker { display: none; }
 .sync-list summary:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; border-radius: 4px; }
 .sync-list-show { color: var(--link, #a9bdff); text-decoration: underline; }
 .sync-list ul { margin: var(--space-1, 4px) 0 0; padding-left: 18px; }
-.account-dialog .account-screen.wide { padding-bottom: var(--space-5, 24px); }
-@media (max-width: 640px) { .sync-versions { grid-template-columns: 1fr; } .sync-version { grid-row: auto; display: block; } }
+@media (max-width: 640px) { .sync-versions { grid-template-columns: 1fr; } .sync-version { grid-row: auto !important; display: grid; grid-template-rows: none; } }
 /* A field with a problem: a red border and the message right under it. */
 .account-dialog .text-input[aria-invalid="true"] { border-color: var(--red, #e77987); }
 .account-field-error { display: block; font-size: var(--text-body, 14px); line-height: 1.4; }
@@ -113,3 +113,6 @@
 /* Account details: actions start at the left edge like every other card, and the facts stack on a phone. */
 .account-screen .button-row.account-actions { justify-content: flex-start; margin-top: var(--space-2, 8px); }
 @media (max-width: 640px) { .account-facts { grid-template-columns: 1fr; gap: 2px; } .account-facts dd + dt { margin-top: var(--space-2, 8px); } }
+/* The component list is a plain line: no divider from the global details style. */
+.sync-version .sync-list { border-top: 0; }
+@media (max-width: 640px) { .sync-choices { gap: var(--space-4, 16px); } }

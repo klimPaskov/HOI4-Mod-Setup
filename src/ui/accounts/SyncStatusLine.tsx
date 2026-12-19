@@ -9,7 +9,7 @@ export interface SyncStatusLineProps {
 
 function when(iso: string): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s(?=[AP]M\b)/i, "\u00a0");
 }
 
 export function SyncStatusLine({ onReview }: SyncStatusLineProps) {
