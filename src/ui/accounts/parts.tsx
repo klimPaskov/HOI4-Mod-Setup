@@ -10,8 +10,9 @@ import "./accounts.css";
 export type MessageTone = "info" | "success" | "warning" | "error";
 
 /** An account message, as the shared Banner every screen uses. */
-export function AccountMessage({ tone, heading, children }: { tone: MessageTone; heading: string; children?: ReactNode }) {
-  return <Banner tone={tone} heading={heading}>{children}</Banner>;
+export function AccountMessage({ tone, heading, children, compact }: { tone: MessageTone; heading: string; children?: ReactNode; compact?: boolean }) {
+  // compact: a one-line problem at body size and weight, such as a wrong password.
+  return <Banner tone={tone} heading={heading} className={compact ? "account-problem" : undefined}>{children}</Banner>;
 }
 
 export function describeError(error: ApiError): string {

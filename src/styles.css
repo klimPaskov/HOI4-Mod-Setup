@@ -886,6 +886,9 @@ small, .muted small { font-size: var(--text-caption); }
 .button.primary:active { transform: translateY(1px); background: linear-gradient(135deg, #2f4bb4, #5331b0); }
 .button:focus-visible, .button.primary:focus-visible, summary.button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .button.secondary:active { transform: translateY(1px); }
+/* A secondary button's border reads at 3:1 or better on every card. */
+.button:not(.primary) { border-color: var(--field-line); }
+.button:not(.primary):hover { border-color: #8ea0bd; }
 summary.button { display: inline-flex; align-items: center; width: fit-content; list-style: none; }
 summary.button::-webkit-details-marker { display: none; }
 

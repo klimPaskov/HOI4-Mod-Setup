@@ -150,7 +150,7 @@ for (const viewport of VIEWPORTS) {
     test("account-reset-from-link", async ({ page }) => {
       const errors = await mockServices(page, "ok");
       await stubAccountServer(page, "signed-out");
-      await page.goto("./?reset_token=capture-reset-token");
+      await page.goto("./?reset_token=Xq7vN2kLp9RtYb4WmZc8HsJd3FgA6eUo1iKn5TrVwQy");
       const dialog = page.getByRole("dialog", { name: "Account" });
       await expect(dialog.getByRole("heading", { name: "Choose a new password" })).toBeVisible({ timeout: 15_000 });
       expect(new URL(page.url()).search).toBe("");

@@ -61,13 +61,13 @@ describe("SignIn", () => {
 });
 
 describe("Register", () => {
-  it("shows the check-your-mail step only when a mail was sent", async () => {
+  it("shows the account-created step, with the email note, only when an email was sent", async () => {
     const done = vi.fn();
     await mount(() => json(201, { account, session_token: "t", verification_email_sent: true }), <Register onDone={done} />);
     type("Email address", "me@example.test");
     type("Password", "secret-secret");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByText("Check your mail")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Account created, you are signed in" })).toBeInTheDocument();
     expect(done).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(done).toHaveBeenCalled();
@@ -80,16 +80,21 @@ describe("Register", () => {
     type("Password", "secret-secret");
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
     await waitFor(() => expect(done).toHaveBeenCalled());
-    expect(screen.queryByText("Check your mail")).toBeNull();
+    expect(screen.queryByText("Account created, you are signed in")).toBeNull();
   });
 });
 
 describe("ForgotPassword", () => {
-  it("says a mail is on its way when the server accepted", async () => {
-    await mount(() => json(202, {}), <ForgotPassword />);
+  it("says an email is on its way, then offers the code step and a Send again that waits", async () => {
+    const haveCode = vi.fn();
+    await mount(() => json(202, {}), <ForgotPassword onHaveCode={haveCode} />);
     type("Email address", "me@example.test");
     fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
     expect(await screen.findByText(/on its way/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Email me a reset link" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Send again in \d+ s$/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Enter the code from the email" }));
+    expect(haveCode).toHaveBeenCalled();
   });
 
   it("never pretends a mail was sent when the server has no mail service", async () => {
@@ -103,13 +108,14 @@ describe("ForgotPassword", () => {
 });
 
 describe("ResetPassword", () => {
-  it("takes the code from the link and sets the password", async () => {
+  it("takes the code from the link, hides the code field and sets the password", async () => {
     const done = vi.fn();
     const { fetchImpl } = await mount(() => json(204, null), <ResetPassword initialToken="abc123" onDone={done} />);
-    expect(screen.getByLabelText("Code from the mail")).toHaveValue("abc123");
+    expect(screen.queryByLabelText("Code from the email")).toBeNull();
     type("New password", "new-secret-1");
+    type("Type the new password again", "new-secret-1");
     fireEvent.click(screen.getByRole("button", { name: "Set new password" }));
-    expect(await screen.findByText(/password is changed/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Password changed" })).toBeInTheDocument();
     expect(JSON.parse(fetchImpl.mock.calls[0][1].body as string)).toEqual({ token: "abc123", password: "new-secret-1" });
     fireEvent.click(screen.getByRole("button", { name: "Go to sign in" }));
     expect(done).toHaveBeenCalled();
@@ -117,8 +123,9 @@ describe("ResetPassword", () => {
 
   it("shows a refused code", async () => {
     await mount(() => json(400, { error: { code: "invalid_token", message: "That code is not valid or has expired." } }), <ResetPassword />);
-    type("Code from the mail", "zzz");
+    type("Code from the email", "zzz");
     type("New password", "new-secret-1");
+    type("Type the new password again", "new-secret-1");
     fireEvent.click(screen.getByRole("button", { name: "Set new password" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("not valid or has expired");
   });

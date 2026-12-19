@@ -29,7 +29,7 @@ export function SignIn({ onSignedIn, onRegister, onForgotPassword }: SignInProps
     <form className="account-form" onSubmit={submit} noValidate>
       <TextField label={ACCOUNT_COPY.email} type="email" autoComplete="email" value={email} onChange={setEmail} error={touched ? requiredError(email) : null} />
       <PasswordField label={ACCOUNT_COPY.password} autoComplete="current-password" value={password} onChange={setPassword} error={touched ? requiredError(password) : null} />
-      {problem && <AccountMessage tone="error" heading={problem} />}
+      {problem && <AccountMessage tone="error" heading={problem} compact />}
       <div className="button-row"><button type="submit" className="button primary" disabled={busy} aria-busy={busy || undefined}>{busy ? copy.busy : copy.button}</button></div>
     </form>
     <div className="account-links">

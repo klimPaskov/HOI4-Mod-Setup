@@ -128,7 +128,11 @@ describe("review fixes", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
     const calls = fetchImpl.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Use a password of at least 10 characters.");
+    // The problem sits under the password field, which turns red, and replaces the rule instead of repeating it.
+    expect(await screen.findByText("This password is too short. Use at least 10 characters.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription("This password is too short. Use at least 10 characters.");
+    expect(screen.queryByText("Use at least 10 characters.")).toBeNull();
     expect(fetchImpl.mock.calls.length).toBe(calls);
   });
 

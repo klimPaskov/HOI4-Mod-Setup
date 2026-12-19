@@ -84,3 +84,23 @@
 .sync-list ul { margin: var(--space-1, 4px) 0 0; padding-left: 18px; }
 .account-dialog .account-screen.wide { padding-bottom: var(--space-5, 24px); }
 @media (max-width: 640px) { .sync-versions { grid-template-columns: 1fr; } .sync-version { grid-row: auto; display: block; } }
+/* A field with a problem: a red border and the message right under it. */
+.account-dialog .text-input[aria-invalid="true"] { border-color: var(--red, #e77987); }
+.account-field-error { display: block; font-size: var(--text-body, 14px); line-height: 1.4; }
+/* A one-line problem (a wrong password) at body size and weight, never louder than the heading. */
+.account-screen .banner.account-problem { padding: var(--space-3, 12px) var(--space-4, 16px); }
+.account-screen .banner.account-problem .banner-heading { font-size: var(--text-body, 14px); font-weight: 400; }
+.account-screen .banner .banner-heading { font-size: var(--text-body, 14px); }
+/* One full-width action, and a primary with a secondary under it. */
+.account-screen .button-row.account-full > .button, .account-screen .button-row.account-stack > .button { flex: 1 1 100%; }
+.account-screen .button-row.account-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2, 8px); }
+/* Show password: a themed box, its left edge on the field's edge. */
+.account-check input { appearance: none; -webkit-appearance: none; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 5px; background: #0a111c; cursor: pointer; }
+.account-check input:checked { border-color: var(--focus, #9bb4ff); background: var(--focus, #9bb4ff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b111c' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.account-check input:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+.account-check { justify-self: start; font-size: var(--text-body, 14px); cursor: pointer; }
+/* Offline: an amber pill with a warning icon, and Try again beside it. */
+.sync-status-line.is-offline { color: var(--text-soft, #cfd8e6); }
+.sync-pill { display: inline-flex; align-items: center; gap: var(--space-2, 8px); padding: 4px 10px; border: 1px solid rgba(233, 181, 78, .7); border-radius: 999px; color: var(--amber, #e9b54e); background: rgba(233, 181, 78, .1); font-size: var(--text-body, 14px); line-height: 1.4; }
+.sync-status-line.is-error .sync-pill { border-color: rgba(231, 121, 135, .7); color: var(--red, #e77987); background: rgba(231, 121, 135, .1); }
+.sync-pill svg { flex: none; width: 16px; height: 16px; }

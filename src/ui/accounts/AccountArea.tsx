@@ -57,8 +57,8 @@ export function AccountArea({ initialView, resetToken, saveExport, localData }: 
     {view === "reset" && <ResetPassword initialToken={resetToken} onDone={() => setView("sign-in")} />}
     {view === "account" && (signedIn ? <Account saveExport={saveExport} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
     {view === "conflicts" && <SyncConflicts footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
-    {/* The account server address is a setting few people change, so it folds away. */}
-    {view !== "conflicts" && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.serverLabel}</summary><ServerAddress /></details>}
+    {/* The account server address is a setting few people change, so it folds away, and only where a person signs in or registers. */}
+    {(view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.serverLabel}</summary><ServerAddress /></details>}
   </div>;
 }
 
