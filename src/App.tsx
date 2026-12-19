@@ -4900,9 +4900,11 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
   // A client Setup cannot verify: what happened and what to do, in plain words, and one command that goes
   // to the mod folder first, so a beginner can paste it into any new terminal.
   const unverified = result?.problem === "not_verified";
-  const reason = unverified ? `${label} is on this computer, but Setup cannot confirm it came from ${environment === "claude_code" ? "claude.com" : "the official installer"}, so it will not start it for you. Open a terminal and run this command:` : message || undefined;
+  const reason = unverified ? `${label} is on this computer, but Setup cannot confirm it came from ${environment === "claude_code" ? "claude.com" : "the official installer"}, so it will not start it for you.` : message || undefined;
+  // Where to paste the command, said once. On Windows the command needs PowerShell, which the line names and finds.
+  const line = unverified ? /Windows/i.test(navigator.userAgent) ? "Open PowerShell (press Start, type PowerShell, press Enter), then paste this command and press Enter:" : "Open a terminal, then paste this command and press Enter:" : undefined;
   const command = result?.command && unverified && result.folder ? folderCommand(displayPath(result.folder), result.command) : result?.command;
-  const manual = result?.fix === "manual" && command ? { command, folder: announce === "message" && result?.folder ? displayPath(result.folder) : undefined, reason } : undefined;
+  const manual = result?.fix === "manual" && command ? { command, folder: announce === "message" && result?.folder ? displayPath(result.folder) : undefined, reason, line } : undefined;
   const isManual = Boolean(manual);
   useEffect(() => { onManualChange?.(isManual); }, [isManual, onManualChange]);
   return <AgentLaunch
@@ -5017,7 +5019,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
       banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
-      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Setup is checking the installed files. Checking HOI4 Agent Tools can take a minute or two." : coreReady ? manualStart ? `Start ${primaryLabel} yourself with this command.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
+      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Setup is checking the installed files. Checking HOI4 Agent Tools can take a minute or two." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
       start={<AgentStart state={state} update={update} onRepair={() => onMaintenance("update")} showFeatures={coreReady} onManualChange={setManualStart} disabledReason={open ? undefined : readinessPending ? "Setup is still checking the installed files." : coreReady && opensCodex ? "Install the Codex configuration component to enable this action." : "Fix the checks under Readiness details first."} />}
       folder={state.identity.projectRoot ? <section className="panel completion-folder"><CopyablePath path={state.identity.projectRoot} label="Mod folder" /></section> : undefined}
       firstMessage={coreReady && !manageFinish ? <FirstMessage /> : undefined}

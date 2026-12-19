@@ -125,7 +125,7 @@ export const ACCOUNT_COPY = {
     noRemote: "None",
     choicesDiffer: "Different",
     noComponents: "None",
-    componentCount: (count: number) => `${count} components`,
+    componentCount: (count: number) => `${count} ${count === 1 ? "component" : "components"}`,
     showList: "show",
     hideList: "hide",
     back: "Back to your account",

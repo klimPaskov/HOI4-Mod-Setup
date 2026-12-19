@@ -135,6 +135,8 @@ describe("review fixes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     expect(screen.getByLabelText("Email address")).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    // The new screen starts on its first field, as sign-in does.
+    await waitFor(() => expect(screen.getByLabelText("Email address")).toHaveFocus());
     expect(screen.getByText("Use at least 10 characters.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "new@example.test" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });

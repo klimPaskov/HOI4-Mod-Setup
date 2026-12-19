@@ -3933,7 +3933,8 @@ describe("one-click agent start", () => {
     fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
     // One plain sentence instead of the long backend message, and the hero says to start it by hand.
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Codex is on this computer, but Setup cannot confirm it came from the official installer, so it will not start it for you."));
-    expect(screen.getByText("Start Codex yourself with this command.")).toBeInTheDocument();
+    expect(screen.getByText("Start Codex yourself.")).toBeInTheDocument();
+    expect(screen.getByText(/^Open PowerShell \(press Start, type PowerShell, press Enter\)/)).toBeInTheDocument();
     expect(screen.queryByText(/was not found/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /official install page/i })).not.toBeInTheDocument();
     // One command that enters the mod folder first, in the PowerShell form on Windows.

@@ -154,7 +154,7 @@ html { scrollbar-color: #34445c transparent; }
 .choice-card p, .action-tile p, .recovery-card p { margin: 0; color: var(--muted); font-size: var(--text-body); }
 .choice-icon, .server-icon { width: 48px; height: 48px; display: inline-grid; place-items: center; border-radius: 12px; color: var(--link-hover); background: #16243d; font-size: var(--text-heading); }
 .choice-icon svg { width: 28px; height: 28px; display: block; }
-.choice-radio { position: absolute; top: 17px; right: 17px; width: 17px; height: 17px; border: 1px solid #536681; border-radius: 50%; }
+.choice-radio { position: absolute; top: 17px; right: 17px; width: 17px; height: 17px; border: 1.5px solid var(--field-line); border-radius: 50%; }
 .choice-card.selected .choice-radio, .recovery-card.selected .choice-radio { border: 5px solid #6c8dff; }
 .section-label { margin: 22px 0 8px; letter-spacing: .06em; }
 .recent-list { display: grid; gap: 14px; min-width: 0; padding: 18px 20px; }
@@ -958,7 +958,7 @@ summary.button::-webkit-details-marker { display: none; }
 .agent-launch-folder { margin: 0; display: flex; gap: var(--space-2); align-items: baseline; color: var(--muted-strong); font-size: var(--text-body); }
 .agent-launch-folder code { color: var(--link-hover); overflow-wrap: anywhere; }
 .agent-launch-command { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border: 1px solid #3a4f7a; border-radius: 12px; background: #070c15; }
-.agent-launch-command code { flex: 1 1 auto; min-width: 0; color: var(--text-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
+.agent-launch-command code { flex: 1 1 auto; min-width: 0; color: var(--text-strong); font-size: var(--text-body); overflow-wrap: break-word; word-break: normal; }
 .agent-launch-copy { min-height: 44px; flex: 0 0 auto; }
 .agent-launch .agent-start-features { padding-top: var(--space-2); border-top: 1px solid rgba(52, 80, 143, .5); }
 .first-message { display: grid; gap: var(--space-2); padding: var(--space-4) var(--card-pad); }

@@ -45,7 +45,8 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
   useEffect(() => {
     if (shownView.current === view) return;
     shownView.current = view;
-    area.current?.querySelector<HTMLElement>("input:not([type=checkbox]), h1")?.focus();
+    // The first field when the screen has one (querySelector takes the first in page order, which is the heading), else the heading.
+    (area.current?.querySelector<HTMLElement>("input:not([type=checkbox])") ?? area.current?.querySelector<HTMLElement>("h1"))?.focus();
   }, [view]);
   const afterSignIn = async () => {
     const local = localData?.();
