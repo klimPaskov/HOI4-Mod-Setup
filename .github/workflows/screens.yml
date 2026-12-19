@@ -1,0 +1,43 @@
+name: Screens
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "design/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    name: Capture every screen
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Enable package manager
+        run: corepack enable
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install browser test runtime
+        run: pnpm test:e2e:install
+      # The capture builds the front end itself (scripts/start_browser_fixture.mjs) and serves it headless.
+      - name: Capture every screen at 1280x820
+        run: node scripts/capture_all_screens.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens
+          path: test-results/screens
+          retention-days: 14
+          if-no-files-found: warn
