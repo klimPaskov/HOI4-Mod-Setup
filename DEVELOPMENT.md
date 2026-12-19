@@ -208,6 +208,16 @@ unsupported Node.js and Git, no network, a locked file and every optional workfl
 on disposable hosted runners only. `node scripts/run_full_acceptance.mjs <scenario>`
 refuses to run on a developer desktop.
 
+Before the 1.0.0 tag, run the **Accounts acceptance** workflow (Actions, or a push to `release/**`). It proves
+the account system (D-403) in the web edition, on Linux desktop (two profiles) and on Windows desktop (one
+profile): register, sign in on a second profile, a project that syncs across, a refused stale write, a password
+reset through Mailpit, the export and the deletion, with signed-out use checked first. The server binary comes from
+the hoi4-factory release `setup-accounts-v0.1.0`, or from a run of its "Accounts tests" workflow through the
+`server_run_id` input (which needs an `ACCOUNTS_SERVER_TOKEN` secret that may read the Actions of that repository).
+The scenarios find the account screens by their accessible names, listed in the selectors comment of
+`scripts/run_accounts_acceptance.mjs`. A build with `VITE_HOI4_ACCOUNTS_ACCEPTANCE=1` must offer a button named
+Account and `window.__hoi4Accounts = { controller, sync }`.
+
 On Windows, activate the MSVC environment before the all-feature Rust gates
 when using PowerShell:
 
