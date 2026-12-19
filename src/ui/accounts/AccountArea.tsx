@@ -71,16 +71,18 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
  * signed in, and the sync line's conflict state as a quiet mark. It opens the
  * account dialog; Escape or Close returns to the same screen.
  */
-export function AccountEntry(props: AccountAreaProps & { className?: string; startOpen?: boolean }) {
+export function AccountEntry(props: AccountAreaProps & { className?: string; startOpen?: boolean; openRequest?: number }) {
   const services = useMaybeAccountServices();
   if (!services) return null;
   return <AccountEntryInner {...props} />;
 }
 
-function AccountEntryInner({ className, startOpen = false, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean }) {
+function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean; openRequest?: number }) {
   const auth = useAuthState();
   // startOpen: the page was opened from a link (the web edition's password reset or ?signin=1).
   const [open, setOpen] = useState(startOpen);
+  // openRequest: another part of the page (the website's Sign in link) asks for the dialog; each new number opens it.
+  useEffect(() => { if (openRequest > 0) setOpen(true); }, [openRequest]);
   const dialog = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
