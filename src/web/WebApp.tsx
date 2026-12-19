@@ -147,6 +147,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
   const [step, setStep] = useState<Step>("start");
   const embedded = webEmbedded();
+  const [accountOpenRequest, setAccountOpenRequest] = useState(0);
   // A link from an account mail (?reset_token= or ?verify_token=), read once on load.
   const [mailLink] = useState(() => takeMailLink());
   const [mailNotice, setMailNotice] = useState<{ tone: "success" | "error"; heading: string; body?: string } | null>(null);
@@ -1018,7 +1019,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   return (
     <div className={`app-shell web-shell${embedded ? " web-embedded" : ""}`}>
       {/* On hoi4factory.app/setup/ the website's top bar replaces Setup's title bar, so the page has one header. */}
-      {embedded ? <SiteBar /> : (
+      {embedded ? <SiteBar onSignIn={() => setAccountOpenRequest((n) => n + 1)} /> : (
         <header className="titlebar">
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
           <span className="brand-name">HOI4 Agentic Setup</span>
@@ -1039,7 +1040,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           {/* The community links stay in the rail on every step, as on the desktop. */}
           <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
-          <AccountEntry startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
+          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
