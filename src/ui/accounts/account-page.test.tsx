@@ -213,7 +213,7 @@ describe("profile picture", () => {
   });
 
   it("reads another device's picture with the token, and keeps its bytes", async () => {
-    const { controller, fetchImpl } = await mount((url) => url.includes("/account/picture?v=5") ? new Response(new Blob(["png"], { type: "image/png" }), { status: 200 }) : undefined, <AccountEntry />, { ...base, picture_version: 5 });
+    const { controller, fetchImpl } = await mount((url) => url.includes("/account/picture?v=5") ? new Response("png", { status: 200, headers: { "content-type": "image/png" } }) : undefined, <AccountEntry />, { ...base, picture_version: 5 });
     await screen.findByRole("button", { name: "Mira Stone" });
     await controller.pictureUrl(5);
     const read = fetchImpl.mock.calls.find(([url]) => String(url).includes("/account/picture?v=5"))!;
