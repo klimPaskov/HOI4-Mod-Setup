@@ -1,0 +1,163 @@
+// The 1.0 design system: Home's video card, the completion screen's links,
+// the one banner and the plain-words state messages.
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App, { Completion, TutorialCard, initialState, maintenanceChangeSentence, maintenanceResultFor, maintenanceResultHeading, navigationSteps, stepLabel } from "../App";
+import type { WizardState } from "../types";
+import { Banner } from "./Banner";
+import { COMMUNITY_LINKS, CommunityRow, helpUrl, tutorialVideoUrl } from "./community";
+import { describeStateMessage } from "../state-messages";
+
+afterEach(() => cleanup());
+
+describe("Home video tutorial card", () => {
+  it("says the video is coming and offers nothing to press while the URL is empty", () => {
+    expect(tutorialVideoUrl({ tutorialVideoUrl: "" })).toBeUndefined();
+    const { container } = render(<TutorialCard url={tutorialVideoUrl({ tutorialVideoUrl: "" })} />);
+    expect(screen.getByRole("heading", { name: "Video tutorial, coming soon" })).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(container.querySelector(".tutorial-play")).toBeNull();
+  });
+
+  it("opens the published video once the URL is set", () => {
+    const url = "https://www.youtube.com/watch?v=example";
+    render(<TutorialCard url={tutorialVideoUrl({ tutorialVideoUrl: url })} />);
+    const link = screen.getByRole("link", { name: /Watch the video tutorial/ });
+    expect(link).toHaveAttribute("href", url);
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("accepts only an https video address", () => {
+    expect(tutorialVideoUrl({ tutorialVideoUrl: "javascript:alert(1)" })).toBeUndefined();
+    expect(tutorialVideoUrl({ tutorialVideoUrl: "http://example.com" })).toBeUndefined();
+  });
+
+  it("points Help at the README until the tutorial is published", () => {
+    expect(helpUrl({ tutorialVideoUrl: "", readmeUrl: "https://github.com/example/readme" })).toBe("https://github.com/example/readme");
+    expect(helpUrl({ tutorialVideoUrl: "https://video.example/1", readmeUrl: "https://github.com/example/readme" })).toBe("https://video.example/1");
+  });
+});
+
+describe("Home screen", () => {
+  it("shows the brand, the value statement, the two start cards and the video card, with every control named", () => {
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/Prepare a Hearts of Iron IV mod/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /import existing mod/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Video tutorial, coming soon" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Help/ })).toHaveAttribute("href", COMMUNITY_LINKS.readmeUrl);
+    expect(screen.getByText(/^Version \d/)).toBeInTheDocument();
+    const rail = screen.getByRole("navigation", { name: "Setup phases" });
+    expect(within(rail).getByRole("link", { name: /Join the Discord/ })).toHaveAttribute("href", COMMUNITY_LINKS.discord);
+    for (const control of [...screen.queryAllByRole("link"), ...screen.queryAllByRole("button")]) {
+      expect(control.textContent?.trim() || control.getAttribute("aria-label")).toBeTruthy();
+    }
+  });
+});
+
+describe("completion screen", () => {
+  const finished = {
+    ...initialState,
+    screen: "ready",
+    finished: true,
+    identity: { ...initialState.identity, displayName: "Atlantis", projectRoot: "C:\\mods\\atlantis" },
+  } as WizardState;
+
+  it("shows the success mark, the open action, the folder with Copy and the community links", () => {
+    render(<Completion state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Setup complete" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy mod folder" })).toBeInTheDocument();
+    expect(screen.getByText("C:\\mods\\atlantis")).toBeInTheDocument();
+    const community = screen.getByRole("list", { name: "Community" });
+    const links = within(community).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([COMMUNITY_LINKS.discord, COMMUNITY_LINKS.youtube, COMMUNITY_LINKS.kofi, COMMUNITY_LINKS.github]);
+    for (const name of ["Discord", "YouTube", "Ko-fi", "GitHub"]) expect(within(community).getByRole("link", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+  });
+
+  it("gives every link and button on the completion screen an accessible name", () => {
+    render(<Completion state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
+    for (const control of [...screen.queryAllByRole("link"), ...screen.queryAllByRole("button")]) {
+      expect(control.textContent?.trim() || control.getAttribute("aria-label")).toBeTruthy();
+    }
+  });
+
+  it("reads the community addresses from community-links.json", () => {
+    expect(COMMUNITY_LINKS.discord).toBe("https://discord.gg/rAXesGcT2t");
+    expect(COMMUNITY_LINKS.youtube).toBe("https://www.youtube.com/@ChaosRedux");
+    expect(COMMUNITY_LINKS.kofi).toBe("https://ko-fi.com/klimpaskov");
+    expect(COMMUNITY_LINKS.github).toBe("https://github.com/klimPaskov/HOI4-Mod-Setup");
+  });
+
+  it("opens a community link through the desktop opener when one is given", () => {
+    const onOpen = vi.fn();
+    render(<CommunityRow onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole("link", { name: /^Discord/ }));
+    expect(onOpen).toHaveBeenCalledWith(COMMUNITY_LINKS.discord);
+  });
+});
+
+describe("banner", () => {
+  it("announces errors and warnings as alerts and success as status", () => {
+    render(<><Banner tone="error" heading="It failed" /><Banner tone="warning" heading="Careful" /><Banner tone="success" heading="Done" /><Banner tone="info" heading="Working" /></>);
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+    expect(screen.getAllByRole("status")).toHaveLength(2);
+    expect(screen.getByRole("alert", { name: /It failed/ })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: /Done/ })).toBeInTheDocument();
+  });
+
+  it("keeps raw paths under Show details and runs its actions", () => {
+    const retry = vi.fn();
+    render(<Banner tone="error" heading="Download failed" details={<code>C:\\temp\\op-7</code>} actions={[{ label: "Try again", primary: true, onClick: retry }]}><p>Check your connection.</p></Banner>);
+    expect(screen.getByText("Show details", { selector: "summary" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("state messages in plain words", () => {
+  it("names a rollback as success with the mod back to how it was", () => {
+    const message = describeStateMessage("The partial setup was undone and your mod is as it was. Start setup again.");
+    expect(message.tone).toBe("success");
+    expect(message.heading).toBe("Your mod is back to how it was");
+  });
+
+  it("names a client the selected version cannot keep", () => {
+    const message = describeStateMessage("The selected source version does not offer the coding client gemini_cli.", { unavailableClients: ["Gemini CLI"] });
+    expect(message.heading).toBe("This version can't keep Gemini CLI");
+  });
+
+  it("says what to do for a full disk, a refused key and the free daily limit", () => {
+    expect(describeStateMessage("write failed: No space left on device (os error 28)").heading).toBe("Your disk is full");
+    expect(describeStateMessage("The provider returned 401: authentication was not accepted").heading).toBe("Your key or sign-in was not accepted");
+    expect(describeStateMessage("Free assistant usage is currently limited. Planning is paused; recovery remains available.", { freeAssistant: true }).heading).toBe("The free assistant has reached today's limit");
+  });
+
+  it("keeps a raw path out of the heading and under details", () => {
+    const message = describeStateMessage("Access is denied. (os error 5) C:\\Users\\someone\\mods\\x\\AGENTS.md");
+    expect(message.heading).not.toMatch(/C:\\/);
+    expect(message.details).toMatch(/AGENTS\.md/);
+  });
+});
+
+describe("one navigation language", () => {
+  it("labels the eyebrow with the sidebar's active step", () => {
+    const state = { ...initialState, screen: "git" } as WizardState;
+    const { items, active } = navigationSteps(state);
+    expect(stepLabel(state)).toBe(items[active].label);
+    expect(navigationSteps({ ...initialState, screen: "welcome" } as WizardState).items[0].label).toBe("Home");
+  });
+
+  it("keeps a repair or update result in Manage and names what changed", () => {
+    const plan = { source: { release: "v1.0.0" }, operations: [{ action: "create" }, { action: "replace" }, { action: "replace" }, { action: "skip" }] } as never;
+    const result = maintenanceResultFor("update", plan);
+    expect(result).toMatchObject({ version: "v1.0.0", added: 1, updated: 2, kept: 1 });
+    expect(maintenanceResultHeading(result).title).toBe("Updated to v1.0.0");
+    expect(maintenanceResultHeading({ ...result, mode: "repair" }).title).toBe("Repair complete");
+    expect(maintenanceChangeSentence(result)).toBe("Setup added 1 file and updated 2 files. 1 file stayed as it was.");
+    const nav = navigationSteps({ ...initialState, screen: "ready", maintenanceResult: result } as WizardState);
+    expect(nav.manage).toBe(true);
+    expect(nav.items[nav.active].label).toBe("Result");
+  });
+});

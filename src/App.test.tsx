@@ -2,7 +2,7 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -605,9 +605,19 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
     expect(screen.getByRole("combobox", { name: "Target version" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
-    expect(onStartMaintenance).toHaveBeenCalledWith("update");
-    fireEvent.click(screen.getByRole("button", { name: /All tasks/ }));
+    // The task page has no button of its own: the footer primary starts it, and Back returns to the task list.
+    expect(screen.queryByRole("button", { name: "Check for updates" })).not.toBeInTheDocument();
+    expect(maintenanceTaskStart({ maintenanceTask: "update" })).toBe("update");
+    cleanup();
+    render(<Update
+      state={{ ...readyState(), aiProvider: "codex", existingInstallationDetected: true, maintenanceEvidenceReady: false, findings: [], maintenanceTask: "pick" } as unknown as WizardState}
+      update={vi.fn()}
+      findings={[]}
+      setFindings={vi.fn()}
+      onMaintenance={onMaintenance}
+      onStartMaintenance={onStartMaintenance}
+      onReanalyze={vi.fn().mockResolvedValue(true)}
+    />);
     expect(screen.queryByRole("combobox", { name: "Target version" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove components" }));
@@ -1657,8 +1667,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("3D models workflow")).toBeInTheDocument();
     expect(screen.getAllByText("Super Events workflow")).toHaveLength(1);
     expect(screen.getAllByText("Add it during the next update or repair")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "Review these changes" }));
-    expect(onStartMaintenance).toHaveBeenCalledWith("repair");
+    expect(maintenanceTaskStart({ maintenanceTask: "parts" })).toBe("repair");
 
     cleanup();
     render(<Update
@@ -1716,7 +1725,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
     fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
-    expect(screen.getByText(/Installed but not in this source version: gemini_cli\..*will not remove its files implicitly/)).toBeInTheDocument();
+    expect(screen.getByText(/Installed but not in this source version: gemini_cli\..*never deletes them on its own/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /^Cursor/, hidden: true }));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: ["codex", "cursor", "gemini_cli"] }));
   });
@@ -2947,7 +2956,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByRole("button", { name: /undo changes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /manage installed components/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Details", { selector: "summary" }));
+    fireEvent.click(screen.getByText("Show details", { selector: "summary" }));
     expect(screen.getByText("Check the prepared files", { selector: "strong" })).toBeInTheDocument();
     // The cause is also shown outside Details, with a next step, so a person
     // who never opens Details still learns why setup stopped.
@@ -3135,7 +3144,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByText(/Python 3.9 or newer was not found/)).toBeInTheDocument();
     expect(screen.getByText("Missing")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled();
-    expect(screen.getByText("Python for HOI4 Agent Tools is missing. You can install now and finish it later with Repair.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Python for HOI4 Agent Tools is missing/ })).toBeInTheDocument();
+    expect(screen.getByText("You can install now and add the missing tool later with Repair.")).toBeInTheDocument();
 
     vi.mocked(checkInstallationRequirements).mockResolvedValue([
       { id: "python.agent_tools_bootstrap", label: "Python for HOI4 Agent Tools", status: "ready", detail: "Python from python.org was found." },
@@ -3175,7 +3185,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
     const { unmount } = render(<App />);
     expect(await screen.findByText(/not installed at \/usr\/bin\/node/)).toBeInTheDocument();
-    expect(screen.getByText("Node.js for HOI4 Agent Tools is missing. Install it and choose Check again, or go Back and turn off HOI4 Agent Tools.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Node.js for HOI4 Agent Tools is missing/ })).toBeInTheDocument();
+    expect(screen.getByText("Install Node.js for HOI4 Agent Tools to continue, or go Back and turn off HOI4 Agent Tools.")).toBeInTheDocument();
     unmount();
 
     vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
@@ -3911,7 +3922,7 @@ describe("one-click agent start", () => {
     vi.mocked(commandPermissionsStatus).mockResolvedValue(true);
     vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: true, message: "Codex started in a new terminal window in the mod folder." });
     render(<Update state={readyState()} update={vi.fn()} findings={[]} setFindings={vi.fn()} onMaintenance={vi.fn()} onStartMaintenance={vi.fn()} onReanalyze={vi.fn().mockResolvedValue(true)} />);
-    fireEvent.click(screen.getByRole("button", { name: /start codex/i }));
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Codex started"));
     expect(openInCodingEnvironment).toHaveBeenCalledWith("C:\\mods\\cold-war-curtain", "codex");
     expect(screen.getByText("The agent runs commands on this computer without asking each time.")).toBeInTheDocument();

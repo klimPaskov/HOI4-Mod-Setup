@@ -45,6 +45,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Web edition: the review of a new mod names the mod, its ID, the number of files and their size. It leaves out the Update, Skip and Conflicts counters that mean nothing for a new ZIP.
 - Web edition: a long command in the download steps scrolls sideways and has a **Copy** button. The privacy note of the free assistant is in the footer on a phone, and the desktop link opens in a new tab so a setup in progress is not lost.
 - Web edition: controls that are off now say why, such as a merge with no preview yet, a document that cannot be copied, or the description wand without a note.
+- New look: a Home screen with the video tutorial, a completion screen with your mod folder and community links, one banner for every error, warning and success, Repair and Update as their own Manage flows with a result, the app version and Help in the header, and larger, higher-contrast text. Meshy links use the maintainer's referral link.
 - Known limits: HOI4 Live Tools runs on Windows and macOS only. The 3D models workflow is not tested from start to finish on macOS or Linux. The Codex route is not proven from start to finish. Update and repair does not show a version for each part.
 
 ## 0.9.8 - 2026-12-04
