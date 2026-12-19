@@ -1104,6 +1104,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 {usesAssistant && (
                   <>
                   <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
+                    {/* On a phone the footer has room only for Continue, so the free model's privacy note sits here, where it is chosen. */}
+                    {usesAssistant && assistantProvider.free && <p className="web-card-privacy">The free model is shared. It may keep what you send.</p>}
                     <details className="home-card-more"><summary>How this works</summary><p>{assistantProvider.free
                       ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit. It is not the AI you build the mod with."
                       : assistantProvider.local
