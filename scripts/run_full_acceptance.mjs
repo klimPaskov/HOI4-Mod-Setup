@@ -33,6 +33,9 @@ const SCENARIOS = {
   repeat: "Install a new mod, repair it twice and update it once: the second run changes nothing (B7)",
   "customized-update": "A new mod the user made their own (learned notes, own skill, edited skills, own instructions), updated to an older kit and back, compared before and after",
   "customized-import": "The same on an imported mod with its own repository",
+  "one-click": "Start action on the Ready and Update and repair screens with stand-in clients on PATH: detected as found, refused as unverified, nothing run or committed, command permissions switch kept per mod",
+  python: "No Python, a Python 3.8 and a supported Python: the review row, the non-blocking development tools warning and the MCP check",
+  "stale-tools": "An older hoi4-agent-tools under the user prefix before the install: Setup leaves the pinned version and the MCP server answers",
 };
 const scenario = process.argv[2];
 assert.ok(Object.hasOwn(SCENARIOS, scenario), `Unknown scenario. Use one of: ${Object.keys(SCENARIOS).join(", ")}`);
@@ -1457,13 +1460,269 @@ async function scenarioCustomizedUpdate() {
   await assertMcpWorks(project);
 }
 
+// ---------------------------------------------------------------- one-click, python, stale-tools
+// A client the user started from Setup: the start button runs only an executable whose publisher it verified
+// (Authenticode "Anthropic, PBC" or "OpenAI OpCo, LLC" on Windows, the published release hash on Linux), so a
+// harness stand-in is never run. The scenario proves what the unmodified app does with a client that is on PATH
+// and detected but cannot be verified: it says so, runs nothing, makes no commit and keeps the permission switch.
+// A real start of the signed clients is not reachable from a disposable runner without their accounts: see notRun.
+const CLAUDE_CODE_NAMES = ["claude", "claude.exe", "claude.cmd", "codex", "codex.exe", "codex.cmd"];
+async function writeClientStandins(directory, logPath) {
+  await mkdir(directory, { recursive: true });
+  const script = join(directory, "standin-log.mjs");
+  await writeFile(script, [
+    'import { appendFileSync } from "node:fs";',
+    "const [, , client, ...argv] = process.argv;",
+    `appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ client, argv, cwd: process.cwd(), env: { PATH: process.env.PATH, HOME: process.env.HOME ?? process.env.USERPROFILE } }) + "\\n");`,
+    "process.exit(0);", ""].join("\n"));
+  for (const client of ["claude", "codex"]) {
+    if (platform === "windows") await writeFile(join(directory, `${client}.cmd`), `@echo off\r\n"${process.execPath}" "${script}" ${client} %*\r\n`);
+    else {
+      await writeFile(join(directory, client), `#!/bin/sh\nexec "${process.execPath}" "${script}" ${client} "$@"\n`, { mode: 0o755 });
+    }
+  }
+}
+async function standinRuns(logPath) {
+  if (!existsSync(logPath)) return [];
+  return (await readFile(logPath, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+async function agentLaunchRecords() {
+  const file = platform === "windows" ? join(profile, "config", "HOI4 Mod Setup", "agent-launch.json") : join(profile, "config", "hoi4-mod-setup", "agent-launch.json");
+  if (!existsSync(file)) return {};
+  return JSON.parse(await readFile(file, "utf8")).mods ?? {};
+}
+// Press a start action and return the status line it shows. `pattern` names the button, `which` the panel.
+async function pressStart(pattern, which) {
+  await session.click("button", pattern, { timeout: 60_000 });
+  const selector = which === "ready" ? ".ready-action-message[role=status]" : ".agent-start-message[role=status]";
+  return session.waitUntil(async () => {
+    const text = await session.run("return document.querySelector(arguments[0])?.innerText ?? '';", selector);
+    return text && !/^Starting|^Opening/.test(text) ? text : false;
+  }, 120_000, `status line after ${which} start`);
+}
+async function oneClickMod({ name, project, launcher, primary, additional, label }) {
+  const logPath = join(workRoot, "standin-runs.jsonl");
+  await createNew({ name, project, launcher });
+  await next();
+  await at("Coding environments");
+  // The stand-ins are on PATH, so Setup finds both clients and never asks "Use it anyway".
+  const found = await session.waitUntil(async () => { const n = (await session.text()).match(/Found on this computer/g)?.length ?? 0; return n >= 2 && n; }, 60_000, "Found on this computer for both stand-in clients");
+  step("the coding-clients list shows both stand-in clients as found on this computer", { count: found });
+  await chooseEnvironments(primary, additional);
+  assert.deepEqual(result.missingClientQuestions ?? [], [], "Setup asked about a client that the stand-ins put on PATH");
+  await chooseImage(false);
+  await chooseWorkflows();
+  await chooseGit("initialize");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  const head = (await git(project, ["rev-parse", "HEAD"])).trim();
+  assert.match(await session.text(), new RegExp(`${label}: Found on this computer`), `${label} is not reported as found on the Ready screen`);
+  const sentence = "The agent runs commands on this computer without asking each time.";
+  assert.ok((await session.text()).includes(sentence), "the command-permissions sentence is missing while the switch is on");
+  step(`${label} shown as found on this computer on the Ready screen`);
+  // Ready screen: the start action.
+  const readyMessage = await pressStart(new RegExp(`^Open in ${label}`), "ready");
+  step(`Ready screen start action for ${label}`, { message: readyMessage.slice(0, 400) });
+  await record(`ready-start-${label.replace(/\W/g, "")}`);
+  assert.match(readyMessage, new RegExp(`${label} was not found on this computer\\. Install it from its official page`), `unexpected start result: ${readyMessage}`);
+  assert.ok((await session.text()).includes("Open the official install page"), "the official install page link is not offered");
+  // Command permissions: off in the Agent settings, then the action again, then on.
+  await session.clickText("Agent settings");
+  await session.check("checkbox", /^Command permissions/, false);
+  await session.waitUntil(async () => (await session.text()).includes("The agent asks before it runs commands in this mod."), 30_000, "the off-state sentence");
+  const off = Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false);
+  assert.equal(off.length, 1, "switching Command permissions off did not persist one per-mod record");
+  const offMessage = await pressStart(new RegExp(`^Open in ${label}`), "ready");
+  assert.match(offMessage, /was not found on this computer/, `unexpected start result with command permissions off: ${offMessage}`);
+  await session.check("checkbox", /^Command permissions/, true);
+  await session.waitUntil(async () => (await session.text()).includes(sentence), 30_000, "the on-state sentence");
+  assert.equal(Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false).length, 0, "switching Command permissions back on left the off record");
+  step("command permissions off then on persisted per mod, and the action answered the same each time");
+  // Maintenance screen: the Start the agent panel.
+  await openMaintenance();
+  assert.ok(await session.has("button", new RegExp(`^Start ${label}`)), `the Update and repair screen has no Start ${label} action`);
+  const maintenanceMessage = await pressStart(new RegExp(`^Start ${label}`), "maintenance");
+  step(`maintenance start action for ${label}`, { message: maintenanceMessage.slice(0, 400) });
+  assert.match(maintenanceMessage, new RegExp(`${label} was not found on this computer`), `unexpected maintenance start result: ${maintenanceMessage}`);
+  // Nothing ran, nothing was committed and no start was recorded.
+  assert.deepEqual(await standinRuns(logPath), [], "an unverified stand-in client was run by the app");
+  assert.equal((await git(project, ["rev-parse", "HEAD"])).trim(), head, "a refused start made a Git commit");
+  assert.equal((await git(project, ["status", "--porcelain", "--untracked-files=all"])).trim(), "", "a refused start left the mod dirty");
+  assert.equal(Object.values(await agentLaunchRecords()).filter((record) => record.committed_before_start).length, 0, "a refused start recorded a save commit");
+  step("no stand-in ran, HEAD is unchanged, the tree is clean and no start commit was recorded");
+}
+async function scenarioOneClick() {
+  planner = await startPlannerFixture({ projectName: "One Click Mod" });
+  const logPath = join(workRoot, "standin-runs.jsonl");
+  const standins = join(workRoot, "client-standins");
+  await writeClientStandins(standins, logPath);
+  const rest = pathWithout(CLAUDE_CODE_NAMES);
+  appOverrides = { PATH: platform === "windows" ? `${standins}${delimiter}${rest}` : `${standins}${delimiter}/usr/bin${delimiter}${rest}` };
+  (result.productFindings ??= []).push("PRODUCT: Setup lists a client as 'Found on this computer' from its name on PATH alone (client_detection.rs detect_presence, any PATHEXT extension on Windows), but the start action runs only a publisher-verified executable (commands.rs start_agent, claude_code.rs find_executable, claude.exe only on Windows), so a detected npm shim such as claude.cmd gets 'was not found on this computer'. The message and the 'Found' line contradict each other.");
+  (result.notRun ??= []).push({ step: "a real start of Claude Code and Codex: argv, working folder and the save commit before the first start", reason: "the app starts only publisher-verified signed clients (D-220 forbids running it here, and stand-ins are refused by design), and the signed clients need accounts the disposable runner does not have" });
+  await launch();
+  await oneClickMod({ name: "One Click Mod", project: join(mods, "one_click_mod"), launcher: join(mods, "one_click_mod.mod"), primary: "Claude Code", additional: ["Codex"], label: "Claude Code" });
+  await launch();
+  await oneClickMod({ name: "One Click Codex Mod", project: join(mods, "one_click_codex_mod"), launcher: join(mods, "one_click_codex_mod.mod"), primary: "Codex", additional: ["Claude Code"], label: "Codex" });
+}
+
+const PYTHON_NAMES = ["python.exe", "python3.exe", "python3", "python"];
+async function pythonRow() {
+  return session.waitUntil(async () => {
+    const text = await session.text();
+    const at0 = text.indexOf("Python for HOI4 Agent Tools");
+    if (at0 < 0) return false;
+    const match = text.slice(at0).match(/Python for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
+    return match ? { status: match[1], text: text.slice(at0, at0 + 900) } : false;
+  }, 120_000, "Python requirement row");
+}
+// Hide every Python the app's lookup can reach: PATH, Program Files, C:\Python3x on Windows, /usr/bin and /usr/local/bin on Linux.
+async function hidePythons() {
+  const parked = [];
+  const move = async (from, to) => {
+    if (platform === "windows") { const { rename } = await import("node:fs/promises"); await rename(from, to); }
+    else await exec("/usr/bin/sudo", ["-n", "/bin/mv", from, to], { timeout: 30_000 });
+    parked.push([from, to]);
+  };
+  if (platform === "windows") {
+    for (const entry of await readdir("C:\\")) if (/^python3/i.test(entry)) await move(join("C:\\", entry), join("C:\\", `${entry}-parked-by-acceptance`));
+  } else {
+    for (const path of ["/usr/bin/python3", "/usr/bin/python", "/usr/local/bin/python3", "/usr/local/bin/python"]) {
+      try { await import("node:fs/promises").then((fs) => fs.lstat(path)); } catch { continue; }
+      await move(path, `${path}.parked-by-acceptance`);
+    }
+  }
+  // HARNESS check on Linux: after parking, no PATH folder may still hold a Python. On Windows pathWithout drops those folders from the app's PATH.
+  if (platform !== "windows") {
+    for (const directory of (process.env.PATH ?? "").split(delimiter)) {
+      if (!directory.startsWith("/")) continue;
+      for (const name of PYTHON_NAMES) assert.ok(!existsSync(join(directory, name)), `HARNESS: ${join(directory, name)} is still on PATH after hiding Python`);
+    }
+  }
+  return async () => {
+    const { rename } = await import("node:fs/promises");
+    for (const [from, to] of parked.reverse()) {
+      if (platform === "windows") await rename(to, from); else await exec("/usr/bin/sudo", ["-n", "/bin/mv", to, from], { timeout: 30_000 });
+    }
+  };
+}
+async function scenarioPython() {
+  planner = await startPlannerFixture({ projectName: "Python Found Mod" });
+  const fakeProgramFiles = join(workRoot, "ProgramFilesEmpty");
+  await mkdir(fakeProgramFiles, { recursive: true });
+  const hidden = () => platform === "windows"
+    ? { PATH: pathWithout(PYTHON_NAMES), ProgramFiles: fakeProgramFiles, "ProgramFiles(x86)": fakeProgramFiles, ProgramW6432: fakeProgramFiles }
+    : {};
+  const restore = await hidePythons();
+  try {
+    // (c) Only a Python 3.8 is on PATH. Its folder name carries the version, which the lookup reads before it runs anything.
+    const oldRoot = platform === "windows" ? "C:\\Python38-acceptance" : "/tmp/python3.8-acceptance/bin";
+    await mkdir(oldRoot, { recursive: true });
+    const oldPython = join(oldRoot, platform === "windows" ? "python.exe" : "python3");
+    await copyFile(platform === "windows" ? process.execPath : "/bin/true", oldPython);
+    const { chmod } = await import("node:fs/promises");
+    await chmod(oldPython, 0o755);
+    try {
+      appOverrides = { ...hidden(), PATH: `${oldRoot}${delimiter}${platform === "windows" ? pathWithout(PYTHON_NAMES) : `/usr/bin${delimiter}/bin`}` };
+      await launch();
+      assert.equal(await reachReview(join(mods, "python_old_mod"), join(mods, "python_old_mod.mod"), "Python Old Mod"), undefined);
+      const old = await pythonRow();
+      step("review screen with only Python 3.8 on PATH", old);
+      assert.equal(old.status, "Missing");
+      assert.match(old.text, /older than Python 3\.9/, "the row does not say the found Python is older than 3.9");
+      assert.match(old.text, /python3\.8-acceptance|Python38-acceptance/i, "the row does not name the old Python it passed over");
+    } finally { await rm(platform === "windows" ? oldRoot : dirname(oldRoot), { recursive: true, force: true }).catch(() => {}); }
+    // (a) No Python at all: the install still completes, with a warning about the development tools.
+    const project = join(mods, "python_absent_mod");
+    appOverrides = hidden();
+    await launch();
+    assert.equal(await reachReview(project, join(mods, "python_absent_mod.mod"), "Python Absent Mod"), undefined);
+    const missing = await pythonRow();
+    step("review screen with no Python", missing);
+    assert.equal(missing.status, "Missing");
+    assert.match(missing.text, /Python 3\.9 or newer was not found/);
+    assert.match(await footerText(), /Python for HOI4 Agent Tools is missing\. You can install now and finish it later with Repair\./);
+    assert.equal(await session.isEnabled("button", "Start installation"), true, "a missing Python blocks Start installation, which the product says it does not");
+    await applyAndReady();
+    const development = result.readinessChecks.find((check) => check.id === "tools.development");
+    assert.ok(development, `HARNESS OR PRODUCT: the readiness report has no tools.development row: ${JSON.stringify(result.readinessChecks.map((check) => check.id))}`);
+    assert.equal(development.status, "warn", `tools.development is ${development.status}`);
+    assert.equal(development.blocking, false);
+    assert.match(development.message, /Python 3\.9 or newer was not found/);
+    step("with no Python the install completed and tools.development is a non-blocking warning naming the missing Python", development);
+  } finally { await restore(); }
+  // (b) The runner's supported Python.
+  appOverrides = {};
+  const projectB = join(mods, "python_found_mod");
+  await launch();
+  assert.equal(await reachReview(projectB, join(mods, "python_found_mod.mod"), "Python Found Mod"), undefined);
+  const found = await pythonRow();
+  step("review screen with the runner's Python", found);
+  assert.equal(found.status, "Found");
+  const path = found.text.match(/\(([^)]+)\)/)?.[1];
+  assert.ok(path && existsSync(path), `HARNESS: the Found row names no existing interpreter: ${found.text.slice(0, 300)}`);
+  const { stdout } = await exec(path, ["--version"], { timeout: 30_000 });
+  const [, major, minor] = stdout.match(/Python (\d+)\.(\d+)/) ?? [];
+  assert.ok(Number(major) === 3 && Number(minor) >= 9 && Number(minor) <= 13, `HARNESS: the found Python is ${stdout.trim()}, outside 3.9 to 3.13`);
+  step("the Found row names a supported Python", { version: stdout.trim() });
+  await applyAndReady();
+  const ready = result.readinessChecks.find((check) => check.id === "tools.development");
+  assert.ok(ready, "HARNESS OR PRODUCT: the readiness report has no tools.development row");
+  assert.equal(ready.status, "pass", `tools.development is ${ready.status}: ${ready.message}`);
+  await assertMcpWorks(projectB);
+}
+
+function compareVersions(a, b) {
+  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < 3; i += 1) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+}
+async function scenarioStaleTools() {
+  const project = join(mods, "stale_tools_mod");
+  const launcher = join(mods, "stale_tools_mod.mod");
+  planner = await startPlannerFixture({ projectName: "Stale Tools Mod" });
+  // The prefix Setup installs HOI4 Agent Tools into (paths.rs windows_npm_prefix and linux_npm_prefix).
+  const prefix = platform === "windows" ? join(profile, "config", "npm") : join(profile, "data", "hoi4-mod-setup", "npm");
+  const packageJson = join(prefix, platform === "windows" ? "node_modules" : "lib/node_modules", "hoi4-agent-tools", "package.json");
+  const npmEnv = { ...process.env, npm_config_cache: join(workRoot, "npm-cache"), npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" };
+  const npm = (args) => exec(platform === "windows" ? "npm.cmd" : "npm", args, { env: npmEnv, shell: platform === "windows", timeout: 300_000, maxBuffer: 16 * 1024 * 1024 });
+  const { stdout: listed } = await npm(["view", "hoi4-agent-tools", "versions", "--json"]);
+  const versions = JSON.parse(listed).filter((value) => /^\d+\.\d+\.\d+$/.test(value)).sort(compareVersions);
+  assert.ok(versions.length >= 2, `HARNESS: npm lists only ${versions.length} release versions of hoi4-agent-tools`);
+  const old = process.env.E2E_STALE_TOOLS ?? versions[Math.max(0, versions.length - 3)];
+  await mkdir(prefix, { recursive: true });
+  await npm(["install", "-g", "--prefix", prefix, `hoi4-agent-tools@${old}`]);
+  const before = JSON.parse(await readFile(packageJson, "utf8"));
+  assert.equal(before.version, old, "HARNESS: the stale package was not installed at the requested version");
+  step("an older hoi4-agent-tools is under the prefix Setup uses", { version: old, latestPublished: versions.at(-1) });
+  await launch();
+  await createNew({ name: "Stale Tools Mod", project, launcher });
+  await next();
+  await chooseEnvironments("Claude Code");
+  await chooseImage(false);
+  await chooseWorkflows();
+  await chooseGit("skip");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  const after = JSON.parse(await readFile(packageJson, "utf8"));
+  assert.notEqual(after.version, old, `HARNESS OR PRODUCT: the old hoi4-agent-tools ${old} is still installed (if it is the version Setup pins, set E2E_STALE_TOOLS to an older one)`);
+  assert.ok(compareVersions(after.version, old) > 0, `Setup replaced ${old} with an older ${after.version}`);
+  step("after the install the package under the prefix is the pinned version, not the old one", { before: old, after: after.version });
+  await assertMcpWorks(project);
+  const server = result.mcpServers.hoi4_agent_tools;
+  assert.notEqual(server.version, old, "the MCP server still answers as the old version");
+  if (server.version !== after.version) step("the MCP server reports a version string unlike the package version", { server: server.version, package: after.version });
+  step("the MCP server answers from the pinned version", { server: server.version });
+}
+
 // ---------------------------------------------------------------- run
 try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
         offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
-        "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate }[scenario]();
+        "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
+        "one-click": scenarioOneClick, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);
       assert.equal(result.faults?.length ?? 0, 0, `Faults recorded during the run: ${(result.faults ?? []).join(" | ")}`);
       assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
