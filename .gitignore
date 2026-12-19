@@ -64,6 +64,8 @@ __pycache__/
 
 # Web edition build outputs
 dist-web/
+dist-web-site/
+web-edition-site.zip
 web/public/core/
 web/public/icon.png
 

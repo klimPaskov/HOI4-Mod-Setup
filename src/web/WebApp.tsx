@@ -20,14 +20,19 @@ import type { CodingEnvironmentId } from "../types";
 import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
-import { AccountEntry, useAccountSync } from "../ui/accounts";
+import { AccountEntry, useAccountSync, useMaybeAccountServices } from "../ui/accounts";
+import { takeMailLink } from "./mail-links";
 import type { ProjectDraft } from "../accounts/client";
 import type { BannerAction } from "../ui/Banner";
 import { describeStateMessage } from "../state-messages";
 import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, helpUrl, tutorialVideoUrl } from "../ui/community";
-import { DesktopAppLink, DESKTOP_APP_URL } from "./parts/DesktopOnly";
+import { DesktopAppLink, DesktopOnlyNote, DESKTOP_APP_URL } from "./parts/DesktopOnly";
+import { SiteBar, webEmbedded } from "./parts/SiteBar";
+
+/** The HOI4 Factory website, which serves this page at app.hoi4factory.app. */
+export const FACTORY_SITE_URL = "https://hoi4factory.app";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
 import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
@@ -135,6 +140,19 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   }, [providedClient]);
 
   const [step, setStep] = useState<Step>("start");
+  const embedded = webEmbedded();
+  // A link from an account mail (?reset_token= or ?verify_token=), read once on load.
+  const [mailLink] = useState(() => takeMailLink());
+  const [mailNotice, setMailNotice] = useState<{ tone: "success" | "error"; heading: string; body?: string } | null>(null);
+  const accountServices = useMaybeAccountServices();
+  const verifying = useRef(false);
+  useEffect(() => {
+    if (mailLink?.kind !== "verify" || !accountServices || verifying.current) return;
+    verifying.current = true;
+    void accountServices.controller.client.verifyEmail(mailLink.token).then((result) => setMailNotice(result.ok
+      ? { tone: "success", heading: "Email confirmed", body: "Your account's email address is confirmed." }
+      : { tone: "error", heading: "The email could not be confirmed", body: result.error.message }));
+  }, [mailLink, accountServices]);
   const [kind, setKind] = useState<"new" | "existing" | null>(null);
   const [folder, setFolder] = useState<FolderSelection | null>(null);
   const [scan, setScan] = useState<ScanSummary | null>(null);
@@ -992,23 +1010,29 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     : step === "review" ? download : null;
 
   return (
-    <div className="app-shell web-shell">
-      <header className="titlebar">
-        <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
-        <span className="brand-name">HOI4 Agentic Setup</span>
-        <span className="web-badge">Web edition</span>
-        <a className="external-link titlebar-help" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></a>
-        <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
-      </header>
+    <div className={`app-shell web-shell${embedded ? " web-embedded" : ""}`}>
+      {/* On hoi4factory.app/setup/ the website's top bar replaces Setup's title bar, so the page has one header. */}
+      {embedded ? <SiteBar /> : (
+        <header className="titlebar">
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
+          <span className="brand-name">HOI4 Agentic Setup</span>
+          <span className="web-badge">Web edition</span>
+          <a className="external-link titlebar-help" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></a>
+          <a className="web-header-link web-site-link external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (the HOI4 Factory website, opens in a new tab)</span></a>
+          <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
+        </header>
+      )}
       <div className="workspace">
         <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
           summary={rail.active >= 0 ? <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p> : undefined}
           footer={<div className="web-rail-footer" ref={railRef}>
           <NetworkPanel records={network} />
+          {embedded && <a className="rail-link rail-help external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" />Help<span className="visually-hidden"> (opens in a new tab)</span></a>}
+          {embedded && <DesktopOnlyNote className="rail-desktop">Setup is also a desktop app.</DesktopOnlyNote>}
           {/* The last screen has its own community row, so the rail repeats neither link there. */}
           {step !== "done" && <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>}
           {step !== "done" && <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>}
-          <AccountEntry localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
+          <AccountEntry startOpen={mailLink?.kind === "reset"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
@@ -1320,7 +1344,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
           </div>
           <div className="web-bottom">
-          {(busy || error) && <div className="web-status">
+          {(busy || error || mailNotice) && <div className="web-status">
+            {mailNotice && <Banner tone={mailNotice.tone} announce={mailNotice.tone === "error" ? "alert" : "status"} className="web-mail-banner" heading={mailNotice.heading} actions={[{ label: "Dismiss", onClick: () => setMailNotice(null) }]}>
+              {mailNotice.body && <p>{mailNotice.body}</p>}
+            </Banner>}
             {busy && (
               <div className="web-progress" role="status" aria-live="polite">
                 <span>{busy.label}{busy.total > 0 ? ` (${busy.done} of ${busy.total})` : "…"}</span>

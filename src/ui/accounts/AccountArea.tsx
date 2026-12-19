@@ -22,6 +22,8 @@ export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account
 export interface AccountAreaProps {
   /** The first screen; the default follows the sign-in state. */
   initialView?: AccountView;
+  /** The token from a password-reset mail link, filled in on the Reset password screen. */
+  resetToken?: string;
   /** Saves the data export. The desktop app passes its save dialog; the web downloads. */
   saveExport?: (fileName: string, json: string) => unknown;
   /** The drafts and preferences on this device, adopted into the account right after sign-in. */
@@ -29,7 +31,7 @@ export interface AccountAreaProps {
 }
 
 /** Every account screen in one place, switched by the links inside them. Needs an AccountsProvider above it. */
-export function AccountArea({ initialView, saveExport, localData }: AccountAreaProps) {
+export function AccountArea({ initialView, resetToken, saveExport, localData }: AccountAreaProps) {
   const services = useAccountServices();
   const auth = useAuthState();
   const signedIn = auth.status === "signed-in";
@@ -52,7 +54,7 @@ export function AccountArea({ initialView, saveExport, localData }: AccountAreaP
     {view === "sign-in" && <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />}
     {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} />}
     {view === "forgot" && <ForgotPassword onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
-    {view === "reset" && <ResetPassword onDone={() => setView("sign-in")} />}
+    {view === "reset" && <ResetPassword initialToken={resetToken} onDone={() => setView("sign-in")} />}
     {view === "account" && (signedIn ? <Account saveExport={saveExport} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
     {view === "conflicts" && <SyncConflicts footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
     {/* The account server address is a setting few people change, so it folds away. */}
@@ -65,15 +67,16 @@ export function AccountArea({ initialView, saveExport, localData }: AccountAreaP
  * signed in, and the sync line's conflict state as a quiet mark. It opens the
  * account dialog; Escape or Close returns to the same screen.
  */
-export function AccountEntry(props: AccountAreaProps & { className?: string }) {
+export function AccountEntry(props: AccountAreaProps & { className?: string; startOpen?: boolean }) {
   const services = useMaybeAccountServices();
   if (!services) return null;
   return <AccountEntryInner {...props} />;
 }
 
-function AccountEntryInner({ className, ...area }: AccountAreaProps & { className?: string }) {
+function AccountEntryInner({ className, startOpen = false, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean }) {
   const auth = useAuthState();
-  const [open, setOpen] = useState(false);
+  // startOpen: the page was opened from a mail link (the web edition's password reset).
+  const [open, setOpen] = useState(startOpen);
   const dialog = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);

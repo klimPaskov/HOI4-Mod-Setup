@@ -197,7 +197,7 @@
   /* The rail's footer opens into the rail, so the step line sits above the bars. */
   .web-shell .rail-footer, .web-shell .web-rail-footer { display: contents; }
 
-  .web-shell .rail-link { display: none; }
+  .web-shell .rail-link:not(.account-entry):not(.rail-help) { display: none; }
   .web-shell .phase-list { display: flex; gap: 4px; overflow: visible; }
   .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
   .web-shell .phase-list .phase-item.completed { background: var(--green); }
@@ -253,6 +253,8 @@
 @media (max-width: 520px) {
   .web-shell .web-badge { display: none; }
   .web-shell .titlebar-help { padding: 6px 10px; }
+  /* Help, the website and the desktop app need the room, so the name is read out but the mark alone shows. */
+  .web-shell .titlebar .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .web-shell .titlebar-help > span:not(.visually-hidden) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 /* The client cards sit in the narrower right column, one per row. */
@@ -268,3 +270,31 @@
 .web-shell pre, .web-shell .command-block { max-width: 100%; overflow-x: auto; }
 .web-open-client { grid-template-columns: minmax(0, 1fr); }
 .web-open-client > *, .web-open-client .agent-launch > * { min-width: 0; }
+
+/* The HOI4 Factory website's top bar (WEB_EMBEDDED=1), in the look of the site header. */
+.site-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 16px 28px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--canvas); }
+.site-bar-brand { display: flex; align-items: center; gap: 12px; color: var(--text-strong); font-size: var(--text-title); font-weight: 700; text-decoration: none; }
+.site-bar-brand img { width: 30px; height: 30px; border-radius: 8px; display: block; }
+.site-bar-nav { margin-left: auto; position: relative; }
+.site-bar-links { display: flex; gap: 4px 22px; margin: 0; padding: 0; list-style: none; font-size: var(--text-body); }
+.site-bar a { text-underline-offset: 3px; }
+.site-bar-links a, .site-bar-menu a { color: var(--text-soft); text-decoration: none; white-space: nowrap; }
+.site-bar-links a { display: inline-block; padding: 6px 0; }
+.site-bar-links a:hover, .site-bar-links a[aria-current], .site-bar-menu a[aria-current] { color: #ffffff; }
+.site-bar-links a[aria-current] { box-shadow: inset 0 -2px 0 var(--blue); }
+.site-bar a:focus-visible, .site-bar-menu summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+.site-bar-menu { display: none; }
+.site-bar-menu summary { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 10px; color: var(--text-soft); list-style: none; cursor: pointer; }
+.site-bar-menu summary::-webkit-details-marker { display: none; }
+.site-bar-menu summary svg { width: 20px; height: 20px; }
+.site-bar-menu[open] summary { color: #ffffff; border-color: #3c4f6c; }
+.site-bar-menu ul { position: absolute; right: 0; top: 48px; z-index: 20; width: 220px; margin: 0; padding: 8px; list-style: none; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-strong); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+.site-bar-menu li a { display: block; padding: 10px 12px; border-radius: 6px; font-size: var(--text-body); }
+.site-bar-menu li a:hover { color: #ffffff; background: #1a2538; }
+.rail-desktop { margin: 0; padding: 4px 10px; font-size: var(--text-caption); }
+@media (max-width: 760px) {
+  .site-bar { padding: 10px 16px; }
+  .site-bar-links { display: none; }
+  .site-bar-menu { display: block; }
+  .web-shell .rail-desktop { display: none; }
+}
