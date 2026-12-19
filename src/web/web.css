@@ -44,7 +44,7 @@
 .web-status .banner + .banner { margin-top: 8px; }
 .web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: 12px; }
 .web-network p { margin: 8px 0; }
-.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 11px; overflow-wrap: anywhere; }
+.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 12px; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -62,7 +62,7 @@
 
 @media (max-width: 420px) {
   .web-shell .brand-name { font-size: 14px; }
-  .web-badge { padding: 1px 6px; font-size: 11px; }
+  .web-badge { padding: 1px 6px; font-size: 12px; }
   .web-header-link { font-size: 12px; }
 }
 
