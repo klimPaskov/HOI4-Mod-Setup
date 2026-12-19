@@ -56,12 +56,8 @@ export function Profile({ account, offline = false, onChanged }: { account: Acco
     <h2 className="panel-title" id="account-profile" tabIndex={-1}>{copy.profile}</h2>
     <div className="account-profile-head">
       {/* The avatar is the picture control: choose, replace, crop and remove happen on it. */}
-      <ProfilePicture account={account} offline={offline} reasonId={reasonId} onSaved={(previous) => onChanged?.({ label: copy.picture, undo: async () => {
-        // The picture before the change is read back at its version and sent again, or removed when there was none.
-        const blob = previous != null ? await controller.client.getPicture(previous) : null;
-        if (previous != null && !blob) return;
-        await controller.setPicture(blob);
-      } })} />
+      {/* Undo sends the earlier picture's bytes again, or removes the picture when there was none. */}
+      <ProfilePicture account={account} offline={offline} reasonId={reasonId} onSaved={(previous) => onChanged?.({ label: copy.picture, undo: async () => { await controller.setPicture(previous); } })} />
       <div className="account-profile-fields">
         {editing
           ? <form className="account-form account-name-form" onSubmit={saveName.submit} noValidate>

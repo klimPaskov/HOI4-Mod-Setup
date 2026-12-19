@@ -221,20 +221,42 @@ export class AccountController {
 
   /** Saves the profile picture, or removes it with null, and shows the account with its new picture version. */
   async setPicture(picture: Blob | null): Promise<ApiResult<number | null>> {
-    const result: ApiResult<number | null> = picture ? await this.client.uploadPicture(picture) : await this.client.removePicture();
-    if (result.ok && this.current.status === "signed-in") this.set({ status: "signed-in", account: { ...this.current.account, picture_version: result.value } });
+    let result: ApiResult<number | null> = picture ? await this.client.uploadPicture(picture) : await this.client.removePicture();
+    // DELETE of a picture that is already gone (404) leaves the account without one, which is what was asked.
+    if (!picture && !result.ok && result.error.status === 404) result = { ok: true, value: null };
+    if (result.ok && this.current.status === "signed-in") {
+      // The bytes just sent are the picture at its new version, kept for display and for Undo.
+      if (picture && result.value != null) this.keepPicture(result.value, picture);
+      this.set({ status: "signed-in", account: { ...this.current.account, picture_version: result.value } });
+    }
     else if (!result.ok) await this.noteError(result.error);
     return result;
   }
 
   private pictures = new Map<string, Promise<string | null>>();
-  /** An object URL of the account's picture at one version. A version never changes, so each is fetched once. */
+  private pictureBlobs = new Map<string, Blob>();
+  private pictureKey(version: number) { return `${this.current.status === "signed-in" ? this.current.account.id : ""}:${version}`; }
+  private keepPicture(version: number, blob: Blob) {
+    const key = this.pictureKey(version);
+    this.pictureBlobs.set(key, blob);
+    this.pictures.set(key, Promise.resolve(typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null));
+  }
+  /**
+   * The bytes of the picture at one version, when this app has them in memory.
+   * The server keeps only the current picture, so Undo sends these bytes again
+   * instead of asking the server for an older version.
+   */
+  pictureBytes(version: number): Blob | null { return this.pictureBlobs.get(this.pictureKey(version)) ?? null; }
+  /** An object URL of the account's picture at one version, fetched once and kept with its bytes. */
   pictureUrl(version: number): Promise<string | null> {
-    const id = this.current.status === "signed-in" ? this.current.account.id : "";
-    const key = `${id}:${version}`;
+    const key = this.pictureKey(version);
     let url = this.pictures.get(key);
     if (!url) {
-      url = this.client.getPicture(version).then((blob) => blob && typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null);
+      url = this.client.getPicture(version).then((blob) => {
+        if (!blob) return null;
+        this.pictureBlobs.set(key, blob);
+        return typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
+      });
       this.pictures.set(key, url);
       // A failed fetch is tried again next time.
       void url.then((value) => { if (!value) this.pictures.delete(key); });

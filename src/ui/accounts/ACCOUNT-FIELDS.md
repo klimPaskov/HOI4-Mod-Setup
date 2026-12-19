@@ -30,26 +30,27 @@ Every control earns its place: nothing decorative and nothing shown twice. Every
 | Display name | Display name | `display_name` (PATCH /account/profile) | Up to 80 characters. Leave it empty to use the first part of your email address. | built |
 | Profile picture | Profile picture | `picture_version` (read), PUT, GET and DELETE /account/picture | Changed on the avatar itself. The avatar is a button (Add a profile picture, or Change profile picture) that opens Upload a picture (Replace picture) and a small Remove picture. Crop: Zoom, Left and right, Up and down, Use this picture. | built |
 | Email address | Email address | `email`, `email_verified` | Pill: Verified or Not verified. | built |
-| Verification | Check your inbox for the verification link. | POST /auth/resend-verification | Button: Send the link again. 429 says: Too many emails in a short time. Wait a few minutes and try again. | built |
+| Verification | Check your inbox for the verification link. | POST /auth/resend-verification | Button: Send the link again. The server allows 3 in 5 minutes. 429 says: Too many emails in a short time. Wait a few minutes and try again. | built |
 
 There is no avatar colour choice. Clients ignore `avatar_color` and never send it. The avatar is the picture, or one plain initial in one neutral colour from the app's tokens, the same for every account.
 
 ### Profile picture: the API (accounts 0.3.0)
 
 - `PUT /api/v1/account/picture`, signed in. The body is the raw image bytes, not JSON: a still PNG, JPEG or WebP, at most 64 KiB and 1024 by 1024 pixels. The client crops to a square and sends 256 by 256 (`PICTURE_SIZE`), as WebP where the browser writes it and PNG otherwise, lowering the WebP quality until it fits 64 KiB (`PICTURE_LIMIT`). Answers 200 `{"picture_version": N}`.
-- 415 `unsupported_picture` and 413 (over 64 KiB) carry `affected_ids.field = "picture"` and a message, shown as it is. 429 after 10 quick uploads, shown as "Too many pictures in a short time. Wait a few minutes and try again."
-- `GET /api/v1/account/picture?v=N` is for the owner only. The client fetches it as a blob with the Bearer token and shows an object URL, fetched once per N (`AccountController.pictureUrl`). 404 means none.
+- 415 `unsupported_picture` and 413 (over 64 KiB) carry `affected_ids.field = "picture"` and a message, shown as it is. A body over 256 KiB gets a plain-text 413 from the framework, so the client reads an error body as text, parses it only when it is JSON, and otherwise shows its own line (`pictureTooLarge`).
+- 429 comes after a burst of 10 uploads, then 1 per 6 seconds. The client shows the server's 429 message as given, and "Too many pictures in a short time. Wait a few seconds and try again." only when the body has none.
+- `GET /api/v1/account/picture?v=N` is for the owner only. The client fetches it as a blob with the Bearer token and shows an object URL, fetched once per N (`AccountController.pictureUrl`). A GET 404 means no picture and never means the route is missing. The server keeps only the current picture, so `?v=` of an older version answers the current bytes.
 - `DELETE /api/v1/account/picture` answers 204.
 - The account object has `picture_version`. Null means the plain avatar: one initial on the app's neutral colour.
-- Until the route is live (404 or 405), the field says "Profile pictures are not available yet. Try again later." and keeps its controls.
+- Only an upload (PUT) answering 404 or 405 means the route is not live yet. Then the field says "Profile pictures are not available yet. Try again later." and keeps its controls.
 - Where the avatar shows (the rail entry, the profile, the site header), the picture replaces the initials. One neutral initial stays the fallback when `picture_version` is null or the image fails to load.
-- Undo of a picture change reads the earlier version back and sends it again, or removes the picture when there was none.
+- Undo of a picture change sends the earlier picture's bytes again with PUT. The client keeps those bytes in memory from when it showed or uploaded them (`AccountController.pictureBytes`), and never asks the server for an older version. With no earlier picture, Undo is DELETE. A DELETE answering 404 counts as removed.
 
 ## Setup defaults
 
 These are the synced preferences, one key each, in snake_case. The server reads no key. Keys are 1 to 64 characters of `A-Z a-z 0-9 _ . -`, at most 100 keys and 64 KiB in all.
 
-A change of one setting goes as `PATCH /api/v1/sync/preferences` with `{"set": {"key": value}, "remove": ["key"]}`. The server merges per key and answers `{preferences, version, updated_at}`, with no `base_version`, so the desktop app, the web edition and the site never overwrite each other's keys. Offline, the change is queued on this computer and sent with the sync engine's whole-object PUT when the connection is back (`SyncEngine.changePreferences`).
+A change of one setting goes as `PATCH /api/v1/sync/preferences` with `{"set": {"key": value}, "remove": ["key"]}`. The server merges per key and answers `{preferences, version, updated_at}`, with no `base_version`, so the desktop app, the web edition and the site never overwrite each other's keys. Offline, each change is queued per key on this computer, and the queue goes out as ONE `PATCH {set, remove}` when the connection is back (`SyncEngine.changePreferences`, `preferencesPatch` in the snapshot). A queued change is never replayed as a whole-object PUT with `base_version`, which would answer 409 after the site or another device PATCHed. The whole-object PUT stays only for the sync engine's first full upload.
 
 Each install screen pre-selects the account's value and stays changeable with nothing extra asked. The screen shows one small line "Default from your account settings" with a link that opens them. A key is added only together with the flow code that reads it and a test: set on device A, synced, the flow on device B pre-selects it. The account page shows only the keys the edition's flow reads.
 
@@ -104,7 +105,7 @@ The mod's setting sits under a small "This mod" heading in the same section. Wit
 | Offline | Offline. This list is this computer's copy. | | | built |
 | Subheading | Export | GET /account/export | One JSON file with everything HOI4 Factory holds about your account. | built |
 | Export button | Download my data | | | built |
-| Subheading | Delete account | DELETE /account | This deletes your account, your sessions and your synced projects and settings. Your mods on your computer are not touched. This cannot be undone. | built |
+| Subheading | Delete account | DELETE /account | This deletes your account, your profile picture, your sessions and your synced projects and settings. Your mods on your computer are not touched. This cannot be undone. | built |
 | Open | Delete my account | | Opens the confirmation. | built |
 | Confirm | Are you sure? Type your email address to confirm. Fields Email address and Password (only with a password) | `password`, or `confirm_email` without one | The button stays off until the email matches. Missing password: Enter your password. | built |
 

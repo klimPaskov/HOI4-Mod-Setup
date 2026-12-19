@@ -7,6 +7,7 @@ import { AccountController, MemorySessionStore } from "../../accounts/session";
 import { ServerConfig } from "../../accounts/config";
 import { MemorySyncStore, SyncEngine } from "../../accounts/sync";
 import { Account, AccountEntry, AccountsProvider } from ".";
+import { ACCOUNT_COPY } from "./copy";
 
 afterEach(cleanup);
 
@@ -160,14 +161,13 @@ describe("profile picture", () => {
     expect(cropSquare(400, 200, { zoom: 2, x: 0, y: 100 })).toEqual({ sx: 0, sy: 100, size: 100 });
   });
 
-  it("sends the raw bytes to PUT /account/picture and shows the picture, read with the token, wherever the avatar shows", async () => {
+  it("sends the raw bytes to PUT /account/picture and shows those bytes wherever the avatar shows", async () => {
     const created = vi.fn(() => "blob:picture-3");
     const original = URL.createObjectURL;
     URL.createObjectURL = created as never;
     try {
       const { controller, fetchImpl } = await mount((url, init) => {
         if (url.endsWith("/account/picture") && init.method === "PUT") return json(200, { picture_version: 3 });
-        if (url.includes("/account/picture?v=3")) return new Response(new Blob(["png"], { type: "image/png" }), { status: 200 });
         return undefined;
       }, <AccountEntry />);
       await screen.findByRole("button", { name: "Mira Stone" });
@@ -176,24 +176,84 @@ describe("profile picture", () => {
       const put = fetchImpl.mock.calls.find(([url, init]) => String(url).endsWith("/account/picture") && (init as RequestInit).method === "PUT")!;
       expect((put[1] as RequestInit).body).toBe(picture);
       expect(((put[1] as RequestInit).headers as Record<string, string>)["Content-Type"]).toBe("image/webp");
-      const read = await waitFor(() => fetchImpl.mock.calls.find(([url]) => String(url).includes("/account/picture?v=3"))!);
-      expect(((read[1] as RequestInit).headers as Record<string, string>).Authorization).toBe("Bearer tok");
       await waitFor(() => expect(document.querySelector(".account-entry .account-avatar img")).toHaveAttribute("src", "blob:picture-3"));
+      expect(created).toHaveBeenCalledWith(picture);
+      expect(controller.pictureBytes(3)).toBe(picture);
     } finally {
       URL.createObjectURL = original;
     }
   });
 
-  it("says plainly when the picture route is not live yet, and keeps the controls", async () => {
-    const { controller } = await mount((url) => url.endsWith("/account/picture") ? json(404, { error: { code: "not_found", message: "Not found." } }) : undefined, <Account />);
+  it("reads another device's picture with the token, and keeps its bytes", async () => {
+    const { controller, fetchImpl } = await mount((url) => url.includes("/account/picture?v=5") ? new Response(new Blob(["png"], { type: "image/png" }), { status: 200 }) : undefined, <AccountEntry />, { ...base, picture_version: 5 });
+    await screen.findByRole("button", { name: "Mira Stone" });
+    await controller.pictureUrl(5);
+    const read = fetchImpl.mock.calls.find(([url]) => String(url).includes("/account/picture?v=5"))!;
+    expect(((read[1] as RequestInit).headers as Record<string, string>).Authorization).toBe("Bearer tok");
+    expect(controller.pictureBytes(5)).not.toBeNull();
+  });
+
+  it("a GET 404 means no picture, so the initial stays and nothing says the route is missing", async () => {
+    const { controller } = await mount((url) => url.includes("/account/picture?v=") ? json(404, { error: { code: "not_found", message: "Not found." } }) : undefined, <Account />, { ...base, picture_version: 4 });
+    expect(await controller.pictureUrl(4)).toBeNull();
+    expect(document.querySelector(".account-profile .account-avatar")).toHaveTextContent(/^M$/);
+    expect(screen.queryByText("Profile pictures are not available yet. Try again later.")).toBeNull();
+  });
+
+  it("Undo puts the earlier picture's bytes back with PUT, and with no earlier picture Undo is DELETE", async () => {
+    const uploads: Blob[] = [];
+    let version = 1;
+    const { controller, fetchImpl } = await mount((url, init) => {
+      if (url.endsWith("/account/picture") && init.method === "PUT") { uploads.push(init.body as Blob); version += 1; return json(200, { picture_version: version }); }
+      if (url.endsWith("/account/picture") && init.method === "DELETE") return json(204, null);
+      return undefined;
+    }, <Account />);
+    await screen.findByRole("heading", { name: "Profile" });
+    const first = new Blob(["first"], { type: "image/webp" });
+    const second = new Blob(["second"], { type: "image/webp" });
+    // No picture before: the change's Undo removes it.
+    await act(async () => { await controller.setPicture(first); });
+    expect(controller.pictureBytes(2)).toBe(first);
+    // Choosing again while the first is shown: Undo sends the first one's bytes, never GET ?v=2.
+    const removeAvatar = screen.getByRole("button", { name: "Change profile picture" });
+    expect(removeAvatar).toBeInTheDocument();
+    await act(async () => { await controller.setPicture(second); });
+    await act(async () => { await controller.setPicture(controller.pictureBytes(2)); });
+    expect(uploads).toEqual([first, second, first]);
+    expect(fetchImpl.mock.calls.some(([url]) => String(url).includes("/account/picture?v=2"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Change profile picture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    await screen.findByText("Changed: Profile picture.");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(uploads).toEqual([first, second, first, first]));
+  });
+
+  it("says the route is not live only for an upload answering 404 or 405, and keeps the controls", async () => {
+    const { pictureProblem } = await import("./ProfilePicture");
+    const notFound = { kind: "server" as const, status: 404, code: "not_found", message: "Not found." };
+    expect(pictureProblem(notFound, true)).toBe("Profile pictures are not available yet. Try again later.");
+    expect(pictureProblem({ ...notFound, status: 405 }, true)).toBe("Profile pictures are not available yet. Try again later.");
+    expect(pictureProblem(notFound, false)).not.toBe("Profile pictures are not available yet. Try again later.");
+    expect(pictureProblem({ kind: "rate_limited", status: 429, code: "rate_limited", message: "Too many pictures. Wait 6 seconds and try again." }, true)).toBe("Too many pictures. Wait 6 seconds and try again.");
+    const { controller } = await mount((url, init) => url.endsWith("/account/picture") && init.method === "PUT" ? json(404, { error: { code: "not_found", message: "Not found." } }) : undefined, <Account />);
     await screen.findByRole("button", { name: "Add a profile picture" });
     const result = await controller.setPicture(new Blob(["x"], { type: "image/png" }));
     expect(result.ok).toBe(false);
-    cleanup();
-    await mount((url) => url.includes("/account/picture") ? json(404, { error: { code: "not_found", message: "Not found." } }) : undefined, <Account />, { ...base, picture_version: 2 });
-    fireEvent.click(await screen.findByRole("button", { name: "Change profile picture" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
-    expect(await screen.findByText("Profile pictures are not available yet. Try again later.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Change profile picture" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add a profile picture" })).toBeEnabled();
+  });
+
+  it("a plain-text 413 from the framework gets our own words, never a parse error", async () => {
+    const { pictureProblem } = await import("./ProfilePicture");
+    const { controller } = await mount((url, init) => url.endsWith("/account/picture") && init.method === "PUT" ? new Response("Payload Too Large", { status: 413, headers: { "Content-Type": "text/plain" } }) : undefined, <Account />);
+    await screen.findByRole("heading", { name: "Profile" });
+    const result = await controller.setPicture(new Blob(["x".repeat(300 * 1024)], { type: "image/png" }));
+    if (result.ok) throw new Error("expected a refusal");
+    expect(result.error).toMatchObject({ status: 413, code: "unknown" });
+    expect(pictureProblem(result.error, true)).toBe(ACCOUNT_COPY.account.pictureTooLarge);
+  });
+
+  it("Delete account names the profile picture among what is deleted", async () => {
+    await mount(() => undefined, <Account />);
+    expect(await screen.findByText(/your profile picture, your sessions/)).toBeInTheDocument();
   });
 });

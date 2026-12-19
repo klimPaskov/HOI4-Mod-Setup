@@ -20,9 +20,12 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 function server() {
   let preferences: Record<string, unknown> = {};
   let version = 1;
+  const state = { down: false, methods: [] as string[], bodies: [] as unknown[] };
   const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+    if (state.down) throw new TypeError("Failed to fetch");
     if (url.endsWith("/sync/projects")) return json(200, { projects: [] });
     if (url.endsWith("/sync/preferences")) {
+      if (init.method !== "GET") { state.methods.push(init.method ?? "GET"); state.bodies.push(JSON.parse(init.body as string)); }
       if (init.method === "PATCH") {
         const body = JSON.parse(init.body as string) as { set: Record<string, unknown>; remove: string[] };
         preferences = { ...preferences, ...body.set };
@@ -37,7 +40,9 @@ function server() {
     const client = new AccountsClient({ config: new ServerConfig("https://accounts.example.test"), getToken: () => "tok", fetchImpl: fetchImpl as never });
     return new SyncEngine({ client, store: new MemorySyncStore(), isSignedIn: () => true });
   };
-  return { device };
+  /** Another device or the site changes one key directly on the server. */
+  const elsewhere = (key: string, value: unknown) => { preferences = { ...preferences, [key]: value }; version += 1; };
+  return { device, state, elsewhere };
 }
 
 const home = { ...initialState, screen: "welcome", mode: "new" } as WizardState;
@@ -68,6 +73,26 @@ describe("Setup defaults across devices", () => {
     await b.changePreferences({ models_3d_route: "website" });
     await a.sync();
     expect(a.preferences()).toEqual({ git_mode: "skip", models_3d_route: "website" });
+  });
+
+  it("queues offline changes per key and replays them as ONE PATCH, never a whole-object PUT", async () => {
+    const account = server();
+    const a = account.device();
+    await a.init();
+    await a.sync();
+    account.state.down = true;
+    expect(await a.changePreferences({ git_mode: "skip" })).toBe("queued");
+    expect(await a.changePreferences({ models_3d_route: "website" })).toBe("queued");
+    expect(await a.changePreferences({}, ["git_mode"])).toBe("queued");
+    expect(a.preferences()).toEqual({ models_3d_route: "website" });
+    // Meanwhile the site sets another key, which a PUT with the old base_version would have met as a 409.
+    account.elsewhere("assistant", "openrouter");
+    account.state.down = false;
+    await a.sync();
+    expect(account.state.methods).toEqual(["PATCH"]);
+    expect(account.state.bodies).toEqual([{ set: { models_3d_route: "website" }, remove: ["git_mode"] }]);
+    expect(a.preferences()).toEqual({ assistant: "openrouter", models_3d_route: "website" });
+    expect(a.status().kind).toBe("synced");
   });
 
   it("applies only on Home with a new mod, so a later screen keeps the person's choice", () => {

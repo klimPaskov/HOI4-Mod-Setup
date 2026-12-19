@@ -127,10 +127,12 @@ export class AccountsClient {
     } catch {
       return { ok: false, error: { kind: "network", status: 0, code: "network", message: NETWORK_MESSAGE } };
     }
+    // An error body may be plain text (a 413 from the framework), so it is read as text and parsed only when it is JSON.
     let json: unknown = null;
     if (response.status !== 204) {
       try {
-        json = await response.json();
+        const text = await response.text();
+        json = text ? JSON.parse(text) : null;
       } catch {
         json = null;
       }

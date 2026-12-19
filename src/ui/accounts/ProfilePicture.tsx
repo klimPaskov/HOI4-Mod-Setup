@@ -49,14 +49,20 @@ async function encode(image: HTMLImageElement, crop: Crop): Promise<Blob | null>
   return png && png.size <= PICTURE_LIMIT ? png : null;
 }
 
-function problemOf(error: ApiError): string {
-  // 404 or 405: the server has no picture route yet. 415 and 413 carry a message to show as it is.
-  if (error.status === 404 || error.status === 405) return ACCOUNT_COPY.account.pictureUnavailable;
-  if (error.status === 429) return ACCOUNT_COPY.account.pictureLimited;
+/**
+ * The words for a refused picture change. Only an upload (PUT) answering 404 or
+ * 405 means the route is not live yet. 415 and a JSON 413 carry a message shown
+ * as it is. A 413 from the framework is plain text, so it gets our own line.
+ * A 429 shows the server's message, which says how long to wait.
+ */
+export function pictureProblem(error: ApiError, upload: boolean): string {
+  if (upload && (error.status === 404 || error.status === 405)) return ACCOUNT_COPY.account.pictureUnavailable;
+  if (error.status === 413 && error.code === "unknown") return ACCOUNT_COPY.account.pictureTooLarge;
+  if (error.status === 429) return error.code === "unknown" ? ACCOUNT_COPY.account.pictureLimited : error.message;
   return describeError(error);
 }
 
-export function ProfilePicture({ account, offline, reasonId, onSaved }: { account: Account; offline: boolean; reasonId: string; onSaved: (previous: number | null) => void }) {
+export function ProfilePicture({ account, offline, reasonId, onSaved }: { account: Account; offline: boolean; reasonId: string; onSaved: (previous: Blob | null) => void }) {
   const { controller } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -84,11 +90,15 @@ export function ProfilePicture({ account, offline, reasonId, onSaved }: { accoun
   };
   const save = async (picture: Blob | null) => {
     setBusy(true); setNote(null);
-    const previous = account.picture_version ?? null;
+    // Undo needs the earlier picture's bytes, held in memory since it was shown. With none in memory there is no Undo.
+    const version = account.picture_version ?? null;
+    const previous = version != null ? controller.pictureBytes(version) : null;
     const result = await controller.setPicture(picture);
     setBusy(false);
-    if (result.ok) { setImage(null); setNote({ tone: "success", text: picture ? copy.pictureSaved : copy.pictureRemoved }); onSaved(previous); }
-    else setNote({ tone: "error", text: problemOf(result.error) });
+    if (result.ok) {
+      setImage(null); setNote({ tone: "success", text: picture ? copy.pictureSaved : copy.pictureRemoved });
+      if (version == null || previous) onSaved(previous);
+    } else setNote({ tone: "error", text: pictureProblem(result.error, picture !== null) });
   };
   const use = async () => {
     if (!image) return;
