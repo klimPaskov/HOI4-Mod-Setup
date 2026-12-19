@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MOD_FOLDER, nextSteps, nextStepsMarkdown } from "./next-steps";
+import { MOD_FOLDER, nextSteps, nextStepsMarkdown, startCommand } from "./next-steps";
 import DoneStep from "./steps/DoneStep";
 import type { Platform, ReadinessCheck } from "./protocol";
 
@@ -36,8 +36,21 @@ describe("next steps after the download", () => {
 
   it("names the mod folder of the chosen system", () => {
     expect(MOD_FOLDER.linux).toBe("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/");
-    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[]} platform="linux" steps={[]} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} />);
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[]} platform="linux" steps={[]} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} clientId="claude_code" clientLabel="Claude Code" />);
     expect(screen.getByText(MOD_FOLDER.linux)).toBeInTheDocument();
     expect(screen.queryByText(MOD_FOLDER.windows)).toBeNull();
+  });
+});
+
+describe("the command that opens the mod in the coding client", () => {
+  it("goes to the new mod's folder and starts the client, in each system's own shell", () => {
+    expect(startCommand("windows", "claude_code", "iron_dawn")).toBe(`cd "$([Environment]::GetFolderPath('MyDocuments'))\\Paradox Interactive\\Hearts of Iron IV\\mod\\iron_dawn"; claude`);
+    expect(startCommand("macos", "codex", "iron_dawn")).toBe(`cd "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && codex`);
+    expect(startCommand("linux", "claude_code", "iron_dawn")).toBe(`cd "$HOME/.local/share/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && claude`);
+  });
+
+  it("is the program alone for an existing mod, and nothing for a client with no terminal program", () => {
+    expect(startCommand("linux", "codex", null)).toBe("codex");
+    expect(startCommand("windows", "cursor", "iron_dawn")).toBeNull();
   });
 });

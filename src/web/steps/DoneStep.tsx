@@ -3,7 +3,9 @@
 
 import { useState } from "react";
 import type { MouseEvent } from "react";
-import { MOD_FOLDER } from "../next-steps";
+import { CommunityIcon, CommunityRow, tutorialVideoUrl } from "../../ui/community";
+import { DesktopOnlyNote } from "../parts/DesktopOnly";
+import { MOD_FOLDER, startCommand } from "../next-steps";
 import type { NextStepGroup } from "../next-steps";
 import type { Platform, ReadinessCheck } from "../protocol";
 
@@ -20,6 +22,9 @@ interface Props {
   onBack: () => void;
   onDownloadAgain: () => void;
   onLauncher: (() => void) | null;
+  /** The main coding client, and its name. */
+  clientId: string;
+  clientLabel: string;
 }
 
 const SYMBOL: Record<ReadinessCheck["state"], string> = { pass: "✓", action: "!", info: "i" };
@@ -31,7 +36,7 @@ const WORD: Record<ReadinessCheck["state"], string> = { pass: "Ready", action: "
 const LONG_COMMAND = 36;
 
 /** One long command, selectable, scrollable, and copyable. */
-function CommandBlock({ text }: { text: string }) {
+function CommandBlock({ text, label }: { text: string; label?: string }) {
   const [copied, setCopied] = useState<"no" | "yes" | "by hand">("no");
   const copy = async (event: MouseEvent<HTMLButtonElement>) => {
     const code = event.currentTarget.parentElement?.querySelector("code");
@@ -47,7 +52,7 @@ function CommandBlock({ text }: { text: string }) {
   return (
     <span className="web-command-block">
       <code className="mono" tabIndex={0}>{text}</code>
-      <button type="button" className="text-button" onClick={copy}>{copied === "yes" ? "Copied" : copied === "by hand" ? "Selected: press Ctrl+C" : "Copy"}</button>
+      <button type="button" className="text-button" aria-label={copied === "no" ? label : undefined} onClick={copy}>{copied === "yes" ? "Copied" : copied === "by hand" ? "Selected: press Ctrl+C" : "Copy"}</button>
     </span>
   );
 }
@@ -76,10 +81,28 @@ function unpackCount(kind: "new" | "existing", removal: boolean, layout: "overla
   return layout === "overlay" ? 2 : 1;
 }
 
-export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, steps, onBack, onDownloadAgain, onLauncher }: Props) {
+export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, steps, onBack, onDownloadAgain, onLauncher, clientId, clientLabel }: Props) {
   let next = unpackCount(kind, removal, layout) + 1;
+  // The client group becomes the open-the-client panel, and "Good to know" goes last.
+  const clientGroup = steps.find((group) => group.id === "client");
+  const laterGroups = steps.filter((group) => group.id === "later");
+  const firstGroups = steps.filter((group) => group !== clientGroup && !laterGroups.includes(group));
+  const command = startCommand(platform, clientId, kind === "new" ? projectId : null);
+  const toDo = checks.filter((check) => check.state === "action").length;
+  const tutorial = tutorialVideoUrl();
+  const groupSection = (group: NextStepGroup, numbered: boolean) => {
+    const start = next;
+    if (numbered) next += group.steps.length;
+    const items = group.steps.map((step) => <li key={step}><StepText text={step} /></li>);
+    return (
+      <section key={group.id} aria-labelledby={`next-${group.id}`}>
+        <h2 id={`next-${group.id}`} className="web-step-title">{group.title}</h2>
+        {numbered ? <ol start={start}>{items}</ol> : <ul>{items}</ul>}
+      </section>
+    );
+  };
   return (
-    <div className="stack">
+    <div className="stack web-done-screen">
       <section className="panel form-panel web-done">
         {kind === "new" ? (
           <ol>
@@ -101,18 +124,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
             <li>Unpack the ZIP next to your mod folder and compare before replacing it.</li>
           </ol>
         )}
-        {steps.map((group) => {
-          const start = next;
-          next += group.steps.length;
-          return (
-            <section key={group.id} aria-labelledby={`next-${group.id}`}>
-              <h2 id={`next-${group.id}`} className="web-step-title">{group.title}</h2>
-              <ol start={start}>
-                {group.steps.map((step) => <li key={step}><StepText text={step} /></li>)}
-              </ol>
-            </section>
-          );
-        })}
+        {firstGroups.map((group) => groupSection(group, true))}
         {!removal && <p className="muted">The installation lock in <span className="mono">.hoi4-mod-setup/</span> records the exact source commit and every file hash, so the web edition or the desktop app can update or repair this setup later.</p>}
         <div className="button-row">
           <button type="button" className="button" onClick={onBack}>Back to review</button>
@@ -120,9 +132,30 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
           <button type="button" className="button" onClick={onDownloadAgain}>Download again</button>
         </div>
       </section>
+      {clientGroup && (
+        <section className="panel form-panel web-open-client" aria-labelledby="open-client-title">
+          <h2 id="open-client-title" className="panel-title">{`Open the mod in ${clientLabel}`}</h2>
+          {command
+            ? <>
+              <p>{kind === "new" ? "Run this in a terminal. It goes to the mod folder and starts the agent there." : `Open a terminal in the mod folder and run this to start ${clientLabel} there.`}</p>
+              <CommandBlock text={command} label={`Copy the command that starts ${clientLabel}`} />
+            </>
+            : <p>{`Open the mod folder in ${clientLabel}.`}</p>}
+          {clientGroup.steps.length > 1 && <ul className="web-client-notes">{clientGroup.steps.slice(1).map((step) => <li key={step}><StepText text={step} /></li>)}</ul>}
+          <DesktopOnlyNote>{`The desktop app can open ${clientLabel} in the mod for you and check its tools.`}</DesktopOnlyNote>
+        </section>
+      )}
+      {laterGroups.length > 0 && <section className="panel form-panel web-done">{laterGroups.map((group) => groupSection(group, false))}</section>}
+      {!removal && (
+        <section className="completion-community" aria-labelledby="completion-community-title">
+          <h2 className="section-label" id="completion-community-title">Community</h2>
+          <CommunityRow />
+        </section>
+      )}
+      {!removal && tutorial && <p className="completion-tutorial"><a className="external-link" href={tutorial} target="_blank" rel="noreferrer noopener"><CommunityIcon id="play" />Watch the video tutorial<span className="visually-hidden"> (opens in a new tab)</span></a></p>}
       {checks.length > 0 && (
-        <section className="panel" aria-labelledby="checks-title">
-          <h2 id="checks-title" className="panel-title">Checks</h2>
+        <details className="panel web-readiness">
+          <summary className="details">{toDo > 0 ? `Readiness details (${toDo} to do)` : "Readiness details"}</summary>
           <ul className="web-checks">
             {checks.map((check) => (
               <li key={check.id} className="check-row web-check">
@@ -131,7 +164,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

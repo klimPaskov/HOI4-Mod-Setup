@@ -204,3 +204,19 @@
 @media (max-width: 760px) {
   .web-shell .rail-footer { display: none; }
 }
+
+/* The completion screen: open the mod in the client, then the community, then
+ * the readiness checks folded away, as on the desktop. */
+.web-open-client { display: grid; gap: 10px; border-color: #34508f; }
+.web-open-client > .panel-title { margin-bottom: 0; }
+.web-open-client p { margin: 0; }
+.web-open-client .web-command-block { margin: 0; }
+.web-client-notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted-strong); font-size: 14px; line-height: 1.5; }
+.web-done ul { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
+.web-done-screen .completion-community .section-label { margin: 0 0 8px; }
+.web-readiness > summary { display: flex; align-items: center; min-height: 44px; padding: 0 18px; }
+.web-readiness[open] > summary { border-bottom: 1px solid var(--line); }
+.web-readiness .web-checks { padding-top: 4px; }
+@media (max-width: 420px) {
+  .web-shell .community-row { grid-template-columns: minmax(0, 1fr); }
+}

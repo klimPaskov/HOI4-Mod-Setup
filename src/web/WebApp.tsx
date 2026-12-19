@@ -1275,7 +1275,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
             {step === "done" && (
               <Screen phase="Ready" title="Your ZIP is ready" headingRef={headingRef}>
-                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} />
+                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
               </Screen>
             )}
           </div>

@@ -1001,7 +1001,7 @@ describe("web edition, audit fixes", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
     const { default: DoneStep } = await import("./steps/DoneStep");
     const { nextSteps } = await import("./next-steps");
-    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} />);
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} clientId="cursor" clientLabel="Cursor" />);
     const copyButtons = screen.getAllByRole("button", { name: "Copy" });
     expect(copyButtons.length).toBeGreaterThan(0);
     const block = copyButtons[copyButtons.length - 1].parentElement!;
@@ -1010,6 +1010,23 @@ describe("web edition, audit fixes", () => {
     expect(written[0]).toBe(block.querySelector("code")!.textContent);
     expect(written[0]).toContain("export PATH");
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("ends on opening the mod in the coding client, with the command, the community and the checks folded away", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
+    const { default: DoneStep } = await import("./steps/DoneStep");
+    const { nextSteps } = await import("./next-steps");
+    const checks = [{ id: "client.claude_code", label: "Claude Code", state: "action" as const, detail: "Open the folder." }];
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={checks} platform="macos" steps={nextSteps("macos", checks)} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} clientId="claude_code" clientLabel="Claude Code" />);
+    expect(screen.getByRole("heading", { name: "Open the mod in Claude Code" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy the command that starts Claude Code" }));
+    await waitFor(() => expect(written).toEqual([`cd "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && claude`]));
+    expect(screen.getByText(/The desktop app can open Claude Code/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Get the desktop app/ })).toHaveAttribute("href", expect.stringContaining("/releases/latest"));
+    expect(within(screen.getByRole("list", { name: "Community" })).getByRole("link", { name: /Discord/ })).toBeInTheDocument();
+    // The checks are there, folded under one line that counts what is left.
+    expect(screen.getByText("Readiness details (1 to do)")).toBeInTheDocument();
   });
 
   it("keeps Continue off, and says why, when a source version is chosen without its commit or release", () => {

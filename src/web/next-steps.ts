@@ -83,3 +83,29 @@ export function nextStepsMarkdown(groups: NextStepGroup[]): string {
   const sections = groups.map((group) => `### ${group.title}\n\n${group.steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}\n`);
   return `## Next steps\n\n${sections.join("\n")}`;
 }
+
+/** The program that starts a client from a terminal, for the clients the desktop app also starts. */
+export const CLIENT_PROGRAM: Record<string, string> = { claude_code: "claude", codex: "codex" };
+
+/** The mod folder of a new mod as a terminal on that system writes it. */
+function modFolderInShell(platform: Platform, projectId: string): string {
+  if (platform === "windows") return `$([Environment]::GetFolderPath('MyDocuments'))\\Paradox Interactive\\Hearts of Iron IV\\mod\\${projectId}`;
+  if (platform === "macos") return `$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/${projectId}`;
+  return `$HOME/.local/share/Paradox Interactive/Hearts of Iron IV/mod/${projectId}`;
+}
+
+/**
+ * What the web edition offers where the desktop app has "Open in <client>": the
+ * exact command that starts the client in the mod folder. With no known folder
+ * (an existing mod, whose place on disk the page never learns) it is the program
+ * alone, to run in a terminal opened in that folder. Null for a client with no
+ * terminal program, which the user opens on the folder instead.
+ */
+export function startCommand(platform: Platform, clientId: string, projectId: string | null): string | null {
+  const program = CLIENT_PROGRAM[clientId];
+  if (!program) return null;
+  if (!projectId) return program;
+  const folder = modFolderInShell(platform, projectId);
+  // PowerShell 5.1, the one every Windows has, has no "&&".
+  return platform === "windows" ? `cd "${folder}"; ${program}` : `cd "${folder}" && ${program}`;
+}
