@@ -157,7 +157,7 @@ incoming-manifest and lock regressions cover changing package identities.
   core assigns analysis UUIDs, empty evidence refs are valid for inference,
   unknown refs/registry IDs reject, and only serialization failures receive one
   corrective turn
-- experimental account routes never read or persist provider tokens, use
+- account routes never read or persist provider tokens, use
   private empty workspaces with disabled tools/MCP/hooks/plugins, retain only
   approved-input provider sessions outside the project, and report macOS
   unsupported until its runtime/terminal path is verified
@@ -366,7 +366,7 @@ it. Include density assertions, keyboard traversal, scaling, reduced motion,
 long values, errors, conflict comparison, staged scanner progress, correlated
 event filtering, indeterminate progress semantics, and cancellation evidence
 messaging. Assert Claude's built-in catalog label/default and exact model-ID
-field, the experimental account controls without credential fields, immediate
+field, the account controls without credential fields, immediate
 `Reviewing with <provider>…` pending feedback, automatic image-provider route
 selection/stale-route removal, and the restored HOI4 Live Tools row/provider
 state. Assert the **3D models workflow** title and the immediately following

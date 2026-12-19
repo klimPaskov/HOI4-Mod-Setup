@@ -37,16 +37,14 @@ The stable bounded registry currently contains:
 | Kimi | OpenAI-compatible | provider API key in the OS vault | verified default; editable under Advanced |
 | GLM | OpenAI-compatible | provider API key in the OS vault | verified default; editable under Advanced |
 | DeepSeek | OpenAI-compatible | provider API key in the OS vault | verified default; editable under Advanced |
-| Gemini account (`gemini_account`, experimental) | pinned official Gemini CLI | CLI-owned Sign in with Google in an app-private home | no app-owned endpoint; live account validation remains open |
-| Grok account (`grok_account`, experimental) | pinned official Grok CLI | CLI-owned `grok login` in an app-private home | no app-owned endpoint; live account validation remains open |
+| Gemini account (`gemini_account`) | pinned official Gemini CLI | CLI-owned Sign in with Google in an app-private home | no app-owned endpoint; live account validation remains open |
+| Grok account (`grok_account`) | pinned official Grok CLI | CLI-owned `grok login` in an app-private home | no app-owned endpoint; live account validation remains open |
 | Local model | OpenAI-compatible | no hosted credential | user-supplied loopback HTTP endpoint |
 | Custom provider (`custom`) | OpenAI-compatible | user-supplied API key in the OS vault | user-supplied HTTPS endpoint |
 
-The two `*_account` rows are selectable experimental routes in the current
-setup screen. They are not a release claim that real accounts or every
-platform route has passed validation. They become stable only after the
-account-adapter completion gate in
-`docs/34_provider_account_cli_architecture.md` passes.
+The two `*_account` rows are selectable account routes in the setup
+screen. Their boundary and the remaining platform limits are in
+`docs/34_provider_account_cli_architecture.md`.
 
 The known hosted profiles ship with checked-in model and HTTPS address defaults
 verified against the providers' official documentation. Gemini uses the
@@ -288,12 +286,10 @@ key** for users who prefer Console billing; it also defaults to Haiku 5.5.
 Existing records keep their stored provider: a legacy record without a provider
 field still means Codex.
 
-## Experimental Gemini and Grok account adapters
+## Gemini and Grok account adapters
 
 `gemini_account` and `grok_account` are separate from the hosted API profiles.
-They are an experimental implementation surface for live testing, not a claim
-that the app has completed account support or that real accounts have been
-tested. The app does not ask the user to paste a credential. After an explicit
+The app does not ask the user to paste a credential. After an explicit
 **Sign in** action, it fetches only the pinned official CLI package named in
 `src-tauri/resources/account-cli-pins.json`, verifies the package integrity and
 entry digest, and starts the provider's own interactive sign-in flow.
@@ -366,6 +362,6 @@ non-Codex profiles. `Open in Codex` follows installed `codex.config` plus
 locally recomputed core readiness, and flattened Chat export follows its
 independent checkbox; neither is enabled or disabled by the setup assistant.
 The opener never rechecks the setup assistant's App Server session or
-credential-vault entry. Experimental account-CLI records use
+credential-vault entry. Account-CLI records use
 `provider_cli`/`provider_account` and must not be migrated from an API-key
 record or treated as authenticated merely because a package pin exists.

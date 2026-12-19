@@ -56,14 +56,16 @@ your own account instead of pasting a key.
 While describing a new mod, type a rough idea and choose **Expand
 description**: the setup assistant rewrites it as a fuller description that
 you can edit or undo. Gemini and Grok API-key profiles use the
-app's reviewed provider routes; experimental provider-account routes, when
+app's reviewed provider routes; provider-account routes, when
 shown, keep sign-in inside the provider's own CLI. Choose a model and
 reasoning level when the provider offers them. Claude defaults to Haiku 5.5 at
 medium effort, keeps legacy Haiku 4.5, and lets advanced users enter an exact
 Claude model ID.
 
-The experimental Gemini and Grok account options open the official provider
-client in a separate sign-in window and never ask you to paste a token. They
+The Gemini and Grok account options open the official provider client in a
+separate sign-in window and never ask you to paste a token. If your browser
+does not open, the card shows the sign-in link with **Copy link** and **Open
+link**. They
 are currently verified only on Windows and Linux; use the corresponding
 API-key profile when the account route is unavailable on your computer.
 

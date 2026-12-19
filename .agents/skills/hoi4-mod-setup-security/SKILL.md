@@ -217,7 +217,7 @@ replacing existing bytes, and a redacted assignment at the end of a message.
   signature checks of large clients take tens of seconds. It always re-hashes
   first, never remembers a failure, and records only when the bytes are
   unchanged after the check; spawn-time hash validation is unchanged.
-- Experimental `gemini_account` and `grok_account` processes use only the
+- The `gemini_account` and `grok_account` processes use only the
   package pins in `src-tauri/resources/account-cli-pins.json` after explicit
   sign-in. Verify npm SRI, archive member, entry SHA-256, safe extraction, and
   the runtime again immediately before spawn; never run npm scripts, a package
@@ -440,7 +440,7 @@ terms forbid third-party Claude.ai login and credential intermediation.
 
 Codex App Server owns ChatGPT OAuth, token persistence, and refresh. The app uses managed browser login and device code only. It never reads Codex auth storage, implements an API-key fallback, accepts externally managed tokens, or persists full account identity, plan, usage, or rate-limit data. Treat approved analysis input as a disclosure surface and test redaction, root boundaries, and support bundles.
 
-Experimental Gemini/Grok account routes follow the same no-intermediation
+Gemini/Grok account routes follow the same no-intermediation
 boundary: the official CLI owns OAuth/login, token storage, refresh, and
 logout, while the app exposes only bounded capability/status results. Explicit
 sign-in prepares the pinned runtime; no pasted credential or app-owned API-key

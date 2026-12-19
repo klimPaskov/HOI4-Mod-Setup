@@ -55,9 +55,10 @@ App Server. Known hosted profiles, including Gemini's API-key route and Grok's
 Responses route, show an official API-key page, one key field, and a Connect
 action; verified model and address defaults stay under Advanced. Claude shows
 the built-in 14-model catalog, Haiku 5.5/medium as the default, and a bounded
-exact model-ID field under Advanced. Experimental provider-account CLI routes
-must be visibly labelled experimental and must not ask for pasted credentials;
-their terminal sign-in and platform limits use progressive disclosure.
+exact model-ID field under Advanced. Provider-account CLI routes
+must not ask for pasted credentials. After Sign in the card shows its progress,
+then the sign-in link with Copy link and Open link, or an error with the
+helper's last message and Try again; platform limits use progressive disclosure.
 Local profiles show a loopback address and no hosted account claim.
 Keep a local recovery link when an interrupted transaction exists.
 

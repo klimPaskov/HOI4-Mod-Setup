@@ -8,6 +8,9 @@ name: Account sign-in probe
 # covers that.
 on:
   workflow_dispatch:
+  # A branch for probe runs of a change before it reaches the default branch.
+  push:
+    branches: [probe/gemini-win]
 
 permissions:
   contents: read
@@ -61,6 +64,10 @@ jobs:
           binary=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .target.name == "hoi4_mod_setup" and .executable != null) | .executable' "$RUNNER_TEMP/build.json" | tail -n 1)
           test -x "$binary"
           echo "TEST_BINARY=$binary" >> "$GITHUB_ENV"
+      - name: Run the account unit tests
+        if: matrix.provider == 'Gemini'
+        shell: bash
+        run: '"$TEST_BINARY" account_cli --test-threads=1'
       - name: Run the real ${{ matrix.provider }} sign-in up to the provider page
         shell: bash
         env:
@@ -88,3 +95,114 @@ jobs:
             tr -d '\r' < "$RUNNER_TEMP/probe.log" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -E "downloaded and verified|every link the CLI printed|SIGN-IN LINK|test result|panicked" || echo "no result lines"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The Windows sign-in path as the app runs it, on a disposable GitHub-hosted Windows runner. The built app
+  # executable starts as the sign-in helper exactly as the app starts it (the same command, environment and launch
+  # flags), allocates its console, starts the pinned Gemini CLI under the runner's signed Node.js, reads the link from
+  # the CLI's screen and answers its first-run questions. The job records whether the console window existed and was
+  # shown, the link the helper read and the command line Windows saw for the browser opener (process creation
+  # auditing, event 4688). The CLI's own opener then opens the runner's default browser on Google's page. Nobody
+  # signs in: the attempt is cancelled once the opener ran, and the runner is thrown away. A first run uses the launch
+  # flag of candidate a452fac (CREATE_NO_WINDOW), presses no keys and leaves the console where it opened, as that build did.
+  windows-helper:
+    name: Gemini and Grok on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - name: Check the runner's Node.js
+        shell: pwsh
+        run: |
+          $node = (Get-Command node.exe).Source
+          & $node --version
+          $signature = Get-AuthenticodeSignature $node
+          "$node signature: $($signature.Status) $($signature.SignerCertificate.Subject)"
+      - name: Build the app executable and the test binary
+        shell: pwsh
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml --bin hoi4-mod-setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path target/debug/hoi4-mod-setup.exe).Path
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 24 + 68)
+          "app executable subsystem: $subsystem (2 = Windows GUI, 3 = console)"
+          if ($subsystem -ne 2) { throw "the app executable is not a GUI-subsystem program" }
+          $lines = cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = $lines | ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.target.name -eq 'hoi4_mod_setup' -and $_.executable } |
+            Select-Object -Last 1
+          "ACCOUNT_HELPER_EXE=$exe" >> $env:GITHUB_ENV
+          "TEST_BINARY=$($test.executable)" >> $env:GITHUB_ENV
+      - name: Run the account unit tests
+        shell: pwsh
+        run: |
+          & $env:TEST_BINARY account_cli --test-threads=1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Record process command lines
+        shell: pwsh
+        run: |
+          reg add "HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit" /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
+          auditpol /set /subcategory:"Process Creation" /success:enable
+      - name: Sign-in helper as candidate a452fac ran it (CREATE_NO_WINDOW, no keys, console not fronted)
+        id: legacy
+        continue-on-error: true
+        shell: pwsh
+        env:
+          ACCOUNT_HELPER_LEGACY_NO_WINDOW: "1"
+          RUN_NAME: legacy
+        run: ./.github/scripts/windows-signin-probe.ps1
+      - name: Sign-in helper as the app now starts it
+        id: fixed
+        shell: pwsh
+        env:
+          RUN_NAME: fixed
+        run: ./.github/scripts/windows-signin-probe.ps1 -RequireOpener
+      # Grok's link is read from its screen. Whether Grok starts a browser itself is recorded, not required: the card
+      # shows the link with Copy link and Open link either way.
+      - name: Grok sign-in helper as the app now starts it
+        id: grok
+        if: always()
+        shell: pwsh
+        env:
+          RUN_NAME: grok
+          ACCOUNT_SIGNIN_PROVIDER: grok_account
+        run: ./.github/scripts/windows-signin-probe.ps1 -ExpectHost auth.x.ai
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: |
+          $out = @("### Gemini sign-in helper on Windows", "")
+          foreach ($name in 'legacy', 'fixed', 'grok') {
+            $file = Join-Path $env:RUNNER_TEMP "probe-$name.md"
+            if (Test-Path $file) { $out += Get-Content $file } else { $out += "${name}: no result" }
+            $out += ""
+          }
+          $out | Add-Content $env:GITHUB_STEP_SUMMARY
+
+  windows-clippy:
+    name: Clippy on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal --component clippy --component rustfmt
+          rustup default 1.90.0
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        if: always()
+        run: cargo clippy -p hoi4-mod-setup --all-targets --all-features -- -D warnings

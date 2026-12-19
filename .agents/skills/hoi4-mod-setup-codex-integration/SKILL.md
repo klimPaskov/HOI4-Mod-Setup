@@ -51,7 +51,7 @@ Codex, `gemini-3.8-flash` for Gemini, `grok-4.7` for hosted Grok, and
 keeps legacy Haiku 4.5; a bounded exact Claude model ID may be entered under
 Advanced. Persist these only as setup-analysis provenance; do not write them
 into generated AGENTS/README guidance or use them to select development
-components. Experimental account routes are separate: Gemini uses
+components. Account routes are separate: Gemini uses
 `gemini-3.8-flash`, while Grok's account CLI uses `grok-build`, not the hosted
 API model.
 
@@ -152,10 +152,10 @@ Recovery, rollback, backup inspection, and managed removal remain locally usable
 Claude Code exposes no remaining-usage reading; describe usage as coming from
 the user's Claude plan and surface a usage-limit result only after it occurs.
 
-## Experimental provider-account CLI routes
+## Provider-account CLI routes
 
-`gemini_account` and `grok_account` are separate experimental routes, not
-hosted API profiles and not a release claim. Read the accepted boundary in
+`gemini_account` and `grok_account` are separate account routes, not
+hosted API profiles. Read the accepted boundary in
 `docs/34_provider_account_cli_architecture.md` and the implementation in
 `src-tauri/src/account_cli.rs` before changing them.
 
@@ -544,7 +544,7 @@ Cover:
   values, runtime Draft 2020-12 validation, core-assigned analysis IDs, empty
   evidence references for inference, and unknown-reference/recommendation-ID
   rejection
-- experimental account-CLI package verification, private homes, empty
+- account-CLI package verification, private homes, empty
   workspaces, isolation policy, provider-owned session boundary, cancellation,
   logout, unsupported macOS, and no-secret persistence using fake processes
 - provider-neutral optional component recommendations, including the

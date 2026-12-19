@@ -43,10 +43,10 @@ overrides under Advanced. Claude shows the built-in 14-model catalog with
 Haiku 5.5 at medium effort by default; label it built-in rather than live and
 keep a bounded exact Claude model-ID field under Advanced. Unknown exact IDs
 remain editable without a false catalog error and do not assume an effort.
-Experimental Gemini/Grok account routes are visibly labelled experimental,
-never ask for pasted credentials, and expose only explicit terminal Sign in,
-Check again, Cancel, Sign out, and a switch to the corresponding API-key
-route. Local and custom profiles expose only the details they genuinely
+Gemini/Grok account routes carry no experimental label, never ask for
+pasted credentials, and expose Sign in, the sign-in link with Copy link and
+Open link, an error with Try again, Check again, Cancel, Sign out, and a
+switch to the corresponding API-key route. Local and custom profiles expose only the details they genuinely
 require. Usage-limited state preserves the draft and offers retry or refresh
 without pretending planning succeeded. Never show raw protocol logs, model
 billing details, or technical terms such as endpoint in the normal

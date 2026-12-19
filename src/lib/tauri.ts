@@ -1,6 +1,6 @@
 import { findingDisplayValue, findingLabel } from "../findings";
 import type { AcceleratorStatus, AgentSetupResult, SetupRequirement, TripoMcpCheck, TripoRoute } from "../types";
-import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult, AgentStartResult } from "../types";
+import type { AiAccountStatus, ProviderLoginProgress, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult, AgentStartResult } from "../types";
 
 interface RawScanFinding {
   id: string;
@@ -107,6 +107,8 @@ interface TauriCommandMap {
   provider_account_cancel: { args: { provider: AiProviderId; attemptId: string }; result: void };
   provider_account_login_wait: { args: { provider: AiProviderId; attemptId: string }; result: AiAccountStatus };
   provider_account_pending: { args: { provider: AiProviderId }; result: string | null };
+  provider_account_progress: { args: { provider: AiProviderId; attemptId: string }; result: ProviderLoginProgress };
+  provider_account_open_link: { args: { provider: AiProviderId; attemptId: string }; result: void };
   open_codex_login_url: { args: { url: string }; result: void };
   open_external_url: { args: { url: string }; result: void };
   preview_gallery_page: { args: { projectRoot: string }; result: string | null };
@@ -479,6 +481,16 @@ export async function waitForProviderAccountLogin(provider: AiProviderId, attemp
 
 export async function readPendingProviderAccount(provider: AiProviderId): Promise<CommandResult<string | null>> {
   return invokeCommandResult("provider_account_pending", { provider });
+}
+
+/** How far a provider sign-in attempt has come, as its helper reports it. */
+export async function readProviderAccountProgress(provider: AiProviderId, attemptId: string): Promise<CommandResult<ProviderLoginProgress>> {
+  return invokeCommandResult("provider_account_progress", { provider, attemptId });
+}
+
+/** Open the sign-in link the helper read from the provider CLI. */
+export async function openProviderAccountLink(provider: AiProviderId, attemptId: string): Promise<CommandResult<void>> {
+  return invokeCommandResult("provider_account_open_link", { provider, attemptId });
 }
 
 export async function startCodexLogin(mode: "browser" | "device"): Promise<CodexLoginStart | null> {

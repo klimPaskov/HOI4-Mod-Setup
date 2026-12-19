@@ -67,8 +67,8 @@ one isolated, tool-free print-mode turn. Codex uses the official local Codex
 App Server and ChatGPT-managed browser or device-code authentication. Gemini
 and Grok API profiles use the reviewed Google OpenAI-compatible and xAI
 Responses endpoints (`gemini-3.8-flash` and `grok-4.7`) with OS-vault keys.
-Experimental `gemini_account` and `grok_account` CLI-owned login adapters are
-tracked separately for live testing and are not yet stable account routes.
+The `gemini_account` and `grok_account` CLI-owned login adapters are
+separate account routes next to the API-key profiles.
 Hosted non-Codex profiles use checked-in endpoints and an API key stored in the
 OS credential vault. Local models use an explicit loopback HTTP endpoint. The
 application does not invent provider URLs, OAuth routes, package names,
