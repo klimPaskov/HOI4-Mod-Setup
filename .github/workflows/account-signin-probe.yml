@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   # A branch for probe runs of a change before it reaches the default branch.
   push:
-    branches: [probe/gemini-win]
+    branches: [probe/gemini-win, probe/gemini-wt]
 
 permissions:
   contents: read
@@ -104,10 +104,17 @@ jobs:
   # auditing, event 4688). The CLI's own opener then opens the runner's default browser on Google's page. Nobody
   # signs in: the attempt is cancelled once the opener ran, and the runner is thrown away. A first run uses the launch
   # flag of candidate a452fac (CREATE_NO_WINDOW), presses no keys and leaves the console where it opened, as that build did.
+  #
+  # The windows-terminal leg first makes Windows Terminal the default terminal (console delegation), as "Let Windows
+  # decide" does on Windows 11, and checks that a new console opens in WindowsTerminal.exe before the probes run.
   windows-helper:
-    name: Gemini and Grok on Windows
+    name: Gemini and Grok on Windows (${{ matrix.terminal }})
     runs-on: windows-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        terminal: [console-host, windows-terminal]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +159,12 @@ jobs:
         run: |
           reg add "HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit" /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
           auditpol /set /subcategory:"Process Creation" /success:enable
+      - name: Make Windows Terminal the default terminal
+        if: matrix.terminal == 'windows-terminal'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/windows-terminal-default.ps1
       - name: Sign-in helper as candidate a452fac ran it (CREATE_NO_WINDOW, no keys, console not fronted)
         id: legacy
         continue-on-error: true
@@ -180,7 +193,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $out = @("### Gemini sign-in helper on Windows", "")
+          $out = @("### Sign-in helper on Windows (${{ matrix.terminal }})", "")
           foreach ($name in 'legacy', 'fixed', 'grok') {
             $file = Join-Path $env:RUNNER_TEMP "probe-$name.md"
             if (Test-Path $file) { $out += Get-Content $file } else { $out += "${name}: no result" }

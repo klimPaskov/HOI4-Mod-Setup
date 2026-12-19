@@ -323,6 +323,7 @@ export interface ProviderLoginProgress {
   console_window?: boolean | null;
   console_visible_before?: boolean | null;
   console_foreground_before?: boolean | null;
+  console_window_class?: string | null;
   console_visible?: boolean | null;
   updated: number;
 }

@@ -2421,11 +2421,14 @@ impl Drop for ConsoleHandles {
 /// What the helper found when it opened its console, before and after it
 /// asked Windows to show the window.
 #[cfg(windows)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct ConsoleReport {
     window: bool,
     visible_before: bool,
     foreground_before: bool,
+    /// `ConsoleWindowClass` for a console host window, `PseudoConsoleWindow`
+    /// when the console is handed to a terminal such as Windows Terminal.
+    window_class: String,
     visible_after: bool,
 }
 
@@ -2437,7 +2440,8 @@ fn open_interactive_console() -> Result<(ConsoleHandles, ConsoleReport), AppErro
         SetConsoleTitleW, SetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_SHOWNORMAL,
+        GetClassNameW, GetForegroundWindow, IsWindowVisible, SetForegroundWindow, ShowWindow,
+        SW_SHOWNORMAL,
     };
     // STARTF_USESTDHANDLES preserves the launcher's NUL handles across
     // AllocConsole. Reopen the console devices and replace all three handles.
@@ -2469,6 +2473,10 @@ fn open_interactive_console() -> Result<(ConsoleHandles, ConsoleReport), AppErro
         if report.window {
             report.visible_before = IsWindowVisible(window) != 0;
             report.foreground_before = GetForegroundWindow() == window;
+            let mut class = [0_u16; 128];
+            let length = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+            report.window_class =
+                String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
             // Show the window even when the launch asked for a hidden one,
             // and bring it in front of the app that the user just clicked.
             if !probe_simulates_old_helper() {
@@ -2645,8 +2653,8 @@ fn run_console_helper(
         crate::paths::record_diagnostic(
             "provider-account-console",
             &format!(
-                "console window allocated={} visible_before_show={} foreground_before_show={} visible_after_show={}",
-                found.window, found.visible_before, found.foreground_before, found.visible_after
+                "console window allocated={} class={} visible_before_show={} foreground_before_show={} visible_after_show={}",
+                found.window, found.window_class, found.visible_before, found.foreground_before, found.visible_after
             ),
         );
         report.update(|progress| {
@@ -2654,6 +2662,7 @@ fn run_console_helper(
             progress.console_window = Some(found.window);
             progress.console_visible_before = Some(found.visible_before);
             progress.console_foreground_before = Some(found.foreground_before);
+            progress.console_window_class = Some(found.window_class.clone());
             progress.console_visible = Some(found.visible_after);
         });
         console
@@ -2901,6 +2910,8 @@ pub struct LoginProgress {
     pub console_visible_before: Option<bool>,
     #[serde(default)]
     pub console_foreground_before: Option<bool>,
+    #[serde(default)]
+    pub console_window_class: Option<String>,
     #[serde(default)]
     pub console_visible: Option<bool>,
     #[serde(default)]
@@ -4769,6 +4780,7 @@ mod windows_sign_in_probe {
             "console_window": progress.console_window,
             "console_visible_before_show": progress.console_visible_before,
             "console_foreground_before_show": progress.console_foreground_before,
+            "console_window_class": progress.console_window_class,
             "console_visible": progress.console_visible,
             "link": progress.url.as_deref().map(host_and_path),
             "link_is_the_provider_page": progress.url.as_deref().is_some_and(|url| url.starts_with(page)),
