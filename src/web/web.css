@@ -220,3 +220,8 @@
 @media (max-width: 420px) {
   .web-shell .community-row { grid-template-columns: minmax(0, 1fr); }
 }
+.web-shell .home-hero { flex-wrap: nowrap; }
+.web-home-community { max-width: var(--content-max); }
+@media (max-width: 420px) {
+  .web-shell .home-hero-mark { width: 48px; height: 48px; }
+}

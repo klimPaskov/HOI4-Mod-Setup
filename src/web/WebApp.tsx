@@ -19,7 +19,7 @@ import type { BannerAction } from "../ui/Banner";
 import { describeStateMessage } from "../state-messages";
 import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
-import { COMMUNITY_LINKS, CommunityIcon, helpUrl, tutorialVideoUrl } from "../ui/community";
+import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, helpUrl, tutorialVideoUrl } from "../ui/community";
 import { DesktopAppLink, DESKTOP_APP_URL } from "./parts/DesktopOnly";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
@@ -994,7 +994,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         <main className="main-viewport">
           <div className="content-scroll">
             {step === "start" && (
-              <Screen phase="Project" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your files stay on this computer. Nothing is uploaded.`} headingRef={headingRef}>
+              <Screen hero phase="HOI4 Agentic Setup" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your files stay on this computer. Nothing is uploaded.`} headingRef={headingRef}>
                 <div className="choice-grid">
                   <button type="button" className={`choice-card${kind === "new" ? " selected" : ""}`} aria-pressed={kind === "new"} onClick={chooseNew} disabled={busy !== null}>
                     <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" />
@@ -1122,6 +1122,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     <SourceOptions mode={sourceMode} reference={sourceRef} onMode={(mode) => { setSourceMode(mode); setPreview(null); }} onReference={(value) => { setSourceRef(value); setPreview(null); }} />
                   </details>
                 )}
+                <section className="completion-community web-home-community" aria-labelledby="home-community-title">
+                  <h2 className="section-label" id="home-community-title">Community</h2>
+                  <CommunityRow />
+                </section>
               </Screen>
             )}
 
@@ -1396,10 +1400,11 @@ function UpdateSource(props: { mode: SourceMode; reference: string; onMode: (mod
   );
 }
 
-function Screen({ phase, title, sentence, children, headingRef }: { phase: string; title: string; sentence?: string; children: ReactNode; headingRef: RefObject<HTMLHeadingElement | null> }) {
+function Screen({ phase, title, sentence, children, headingRef, hero = false }: { phase: string; title: string; sentence?: string; children: ReactNode; headingRef: RefObject<HTMLHeadingElement | null>; hero?: boolean }) {
   return (
     <>
-      <div className="screen-heading">
+      <div className={`screen-heading${hero ? " home-hero" : ""}`}>
+        {hero && <img className="home-hero-mark" src={`${import.meta.env.BASE_URL}icon.png`} width={64} height={64} alt="" aria-hidden="true" />}
         <div>
           <div className="eyebrow">{phase.toUpperCase()}</div>
           <h1 ref={headingRef} tabIndex={-1} className="web-title">{title}</h1>
