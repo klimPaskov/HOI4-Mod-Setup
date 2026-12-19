@@ -26,19 +26,26 @@ export interface FlowDefaultsState {
   accountDefaultKeys?: string[];
 }
 
+/** What a new mod takes from the account. */
+export type FlowDefaultsPatch = Partial<Pick<FlowDefaultsState, "gitMode" | "tripoRoute" | "accountDefaultKeys">>;
+
 /**
  * The change that makes a new mod start from the account's defaults, or null
  * when nothing changes. Only on Home with a new mod, so nothing the person
  * chose on a later screen is replaced.
  */
-export function flowDefaultsPatch(preferences: Record<string, unknown>, state: FlowDefaultsState): Partial<FlowDefaultsState> | null {
+export function flowDefaultsPatch(preferences: Record<string, unknown>, state: FlowDefaultsState): FlowDefaultsPatch | null {
   if (state.screen !== "welcome" || state.mode !== "new") return null;
-  const patch: Partial<FlowDefaultsState> = {};
+  const patch: FlowDefaultsPatch = {};
   const applied: string[] = [];
   const git = readChoice(preferences, "git_mode", DESKTOP_DEFAULT_VALUES.git_mode) as FlowDefaultsState["gitMode"] | null;
+  const had = (key: string) => state.accountDefaultKeys?.includes(key) === true;
   if (git) { applied.push("git_mode"); if (git !== state.gitMode) patch.gitMode = git; }
+  // A default removed from the account (or a sign-out) gives the flow's own default back.
+  else if (had("git_mode") && state.gitMode !== "initialize") patch.gitMode = "initialize";
   const route = readChoice(preferences, "models_3d_route", DESKTOP_DEFAULT_VALUES.models_3d_route) as FlowDefaultsState["tripoRoute"] | null;
   if (route) { applied.push("models_3d_route"); if (route !== (state.tripoRoute ?? "mcp")) patch.tripoRoute = route; }
+  else if (had("models_3d_route") && state.tripoRoute !== undefined) patch.tripoRoute = undefined;
   const before = [...(state.accountDefaultKeys ?? [])].sort().join(",");
   if (applied.sort().join(",") !== before) patch.accountDefaultKeys = applied;
   return Object.keys(patch).length ? patch : null;

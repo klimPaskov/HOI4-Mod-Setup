@@ -152,3 +152,43 @@ describe("rail Account entry", () => {
     expect(await screen.findByRole("button", { name: "mira" })).toBeInTheDocument();
   });
 });
+
+describe("profile picture", () => {
+  it("crops a square from the middle at zoom 1, and moves it with the position", async () => {
+    const { cropSquare } = await import("./ProfilePicture");
+    expect(cropSquare(400, 200, { zoom: 1, x: 50, y: 50 })).toEqual({ sx: 100, sy: 0, size: 200 });
+    expect(cropSquare(400, 200, { zoom: 2, x: 0, y: 100 })).toEqual({ sx: 0, sy: 100, size: 100 });
+  });
+
+  it("sends the raw bytes to PUT /account/picture and shows the picture, read with the token, wherever the avatar shows", async () => {
+    const created = vi.fn(() => "blob:picture-3");
+    const original = URL.createObjectURL;
+    URL.createObjectURL = created as never;
+    try {
+      const { controller, fetchImpl } = await mount((url, init) => {
+        if (url.endsWith("/account/picture") && init.method === "PUT") return json(200, { picture_version: 3 });
+        if (url.includes("/account/picture?v=3")) return new Response(new Blob(["png"], { type: "image/png" }), { status: 200 });
+        return undefined;
+      }, <AccountEntry />);
+      await screen.findByRole("button", { name: "Mira Stone" });
+      const picture = new Blob(["webp"], { type: "image/webp" });
+      await act(async () => { await controller.setPicture(picture); });
+      const put = fetchImpl.mock.calls.find(([url, init]) => String(url).endsWith("/account/picture") && (init as RequestInit).method === "PUT")!;
+      expect((put[1] as RequestInit).body).toBe(picture);
+      expect(((put[1] as RequestInit).headers as Record<string, string>)["Content-Type"]).toBe("image/webp");
+      const read = await waitFor(() => fetchImpl.mock.calls.find(([url]) => String(url).includes("/account/picture?v=3"))!);
+      expect(((read[1] as RequestInit).headers as Record<string, string>).Authorization).toBe("Bearer tok");
+      await waitFor(() => expect(document.querySelector(".account-entry .account-avatar img")).toHaveAttribute("src", "blob:picture-3"));
+    } finally {
+      URL.createObjectURL = original;
+    }
+  });
+
+  it("says plainly when the picture route is not live yet, and keeps the controls", async () => {
+    const { controller } = await mount((url) => url.endsWith("/account/picture") ? json(404, { error: { code: "not_found", message: "Not found." } }) : undefined, <Account />);
+    await screen.findByRole("button", { name: "Choose a picture" });
+    const result = await controller.setPicture(new Blob(["x"], { type: "image/png" }));
+    expect(result.ok).toBe(false);
+    expect(screen.getByRole("button", { name: "Choose a picture" })).toBeEnabled();
+  });
+});
