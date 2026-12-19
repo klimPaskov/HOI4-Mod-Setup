@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult } from "./lib/tauri";
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
-import type { AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState } from "./types";
+import type { AgentStartResult, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState } from "./types";
 import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
@@ -3391,11 +3391,34 @@ export function codingEnvironmentDetectionPatch(
   return { clientsOnComputer: ids, primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined };
 }
 
+/** Official install pages of the clients the one-click start supports. */
+export const OFFICIAL_INSTALL_PAGES: Partial<Record<CodingEnvironmentId, string>> = {
+  claude_code: "https://code.claude.com/docs/en/setup",
+  codex: "https://developers.openai.com/codex/cli",
+};
+
+/** The one plain sentence shown before installing and beside the start button. */
+export const COMMAND_PERMISSIONS_SENTENCE = "The agent runs commands on this computer without asking each time.";
+
 export function CodingEnvironments({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const options = codingEnvironmentOptions(state.manifestPreview);
   const unavailable = state.manifestPreview?.unavailable_coding_environments ?? [];
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
   const onComputer = new Set(state.clientsOnComputer ?? []);
+  // Detection ran in the desktop app: a client missing from its result reads "not found",
+  // never "not installed", because a portable copy or another folder is invisible to it.
+  const detectionKnown = state.clientsOnComputer !== undefined;
+  const [askMissing, setAskMissing] = useState<CodingEnvironmentId>();
+  const [rechecking, setRechecking] = useState(false);
+  const checkAgain = async () => {
+    setRechecking(true);
+    try {
+      const found = await detectCodingEnvironments();
+      if (found) update({ clientsOnComputer: found.filter((id) => options.some((option) => option.id === id)) });
+    } finally {
+      setRechecking(false);
+    }
+  };
   // Find the clients this computer already has and, for a new mod the user has
   // not configured yet, select them instead of asking.
   useEffect(() => {
@@ -3422,6 +3445,11 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   };
   const toggleClient = (environment: CodingEnvironmentId, checked: boolean) => {
     if (checked) {
+      // Asked once: a client that was not found, and not confirmed for this project yet.
+      if (detectionKnown && !onComputer.has(environment) && !(state.confirmedMissingClients ?? []).includes(environment)) {
+        setAskMissing(environment);
+        return;
+      }
       choose(selection.primary || environment, [...selection.additional, environment]);
       return;
     }
@@ -3438,10 +3466,25 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
       <div className="coding-environment-options" role="group" aria-label="Coding clients">
         {options.map((environment) => <label className="coding-environment-option" key={environment.id}>
           <input type="checkbox" checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} onChange={(event) => toggleClient(environment.id, event.target.checked)} />
-          <span className="coding-environment-copy"><strong>{environment.label}</strong>{environment.detail !== sharedDetail && <small>{environment.detail}</small>}{onComputer.has(environment.id) && <small className="coding-environment-found">On this computer</small>}{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
+          <span className="coding-environment-copy"><strong>{environment.label}</strong>{environment.detail !== sharedDetail && <small>{environment.detail}</small>}{detectionKnown && <small className={onComputer.has(environment.id) ? "coding-environment-found" : "coding-environment-missing"}>{onComputer.has(environment.id) ? "Found on this computer" : "Not found on this computer"}</small>}{mcpSupportNote(environment) && <small className="coding-environment-note">{mcpSupportNote(environment)}</small>}</span>
           {ticked.length > 1 && selection.primary === environment.id && <Status label="Main" tone="info" />}
         </label>)}
       </div>
+      {detectionKnown && <div className="coding-clients-check"><button type="button" className="text-button" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button><small className="muted">Looks for the clients again without restarting Setup.</small></div>}
+      {askMissing && <section className="panel coding-client-missing" role="alertdialog" aria-labelledby="coding-client-missing-title">
+        <p id="coding-client-missing-title"><strong>{codingEnvironmentLabel(askMissing, state.manifestPreview)}</strong> was not found on this computer.</p>
+        <p className="muted">It may still be there, for example as a portable copy, in another folder or only in a terminal, which Setup cannot see.</p>
+        <div className="button-row">
+          {OFFICIAL_INSTALL_PAGES[askMissing] && <ExternalLink className="button secondary" href={OFFICIAL_INSTALL_PAGES[askMissing] as string}>Open the official install page <span aria-hidden="true">↗</span></ExternalLink>}
+          <button type="button" className="button secondary" onClick={() => {
+            const environment = askMissing;
+            setAskMissing(undefined);
+            update({ confirmedMissingClients: [...(state.confirmedMissingClients ?? []), environment] });
+            choose(selection.primary || environment, [...selection.additional, environment]);
+          }}>Use it anyway</button>
+          <button type="button" className="button secondary" onClick={() => setAskMissing(undefined)}>Choose another</button>
+        </div>
+      </section>}
       {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
       {ticked.length > 1 && <div className="field coding-main-client"><label className="field-label" htmlFor="main-coding-client">Main client</label><select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={selection.primary} onChange={(event) => chooseMain(event.target.value as CodingEnvironmentId)}>{ticked.map((id) => <option key={id} value={id}>{options.find((environment) => environment.id === id)?.label ?? id}</option>)}</select><span id="main-coding-client-help" className="muted">Setup opens the project in it when it finishes.</span></div>}
       {unavailable.length > 0 && <details className="coding-environment-unavailable">
@@ -4306,7 +4349,7 @@ export function DryRun({ state, update }: { state: WizardState; update: (patch: 
       : componentId === "runtime.agent_sync"
         ? "Prepare the development tools"
         : "Check an installed integration";
-  return <div className="stack">{(!plan || counts.update > 0 || counts.skip > 0 || counts.remove > 0 || (unresolved ?? 0) > 0) && <div className="metric-grid">{(!state.maintenanceMode || !plan || counts.create > 0) && <Metric label={state.maintenanceMode ? "Add" : "Create"} value={plan ? String(counts.create) : "—"} tone={plan ? "pass" : "info"} />}{counts.remove > 0 && <Metric label="Remove" value={String(counts.remove)} tone="review" />}{(!plan || counts.update > 0) && <Metric label="Update" value={plan ? String(counts.update) : "—"} tone={plan ? "info" : "muted"} />}{(!plan || counts.skip > 0) && <Metric label="Keep current" value={plan ? String(counts.skip) : "—"} tone="muted" />}{(!plan || (unresolved ?? 0) > 0) && <Metric label="Conflicts" value={plan ? String(unresolved) : "—"} tone={plan ? "block" : "info"} />}</div>}<div className="two-column"><section className="panel"><PanelTitle title="Plan summary" />{state.maintenanceMode ? <>{counts.create > 0 && <ChangeRow title="Add files" detail="New files from the selected source" value={String(counts.create)} />}{counts.update > 0 && <ChangeRow title="Update files" detail="Replaced or merged. Files you changed are shown to you first" value={String(counts.update)} />}{counts.skip > 0 && <ChangeRow title="Keep your versions" detail="Left as they are because you changed them" value={String(counts.skip)} />}{counts.remove > 0 && <ChangeRow title="Remove files" detail="Only unchanged files this app installed" value={String(counts.remove)} />}{plan && plan.operations.length === 0 && <ChangeRow title="Nothing to change" detail="The installed setup already matches the selected source" />}{!plan && <ChangeRow title="Changes" detail="Prepared when you choose Check for updates" value="Pending" />}</> : <><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" status={plan ? "Ready" : "Pending"} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} status={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} /></>}{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>{state.maintenanceMode ? "Files to change" : "Files and folders to install"} · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list">{profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>)}{plan.operations.map((operation) => <div key={operation.id}><strong>{operation.destination}</strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? "Keep current" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)}</div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small>Command: {action.display_command ?? action.command_source}</small><small>Folder: {action.working_directory ?? "Project folder"}</small><small>Environment: {action.environment_names?.join(", ") || "None"}</small><small>Expected changes: {action.expected_writes?.join(", ") || "None"}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title={state.maintenanceMode ? "Before the changes" : "Before setup"} /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={plan ? setupChecks.length ? `${setupChecks.length} included` : "None needed" : "Pending"} tone={plan ? "pass" : "info"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{(requirement.status === "installs" || requirement.status === "ready") && <p className="muted">{requirement.detail}</p>}{requirement.status === "missing" && <><p className="muted" role="status">{requirement.detail}</p><button type="button" className="button secondary" onClick={() => update({ setupRequirements: undefined })}>Check again</button></>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? String(unresolved) : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div></div>;
+  return <div className="stack">{plan && state.maintenanceMode !== "remove" && <section className="panel agent-permission-review" aria-label="Agent permissions"><p><strong>{COMMAND_PERMISSIONS_SENTENCE}</strong></p><small className="muted">This holds for this mod only, never for your own settings. Setup merges a few project settings for Claude Code (longer tool timeouts), keeps your own entries and takes back only its own when you remove it. Command permissions can be switched off for this mod in the agent settings once it is installed.</small></section>}{(!plan || counts.update > 0 || counts.skip > 0 || counts.remove > 0 || (unresolved ?? 0) > 0) && <div className="metric-grid">{(!state.maintenanceMode || !plan || counts.create > 0) && <Metric label={state.maintenanceMode ? "Add" : "Create"} value={plan ? String(counts.create) : "—"} tone={plan ? "pass" : "info"} />}{counts.remove > 0 && <Metric label="Remove" value={String(counts.remove)} tone="review" />}{(!plan || counts.update > 0) && <Metric label="Update" value={plan ? String(counts.update) : "—"} tone={plan ? "info" : "muted"} />}{(!plan || counts.skip > 0) && <Metric label="Keep current" value={plan ? String(counts.skip) : "—"} tone="muted" />}{(!plan || (unresolved ?? 0) > 0) && <Metric label="Conflicts" value={plan ? String(unresolved) : "—"} tone={plan ? "block" : "info"} />}</div>}<div className="two-column"><section className="panel"><PanelTitle title="Plan summary" />{state.maintenanceMode ? <>{counts.create > 0 && <ChangeRow title="Add files" detail="New files from the selected source" value={String(counts.create)} />}{counts.update > 0 && <ChangeRow title="Update files" detail="Replaced or merged. Files you changed are shown to you first" value={String(counts.update)} />}{counts.skip > 0 && <ChangeRow title="Keep your versions" detail="Left as they are because you changed them" value={String(counts.skip)} />}{counts.remove > 0 && <ChangeRow title="Remove files" detail="Only unchanged files this app installed" value={String(counts.remove)} />}{plan && plan.operations.length === 0 && <ChangeRow title="Nothing to change" detail="The installed setup already matches the selected source" />}{!plan && <ChangeRow title="Changes" detail="Prepared when you choose Check for updates" value="Pending" />}</> : <><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" status={plan ? "Ready" : "Pending"} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} status={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} /></>}{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>{state.maintenanceMode ? "Files to change" : "Files and folders to install"} · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list">{profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>)}{plan.operations.map((operation) => <div key={operation.id}><strong>{operation.destination}</strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? "Keep current" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)}</div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small>Command: {action.display_command ?? action.command_source}</small><small>Folder: {action.working_directory ?? "Project folder"}</small><small>Environment: {action.environment_names?.join(", ") || "None"}</small><small>Expected changes: {action.expected_writes?.join(", ") || "None"}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title={state.maintenanceMode ? "Before the changes" : "Before setup"} /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={plan ? setupChecks.length ? `${setupChecks.length} included` : "None needed" : "Pending"} tone={plan ? "pass" : "info"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{(requirement.status === "installs" || requirement.status === "ready") && <p className="muted">{requirement.detail}</p>}{requirement.status === "missing" && <><p className="muted" role="status">{requirement.detail}</p><button type="button" className="button secondary" onClick={() => update({ setupRequirements: undefined })}>Check again</button></>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? String(unresolved) : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div></div>;
 }
 
 function Install({ state }: { state: WizardState }) {
@@ -4431,9 +4474,108 @@ function OnlineGitAction({ state, update }: { state: WizardState; update: (patch
   return <section className="panel online-git-panel"><PanelTitle title={isCreating ? "Publish on GitHub" : "Push changes online"} /><p className="muted">{isCreating ? "Create " + repository + " as a public GitHub repository." : "Push the " + (state.gitBranch || "main") + " branch to " + remoteName + "."}</p>{result && <div className="callout pass" role="status"><strong>{result.message}</strong>{result.repository_url && <a href={result.repository_url} target="_blank" rel="noreferrer">Open GitHub repository ↗</a>}</div>}{result?.action === "create_public_github" && pushAfterCreation && !approvalRequested && <button type="button" className="button secondary" disabled={!state.readiness?.coreReady} onClick={() => void prepareReview()}>Review push</button>}{!result && !approvalRequested && <button type="button" className="button secondary" disabled={!state.readiness?.coreReady} onClick={() => void prepareReview()}>{isCreating ? "Review publication" : "Review push"}</button>}{approvalRequested && review && <div className="callout review"><strong>{reviewAction === "create_public_github" ? "Make this project public on GitHub?" : "Push this reviewed commit now?"}</strong><p>Commit {review.head_sha.slice(0, 12)} on {review.branch} is ready for your separate approval.</p><div className="button-row"><button type="button" className="button primary" onClick={() => void approveAndRun()}>{reviewAction === "create_public_github" ? "Approve and create" : "Approve and push"}</button><button type="button" className="button secondary" onClick={() => { setApprovalRequested(false); setReview(null); }}>Cancel</button></div></div>}{error && <p className="callout block" role="alert">{error}</p>}</section>;
 }
 
+/** Finds the clients on this computer once, when the desktop app has not looked yet. */
+function useClientsOnComputer(state: WizardState, update: (patch: Partial<WizardState>) => void) {
+  useEffect(() => {
+    if (state.clientsOnComputer !== undefined || !isTauriRuntime()) return;
+    let active = true;
+    void detectCodingEnvironments().then((found) => {
+      if (active && found) update({ clientsOnComputer: found as CodingEnvironmentId[] });
+    });
+    return () => { active = false; };
+    // Once per visit. "Check again" looks again on request.
+  }, []);
+}
+
+/**
+ * What the user sees beside an agent start button: whether the client was found, the one sentence about
+ * command permissions, the per-mod switch and, on request, the features that are on.
+ */
+export function AgentStartNotes({ state, update, environment, label, showFeatures = false }: { state: WizardState; update: (patch: Partial<WizardState>) => void; environment: CodingEnvironmentId; label: string; showFeatures?: boolean }) {
+  useClientsOnComputer(state, update);
+  const root = state.identity.projectRoot;
+  const [permissions, setPermissions] = useState(true);
+  const [features, setFeatures] = useState<string[]>([]);
+  const [rechecking, setRechecking] = useState(false);
+  useEffect(() => {
+    if (!isTauriRuntime() || !root) return;
+    let active = true;
+    void commandPermissionsStatus(root).then((value) => { if (active && value !== null) setPermissions(value); });
+    if (showFeatures) void agentFeatures(root, environment).then((list) => { if (active && list) setFeatures(list); });
+    return () => { active = false; };
+  }, [root, environment, showFeatures]);
+  const known = state.clientsOnComputer !== undefined;
+  const found = state.clientsOnComputer?.includes(environment) === true;
+  const checkAgain = async () => {
+    setRechecking(true);
+    try {
+      const list = await detectCodingEnvironments();
+      if (list) update({ clientsOnComputer: list as CodingEnvironmentId[] });
+    } finally {
+      setRechecking(false);
+    }
+  };
+  const toggle = async (enabled: boolean) => {
+    if (!isTauriRuntime() || !root) { setPermissions(enabled); return; }
+    const value = await setCommandPermissions(root, enabled);
+    if (value !== null) setPermissions(value);
+  };
+  return <div className="agent-start-notes">
+    {known && <p className="agent-start-found muted">{`${label}: ${found ? "Found on this computer" : "Not found on this computer"}. `}<button type="button" className="text-button" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button></p>}
+    <p className="agent-start-sentence muted">{permissions ? COMMAND_PERMISSIONS_SENTENCE : "The agent asks before it runs commands in this mod."}</p>
+    <details className="agent-start-settings">
+      <summary>Agent settings</summary>
+      <label className="toggle-inline"><input type="checkbox" checked={permissions} onChange={(event) => void toggle(event.target.checked)} /> Command permissions</label>
+      <small className="muted">{permissions ? "On: the agent works without stopping for each command. This mod only." : "Off: the agent stops and asks before it runs commands. This mod only."}</small>
+    </details>
+    {showFeatures && features.length > 0 && <div className="agent-start-features"><strong>Turned on for this mod</strong><ul>{features.map((feature) => <li key={feature}>{feature}</li>)}</ul></div>}
+  </div>;
+}
+
+/** The fix that goes with a start problem: the official install page, or the repair. */
+function AgentStartFollowUp({ result, onRepair }: { result?: AgentStartResult; onRepair: () => void }) {
+  if (!result?.problem) return null;
+  return <div className="agent-start-followup">
+    {result.fix === "install" && result.install_url && <ExternalLink href={result.install_url}>Open the official install page <span aria-hidden="true">↗</span></ExternalLink>}
+    {result.fix === "repair" && <button type="button" className="button secondary" onClick={onRepair}>Repair</button>}
+  </div>;
+}
+
+/** The start button on the start screen of a managed mod. */
+function AgentStartPanel({ state, update, onRepair }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onRepair: () => void }) {
+  const options = codingEnvironmentOptions(state.manifestPreview);
+  const environment = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options).primary;
+  const label = codingEnvironmentLabel(environment, state.manifestPreview);
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<AgentStartResult>();
+  const [message, setMessage] = useState<string>();
+  if (!isTauriRuntime() || !state.identity.projectRoot || !environment) return null;
+  const start = async () => {
+    if (pending) return;
+    setPending(true);
+    setMessage(undefined);
+    try {
+      const started = await openInCodingEnvironment(state.identity.projectRoot, environment);
+      setResult(started ?? undefined);
+      setMessage(started ? started.message : `${label} could not be started. Check its installation or open the project folder manually.`);
+    } finally {
+      setPending(false);
+    }
+  };
+  return <section className="panel agent-start-panel" aria-label="Start the agent">
+    <PanelTitle title="Start the agent" />
+    <p className="muted">{`Opens ${label} in this mod with its tools, skills and instructions, and asks it to get ready.`}</p>
+    <div className="button-row"><button type="button" className="button primary" disabled={pending} aria-busy={pending || undefined} onClick={() => void start()}>{pending ? `Starting ${label}…` : `Start ${label} ↗`}</button></div>
+    {message && <p className="agent-start-message" role="status">{message}</p>}
+    <AgentStartFollowUp result={result} onRepair={onRepair} />
+    <AgentStartNotes state={state} update={update} environment={environment} label={label} />
+  </section>;
+}
+
 export function Ready({ state, update, onMaintenance }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onMaintenance: (screen: "update" | "conflict" | "recovery") => void }) {
   const [mcpCheck, setMcpCheck] = useState<WorkflowHealthResult>();
   const [openMessage, setOpenMessage] = useState<string>();
+  const [openResult, setOpenResult] = useState<AgentStartResult>();
   const [openPending, setOpenPending] = useState(false);
   const [tripoSignedIn, setTripoSignedIn] = useState(false);
   if (state.removalSummary) {
@@ -4457,7 +4599,6 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   const manualMcpClients = [state.primaryCodingEnvironment, ...state.additionalCodingEnvironments]
     .map((id) => environmentOptions.find((environment) => environment.id === id))
     .filter((environment): environment is CodingEnvironmentOption => environment?.mcpSupport === "manual");
-  const nativeTerminal = currentUiPlatform() === "linux" && ["claude_code", "codex"].includes(primaryEnvironment);
   const opensCodex = primaryEnvironment === "codex";
   const open = opensCodex ? report?.openInCodex === true : report?.coreReady === true;
   const readinessPending = report === null;
@@ -4497,12 +4638,13 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
     setOpenPending(true);
     try {
       const result = await openInCodingEnvironment(state.identity.projectRoot, primaryEnvironment);
+      setOpenResult(result ?? undefined);
       if (!result) {
         update({ transactionError: `${primaryLabel} could not be opened. Check its installation or open the project folder manually.` });
         return;
       }
       update({ transactionError: undefined });
-      setOpenMessage(result.opened ? `${primaryLabel} opened successfully.` : result.message);
+      setOpenMessage(result.opened && !result.problem ? `${primaryLabel} opened successfully.` : result.message);
     } finally {
       setOpenPending(false);
     }
@@ -4516,12 +4658,14 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           <p>{readinessPending ? "Core checks are still being evaluated. Verifying HOI4 Agent Tools can take a minute or two." : coreReady ? "Optional workflow status does not block agentic development." : "Resolve blocking checks before continuing."}</p>
         </div>
         <div className="ready-action">
-          <button type="button" className="button primary" disabled={!open || openPending} aria-busy={openPending || undefined} aria-describedby="open-in-codex-help" onClick={() => void handleOpen()}>{nativeTerminal ? openPending ? "Opening terminal…" : "Open project terminal ↗" : openPending ? `Opening ${primaryLabel}…` : openMessage === `${primaryLabel} opened successfully.` ? `${primaryLabel} opened ✓` : `Open in ${primaryLabel} ↗`}</button>
+          <button type="button" className="button primary" disabled={!open || openPending} aria-busy={openPending || undefined} aria-describedby="open-in-codex-help" onClick={() => void handleOpen()}>{openPending ? `Opening ${primaryLabel}…` : openMessage === `${primaryLabel} opened successfully.` ? `${primaryLabel} opened ✓` : `Open in ${primaryLabel} ↗`}</button>
           {openMessage && <p className="ready-action-message" role="status">{openMessage}</p>}
+          <AgentStartFollowUp result={openResult} onRepair={() => onMaintenance("update")} />
+          {primaryEnvironment && <AgentStartNotes state={state} update={update} environment={primaryEnvironment} label={primaryLabel} showFeatures={coreReady} />}
           {!readinessPending && coreReady && !open && opensCodex && <p className="ready-action-message">Install the Codex configuration component to enable this action.</p>}
         </div>
         <span id="open-in-codex-help" className="visually-hidden">
-          {readinessPending ? "Readiness checks are still running." : open ? nativeTerminal ? `Opens a project terminal where you can run ${primaryLabel}.` : `Opens the project in ${primaryLabel}, or shows how to open it manually.` : coreReady && opensCodex ? "Install the Codex configuration component before opening in Codex." : `Resolve blocking checks before opening in ${primaryLabel}.`}
+          {readinessPending ? "Readiness checks are still running." : open ? `Starts ${primaryLabel} in this mod with its tools and skills, or shows how to open it manually.` : coreReady && opensCodex ? "Install the Codex configuration component before opening in Codex." : `Resolve blocking checks before opening in ${primaryLabel}.`}
         </span>
       </section>
       <div className="two-column ready-columns">
@@ -4545,7 +4689,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           </div>
           {coreReady && (state.meshSelected || state.selectedComponents.includes("workflow.3d")) && effectiveTripoRoute(state) === "mcp" && <div className="tripo-ready-group" role="group" aria-label="Tripo sign-in">
             <div className="ready-check-list"><CheckRow label="Tripo sign-in" status={tripoSignedIn ? "Connected" : "Sign-in needed"} tone={tripoSignedIn ? "pass" : "review"} /></div>
-            <div className="workflow-provider-fields"><TripoSignIn state={state} when="now" terminalButton={nativeTerminal} onSignedIn={setTripoSignedIn} /></div>
+            <div className="workflow-provider-fields"><TripoSignIn state={state} when="now" onSignedIn={setTripoSignedIn} /></div>
           </div>}
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
           {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
@@ -5047,7 +5191,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
   if (task === "parts") {
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{backToTasks}<MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}<div className="button-row maintenance-task-actions">{state.maintenanceCodexAnalysisRecord?.confirmed_fields.length ? <button type="button" className="button primary" onClick={() => onStartMaintenance("update")}>Check for updates</button> : <button type="button" className="button primary" onClick={() => onStartMaintenance("repair")}>Review these changes</button>}</div></fieldset>;
   }
-  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more"><button type="button" className="text-button" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="text-button" onClick={() => onStartMaintenance("remove")}>Remove components</button></div></fieldset>;
+  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => onStartMaintenance("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more"><button type="button" className="text-button" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="text-button" onClick={() => onStartMaintenance("remove")}>Remove components</button></div></fieldset>;
 }
 
 export function Conflict({ state, update, onChoice }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onChoice: (choice: ConflictChoice) => void | Promise<void> }) {

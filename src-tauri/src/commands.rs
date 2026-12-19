@@ -1268,6 +1268,9 @@ pub fn run() {
             discard_installation_staging,
             open_in_codex,
             open_in_coding_environment,
+            command_permissions_status,
+            set_command_permissions,
+            agent_features,
         ])
         .run(context)
         .expect("error while running HOI4 Agentic Setup");
@@ -2096,6 +2099,7 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://github.com/klimPaskov/HOI4-Mod-Setup",
         "https://github.com/klimPaskov/comfyui-hoi4-portraits",
         "https://chatgpt.com",
+        "https://developers.openai.com/codex/cli",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md",
         "https://developers.openai.com/api/docs/guides/image-generation/",
@@ -8313,6 +8317,12 @@ fn apply_installation(plan_id: String, project_root: String) -> Result<Transacti
         .lock()
         .map_err(|_| "prepared plan store is unavailable".to_string())?
         .remove(&id);
+    // Removing Setup takes back the agent settings it added to this mod.
+    if approved_plan.maintenance_mode.as_deref() == Some("remove") {
+        if let Ok(store) = agent_launch_store() {
+            let _ = crate::agent_launch::remove_agent_features(&store, &root);
+        }
+    }
     Ok(journal)
 }
 
@@ -8424,7 +8434,7 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
         return Ok(manual_open_in_codex_result(&root));
     };
     if Platform::current() == Platform::Linux {
-        return Ok(match launch_in_terminal(&root, &executable) {
+        return Ok(match launch_in_terminal(&root, &executable, &[]) {
             Ok(()) => OpenInCodexResult {
                 opened: false,
                 message: "Project terminal opened. Run codex to start Codex in this project."
@@ -8456,17 +8466,16 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
     })
 }
 
-/// Open the prepared project in the selected coding environment. Codex keeps
-/// its verified app opener; Claude Code starts in a new terminal window in the
-/// project folder; other environments get a clear manual instruction.
+/// Start the chosen coding agent in the mod folder with its tools, skills and
+/// instructions, and send it a short first message. Claude Code and Codex start
+/// in a terminal window on every platform. Other clients get a clear manual
+/// instruction. The client's own trust and tool questions are never answered.
 #[tauri::command(async)]
 fn open_in_coding_environment(
     project_root: String,
     environment: String,
-) -> Result<OpenInCodexResult, String> {
-    if environment == crate::coding_environment::CODEX {
-        return open_in_codex(project_root);
-    }
+) -> Result<crate::agent_launch::AgentStartResult, String> {
+    use crate::agent_launch::AgentStartResult;
     if !crate::coding_environment::is_supported(&environment) {
         return Err(format!("unsupported coding environment: {environment}"));
     }
@@ -8480,30 +8489,28 @@ fn open_in_coding_environment(
     let readiness =
         evaluate_installed_readiness(&root, &lock.project_id, workflow_3d_state, Vec::new())
             .map_err(command_error)?;
-    if !readiness.core_ready {
-        return Err("Resolve the blocking readiness checks before opening the project.".into());
+    let label = coding_environment::native_client(&environment)
+        .map(|client| client.display_name)
+        .unwrap_or("The coding client");
+    if environment == crate::coding_environment::CODEX && !readiness.open_in_codex.enabled {
+        return Ok(AgentStartResult::misconfigured(
+            label,
+            &readiness.open_in_codex.blocking_check_ids,
+        ));
     }
-    if environment == crate::coding_environment::CLAUDE_CODE {
-        if let Ok(executable) = crate::claude_code::verified_executable_path() {
-            if launch_in_terminal(&root, &executable).is_ok() {
-                return Ok(OpenInCodexResult {
-                    opened: Platform::current() != Platform::Linux,
-                    message: if Platform::current() == Platform::Linux {
-                        "Project terminal opened. Run claude to start Claude Code in this project."
-                    } else {
-                        "Claude Code started in a new terminal window in the project folder."
-                    }
-                    .into(),
-                });
-            }
-        }
-        return Ok(OpenInCodexResult {
-            opened: false,
-            message: format!(
-                "Open a terminal in {} and run claude to start Claude Code in this project.",
-                root.display()
-            ),
-        });
+    if !readiness.core_ready {
+        let blocking: Vec<String> = readiness
+            .checks
+            .iter()
+            .filter(|check| check.blocking && check.status == "block")
+            .map(|check| check.id.clone())
+            .collect();
+        return Ok(AgentStartResult::misconfigured(label, &blocking));
+    }
+    if environment == crate::coding_environment::CLAUDE_CODE
+        || environment == crate::coding_environment::CODEX
+    {
+        return start_agent(&root, &environment, label);
     }
     // Other clients are never launched: their executables have no verified
     // identity here. The message names the client and its documented command.
@@ -8525,23 +8532,150 @@ fn open_in_coding_environment(
             root.display()
         ),
     };
-    Ok(OpenInCodexResult {
-        opened: false,
-        message,
-    })
+    Ok(AgentStartResult::started(false, message))
+}
+
+fn agent_launch_store() -> Result<PathBuf, AppError> {
+    Ok(crate::paths::settings_root()?.join("agent-launch.json"))
+}
+
+/// The terminal start of Claude Code or Codex in a ready mod folder.
+fn start_agent(
+    root: &Path,
+    environment: &str,
+    label: &str,
+) -> Result<crate::agent_launch::AgentStartResult, String> {
+    use crate::agent_launch::{self, AgentStartResult};
+    let store = agent_launch_store().map_err(command_error)?;
+    let permissions = agent_launch::command_permissions_enabled(&store, root);
+    let executable = if environment == crate::coding_environment::CLAUDE_CODE {
+        crate::claude_code::verified_executable_path().ok()
+    } else {
+        find_codex_executable()
+    };
+    let Some(executable) = executable else {
+        let presence = crate::client_detection::detect_presence(
+            std::env::var_os("PATH").as_deref(),
+            std::env::var_os("PATHEXT").as_deref(),
+            &crate::client_detection::DesktopRoots::current(),
+        );
+        let app_only = presence
+            .iter()
+            .any(|client| client.id == environment && client.desktop_app && !client.terminal);
+        if app_only {
+            return Ok(AgentStartResult::started(
+                false,
+                format!(
+                    "{label} was found only as a desktop app. Open the app, start a session and choose this folder: {}",
+                    root.display()
+                ),
+            ));
+        }
+        return Ok(AgentStartResult::not_found(environment, label));
+    };
+    // Settings are merged into this mod only, never into the user's own
+    // settings of the client.
+    let setup = if environment == crate::coding_environment::CLAUDE_CODE {
+        agent_launch::apply_claude_features(&store, root).map(|_| ())
+    } else {
+        Ok(())
+    };
+    if let Err(error) = setup {
+        return Ok(AgentStartResult::misconfigured(
+            label,
+            &[format!("settings: {}", command_error(error))],
+        ));
+    }
+    let mut record = agent_launch::read_record(&store, root);
+    if !record.committed_before_start {
+        if let Err(error) = crate::git::commit_before_agent_start(root) {
+            return Ok(AgentStartResult::started(
+                false,
+                format!(
+                    "Setup could not save the mod to Git before the first start, so {label} was not started: {}",
+                    command_error(error)
+                ),
+            ));
+        }
+        record.committed_before_start = true;
+        let _ = agent_launch::write_record(&store, root, record);
+    }
+    let signed_out = environment == crate::coding_environment::CLAUDE_CODE
+        && matches!(
+            crate::claude_code::read_sign_in(),
+            Ok(summary) if !summary.logged_in
+        );
+    let plan = agent_launch::start_plan(environment, root, permissions)
+        .ok_or_else(|| format!("unsupported coding environment: {environment}"))?;
+    match launch_in_terminal(&plan.cwd, &executable, &plan.args) {
+        Ok(()) if signed_out => Ok(AgentStartResult::not_signed_in(label)),
+        Ok(()) => Ok(AgentStartResult::started(
+            true,
+            format!(
+                "{label} started in a new terminal window in the mod folder. It asks its own questions first, such as trusting the folder and approving tools. Answer them there."
+            ),
+        )),
+        Err(_) => {
+            let command = agent_launch::manual_command(environment, permissions)
+                .unwrap_or_else(|| environment.to_string());
+            Ok(AgentStartResult::started(
+                false,
+                format!(
+                    "A terminal window could not be opened. Open a terminal in {} and run: {command}",
+                    root.display()
+                ),
+            ))
+        }
+    }
+}
+
+/// Whether command permissions are on for this mod.
+#[tauri::command(async)]
+fn command_permissions_status(project_root: String) -> Result<bool, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    let store = agent_launch_store().map_err(command_error)?;
+    Ok(crate::agent_launch::command_permissions_enabled(
+        &store, &root,
+    ))
+}
+
+/// Turn command permissions on or off for this mod only. Both clients follow
+/// the switch at their next start from the button.
+#[tauri::command(async)]
+fn set_command_permissions(project_root: String, enabled: bool) -> Result<bool, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    let store = agent_launch_store().map_err(command_error)?;
+    crate::agent_launch::set_command_permissions(&store, &root, enabled).map_err(command_error)?;
+    Ok(enabled)
+}
+
+/// The agent features that are on for this mod, in plain words.
+#[tauri::command(async)]
+fn agent_features(project_root: String, environment: String) -> Result<Vec<String>, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    Ok(crate::agent_launch::features_on(&root, &environment))
 }
 
 /// Start an interactive command-line tool in a new terminal window whose
 /// working directory is the project folder.
-fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
+fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result<(), AppError> {
+    if args
+        .iter()
+        .any(|arg| !crate::agent_launch::terminal_safe(arg))
+    {
+        return Err(AppError::Process(
+            "an argument cannot be passed to a terminal safely".into(),
+        ));
+    }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         let system_root = std::env::var_os("SystemRoot")
             .ok_or_else(|| AppError::Process("SystemRoot is unavailable".into()))?;
         let cmd = PathBuf::from(system_root).join("System32").join("cmd.exe");
+        let quoted_args: String = args.iter().map(|arg| format!(" \"{arg}\"")).collect();
         let line = format!(
-            "/d /c start \"Claude Code\" /d \"{}\" \"{}\"",
+            "/d /c start \"Coding agent\" /d \"{}\" \"{}\"{quoted_args}",
             root.display(),
             executable.display()
         );
@@ -8562,7 +8696,11 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
     {
         let quote =
             |value: &Path| format!("'{}'", value.display().to_string().replace('\'', r"'\''"));
-        let shell = format!("cd {} && {}", quote(root), quote(executable));
+        let quoted_args: String = args
+            .iter()
+            .map(|arg| format!(" '{}'", arg.replace('\'', r"'\''")))
+            .collect();
+        let shell = format!("cd {} && {}{quoted_args}", quote(root), quote(executable));
         let script = format!(
             "tell application \"Terminal\" to do script \"{}\"",
             shell.replace('\\', "\\\\").replace('"', "\\\"")
@@ -8580,17 +8718,24 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = executable;
-        for (name, arguments) in [
+        let program: Vec<String> = std::iter::once(executable.display().to_string())
+            .chain(args.iter().cloned())
+            .collect();
+        for (name, leading, run_flag) in [
             (
                 "gnome-terminal",
-                vec!["--working-directory".into(), root.display().to_string()],
+                vec![
+                    "--working-directory".to_string(),
+                    root.display().to_string(),
+                ],
+                "--",
             ),
             (
                 "konsole",
-                vec!["--workdir".into(), root.display().to_string()],
+                vec!["--workdir".to_string(), root.display().to_string()],
+                "-e",
             ),
-            ("xterm", vec![]),
+            ("xterm", vec![], "-e"),
         ] {
             let Ok(terminal) = std::fs::canonicalize(Path::new("/usr/bin").join(name)) else {
                 continue;
@@ -8599,10 +8744,13 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
             else {
                 continue;
             };
+            let mut terminal_args = leading;
+            terminal_args.push(run_flag.to_string());
+            terminal_args.extend(program.iter().cloned());
             return crate::process::ProcessSpec {
                 executable: terminal.clone(),
                 executable_sha256: Some(hash),
-                args: arguments,
+                args: terminal_args,
                 cwd: Some(root.to_path_buf()),
                 platform: Platform::Linux,
                 environment_names: vec![],
@@ -8618,7 +8766,7 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
-        let _ = (root, executable);
+        let _ = (root, executable, args);
         Err(AppError::UnsupportedPlatform(
             "opening a terminal is supported on Windows and macOS".into(),
         ))
