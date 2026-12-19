@@ -291,6 +291,13 @@ impl Source {
                 user_selected.extend(ids.iter().map(|id| (*id).to_owned()));
             }
         }
+        if !portrait.enabled && portrait.portraits_kept_from_retired_cloud {
+            user_selected.extend(
+                hoi4_setup_core::portrait::SHARED_COMPONENT_IDS
+                    .iter()
+                    .map(|id| (*id).to_owned()),
+            );
+        }
         let mut requested =
             installation_components(&self.manifest, &user_selected, &clients, platform)?;
         let image = image_selection(request.image_generation, &self.manifest);
@@ -497,6 +504,7 @@ mod tests {
     fn image_portrait_and_live_choices_add_their_components() {
         let mut source = source();
         // A choice recorded by an earlier release names the retired option.
+        // A saved Comfy Cloud portrait choice reads as disabled.
         let retired = hoi4_setup_core::live_testing::retired_provider_ids()
             .next()
             .unwrap();
@@ -505,7 +513,7 @@ mod tests {
             "primaryCodingEnvironment": "claude_code",
             "platform": "linux",
             "imageGeneration": {"primary_provider": "openai_api", "additional_providers": []},
-            "portrait": {"provider": "cloud"},
+            "portrait": {"provider": "local"},
             "liveTesting": {"provider": retired, "linux_ready": true, "wsl_distribution": "", "ssh_host": ""},
         });
         let result: Value =
@@ -516,13 +524,42 @@ mod tests {
             has("imagegen.runtime"),
             "the adapter route's component is installed"
         );
-        assert!(has("workflow.portraits.cloud") && has("workflow.portraits.config"));
+        assert!(has("workflow.portraits.local") && has("workflow.portraits.config"));
+        assert!(!has("workflow.portraits.cloud"));
         assert!(
             !has("workflow.live_testing") && !has("workflow.live_tools"),
             "a retired live testing choice installs nothing"
         );
         let chosen = source.chosen.as_ref().unwrap();
         assert!(chosen.portrait.enabled && chosen.image.primary_provider == "openai_api");
+
+        // A saved Comfy Cloud choice reads as Off. The shared portrait files
+        // are kept, and the cloud route is not offered.
+        let retired_choice = json!({
+            "selectedComponents": [],
+            "primaryCodingEnvironment": "claude_code",
+            "platform": "linux",
+            "portrait": {"provider": "cloud"},
+        });
+        let kept: Value =
+            serde_json::from_str(&source.select_json(&retired_choice.to_string()).unwrap())
+                .unwrap();
+        let kept = kept["components"].as_array().unwrap();
+        assert!(kept.iter().any(|id| id == "workflow.portraits.core"));
+        assert!(!kept.iter().any(|id| id == "workflow.portraits.cloud"));
+        let off = json!({
+            "selectedComponents": [],
+            "primaryCodingEnvironment": "claude_code",
+            "platform": "linux",
+            "portrait": {"provider": "disabled"},
+        });
+        let off: Value =
+            serde_json::from_str(&source.select_json(&off.to_string()).unwrap()).unwrap();
+        assert!(!off["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|id| id == "workflow.portraits.core"));
 
         let desktop_only = json!({
             "selectedComponents": ["workflow.3d"],

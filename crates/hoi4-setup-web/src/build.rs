@@ -1343,7 +1343,6 @@ fn readiness_checks(
             "portraits",
             "Portrait workflow",
             match chosen.portrait.provider.as_str() {
-                "cloud" => "Authorize Comfy Cloud before making portraits.".into(),
                 "local" => "Install ComfyUI and the portrait models on this computer.".into(),
                 _ => "Start your RunPod pod before making portraits.".into(),
             },

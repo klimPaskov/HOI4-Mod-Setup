@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "../retired-live-testing";
 import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
-import WebApp from "./WebApp";
+import WebApp, { countOf, withArticle } from "./WebApp";
+import { componentName } from "./steps/ReviewStep";
 import { BROWSER_PROVIDERS, FREE_PROVIDER } from "./assistant";
 import { createCoreClient } from "./core-client";
 import type { CoreClient } from "./core-client";
@@ -619,7 +620,7 @@ describe("web edition", () => {
     expect(screen.queryByText(/More image providers/)).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
     expect(screen.getByText(/A browser cannot save it there/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "Comfy Cloud" }));
+    fireEvent.click(screen.getByRole("radio", { name: "ComfyUI on this computer" }));
     // The browser cannot install a server, so live testing offers HOI4 Live Tools as a desktop-only choice.
     expect(screen.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
     expect(within(screen.getByRole("radiogroup", { name: /live testing/i })).getByRole("radio", { name: "Off" })).toBeChecked();
@@ -628,7 +629,7 @@ describe("web edition", () => {
     await screen.findByRole("heading", { name: "Review changes" });
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
     expect(select.request.imageGeneration).toEqual({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "openai" } } });
-    expect(select.request.portrait).toMatchObject({ provider: "cloud" });
+    expect(select.request.portrait).toMatchObject({ provider: "local" });
     expect(select.request.liveTesting).toEqual({ provider: "none" });
   });
 
@@ -971,7 +972,7 @@ describe("web edition, audit fixes", () => {
     // The components are named, by their display names.
     expect(summary).toHaveTextContent("Setup components2 components");
     const named = within(summary).getAllByRole("listitem").map((item) => item.textContent);
-    expect(named).toEqual(["core", "Super Events workflow"]);
+    expect(named).toEqual(["Core", "Super Events workflow"]);
     expect(screen.getByText("Create")).toBeInTheDocument();
     for (const label of ["Update", "Skip", "Conflicts"]) expect(screen.queryByText(label)).toBeNull();
   });
@@ -1022,5 +1023,18 @@ describe("web edition, audit fixes", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute("title", expect.stringContaining("release tag"));
     fireEvent.change(screen.getByLabelText("Release tag"), { target: { value: "v1.0.0" } });
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+});
+
+describe("web edition wording", () => {
+  it("counts, picks the article and never shows a raw component id", () => {
+    expect(countOf(1, "file")).toBe("1 file");
+    expect(countOf(2, "file")).toBe("2 files");
+    expect(withArticle("OpenRouter")).toBe("an OpenRouter");
+    expect(withArticle("Claude")).toBe("a Claude");
+    expect(componentName("git.ignore")).toBe("Git ignore rules");
+    expect(componentName("image_generation.guidance")).toBe("Image generation guide");
+    expect(componentName("core.skills", { "core.skills": "HOI4 workflow skills" })).toBe("HOI4 workflow skills");
+    expect(componentName("runtime.new_client.config")).toBe("Runtime new client config");
   });
 });

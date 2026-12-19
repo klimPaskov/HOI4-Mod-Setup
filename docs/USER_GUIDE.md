@@ -9,14 +9,19 @@ full setup; the web edition is a lighter, faster way to get the basics.
 
 Setup installs most tools for you. Install these yourself before the first run:
 
-- **Everywhere:** the coding client you want to use, and Git if you choose Git
-  setup.
+- **Everywhere:** the coding client you want to use, and Git. On Windows use
+  [Git for Windows](https://git-scm.com/download/win), which also gives the
+  project hooks their `sh`. The coding client needs its own account, and most
+  need a paid plan or API credit with their vendor.
 - **Windows:** Python 3.9 or newer from
   [python.org](https://www.python.org/downloads/windows/). The package scripts
   need it, and Setup accepts only the python.org build (it checks the
   signature). Node.js is optional: when it is missing, Setup installs the
   official Node.js 24 for your user, with no administrator rights. If another
   version is installed (such as Node.js 26), install Node.js 24 LTS first.
+  Setup is tested on Windows 11 and should also run on Windows 10. The
+  installer downloads Microsoft's WebView2 runtime if the PC lacks it, so the
+  first install needs an internet connection.
 - **macOS:** Python 3.9 or newer, from python.org or Apple's Command Line Tools
   (`xcode-select --install`). Node.js is not needed. HOI4 Agent Tools needs an
   Apple silicon Mac.
@@ -127,8 +132,8 @@ project files for a ChatGPT project.
 ![Choose the optional workflows](screenshots/05-integrations.png)
 
 - **3D models workflow** prepares Blender and the HOI4 mesh tools, with the same
-  steps on Windows, macOS and Linux when the selected source version supports
-  your system. macOS and Linux need Python 3.11, 3.12 or 3.13. Under the switch:
+  one-tick install on Windows, Apple silicon Macs and Linux when the selected source version supports
+  your system. It needs Python 3.11, 3.12 or 3.13 on every system. Under the switch:
   - **Humanoid motion library** (ticked by default) downloads ready-made
     humanoid animations, about 6 MB. Source versions without this feature skip
     it. Update and Repair keep your choice.
@@ -195,7 +200,7 @@ project files for a ChatGPT project.
   usable.
 - **Super Events workflow** adds the popup, templates, example, assets, and
   guidance for building Super Events with your mod's script prefix.
-- **ComfyUI portrait production** supports Comfy Cloud, Local ComfyUI, or RunPod.
+- **ComfyUI portrait production** supports Local ComfyUI or RunPod.
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
@@ -297,8 +302,10 @@ stays in place, including `descriptor.mod`, the launcher file, `thumbnail.png`,
 `README.md`, and any documents or images you added through the app, which are
 left as they are and no longer managed. Removal needs no AI assistant.
 
-The app checks for updates when it opens and installs a newer signed version
-automatically. If an update fails, you can keep using the app and retry.
+The app checks for updates when it opens. When a newer signed version is out,
+the title bar says so with **Update now** and **Later**. Update now installs it
+and restarts the app, so it waits until a running install, repair or update has
+finished. If an update fails, you can keep using the app and retry.
 
 ## Existing mods: import, reimport, update
 

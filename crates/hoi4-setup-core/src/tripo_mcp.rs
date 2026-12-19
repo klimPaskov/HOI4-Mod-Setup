@@ -23,6 +23,21 @@ pub const SERVER_ID: &str = "tripo";
 /// client registration, done by the client itself.
 pub const SERVER_URL: &str = "https://msapi.tripo3d.ai/mcp";
 
+/// The kit tool that unpacks a model the Tripo MCP returns. A kit whose 3D
+/// workflow does not ship it has no MCP route, so Setup offers only the
+/// website route for it. Mirrored in `src/tripo-route.ts`.
+pub const KIT_MCP_ROUTE_FILE: &str = ".tools/3d_pipeline/tripo/mcp_fetch.py";
+
+/// True when the kit's 3D workflow ships the Tripo MCP route.
+pub fn kit_ships_route(manifest: &crate::models::RemoteManifest) -> bool {
+    manifest
+        .components
+        .iter()
+        .filter(|component| component.id == "workflow.3d")
+        .flat_map(|component| component.expected_files.iter())
+        .any(|file| file.path == KIT_MCP_ROUTE_FILE)
+}
+
 /// How one client declares a remote server in its project MCP file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EntryShape {
@@ -404,7 +419,45 @@ pub fn initialize_request(app_version: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::CodingEnvironmentSelection;
+    use crate::models::{CodingEnvironmentSelection, ExpectedFile, RemoteManifest};
+
+    #[test]
+    fn the_mcp_route_needs_the_kit_file_that_unpacks_mcp_models() {
+        let mut manifest: RemoteManifest = serde_json::from_slice(include_bytes!(
+            "../../../docs/source-manifest/hoi4-mod-setup.manifest.json"
+        ))
+        .unwrap();
+        let three_d = manifest
+            .components
+            .iter_mut()
+            .find(|component| component.id == "workflow.3d")
+            .expect("the fixture has the 3D workflow");
+        three_d
+            .expected_files
+            .retain(|file| file.path != KIT_MCP_ROUTE_FILE);
+        assert!(!kit_ships_route(&manifest));
+        let three_d = manifest
+            .components
+            .iter_mut()
+            .find(|component| component.id == "workflow.3d")
+            .unwrap();
+        three_d.expected_files.push(ExpectedFile {
+            path: KIT_MCP_ROUTE_FILE.into(),
+            ..serde_json::from_value(json!({"path": ""})).unwrap()
+        });
+        assert!(kit_ships_route(&manifest));
+        // The file counts only under the 3D workflow.
+        for component in &mut manifest.components {
+            component
+                .expected_files
+                .retain(|file| file.path != KIT_MCP_ROUTE_FILE);
+        }
+        manifest.components[0]
+            .expected_files
+            .push(serde_json::from_value(json!({"path": KIT_MCP_ROUTE_FILE})).unwrap());
+        assert_ne!(manifest.components[0].id, "workflow.3d");
+        assert!(!kit_ships_route(&manifest));
+    }
 
     fn sample(client_id: &str) -> Vec<u8> {
         let (_, format) = config_path(client_id).unwrap();

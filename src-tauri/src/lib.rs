@@ -4,6 +4,7 @@
 //! It never receives filesystem or credential authority directly.
 
 pub mod account_cli;
+pub mod agent_launch;
 pub mod agent_setup;
 pub mod ai;
 pub mod claude_code;
@@ -17,6 +18,7 @@ pub mod flatten;
 pub mod git;
 pub mod imagegen;
 pub mod imagegen_actions;
+pub mod imagegen_comfy;
 #[cfg(test)]
 mod imagegen_tests;
 #[cfg(any(target_os = "linux", test))]
@@ -31,6 +33,7 @@ pub use hoi4_setup_core::models;
 pub use hoi4_setup_core::native_mcp;
 pub mod paths;
 pub mod portraits;
+pub mod preview_gallery;
 pub mod process;
 mod project_profile;
 pub mod python_lookup;

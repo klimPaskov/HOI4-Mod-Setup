@@ -1,6 +1,6 @@
 import { findingDisplayValue, findingLabel } from "../findings";
 import type { AgentSetupResult, SetupRequirement, TripoMcpCheck, TripoRoute } from "../types";
-import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult } from "../types";
+import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, AgentStartResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult } from "../types";
 
 interface RawScanFinding {
   id: string;
@@ -80,6 +80,14 @@ interface TauriCommandMap {
   store_image_generation_credential: { args: { provider: string; field: string; value: string }; result: CredentialReference };
   image_generation_credential_status: { args: { provider: string; field: string }; result: CredentialReference | null };
   imagegen_sign_in_status: { args: { projectRoot: string }; result: ImagegenSignInStatus };
+  imagegen_status: { args: { projectRoot: string }; result: ImagegenStatus | null };
+  imagegen_end_fallback: { args: { projectRoot: string }; result: ImagegenStatus };
+  imagegen_comfy_status: { args: { projectRoot: string }; result: ComfyStatus | null };
+  imagegen_comfy_use: { args: { projectRoot: string; route: "local" | "remote"; endpoint: string | null }; result: ComfyStatus };
+  imagegen_comfy_setup: { args: { projectRoot: string }; result: ComfyStatus };
+  imagegen_comfy_test: { args: { projectRoot: string }; result: ComfyTest };
+  imagegen_comfy_stop: { args: { projectRoot: string }; result: ComfyStop };
+  imagegen_allow_setup_keychain: { args: { projectRoot: string }; result: { schema: number; ok: boolean; setting: string; value: string; source: string } };
   imagegen_login_risk_note: { args: { projectRoot: string }; result: string };
   imagegen_sign_in: { args: { projectRoot: string }; result: ImagegenSignInStatus };
   imagegen_doctor: { args: { projectRoot: string }; result: string };
@@ -101,12 +109,16 @@ interface TauriCommandMap {
   provider_account_pending: { args: { provider: AiProviderId }; result: string | null };
   open_codex_login_url: { args: { url: string }; result: void };
   open_external_url: { args: { url: string }; result: void };
+  preview_gallery_page: { args: { projectRoot: string }; result: string | null };
+  open_preview_gallery: { args: { projectRoot: string }; result: void };
+  open_third_party_licenses: { args: Record<string, never>; result: void };
   codex_logout: { args: Record<string, never>; result: void };
   codex_analyze: { args: { request: CodexAnalysisRequest; model: string; reasoningEffort: string }; result: CodexAnalysisResult };
   confirm_codex_analysis: { args: { record: CodexAnalysisRecord; confirmedFields: string[]; confirmedValues: unknown }; result: CodexAnalysisRecord };
   pick_project_folder: { args: Record<string, never>; result: FolderSelection };
   pick_launcher_folder: { args: Record<string, never>; result: FolderSelection };
   suggest_project_paths: { args: { projectId: string }; result: SuggestedProjectPaths };
+  check_project_location: { args: { projectRoot: string; launcherDescriptorPath: string }; result: ProjectLocationCheck };
   detect_coding_environments: { args: Record<string, never>; result: string[] };
   pick_context_documents: { args: Record<string, never>; result: ContextPick<ContextDocument> };
   pick_context_images: { args: Record<string, never>; result: ContextPick<ContextImage> };
@@ -140,7 +152,10 @@ interface TauriCommandMap {
   resume_installation: { args: { projectRoot: string; transactionId: string }; result: TransactionJournal };
   discard_installation_staging: { args: { projectRoot: string; transactionId: string }; result: TransactionJournal };
   open_in_codex: { args: { projectRoot: string }; result: OpenInCodexResult };
-  open_in_coding_environment: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: OpenInCodexResult };
+  open_in_coding_environment: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: AgentStartResult };
+  command_permissions_status: { args: { projectRoot: string }; result: boolean };
+  set_command_permissions: { args: { projectRoot: string; enabled: boolean }; result: boolean };
+  agent_features: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: string[] };
   git_online_prepare: { args: { projectRoot: string; action: Exclude<GitOnlineAction, "none">; remoteName: string; repository: string; branch: string }; result: GitOnlinePlan };
   git_online_action: { args: { projectRoot: string; planId: string; confirmed: boolean; transactionId?: string | null }; result: GitOnlineResult };
 }
@@ -273,6 +288,78 @@ export async function imagegenSignInStatus(projectRoot: string): Promise<Command
   return invokeCommandResult("imagegen_sign_in_status", { projectRoot });
 }
 
+/** `hoi4-imagegen status --json`, schema 1: sign-in, pacing and any slowdown. */
+export interface ImagegenStatus {
+  schema: number;
+  version: string;
+  sign_in: { state: "signed_in" | "expired" | "none" | "revoked" | "waiting"; waiting_until?: string | null };
+  pacing?: { limit?: number | null; configured?: number | null; reason?: string | null } | null;
+  fallback?: { active: boolean; kind?: "rate_limit" | "plan_limit" | null; ends_at?: string | null; reason?: string | null } | null;
+}
+
+/** The status, or null for a hoi4-imagegen release without the command. */
+export async function imagegenStatus(projectRoot: string): Promise<CommandResult<ImagegenStatus | null>> {
+  return invokeCommandResult("imagegen_status", { projectRoot });
+}
+
+export async function imagegenEndFallback(projectRoot: string): Promise<CommandResult<ImagegenStatus>> {
+  return invokeCommandResult("imagegen_end_fallback", { projectRoot });
+}
+
+/** `hoi4-imagegen comfy status --json`, schema 1. Setup shows only these fields. */
+export interface ComfyStatus {
+  schema: number;
+  route: "local" | "remote" | "none";
+  local: { endpoint: string; reachable: boolean; missing: string[]; message: string };
+  remote: { key_present: boolean; state: "none" | "creating" | "ready" | "idle" | "error"; workers_running: number; price_per_hour_usd?: number | null; verified_on_real_runpod: boolean; message: string; spent_usd?: number | null; cap_usd?: number | null };
+}
+
+/** `hoi4-imagegen comfy test --json`. */
+export interface ComfyTest {
+  schema: number;
+  ok: boolean;
+  route: string;
+  seconds?: number | null;
+  cost_estimate?: { usd_low?: number | null; usd_high?: number | null; price_per_hour_usd?: number | null } | null;
+  error?: { code: string; message: string; next_step: string } | null;
+  notes?: string[];
+  verified_on_real_runpod: boolean;
+}
+
+export async function imagegenComfyStatus(projectRoot: string): Promise<CommandResult<ComfyStatus | null>> {
+  return invokeCommandResult("imagegen_comfy_status", { projectRoot });
+}
+
+export async function imagegenComfyUse(projectRoot: string, route: "local" | "remote", endpoint?: string): Promise<CommandResult<ComfyStatus>> {
+  return invokeCommandResult("imagegen_comfy_use", { projectRoot, route, endpoint: endpoint ?? null });
+}
+
+export async function imagegenComfySetup(projectRoot: string): Promise<CommandResult<ComfyStatus>> {
+  return invokeCommandResult("imagegen_comfy_setup", { projectRoot });
+}
+
+/** `hoi4-imagegen comfy stop --json`. */
+export interface ComfyStop {
+  schema: number;
+  ok: boolean;
+  cancelled: string[];
+  failed: { id: string; code: string; message?: string }[];
+  workers_running: number;
+  error?: { code: string; message: string; next_step: string } | null;
+}
+
+export async function imagegenComfyStop(projectRoot: string): Promise<CommandResult<ComfyStop>> {
+  return invokeCommandResult("imagegen_comfy_stop", { projectRoot });
+}
+
+export async function imagegenAllowSetupKeychain(projectRoot: string): Promise<CommandResult<{ schema: number; ok: boolean; setting: string; value: string; source: string }>> {
+  return invokeCommandResult("imagegen_allow_setup_keychain", { projectRoot });
+}
+
+export async function imagegenComfyTest(projectRoot: string): Promise<CommandResult<ComfyTest>> {
+  return invokeCommandResult("imagegen_comfy_test", { projectRoot });
+}
+
 /** The risk note text the user must confirm before signing in. */
 export async function imagegenLoginRiskNote(projectRoot: string): Promise<CommandResult<string>> {
   return invokeCommandResult("imagegen_login_risk_note", { projectRoot });
@@ -366,6 +453,20 @@ export async function openExternalUrlResult(url: string): Promise<CommandResult<
   return invokeCommandResult("open_external_url", { url });
 }
 
+/** The page that opens the kit's preview gallery in the project, or null
+ * while the agent has written none. */
+export async function previewGalleryPageResult(projectRoot: string): Promise<CommandResult<string | null>> {
+  return invokeCommandResult("preview_gallery_page", { projectRoot });
+}
+
+export async function openThirdPartyLicensesResult(): Promise<CommandResult<void>> {
+  return invokeCommandResult("open_third_party_licenses", {});
+}
+
+export async function openPreviewGalleryResult(projectRoot: string): Promise<CommandResult<void>> {
+  return invokeCommandResult("open_preview_gallery", { projectRoot });
+}
+
 export async function logoutCodex(): Promise<boolean> {
   return (await logoutCodexResult()).error === undefined;
 }
@@ -441,6 +542,11 @@ export async function detectCodingEnvironments(): Promise<string[] | null> {
 
 export async function suggestProjectPaths(projectId: string): Promise<SuggestedProjectPaths | null> {
   return invokeCommand("suggest_project_paths", { projectId });
+}
+
+/** What exists at a typed project folder, so a bad folder is reported at the identity step. */
+export async function checkProjectLocation(projectRoot: string, launcherDescriptorPath: string): Promise<CommandResult<ProjectLocationCheck>> {
+  return invokeCommandResult("check_project_location", { projectRoot, launcherDescriptorPath });
 }
 
 export async function previewSourceManifest(sourceMode: WizardState["sourceMode"], pinnedRef: string): Promise<SourceManifestPreview | null> {
@@ -716,8 +822,22 @@ export async function openInCodex(projectRoot: string): Promise<OpenInCodexResul
   return invokeCommand("open_in_codex", { projectRoot });
 }
 
-export async function openInCodingEnvironment(projectRoot: string, environment: CodingEnvironmentId): Promise<OpenInCodexResult | null> {
+export async function openInCodingEnvironment(projectRoot: string, environment: CodingEnvironmentId): Promise<AgentStartResult | null> {
   return invokeCommand("open_in_coding_environment", { projectRoot, environment });
+}
+
+/** Whether the agent runs commands without asking each time in this mod (the default). */
+export async function commandPermissionsStatus(projectRoot: string): Promise<boolean | null> {
+  return invokeCommand("command_permissions_status", { projectRoot });
+}
+
+export async function setCommandPermissions(projectRoot: string, enabled: boolean): Promise<boolean | null> {
+  return invokeCommand("set_command_permissions", { projectRoot, enabled });
+}
+
+/** The agent features that are on in this mod, in plain words. */
+export async function agentFeatures(projectRoot: string, environment: CodingEnvironmentId): Promise<string[] | null> {
+  return invokeCommand("agent_features", { projectRoot, environment });
 }
 
 export async function prepareGitOnlineAction(args: TauriCommandMap["git_online_prepare"]["args"]): Promise<CommandResult<GitOnlinePlan>> {

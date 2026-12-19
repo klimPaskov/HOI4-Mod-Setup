@@ -924,8 +924,15 @@ pub fn amend_initial_commit(root: &Path, relatives: &[String]) -> Result<bool, A
     {
         return Ok(false);
     }
+    // The package's setup command also writes files the lock does not list (for
+    // example the skill copies of an additional agent such as Qoder). In Setup's
+    // own fresh repository every untracked file in an agent folder is one of them.
+    let mut relatives: Vec<String> = relatives.to_vec();
+    relatives.extend(untracked_agent_files(root)?);
+    relatives.sort();
+    relatives.dedup();
     let mut paths = Vec::new();
-    for relative in relatives {
+    for relative in &relatives {
         let normalized = normalize_relative_path(relative)?;
         let source = safe_join(root, &normalized)?;
         let Ok(metadata) = fs::symlink_metadata(&source) else {
@@ -966,6 +973,98 @@ pub fn amend_initial_commit(root: &Path, relatives: &[String]) -> Result<bool, A
         )));
     }
     Ok(true)
+}
+
+/// The subject of the commit made before the agent's first start.
+const AGENT_START_COMMIT_SUBJECT: &str = "Save the mod before the agent starts";
+
+/// Commit the mod's current state before an agent first works in it, so
+/// everything the agent changes can be compared with and undone from this
+/// point. Does nothing, and returns `false`, when the mod does not use Git or
+/// has nothing new to save. Files whose names look like secrets are never
+/// staged. Hooks do not run for this commit.
+pub fn commit_before_agent_start(root: &Path) -> Result<bool, AppError> {
+    if !root.join(".git").exists() {
+        return Ok(false);
+    }
+    let status = run_git_read_only(root, &["status", "--porcelain"])?;
+    if !process_succeeded(&status) {
+        return Err(AppError::Process(format!(
+            "git status failed: {}",
+            status.stderr.trim()
+        )));
+    }
+    if status.stdout.trim().is_empty() {
+        return Ok(false);
+    }
+    run_git(root, &["add", "-A"])?;
+    let staged = run_hardened_git(
+        root,
+        HardenedGitProfile::Mutation,
+        &["diff", "--cached", "--name-only", "-z"],
+        &[],
+    )?;
+    if !process_succeeded(&staged) {
+        return Err(AppError::Process(format!(
+            "git diff failed: {}",
+            staged.stderr.trim()
+        )));
+    }
+    for path in staged.stdout.split('\0').filter(|path| !path.is_empty()) {
+        if secret_like_path(path) {
+            run_git(root, &["reset", "-q", "--", path])?;
+        }
+    }
+    let remaining = run_hardened_git(
+        root,
+        HardenedGitProfile::Mutation,
+        &["diff", "--cached", "--name-only"],
+        &[],
+    )?;
+    if !process_succeeded(&remaining) || remaining.stdout.trim().is_empty() {
+        return Ok(false);
+    }
+    let output = run_hardened_git(
+        root,
+        HardenedGitProfile::Mutation,
+        &["commit", "--no-verify", "-m", AGENT_START_COMMIT_SUBJECT],
+        &[
+            ("user.name", APP_GIT_USER_NAME),
+            ("user.email", APP_GIT_USER_EMAIL),
+            ("user.useConfigOnly", "true"),
+        ],
+    )?;
+    if !process_succeeded(&output) {
+        return Err(AppError::Process(format!(
+            "git commit failed: {}",
+            output.stderr.trim()
+        )));
+    }
+    Ok(true)
+}
+
+/// Untracked, not ignored files under the agent folders and files Setup manages
+/// (`AGENTIC_INDEX_ROOT_PATHS`), at most `MAX_AGENTIC_GIT_PATHS`, without
+/// secret-like names.
+fn untracked_agent_files(root: &Path) -> Result<Vec<String>, AppError> {
+    let args = with_pathspecs(
+        &["ls-files", "--others", "--exclude-standard", "-z", "--"],
+        AGENTIC_INDEX_ROOT_PATHS,
+    );
+    let output = run_git_read_only(root, &args)?;
+    if !process_succeeded(&output) {
+        return Err(AppError::Process(format!(
+            "git ls-files failed: {}",
+            output.stderr.trim()
+        )));
+    }
+    Ok(output
+        .stdout
+        .split('\0')
+        .filter(|path| !path.is_empty() && !secret_like_path(path))
+        .take(MAX_AGENTIC_GIT_PATHS)
+        .map(str::to_string)
+        .collect())
 }
 
 fn run_git(root: &Path, args: &[&str]) -> Result<(), AppError> {
@@ -2589,6 +2688,13 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
+    fn a_mod_without_git_needs_no_commit_before_the_agent_starts() {
+        let folder = tempdir().unwrap();
+        fs::write(folder.path().join("descriptor.mod"), "name=\"x\"").unwrap();
+        assert!(!commit_before_agent_start(folder.path()).unwrap());
+    }
+
+    #[test]
     fn gitignore_merge_is_idempotent_and_preserves_local_rules() {
         let first = merge_gitignore(Some("# local\n*.tmp"));
         let second = merge_gitignore(Some(&first));
@@ -3619,6 +3725,57 @@ mod tests {
         assert!(amended);
         let clean = run_git_read_only(project.path(), &["status", "--porcelain"]).unwrap();
         assert_eq!(clean.stdout.trim(), "");
+        let count = run_git_read_only(project.path(), &["rev-list", "--count", "HEAD"]).unwrap();
+        assert_eq!(count.stdout.trim(), "1");
+    }
+
+    #[test]
+    fn agent_files_the_setup_command_wrote_later_are_folded_into_the_initial_commit() {
+        let project = tempdir().unwrap();
+        fs::write(project.path().join("AGENTS.md"), "# Agents\n").unwrap();
+        let setup = GitSetup {
+            mode: GitMode::Initialize,
+            branch: "main".into(),
+            initial_commit: true,
+            remote_name: None,
+            remote_url: None,
+            push_approved: false,
+        };
+        apply_git_setup(
+            project.path(),
+            &setup,
+            &[ManagedGitPath {
+                relative: "AGENTS.md".into(),
+                expected_sha256: crate::security::sha256_bytes(b"# Agents\n"),
+                expected_size: 9,
+            }],
+        )
+        .unwrap();
+        // Written after the first commit and not in the lock: an additional
+        // agent's skill copies, and a file outside every agent folder.
+        fs::create_dir_all(project.path().join(".qoder/skills/events")).unwrap();
+        fs::write(
+            project.path().join(".qoder/skills/events/SKILL.md"),
+            "---\nname: events\n---\n",
+        )
+        .unwrap();
+        fs::write(project.path().join("notes.txt"), "mine\n").unwrap();
+
+        let amended = amend_initial_commit(project.path(), &[]).unwrap();
+
+        assert!(amended);
+        let status = run_git_read_only(
+            project.path(),
+            &["status", "--porcelain", "--untracked-files=all"],
+        )
+        .unwrap();
+        assert_eq!(status.stdout.trim(), "?? notes.txt");
+        let tracked = run_git_read_only(project.path(), &["ls-files"]).unwrap();
+        assert!(
+            tracked.stdout.contains(".qoder/skills/events/SKILL.md"),
+            "{}",
+            tracked.stdout
+        );
         let count = run_git_read_only(project.path(), &["rev-list", "--count", "HEAD"]).unwrap();
         assert_eq!(count.stdout.trim(), "1");
     }

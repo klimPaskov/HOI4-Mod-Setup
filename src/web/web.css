@@ -159,6 +159,7 @@
 .web-shell .text-button, .web-shell summary.details, .web-network { font-size: 13px; }
 .web-network ul { font-size: 12px; }
 .web-desktop-only { color: var(--muted-strong); font-size: 13px; }
+.web-shell .web-row-note { display: block; margin-top: 2px; font-size: 13px; }
 .web-shell .choice-card.selected .choice-icon { background: #243a63; box-shadow: inset 0 0 0 1px #4a6fb8; }
 .web-command-block { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; margin: 6px 0; }
 .web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: 13px; line-height: 1.5; }

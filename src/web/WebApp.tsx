@@ -704,7 +704,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setAdditional(new Set(additionalIds));
     setImageChoice(existingSetup.image_generation ? { primary_provider: existingSetup.image_generation.primary_provider, additional_providers: existingSetup.image_generation.additional_providers ?? [], route_settings: existingSetup.image_generation.route_settings ?? {} } : defaultImageChoice(current));
     const recordedPortrait = existingSetup.portrait_pipeline;
-    const portraitChoice: PortraitChoice = recordedPortrait?.enabled ? { provider: recordedPortrait.provider as PortraitChoice["provider"], preferredWorkflow: recordedPortrait.preferred_workflow, localComfyuiRoot: recordedPortrait.local_comfyui_root, localServerUrl: recordedPortrait.local_server_url, runpodUrl: recordedPortrait.runpod_url, runpodWorkspace: recordedPortrait.runpod_workspace } : NO_PORTRAITS;
+    const retiredPortrait = recordedPortrait?.provider === "cloud" || recordedPortrait?.portraits_kept_from_retired_cloud === true;
+    const portraitChoice: PortraitChoice = retiredPortrait ? { provider: "disabled", portraitsKeptFromRetiredCloud: true } : recordedPortrait?.enabled ? { provider: recordedPortrait.provider as PortraitChoice["provider"], preferredWorkflow: recordedPortrait.preferred_workflow, localComfyuiRoot: recordedPortrait.local_comfyui_root, localServerUrl: recordedPortrait.local_server_url, runpodUrl: recordedPortrait.runpod_url, runpodWorkspace: recordedPortrait.runpod_workspace } : NO_PORTRAITS;
     setPortrait(portraitChoice);
     // HOI4 Live Tools installs a server, which only the desktop app does, so
     // no live testing choice is carried into a web plan. That also covers a
@@ -1012,11 +1013,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     )}
                   </div>
                 </div>
+                {/* An existing setup is decided first, above the scan details, so Continue is never pressed past it. */}
+                {scan?.existing_setup && <MaintenancePanel setup={scan.existing_setup} choice={existingSetup ? maintenance : null} onChoose={(choice) => { setMaintenance(choice); resetAnalysis(); }} />}
+                {maintaining && maintenance === "update" && <UpdateSource mode={sourceMode} reference={sourceRef} onMode={(mode) => { setSourceMode(mode); setPreview(null); }} onReference={(value) => { setSourceRef(value); setPreview(null); }} />}
                 {folder && scan && (
                   <section className="panel web-scan" aria-label="Scan result">
                     <h2 className="panel-title">{folder.name}</h2>
                     <p className="web-panel-text muted">
-                      {scan.stats ? `${scan.stats.files_indexed.toLocaleString()} files indexed, ${scan.stats.samples_read} read for detection.` : `${folder.files.length} files.`}
+                      {scan.stats ? `${countOf(scan.stats.files_indexed, "file")} indexed, ${scan.stats.samples_read} read for detection.` : `${countOf(folder.files.length, "file")}.`}
                       {folder.skipped.length > 0 && ` Skipped ${folder.skipped.join(", ")}.`}
                     </p>
                     {scan.detected.length > 0 && (
@@ -1037,8 +1041,6 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     {usesAssistant && <div className="web-panel-text"><FindingsPanel findings={scan.findings} excluded={excluded} onToggle={(id, include) => { setExcluded((current) => { const next = new Set(current); if (include) next.delete(id); else next.add(id); return next; }); resetAnalysis(); }} assistantName={assistantLabel} /></div>}
                   </section>
                 )}
-                {scan?.existing_setup && <MaintenancePanel setup={scan.existing_setup} choice={existingSetup ? maintenance : null} onChoose={(choice) => { setMaintenance(choice); resetAnalysis(); }} />}
-                {maintaining && maintenance === "update" && <UpdateSource mode={sourceMode} reference={sourceRef} onMode={(mode) => { setSourceMode(mode); setPreview(null); }} onReference={(value) => { setSourceRef(value); setPreview(null); }} />}
                 {usesAssistant && (
                   <section className="panel form-panel web-assistant" aria-labelledby="assistant-title">
                     <h2 id="assistant-title" className="panel-title">Setup assistant</h2>
@@ -1094,7 +1096,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     )}
                     {signedIn && <p className="status status-pass" role="status">Signed in with {assistantLabel}. The key stays in this tab's memory.</p>}
                     {signInError && <p className="callout review" role="alert">{signInError}</p>}
-                    {assistantProvider.keyUrl && <a className="external-link" href={assistantProvider.keyUrl} target="_blank" rel="noreferrer noopener">{assistantProvider.local ? "Local model setup" : `Get a ${assistantLabel} API key`}</a>}
+                    {assistantProvider.keyUrl && <a className="external-link" href={assistantProvider.keyUrl} target="_blank" rel="noreferrer noopener">{assistantProvider.local ? "Local model setup" : `Get ${withArticle(assistantLabel)} API key`}</a>}
                   </section>
                 )}
                 {kind === "existing" && usesAssistant && scan && (
@@ -1195,18 +1197,22 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 <div className="two-column">
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
-                    {preview.profiles.map((item) => (
-                      <label key={item.id} className="radio-row">
-                        <input type="radio" name="profile" checked={profileId === item.id} onChange={() => setProfileId(item.id)} />
-                        {item.display_name}
-                      </label>
-                    ))}
+                    {preview.profiles.map((item) => {
+                      // A workflow that includes a desktop-only part cannot be built here.
+                      const desktopPart = item.components.find((id) => DESKTOP_ONLY_IDS.has(id));
+                      return (
+                        <label key={item.id} className="radio-row">
+                          <input type="radio" name="profile" disabled={Boolean(desktopPart) && profileId !== item.id} checked={profileId === item.id} onChange={() => setProfileId(item.id)} />
+                          <span>{item.display_name}{desktopPart && <span className="web-desktop-only web-row-note">{capitalize(DESKTOP_ONLY_COMPONENTS[desktopPart])}</span>}</span>
+                        </label>
+                      );
+                    })}
                     {optionalComponents.map((component) => {
                       const desktopOnly = DESKTOP_ONLY_IDS.has(component.id);
                       return (
                         <label key={component.id} className="check-row">
                           <input type="checkbox" disabled={desktopOnly} checked={optional.has(component.id)} onChange={(event) => setOptional((current) => { const next = new Set(current); if (event.target.checked) next.add(component.id); else next.delete(component.id); return next; })} />
-                          <span>{component.display_name}{desktopOnly && <span className="web-desktop-only"> — {DESKTOP_ONLY_COMPONENTS[component.id]}</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info"> · Recommended by {assistantName}</span>}</span>
+                          <span>{component.display_name}{desktopOnly && <span className="web-desktop-only web-row-note">{capitalize(DESKTOP_ONLY_COMPONENTS[component.id])}</span>}{!desktopOnly && recommended.has(component.id) && <span className="status-info web-row-note">Recommended by {assistantName}</span>}</span>
                         </label>
                       );
                     })}
@@ -1310,6 +1316,20 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 }
 
 /** Optional components offered beside the chosen workflow profile. */
+/** "1 file", "2 files", with the number formatted for the reader. */
+export function countOf(count: number, noun: string): string {
+  return `${count.toLocaleString()} ${count === 1 ? noun : `${noun}s`}`;
+}
+
+/** "a Claude", "an OpenRouter". */
+export function withArticle(word: string): string {
+  return `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+}
+
+function capitalize(text: string): string {
+  return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
 function optionalComponentsFor(preview: SourcePreview | null, profile: SourcePreview["profiles"][number] | undefined): SourcePreview["components"] {
   const components = preview?.components ?? [];
   const optionalIds = new Set(components.filter((component) => component.optional).map((component) => component.id));

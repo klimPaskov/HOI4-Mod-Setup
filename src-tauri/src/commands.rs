@@ -17,6 +17,7 @@ use crate::credentials::{
     ScopedSecretEnvironment, MESHY_ENVIRONMENT_NAME,
 };
 use crate::descriptors::generated_artifacts as render_generated_artifacts;
+use crate::mcp::{classify_mcp_node, mcp_node_candidates, probe_mcp_node, McpNode};
 use crate::merge::FileKind;
 use crate::models::{CredentialReference, *};
 use crate::paths::{
@@ -124,6 +125,18 @@ struct SuggestedProjectPaths {
     launcher_descriptor_path: String,
     project_exists: bool,
     launcher_descriptor_exists: bool,
+}
+
+/// What is already at the folder a user typed for a new mod, so the identity
+/// step can say so before every other choice is made.
+#[derive(Debug, serde::Serialize)]
+struct ProjectLocationCheck {
+    project_exists: bool,
+    launcher_descriptor_exists: bool,
+    /// The folder the project would be created in exists.
+    parent_exists: bool,
+    /// The parent folder as the user would read it.
+    parent: String,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -658,123 +671,6 @@ const MCP_IN_USE_MESSAGE: &str = "This setup needs to reinstall HOI4 Agent Tools
 const NODE_REQUIREMENT_ID: &str = "node.hoi4_agent_tools";
 const NODE_DOWNLOAD_PAGE: &str = "https://nodejs.org/en/download";
 
-/// The Node.js the Windows MCP bootstrap would use. It searches `node` on
-/// Path, then `%ProgramFiles%/nodejs` and `%LOCALAPPDATA%/Programs/nodejs`,
-/// takes the first supported one, installs the official Node.js 24 zip
-/// when none is installed, and fails when only unsupported ones are. The
-/// client command runs the first `node` on Path, so a second Node.js would
-/// not help, and the failure would come only after the project changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum McpNode {
-    Supported(String),
-    Absent,
-    Unsupported(String),
-}
-
-/// HOI4 Agent Tools' engines range: Node.js 22.19+ in major 22, or 24, as
-/// native x64 (the bootstrap's own check).
-fn mcp_node_version_supported(version: &str, arch: &str) -> bool {
-    let Some(captures) = regex::Regex::new(r"^v(22|24)\.([0-9]+)\.([0-9]+)$")
-        .expect("static Node.js version regex")
-        .captures(version)
-    else {
-        return false;
-    };
-    arch == "x64"
-        && (&captures[1] == "24" || captures[2].parse::<u32>().is_ok_and(|minor| minor >= 19))
-}
-
-fn mcp_node_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(path) = crate::process::find_path_executable(&["node.exe"]) {
-        candidates.push(path);
-    }
-    for (variable, relative) in [
-        ("ProgramFiles", "nodejs/node.exe"),
-        ("LOCALAPPDATA", "Programs/nodejs/node.exe"),
-    ] {
-        if let Some(value) = std::env::var_os(variable).filter(|value| !value.is_empty()) {
-            let candidate = PathBuf::from(value).join(relative);
-            if candidate.is_file() {
-                candidates.push(candidate);
-            }
-        }
-    }
-    let mut unique: Vec<PathBuf> = Vec::new();
-    for candidate in candidates {
-        let canonical = std::fs::canonicalize(&candidate).unwrap_or(candidate);
-        if !unique.contains(&canonical) {
-            unique.push(canonical);
-        }
-    }
-    unique
-}
-
-/// Run an installed Node.js for its version and architecture. Only the
-/// OpenJS Foundation build is run, which is also what the MCP health check
-/// accepts; any other build is described without being started.
-fn probe_mcp_node(node: &Path) -> Result<(String, String), String> {
-    let Ok(sha256) = crate::process::verified_executable_sha256(node, "OpenJS Foundation") else {
-        return Err(if Platform::current() == Platform::Linux {
-            "a Node.js at /usr/bin/node that the package manager did not install".into()
-        } else {
-            "a Node.js that is not the official nodejs.org build".into()
-        });
-    };
-    let spec = crate::process::ProcessSpec {
-        executable: node.to_path_buf(),
-        executable_sha256: Some(sha256),
-        args: vec!["-p".into(), "process.version + ' ' + process.arch".into()],
-        cwd: None,
-        platform: Platform::current(),
-        environment_names: Vec::new(),
-        timeout_seconds: 30,
-        max_output_bytes: 256,
-    };
-    let unknown = || "an installed Node.js that could not report its version".to_string();
-    let result = spec
-        .run(&[node.to_path_buf()], None)
-        .map_err(|_| unknown())?;
-    if result.status_code != Some(0) || result.timed_out {
-        return Err(unknown());
-    }
-    let mut parts = result.stdout.split_whitespace();
-    match (parts.next(), parts.next(), parts.next()) {
-        (Some(version), Some(arch), None)
-            if version.len() <= 32
-                && arch.len() <= 16
-                && version
-                    .chars()
-                    .all(|c| c == 'v' || c == '.' || c.is_ascii_digit())
-                && arch.chars().all(|c| c.is_ascii_alphanumeric()) =>
-        {
-            Ok((version.to_owned(), arch.to_owned()))
-        }
-        _ => Err(unknown()),
-    }
-}
-
-fn classify_mcp_node(
-    candidates: &[PathBuf],
-    probe: impl Fn(&Path) -> Result<(String, String), String>,
-) -> McpNode {
-    let mut first_unsupported = None;
-    for candidate in candidates {
-        match probe(candidate) {
-            Ok((version, arch)) if mcp_node_version_supported(&version, &arch) => {
-                return McpNode::Supported(version);
-            }
-            Ok((version, arch)) => {
-                first_unsupported.get_or_insert(format!("Node.js {version} ({arch})"));
-            }
-            Err(described) => {
-                first_unsupported.get_or_insert(described);
-            }
-        }
-    }
-    first_unsupported.map_or(McpNode::Absent, McpNode::Unsupported)
-}
-
 /// The next step on Linux, where the bootstrap never installs Node.js and
 /// Setup's health check runs only the package-managed `/usr/bin/node`.
 const LINUX_NODE_NEXT_STEP: &str = "Install Node.js 24 (or 22.19 or later) with your package manager so it is /usr/bin/node. Ubuntu and Debian ship an older Node.js, so add the NodeSource Node.js 24 repository first (https://github.com/nodesource/distributions). A Node.js from nvm, a tarball or a snap is not used.";
@@ -792,7 +688,15 @@ fn mcp_unsupported_node_message(found: &str, platform: Platform) -> String {
 
 fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
     let (status, detail) = match node {
-        McpNode::Supported(version) => ("ready", format!("Node.js {version} was found.")),
+        McpNode::Supported(version, path, skipped) => (
+            "ready",
+            match skipped {
+                Some(note) => {
+                    format!("Node.js {version} was found ({}). {note}", path.display())
+                }
+                None => format!("Node.js {version} was found ({}).", path.display()),
+            },
+        ),
         McpNode::Absent if platform == Platform::Linux => (
             "missing",
             format!(
@@ -916,6 +820,25 @@ fn planning_command_error(error: AppError) -> String {
     }
 }
 
+const FILE_IN_USE_MESSAGE: &str = "A project file is open in another program, such as an editor or a running MCP server. Close it and try again. Nothing was changed.";
+
+/// A file another program holds open with no sharing: Windows reports a
+/// sharing or lock violation (os error 32 or 33). The numbers are read on
+/// Windows only, because 32 is a broken pipe elsewhere.
+fn project_file_in_use(error: &AppError) -> bool {
+    if cfg!(windows) {
+        if let AppError::Io(io) = error {
+            if matches!(io.raw_os_error(), Some(32 | 33)) {
+                return true;
+            }
+        }
+    }
+    let lower = error.to_string().to_ascii_lowercase();
+    lower.contains("being used by another process")
+        || lower.contains("sharing violation")
+        || (cfg!(windows) && (lower.contains("os error 32") || lower.contains("os error 33")))
+}
+
 fn planning_user_message(error: AppError) -> String {
     match error {
         AppError::Credential(message) if message.starts_with("sign in with ChatGPT") => {
@@ -963,8 +886,16 @@ fn planning_user_message(error: AppError) -> String {
                     .into()
             }
         }
-        AppError::Transaction(_) | AppError::Io(_) | AppError::Merge(_) => {
-            "The changes could not be prepared safely. Nothing was changed; try again.".into()
+        error @ (AppError::Transaction(_) | AppError::Io(_) | AppError::Merge(_)) => {
+            if project_file_in_use(&error) {
+                FILE_IN_USE_MESSAGE.into()
+            } else {
+                "The changes could not be prepared safely. Nothing was changed; try again.".into()
+            }
+        }
+        AppError::PathSecurity(message) if message.contains("not bound to the latest scan") => {
+            "That project folder already exists and was not scanned for this setup. Go back to Project and choose Import existing mod to change it, or give the new mod a folder that does not exist yet."
+                .into()
         }
         AppError::PathSecurity(_) => {
             "A project path changed or is not safe to use. Check the project folder and try again."
@@ -1153,6 +1084,14 @@ pub fn run() {
             move_image_generation_credential,
             remove_image_generation_credential,
             imagegen_sign_in_status,
+            imagegen_status,
+            imagegen_end_fallback,
+            imagegen_comfy_status,
+            imagegen_comfy_use,
+            imagegen_comfy_setup,
+            imagegen_comfy_test,
+            imagegen_comfy_stop,
+            imagegen_allow_setup_keychain,
             imagegen_sign_in,
             imagegen_login_risk_note,
             imagegen_doctor,
@@ -1170,6 +1109,9 @@ pub fn run() {
             codex_login_cancel,
             open_codex_login_url,
             open_external_url,
+            preview_gallery_page,
+            open_preview_gallery,
+            open_third_party_licenses,
             codex_logout,
             codex_analyze,
             ai_analyze,
@@ -1178,6 +1120,7 @@ pub fn run() {
             pick_project_folder,
             pick_launcher_folder,
             suggest_project_paths,
+            check_project_location,
             read_diagnostics,
             pick_context_documents,
             pick_context_images,
@@ -1213,6 +1156,9 @@ pub fn run() {
             discard_installation_staging,
             open_in_codex,
             open_in_coding_environment,
+            command_permissions_status,
+            set_command_permissions,
+            agent_features,
         ])
         .run(context)
         .expect("error while running HOI4 Agentic Setup");
@@ -1531,6 +1477,118 @@ fn installed_imagegen(project_root: &str) -> Result<crate::imagegen::InstalledIm
         .ok_or_else(|| {
             "hoi4-imagegen is not installed in this project yet. Finish setup first.".to_string()
         })
+}
+
+/// hoi4-imagegen's sign-in, pacing and any slowdown (`status --json`), or
+/// `None` for a release without the command.
+#[tauri::command(async)]
+async fn imagegen_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen::ImagegenStatus>, String> {
+    run_blocking_command("imagegen-status", move || {
+        installed_imagegen(&project_root)?
+            .status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// End a rate-limit slowdown (`fallback end --json`).
+#[tauri::command(async)]
+async fn imagegen_end_fallback(
+    project_root: String,
+) -> Result<crate::imagegen::ImagegenStatus, String> {
+    run_blocking_command("imagegen-end-fallback", move || {
+        installed_imagegen(&project_root)?
+            .end_fallback(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// hoi4-imagegen's ComfyUI route (local server or RunPod), or `None` for a
+/// release without the command.
+#[tauri::command(async)]
+async fn imagegen_comfy_status(
+    project_root: String,
+) -> Result<Option<crate::imagegen_comfy::ComfyStatus>, String> {
+    run_blocking_command("imagegen-comfy-status", move || {
+        installed_imagegen(&project_root)?
+            .comfy_status(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Pick the local server (with its address) or RunPod. Starts nothing.
+#[tauri::command(async)]
+async fn imagegen_comfy_use(
+    project_root: String,
+    route: String,
+    endpoint: Option<String>,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-use", move || {
+        installed_imagegen(&project_root)?
+            .comfy_use(
+                &crate::imagegen::OsCliRunner,
+                &route,
+                endpoint.as_deref().map(str::trim),
+            )
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Create or reuse the RunPod endpoint, with no idle workers.
+#[tauri::command(async)]
+async fn imagegen_comfy_setup(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStatus, String> {
+    run_blocking_command("imagegen-comfy-setup", move || {
+        installed_imagegen(&project_root)?
+            .comfy_setup(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Make one small test picture on the chosen route.
+#[tauri::command(async)]
+async fn imagegen_comfy_test(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyTest, String> {
+    run_blocking_command("imagegen-comfy-test", move || {
+        installed_imagegen(&project_root)?
+            .comfy_test(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// On macOS, let hoi4-imagegen read the keys saved in Setup (it asks macOS once).
+#[tauri::command(async)]
+async fn imagegen_allow_setup_keychain(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ImagegenSetting, String> {
+    run_blocking_command("imagegen-allow-setup-keychain", move || {
+        installed_imagegen(&project_root)?
+            .allow_setup_keychain(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
+}
+
+/// Cancel running ComfyUI jobs and let the RunPod workers go.
+#[tauri::command(async)]
+async fn imagegen_comfy_stop(
+    project_root: String,
+) -> Result<crate::imagegen_comfy::ComfyStop, String> {
+    run_blocking_command("imagegen-comfy-stop", move || {
+        installed_imagegen(&project_root)?
+            .comfy_stop(&crate::imagegen::OsCliRunner)
+            .map_err(command_error)
+    })
+    .await
 }
 
 /// Whether hoi4-imagegen is signed in with ChatGPT (`login-status`).
@@ -1880,12 +1938,56 @@ fn open_external_url(url: String) -> Result<(), String> {
     open_url_in_system_browser(url)
 }
 
+/// The name of the page that opens the kit's preview gallery in this
+/// project, or `None` while the agent has written none.
+#[tauri::command(async)]
+fn preview_gallery_page(project_root: String) -> Result<Option<String>, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    Ok(crate::preview_gallery::entry_page(&root).and_then(|page| {
+        page.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    }))
+}
+
+/// Open the kit's preview gallery in the system browser. The page is found
+/// here from the project root, never taken from the renderer.
+#[tauri::command(async)]
+fn open_preview_gallery(project_root: String) -> Result<(), String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    let page = crate::preview_gallery::entry_page(&root)
+        .ok_or_else(|| "Ask the agent for a preview or a prototype.".to_string())?;
+    open_url_in_system_browser(crate::preview_gallery::opener_argument(&page))
+}
+
+/// Where the licence texts of the bundled third-party software are published,
+/// for a build that has no installed copy beside it (a development build).
+const THIRD_PARTY_LICENSES_ONLINE: &str =
+    "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
+
+/// Open the licence texts every installer carries. The path comes from the
+/// app's own resource folder, never from the renderer.
+#[tauri::command(async)]
+fn open_third_party_licenses(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let installed = app
+        .path()
+        .resource_dir()
+        .ok()
+        .map(|folder| folder.join("THIRD_PARTY_LICENSES.txt"))
+        .filter(|path| path.is_file());
+    match installed {
+        Some(path) => open_url_in_system_browser(crate::preview_gallery::opener_argument(&path)),
+        None => open_url_in_system_browser(THIRD_PARTY_LICENSES_ONLINE.to_string()),
+    }
+}
+
 fn is_allowed_external_url(url: &str) -> bool {
     const ALLOWED_URLS: &[&str] = &[
         "https://github.com/klimPaskov/Agentic-HOI4-Modding",
         "https://github.com/klimPaskov/HOI4-Mod-Setup",
         "https://github.com/klimPaskov/comfyui-hoi4-portraits",
         "https://chatgpt.com",
+        "https://developers.openai.com/codex/cli",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md",
         "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md",
         "https://developers.openai.com/api/docs/guides/image-generation/",
@@ -1902,6 +2004,9 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://www.together.ai/models/flux-2-pro",
         "https://openrouter.ai/docs/guides/features/images",
         "https://docs.comfy.org/",
+        "https://runpod.io/?ref=9t44ghaf",
+        "https://console.runpod.io/user/credentials",
+        "https://console.runpod.io/user/billing",
         "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API",
         "https://github.com/lllyasviel/stable-diffusion-webui-forge",
         "https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/imagegen/SKILL.md",
@@ -2557,6 +2662,43 @@ fn suggest_project_paths(project_id: String) -> Result<SuggestedProjectPaths, St
     })
 }
 
+/// Report what exists at a typed project folder and launcher file. Nothing is
+/// created or read beyond whether the paths exist.
+fn check_project_location_paths(
+    project_root: &str,
+    launcher_descriptor_path: &str,
+) -> Result<ProjectLocationCheck, String> {
+    let root = Path::new(project_root.trim());
+    let launcher = Path::new(launcher_descriptor_path.trim());
+    if project_root.trim().is_empty() || !root.is_absolute() {
+        return Err("Type the full path of the project folder.".into());
+    }
+    if path_has_link_component(root)
+        || (!launcher.as_os_str().is_empty() && path_has_link_component(launcher))
+    {
+        return Err(
+            "The folder contains a symlink or junction, which Setup does not follow.".into(),
+        );
+    }
+    let parent = root
+        .parent()
+        .ok_or_else(|| "The project folder needs a parent folder.".to_string())?;
+    Ok(ProjectLocationCheck {
+        project_exists: root.exists(),
+        launcher_descriptor_exists: !launcher.as_os_str().is_empty() && launcher.exists(),
+        parent_exists: parent.is_dir(),
+        parent: crate::paths::user_facing_path(parent),
+    })
+}
+
+#[tauri::command(async)]
+fn check_project_location(
+    project_root: String,
+    launcher_descriptor_path: String,
+) -> Result<ProjectLocationCheck, String> {
+    check_project_location_paths(&project_root, &launcher_descriptor_path)
+}
+
 #[tauri::command(async)]
 async fn scan_project(
     app: tauri::AppHandle,
@@ -3187,6 +3329,19 @@ fn reviewed_gptimage_cleanup_action() -> ExternalAction {
         verified_runtime_entry: None,
         required_tool_names: Vec::new(),
     }
+}
+
+/// Only a lock that records the retired GPTImage route needs its
+/// `not_selected` state, which the hash-bound cleanup reads. Writing it into
+/// every other lock made each repair add an entry the install never wrote.
+fn lock_records_gptimage(
+    components: &[LockComponent],
+    optional_workflows: &BTreeMap<String, OptionalWorkflowLock>,
+) -> bool {
+    components
+        .iter()
+        .any(|component| component.id == IMAGEGEN_GPTIMAGE_COMPONENT_ID)
+        || optional_workflows.contains_key(IMAGEGEN_GPTIMAGE_COMPONENT_ID)
 }
 
 fn gptimage_bootstrap_outcome(
@@ -5661,6 +5816,15 @@ fn maintenance_tripo_route(
     }
 }
 
+/// The user's Tripo route choice, turned into the website route when the
+/// target kit does not ship the MCP route.
+fn route_the_kit_can_run(choice: Option<String>, kit_ships_mcp: bool) -> Option<String> {
+    match choice.as_deref() {
+        Some("mcp") if !kit_ships_mcp => Some("website".into()),
+        _ => choice,
+    }
+}
+
 /// True when a client MCP file Setup merged, and the user has not edited
 /// since, differs from the update's result only by the Tripo route the user
 /// chose. The `tripo` entry is Setup's own, so that switch is applied without
@@ -5694,12 +5858,29 @@ fn tripo_route_switch_applies(
 
 #[cfg(test)]
 mod maintenance_tripo_route_tests {
-    use super::{maintenance_tripo_route, tripo_route_switch_applies};
+    use super::{maintenance_tripo_route, route_the_kit_can_run, tripo_route_switch_applies};
     use crate::models::{
         CodingEnvironmentSelection, LocalState, ManifestPlatform, OperationAction, Ownership,
         PlanOperation, RollbackAction,
     };
     use crate::security::sha256_bytes;
+
+    #[test]
+    fn an_update_to_a_kit_without_the_tripo_mcp_route_switches_to_the_website() {
+        assert_eq!(
+            route_the_kit_can_run(Some("mcp".into()), false).as_deref(),
+            Some("website")
+        );
+        assert_eq!(
+            route_the_kit_can_run(Some("mcp".into()), true).as_deref(),
+            Some("mcp")
+        );
+        assert_eq!(
+            route_the_kit_can_run(Some("website".into()), false).as_deref(),
+            Some("website")
+        );
+        assert_eq!(route_the_kit_can_run(None, false), None);
+    }
 
     fn merged_mcp_file(local: &[u8], state: LocalState) -> PlanOperation {
         PlanOperation {
@@ -5847,6 +6028,7 @@ fn build_maintenance_plan_blocking(
             "the Tripo route must be mcp or website".into(),
         ));
     }
+    let mut tripo_route_choice = tripo_route_choice;
     let root =
         validate_project_root_or_destination(Path::new(&project_root)).map(|(root, _)| root)?;
     let conventions = analysis_confirmation_values
@@ -5922,6 +6104,7 @@ fn build_maintenance_plan_blocking(
                 runpod_url: String::new(),
                 runpod_workspace: "/workspace/comfyui-hoi4-portraits".into(),
                 mcp_registered: false,
+                portraits_kept_from_retired_cloud: false,
             })
     };
     let add_optional_components = add_optional_components.unwrap_or_default();
@@ -6043,8 +6226,17 @@ fn build_maintenance_plan_blocking(
     let mut maintenance_mcp_manifest: Option<RemoteManifest> = None;
     let mut image_generation_manifest: Option<RemoteManifest> = None;
     let mut selected_image_generation = lock.image_generation.clone();
+    // A project that recorded the retired Comfy Cloud provider reads as Off.
+    // That update removes only the cloud-specific parts and keeps the shared
+    // portrait components. A later explicit Off removes them as before.
+    let keep_shared_portrait = keeps_shared_portrait(&portrait_pipeline);
+    let drops_with_portrait = |id: &str| {
+        hoi4_setup_core::portrait::is_retired_component_id(id)
+            || (!keep_shared_portrait && id.starts_with("workflow.portraits"))
+    };
+    maintenance_components.retain(|id| !hoi4_setup_core::portrait::is_retired_component_id(id));
     if !portrait_pipeline.enabled {
-        maintenance_components.retain(|id| !id.starts_with("workflow.portraits"));
+        maintenance_components.retain(|id| !drops_with_portrait(id));
     }
     let (mut operations, mut plan_source, mut source_revision) = if mode == "update" {
         let resolution = resolve_source(&client, &update_source_request)?;
@@ -6054,6 +6246,11 @@ fn build_maintenance_plan_blocking(
         }
         // Every selected MCP action, including standalone Live Tools, uses the target manifest.
         maintenance_mcp_manifest = Some(resolution.manifest.clone());
+        // A target kit without the Tripo MCP route gets the website route.
+        tripo_route_choice = route_the_kit_can_run(
+            tripo_route_choice,
+            hoi4_setup_core::tripo_mcp::kit_ships_route(&resolution.manifest),
+        );
         let manifest_component_ids = resolution
             .manifest
             .components
@@ -6139,7 +6336,10 @@ fn build_maintenance_plan_blocking(
         {
             requested.push("mcp.hoi4_agent_tools".into());
         }
-        requested.retain(|id| !id.starts_with("workflow.portraits"));
+        requested.retain(|id| {
+            !hoi4_setup_core::portrait::is_retired_component_id(id)
+                && (keep_shared_portrait || !id.starts_with("workflow.portraits"))
+        });
         if portrait_pipeline.enabled {
             if let Some(ids) = portrait_component_ids(&portrait_pipeline.provider) {
                 for component_id in ids {
@@ -6353,7 +6553,7 @@ fn build_maintenance_plan_blocking(
                         files: lock
                             .files
                             .iter()
-                            .filter(|file| file.component_id.starts_with("workflow.portraits"))
+                            .filter(|file| drops_with_portrait(&file.component_id))
                             .cloned()
                             .collect(),
                         ..lock.clone()
@@ -6363,9 +6563,7 @@ fn build_maintenance_plan_blocking(
                     for (index, operation) in portrait_removals.iter_mut().enumerate() {
                         operation.id = format!("repair-portrait-remove-{index:05}");
                     }
-                    operations.retain(|operation| {
-                        !operation.component_id.starts_with("workflow.portraits")
-                    });
+                    operations.retain(|operation| !drops_with_portrait(&operation.component_id));
                     operations.extend(portrait_removals);
                 }
                 Ok(operations)
@@ -7638,7 +7836,9 @@ fn build_maintenance_plan_blocking(
     if gptimage_installed_with_receipt {
         external_actions.push(reviewed_gptimage_cleanup_action());
     }
-    optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(), "not_selected".into());
+    if lock_records_gptimage(&lock.components, &lock.optional_workflows) {
+        optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(), "not_selected".into());
+    }
     let external_actions_reviewed = external_actions.is_empty();
     if let Some(record) = codex_analysis.as_ref() {
         validate_analysis_source_binding(record, &plan_source)?;
@@ -8005,6 +8205,12 @@ fn apply_installation(plan_id: String, project_root: String) -> Result<Transacti
         .lock()
         .map_err(|_| "prepared plan store is unavailable".to_string())?
         .remove(&id);
+    // Removing Setup takes back the agent settings it added to this mod.
+    if approved_plan.maintenance_mode.as_deref() == Some("remove") {
+        if let Ok(store) = agent_launch_store() {
+            let _ = crate::agent_launch::remove_agent_features(&store, &root);
+        }
+    }
     Ok(journal)
 }
 
@@ -8116,7 +8322,7 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
         return Ok(manual_open_in_codex_result(&root));
     };
     if Platform::current() == Platform::Linux {
-        return Ok(match launch_in_terminal(&root, &executable) {
+        return Ok(match launch_in_terminal(&root, &executable, &[]) {
             Ok(()) => OpenInCodexResult {
                 opened: false,
                 message: "Project terminal opened. Run codex to start Codex in this project."
@@ -8148,17 +8354,16 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
     })
 }
 
-/// Open the prepared project in the selected coding environment. Codex keeps
-/// its verified app opener; Claude Code starts in a new terminal window in the
-/// project folder; other environments get a clear manual instruction.
+/// Start the chosen coding agent in the mod folder with its tools, skills and
+/// instructions, and send it a short first message. Claude Code and Codex start
+/// in a terminal window on every platform. Other clients get a clear manual
+/// instruction. The client's own trust and tool questions are never answered.
 #[tauri::command(async)]
 fn open_in_coding_environment(
     project_root: String,
     environment: String,
-) -> Result<OpenInCodexResult, String> {
-    if environment == crate::coding_environment::CODEX {
-        return open_in_codex(project_root);
-    }
+) -> Result<crate::agent_launch::AgentStartResult, String> {
+    use crate::agent_launch::AgentStartResult;
     if !crate::coding_environment::is_supported(&environment) {
         return Err(format!("unsupported coding environment: {environment}"));
     }
@@ -8172,30 +8377,28 @@ fn open_in_coding_environment(
     let readiness =
         evaluate_installed_readiness(&root, &lock.project_id, workflow_3d_state, Vec::new())
             .map_err(command_error)?;
-    if !readiness.core_ready {
-        return Err("Resolve the blocking readiness checks before opening the project.".into());
+    let label = coding_environment::native_client(&environment)
+        .map(|client| client.display_name)
+        .unwrap_or("The coding client");
+    if environment == crate::coding_environment::CODEX && !readiness.open_in_codex.enabled {
+        return Ok(AgentStartResult::misconfigured(
+            label,
+            &readiness.open_in_codex.blocking_check_ids,
+        ));
     }
-    if environment == crate::coding_environment::CLAUDE_CODE {
-        if let Ok(executable) = crate::claude_code::verified_executable_path() {
-            if launch_in_terminal(&root, &executable).is_ok() {
-                return Ok(OpenInCodexResult {
-                    opened: Platform::current() != Platform::Linux,
-                    message: if Platform::current() == Platform::Linux {
-                        "Project terminal opened. Run claude to start Claude Code in this project."
-                    } else {
-                        "Claude Code started in a new terminal window in the project folder."
-                    }
-                    .into(),
-                });
-            }
-        }
-        return Ok(OpenInCodexResult {
-            opened: false,
-            message: format!(
-                "Open a terminal in {} and run claude to start Claude Code in this project.",
-                root.display()
-            ),
-        });
+    if !readiness.core_ready {
+        let blocking: Vec<String> = readiness
+            .checks
+            .iter()
+            .filter(|check| check.blocking && check.status == "block")
+            .map(|check| check.id.clone())
+            .collect();
+        return Ok(AgentStartResult::misconfigured(label, &blocking));
+    }
+    if environment == crate::coding_environment::CLAUDE_CODE
+        || environment == crate::coding_environment::CODEX
+    {
+        return start_agent(&root, &environment, label);
     }
     // Other clients are never launched: their executables have no verified
     // identity here. The message names the client and its documented command.
@@ -8217,23 +8420,150 @@ fn open_in_coding_environment(
             root.display()
         ),
     };
-    Ok(OpenInCodexResult {
-        opened: false,
-        message,
-    })
+    Ok(AgentStartResult::started(false, message))
+}
+
+fn agent_launch_store() -> Result<PathBuf, AppError> {
+    Ok(crate::paths::settings_root()?.join("agent-launch.json"))
+}
+
+/// The terminal start of Claude Code or Codex in a ready mod folder.
+fn start_agent(
+    root: &Path,
+    environment: &str,
+    label: &str,
+) -> Result<crate::agent_launch::AgentStartResult, String> {
+    use crate::agent_launch::{self, AgentStartResult};
+    let store = agent_launch_store().map_err(command_error)?;
+    let permissions = agent_launch::command_permissions_enabled(&store, root);
+    let executable = if environment == crate::coding_environment::CLAUDE_CODE {
+        crate::claude_code::verified_executable_path().ok()
+    } else {
+        find_codex_executable()
+    };
+    let Some(executable) = executable else {
+        let presence = crate::client_detection::detect_presence(
+            std::env::var_os("PATH").as_deref(),
+            std::env::var_os("PATHEXT").as_deref(),
+            &crate::client_detection::DesktopRoots::current(),
+        );
+        let app_only = presence
+            .iter()
+            .any(|client| client.id == environment && client.desktop_app && !client.terminal);
+        if app_only {
+            return Ok(AgentStartResult::started(
+                false,
+                format!(
+                    "{label} was found only as a desktop app. Open the app, start a session and choose this folder: {}",
+                    root.display()
+                ),
+            ));
+        }
+        return Ok(AgentStartResult::not_found(environment, label));
+    };
+    // Settings are merged into this mod only, never into the user's own
+    // settings of the client.
+    let setup = if environment == crate::coding_environment::CLAUDE_CODE {
+        agent_launch::apply_claude_features(&store, root).map(|_| ())
+    } else {
+        Ok(())
+    };
+    if let Err(error) = setup {
+        return Ok(AgentStartResult::misconfigured(
+            label,
+            &[format!("settings: {}", command_error(error))],
+        ));
+    }
+    let mut record = agent_launch::read_record(&store, root);
+    if !record.committed_before_start {
+        if let Err(error) = crate::git::commit_before_agent_start(root) {
+            return Ok(AgentStartResult::started(
+                false,
+                format!(
+                    "Setup could not save the mod to Git before the first start, so {label} was not started: {}",
+                    command_error(error)
+                ),
+            ));
+        }
+        record.committed_before_start = true;
+        let _ = agent_launch::write_record(&store, root, record);
+    }
+    let signed_out = environment == crate::coding_environment::CLAUDE_CODE
+        && matches!(
+            crate::claude_code::read_sign_in(),
+            Ok(summary) if !summary.logged_in
+        );
+    let plan = agent_launch::start_plan(environment, root, permissions)
+        .ok_or_else(|| format!("unsupported coding environment: {environment}"))?;
+    match launch_in_terminal(&plan.cwd, &executable, &plan.args) {
+        Ok(()) if signed_out => Ok(AgentStartResult::not_signed_in(label)),
+        Ok(()) => Ok(AgentStartResult::started(
+            true,
+            format!(
+                "{label} started in a new terminal window in the mod folder. It asks its own questions first, such as trusting the folder and approving tools. Answer them there."
+            ),
+        )),
+        Err(_) => {
+            let command = agent_launch::manual_command(environment, permissions)
+                .unwrap_or_else(|| environment.to_string());
+            Ok(AgentStartResult::started(
+                false,
+                format!(
+                    "A terminal window could not be opened. Open a terminal in {} and run: {command}",
+                    root.display()
+                ),
+            ))
+        }
+    }
+}
+
+/// Whether command permissions are on for this mod.
+#[tauri::command(async)]
+fn command_permissions_status(project_root: String) -> Result<bool, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    let store = agent_launch_store().map_err(command_error)?;
+    Ok(crate::agent_launch::command_permissions_enabled(
+        &store, &root,
+    ))
+}
+
+/// Turn command permissions on or off for this mod only. Both clients follow
+/// the switch at their next start from the button.
+#[tauri::command(async)]
+fn set_command_permissions(project_root: String, enabled: bool) -> Result<bool, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    let store = agent_launch_store().map_err(command_error)?;
+    crate::agent_launch::set_command_permissions(&store, &root, enabled).map_err(command_error)?;
+    Ok(enabled)
+}
+
+/// The agent features that are on for this mod, in plain words.
+#[tauri::command(async)]
+fn agent_features(project_root: String, environment: String) -> Result<Vec<String>, String> {
+    let root = validate_project_root(Path::new(&project_root)).map_err(command_error)?;
+    Ok(crate::agent_launch::features_on(&root, &environment))
 }
 
 /// Start an interactive command-line tool in a new terminal window whose
 /// working directory is the project folder.
-fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
+fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result<(), AppError> {
+    if args
+        .iter()
+        .any(|arg| !crate::agent_launch::terminal_safe(arg))
+    {
+        return Err(AppError::Process(
+            "an argument cannot be passed to a terminal safely".into(),
+        ));
+    }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         let system_root = std::env::var_os("SystemRoot")
             .ok_or_else(|| AppError::Process("SystemRoot is unavailable".into()))?;
         let cmd = PathBuf::from(system_root).join("System32").join("cmd.exe");
+        let quoted_args: String = args.iter().map(|arg| format!(" \"{arg}\"")).collect();
         let line = format!(
-            "/d /c start \"Claude Code\" /d \"{}\" \"{}\"",
+            "/d /c start \"Coding agent\" /d \"{}\" \"{}\"{quoted_args}",
             root.display(),
             executable.display()
         );
@@ -8254,7 +8584,11 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
     {
         let quote =
             |value: &Path| format!("'{}'", value.display().to_string().replace('\'', r"'\''"));
-        let shell = format!("cd {} && {}", quote(root), quote(executable));
+        let quoted_args: String = args
+            .iter()
+            .map(|arg| format!(" '{}'", arg.replace('\'', r"'\''")))
+            .collect();
+        let shell = format!("cd {} && {}{quoted_args}", quote(root), quote(executable));
         let script = format!(
             "tell application \"Terminal\" to do script \"{}\"",
             shell.replace('\\', "\\\\").replace('"', "\\\"")
@@ -8272,17 +8606,24 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = executable;
-        for (name, arguments) in [
+        let program: Vec<String> = std::iter::once(executable.display().to_string())
+            .chain(args.iter().cloned())
+            .collect();
+        for (name, leading, run_flag) in [
             (
                 "gnome-terminal",
-                vec!["--working-directory".into(), root.display().to_string()],
+                vec![
+                    "--working-directory".to_string(),
+                    root.display().to_string(),
+                ],
+                "--",
             ),
             (
                 "konsole",
-                vec!["--workdir".into(), root.display().to_string()],
+                vec!["--workdir".to_string(), root.display().to_string()],
+                "-e",
             ),
-            ("xterm", vec![]),
+            ("xterm", vec![], "-e"),
         ] {
             let Ok(terminal) = std::fs::canonicalize(Path::new("/usr/bin").join(name)) else {
                 continue;
@@ -8291,10 +8632,13 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
             else {
                 continue;
             };
+            let mut terminal_args = leading;
+            terminal_args.push(run_flag.to_string());
+            terminal_args.extend(program.iter().cloned());
             return crate::process::ProcessSpec {
                 executable: terminal.clone(),
                 executable_sha256: Some(hash),
-                args: arguments,
+                args: terminal_args,
                 cwd: Some(root.to_path_buf()),
                 platform: Platform::Linux,
                 environment_names: vec![],
@@ -8310,7 +8654,7 @@ fn launch_in_terminal(root: &Path, executable: &Path) -> Result<(), AppError> {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
-        let _ = (root, executable);
+        let _ = (root, executable, args);
         Err(AppError::UnsupportedPlatform(
             "opening a terminal is supported on Windows and macOS".into(),
         ))
@@ -8331,6 +8675,14 @@ fn manual_open_in_codex_result(root: &Path) -> OpenInCodexResult {
     }
 }
 
+/// True while the project carries the flag of the retired Comfy Cloud route
+/// and no portrait choice has been made: every update and repair keeps the
+/// shared portrait components and removes only the cloud-specific ones. The
+/// user's own portrait choice (Local, RunPod or Off) clears the flag.
+fn keeps_shared_portrait(portrait: &PortraitPipelineConfig) -> bool {
+    !portrait.enabled && portrait.portraits_kept_from_retired_cloud
+}
+
 #[cfg(test)]
 #[path = "commands_lifecycle_tests.rs"]
 mod lifecycle_tests;
@@ -8344,6 +8696,104 @@ mod tests {
     use tempfile::tempdir;
 
     static COMMAND_TEST_STATE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    #[test]
+    fn a_file_held_open_by_another_program_is_named_in_the_planning_message() {
+        let held = AppError::Io(std::io::Error::other(
+            "The process cannot access the file because it is being used by another process.",
+        ));
+        assert_eq!(planning_user_message(held), FILE_IN_USE_MESSAGE);
+        let wrapped = AppError::Transaction(
+            "hash docs/guide.md: The process cannot access the file because it is being used by another process.".into(),
+        );
+        assert_eq!(planning_user_message(wrapped), FILE_IN_USE_MESSAGE);
+        if cfg!(windows) {
+            let raw = AppError::Io(std::io::Error::from_raw_os_error(32));
+            assert_eq!(planning_user_message(raw), FILE_IN_USE_MESSAGE);
+        }
+        let other = planning_user_message(AppError::Transaction("plan hash mismatch".into()));
+        assert!(
+            other.starts_with("The changes could not be prepared safely"),
+            "{other}"
+        );
+    }
+
+    #[test]
+    fn a_repair_keeps_the_retired_gptimage_state_out_of_a_lock_that_never_had_it() {
+        assert!(!lock_records_gptimage(&[], &BTreeMap::new()));
+        let component = LockComponent {
+            id: IMAGEGEN_GPTIMAGE_COMPONENT_ID.into(),
+            version: None,
+            state: "ready".into(),
+            source_revision: None,
+            validation: None,
+        };
+        assert!(lock_records_gptimage(
+            std::slice::from_ref(&component),
+            &BTreeMap::new()
+        ));
+        let workflows = BTreeMap::from([(
+            IMAGEGEN_GPTIMAGE_COMPONENT_ID.to_string(),
+            OptionalWorkflowLock {
+                state: "not_selected".into(),
+                reason: None,
+                credential_reference: None,
+            },
+        )]);
+        assert!(lock_records_gptimage(&[], &workflows));
+        // The maintenance plan writes the state only behind this check.
+        let source = include_str!("commands.rs");
+        let start = source.find("fn build_maintenance_plan_blocking(").unwrap();
+        let body = &source[start..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let insert = body
+            .find("optional_workflows.insert(IMAGEGEN_GPTIMAGE_COMPONENT_ID.into()")
+            .unwrap();
+        assert!(body[..insert]
+            .trim_end()
+            .ends_with("if lock_records_gptimage(&lock.components, &lock.optional_workflows) {"));
+    }
+
+    #[test]
+    fn a_retired_comfy_cloud_update_keeps_the_shared_portrait_components() {
+        // A saved Cloud choice reads as Off and sets the flag. Every later
+        // update and repair reads the flag from the lock, so the second update
+        // keeps the shared components too.
+        let from_state = |state: serde_json::Value| portrait_pipeline_from_state(&state).unwrap();
+        let first = from_state(
+            serde_json::json!({"portraitPipeline": {"enabled": true, "provider": "cloud"}}),
+        );
+        assert!(keeps_shared_portrait(&first));
+        let second = from_state(serde_json::json!({"portraitPipeline": {
+            "enabled": false, "provider": "disabled", "portraitsKeptFromRetiredCloud": true}}));
+        assert!(keeps_shared_portrait(&second));
+        // An explicit Off or a provider choice clears the flag, so Off removes
+        // the shared components as before.
+        let off = from_state(serde_json::json!({"portraitPipeline": {
+            "enabled": false, "provider": "disabled", "portraitsKeptFromRetiredCloud": false}}));
+        assert!(!keeps_shared_portrait(&off));
+        let local = from_state(serde_json::json!({"portraitPipeline": {
+            "enabled": true, "provider": "local", "portraitsKeptFromRetiredCloud": true}}));
+        assert!(!keeps_shared_portrait(&local) && !local.portraits_kept_from_retired_cloud);
+        let drops = |id: &str, keep: bool| {
+            hoi4_setup_core::portrait::is_retired_component_id(id)
+                || (!keep && id.starts_with("workflow.portraits"))
+        };
+        for id in [
+            "workflow.portraits.cloud",
+            "runtime.kiro.portrait_cloud_skill",
+        ] {
+            assert!(drops(id, true));
+        }
+        for id in [
+            "workflow.portraits.core",
+            "workflow.portraits.router",
+            "workflow.portraits.subagent",
+            "workflow.portraits.config",
+        ] {
+            assert!(!drops(id, true) && drops(id, false));
+        }
+    }
 
     #[test]
     fn app_info_lists_all_supported_desktop_platforms() {
@@ -8596,7 +9046,7 @@ mod tests {
             ("v24.22", "x64", false),
         ] {
             assert_eq!(
-                mcp_node_version_supported(version, arch),
+                crate::mcp::mcp_node_version_supported(version, arch),
                 supported,
                 "{version} {arch}"
             );
@@ -8657,7 +9107,14 @@ mod tests {
                 ],
                 node_probe(&mixed)
             ),
-            McpNode::Supported("v24.22.0".into())
+            McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("C:/Users/u/AppData/Local/Programs/nodejs/node.exe"),
+                Some(
+                    "Node.js v20.18.0 (C:/Program Files/nodejs/node.exe) is too old and is not used."
+                        .into()
+                )
+            )
         );
         // A build that is not the signed nodejs.org one is described, never run.
         let unsigned = [(
@@ -8670,9 +9127,107 @@ mod tests {
         );
     }
 
+    /// Remove components asked about CLAUDE.md, AGENTS.md and .gitignore that
+    /// nobody edited, because every merged file was a question. After an
+    /// install with Claude Code and Codex, one edited skill file is the only one.
+    #[test]
+    fn removal_after_a_claude_code_and_codex_install_asks_only_about_the_edited_file() {
+        let root = tempdir().unwrap();
+        let mut lock: InstallationLock = serde_json::from_str(include_str!(
+            "../../docs/examples/installation-lock.example.json"
+        ))
+        .unwrap();
+        let template = lock.files[0].clone();
+        let gitignore = hoi4_setup_core::project_files::merge_gitignore(None);
+        let codex = "[mcp_servers.hoi4_agent_tools]\ncommand = \"node\"\n";
+        let entries: [(&str, &str, Ownership, &str); 6] = [
+            (
+                "CLAUDE.md",
+                "project.claude",
+                Ownership::Merged,
+                "claude rules\n",
+            ),
+            (
+                "AGENTS.md",
+                "project.agents",
+                Ownership::Merged,
+                "agent rules\n",
+            ),
+            (
+                ".gitignore",
+                "git.ignore",
+                Ownership::Merged,
+                gitignore.as_str(),
+            ),
+            (
+                ".codex/config.toml",
+                "codex.config",
+                Ownership::Merged,
+                codex,
+            ),
+            (
+                ".claude/skills/a/SKILL.md",
+                "skills.a",
+                Ownership::Managed,
+                "skill a\n",
+            ),
+            (
+                ".claude/skills/b/SKILL.md",
+                "skills.b",
+                Ownership::Managed,
+                "skill b\n",
+            ),
+        ];
+        lock.files = entries
+            .iter()
+            .map(|(path, component, ownership, content)| {
+                let mut file = template.clone();
+                file.path = (*path).into();
+                file.component_id = (*component).into();
+                file.external = false;
+                file.preserved_local = false;
+                file.ownership = *ownership;
+                file.installer_created = true;
+                file.installed_sha256 = sha256_bytes(content.as_bytes());
+                file.source_sha256 = file.installed_sha256.clone();
+                let full = root.path().join(path);
+                std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+                std::fs::write(full, content).unwrap();
+                file
+            })
+            .collect();
+        std::fs::write(root.path().join(".claude/skills/b/SKILL.md"), "edited\n").unwrap();
+        let operations =
+            crate::transaction::managed_removal_operations(&lock, root.path()).unwrap();
+        let conflicts = maintenance_conflicts(&operations, &[], &HashMap::new());
+        assert_eq!(
+            conflicts
+                .iter()
+                .map(|c| c.path.as_str())
+                .collect::<Vec<_>>(),
+            vec![".claude/skills/b/SKILL.md"]
+        );
+        let deleted = operations
+            .iter()
+            .filter(|operation| operation.action == OperationAction::DeleteManaged)
+            .count();
+        assert_eq!(deleted, 5, "{operations:#?}");
+    }
+
     #[test]
     fn the_node_requirement_names_what_was_found_and_the_next_step() {
-        let ready = node_requirement(&McpNode::Supported("v24.22.0".into()), Platform::Windows);
+        let ready = node_requirement(
+            &McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("C:/Program Files/nodejs/node.exe"),
+                None,
+            ),
+            Platform::Windows,
+        );
+        assert_eq!(
+            ready.detail,
+            "Node.js v24.22.0 was found (C:/Program Files/nodejs/node.exe)."
+        );
         assert_eq!(
             (ready.id.as_str(), ready.status.as_str()),
             (NODE_REQUIREMENT_ID, "ready")
@@ -8720,7 +9275,11 @@ mod tests {
         for allowed in [
             None,
             Some(McpNode::Absent),
-            Some(McpNode::Supported("v24.22.0".into())),
+            Some(McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("/usr/bin/node"),
+                None,
+            )),
         ] {
             assert!(ensure_mcp_node_supported(allowed, Platform::Windows).is_ok());
         }
@@ -8776,7 +9335,11 @@ mod tests {
             assert!(message.ends_with("Nothing was changed."), "{message}");
         }
         assert!(ensure_mcp_node_supported(
-            Some(McpNode::Supported("v24.22.0".into())),
+            Some(McpNode::Supported(
+                "v24.22.0".into(),
+                PathBuf::from("/usr/bin/node"),
+                None
+            )),
             Platform::Linux
         )
         .is_ok());
@@ -10717,7 +11280,8 @@ mod tests {
             local_server_url: "http://127.0.0.1:8188".into(),
             runpod_url: String::new(),
             runpod_workspace: "/workspace/comfyui-hoi4-portraits".into(),
-            mcp_registered: enabled && provider == "cloud",
+            mcp_registered: false,
+            portraits_kept_from_retired_cloud: false,
         }
     }
 
@@ -11110,15 +11674,28 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         // existing. It captures the exact source-owned current-user route.
         let launch = mcp_client_launch(&target, Platform::Windows).unwrap();
         assert!(Path::new(&launch.0).is_absolute());
-        assert_eq!(
-            launch.0,
-            crate::paths::user_facing_path(
-                &crate::paths::windows_npm_prefix()
-                    .unwrap()
-                    .join(&target.target)
-            )
-        );
-        assert!(launch.1.is_empty());
+        let prefix = crate::paths::windows_npm_prefix().unwrap();
+        match crate::mcp::resolve_windows_node() {
+            // A supported Node.js is named directly, with the reviewed entry.
+            Ok(node) => {
+                assert_eq!(
+                    launch,
+                    crate::service::runtime::windows_node_launch(&target, &node, &prefix)
+                );
+                // Readiness accepts exactly what the launch writes.
+                assert!(crate::mcp::windows_node_registration_shape(
+                    &launch.0, &launch.1, &prefix
+                ));
+            }
+            // Otherwise the wrapper stays, and the review reports the Node.js.
+            Err(_) => {
+                assert_eq!(
+                    launch.0,
+                    crate::paths::user_facing_path(&prefix.join(&target.target))
+                );
+                assert!(launch.1.is_empty());
+            }
+        }
         for destination in [
             ".mcp.json",
             ".cursor/mcp.json",
@@ -11159,6 +11736,42 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         for choice in [true, false] {
             assert_eq!(arguments(old_kit, choice).last().unwrap(), "--quiet");
         }
+    }
+
+    #[test]
+    fn the_runpod_key_and_billing_pages_open_and_the_key_lands_where_hoi4_imagegen_reads_it() {
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/credentials"
+        ));
+        assert!(is_allowed_external_url(
+            "https://console.runpod.io/user/billing"
+        ));
+        assert!(!is_allowed_external_url(
+            "https://console.runpod.io/user/credentials?x=1"
+        ));
+        // New users get the referral link, never the plain home page.
+        assert!(is_allowed_external_url("https://runpod.io/?ref=9t44ghaf"));
+        assert!(!is_allowed_external_url("https://runpod.io/"));
+        // hoi4-imagegen's keyenv::setup_account("runpod_api_key") reads exactly this
+        // account (comfy-runpod, crates/imagegen-mcp/src/keyenv.rs). The agent's MCP
+        // server and the CLI both use it, so the key saved in the panel needs no second entry.
+        assert!(image_generation_credential_field_supported(
+            "hoi4_imagegen",
+            "runpod_api_key"
+        ));
+        let reference = crate::credentials::image_generation_credential_reference(
+            "hoi4_imagegen",
+            crate::imagegen_comfy::RUNPOD_KEY_FIELD,
+        )
+        .unwrap();
+        assert_eq!(
+            reference.reference,
+            "credential://image_generation_api_key/hoi4_imagegen_runpod_api_key"
+        );
+        assert_eq!(
+            crate::imagegen::credential_variable("runpod_api_key"),
+            "RUNPOD_API_KEY"
+        );
     }
 
     #[test]
@@ -11381,20 +11994,20 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
                 "selectedComponents": ["core.skills"],
                 "portraitPipeline": {
                     "enabled": true,
-                    "provider": "cloud"
+                    "provider": "local"
                 }
             }),
             "codex",
         );
         for component in [
             "workflow.portraits.core",
-            "workflow.portraits.cloud",
+            "workflow.portraits.local",
             "workflow.portraits.subagent",
             "workflow.portraits.config",
         ] {
             assert!(enabled.iter().any(|id| id == component));
         }
-        assert!(!enabled.iter().any(|id| id == "workflow.portraits.local"));
+        assert!(!enabled.iter().any(|id| id == "workflow.portraits.cloud"));
         assert!(!enabled.iter().any(|id| id == "workflow.portraits.runpod"));
 
         for provider in ["local", "runpod"] {
@@ -11408,7 +12021,7 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
             assert!(selected
                 .iter()
                 .any(|id| id == &format!("workflow.portraits.{provider}")));
-            for other in ["cloud", "local", "runpod"] {
+            for other in ["local", "runpod"] {
                 if other != provider {
                     assert!(!selected
                         .iter()
@@ -11641,6 +12254,39 @@ developer_instructions = "Work on the named files."
             );
         }
         assert!(requested.iter().any(|id| id == "mcp.hoi4_agent_tools"));
+    }
+
+    #[test]
+    fn project_location_check_reports_existing_and_missing_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("mod_one");
+        std::fs::create_dir(&existing).unwrap();
+        let found = check_project_location_paths(
+            existing.to_str().unwrap(),
+            dir.path().join("mod_one.mod").to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(found.project_exists && found.parent_exists && !found.launcher_descriptor_exists);
+        let fresh = dir.path().join("mod_two");
+        let fresh_check = check_project_location_paths(
+            fresh.to_str().unwrap(),
+            dir.path().join("mod_two.mod").to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(!fresh_check.project_exists && fresh_check.parent_exists);
+        let orphan = dir.path().join("missing_parent").join("mod_three");
+        let orphan_check = check_project_location_paths(orphan.to_str().unwrap(), "").unwrap();
+        assert!(!orphan_check.parent_exists);
+        assert!(check_project_location_paths("relative/folder", "").is_err());
+    }
+
+    #[test]
+    fn a_scan_mismatch_tells_the_user_to_import_or_pick_a_new_folder() {
+        let message = planning_user_message(AppError::PathSecurity(
+            "project plan is not bound to the latest scan of this root".into(),
+        ));
+        assert!(message.contains("Import existing mod"));
+        assert!(!message.contains("changed or is not safe"));
     }
 
     #[test]

@@ -92,3 +92,24 @@ export function deriveGeneratedIdentity(name: string, description: string): Gene
     folderProfile: inferredFolders(description),
   };
 }
+
+/** The launcher descriptor must be a file named <id>.mod that sits beside the
+ * project folder. Returns the plain-language problem, or undefined when the
+ * pair is right (or one of them is not typed yet). */
+export function launcherRuleProblem(projectRoot: string, launcherDescriptorPath: string, projectId: string): string | undefined {
+  const root = projectRoot.trim();
+  const launcher = launcherDescriptorPath.trim();
+  if (!root || !launcher || !projectId) return undefined;
+  const split = (path: string) => {
+    const clean = path.replace(/[\\/]+$/, "");
+    const cut = Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\"));
+    return { dir: cut < 0 ? "" : clean.slice(0, cut), name: clean.slice(cut + 1) };
+  };
+  const windows = root.includes("\\") || launcher.includes("\\");
+  const same = (a: string, b: string) => (windows ? a.toLowerCase() === b.toLowerCase() : a === b);
+  const folder = split(root);
+  const file = split(launcher);
+  if (file.name !== `${projectId}.mod`) return `The launcher file must be named ${projectId}.mod.`;
+  if (!same(file.dir.replace(/\\/g, "/"), folder.dir.replace(/\\/g, "/"))) return `The launcher file ${projectId}.mod must sit beside the project folder, in the same folder.`;
+  return undefined;
+}

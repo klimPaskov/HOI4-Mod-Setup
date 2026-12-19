@@ -451,6 +451,8 @@ The expected test layers are:
 - UI accessibility and visual regression tests
 - performance tests on small, medium, and very large projects
 
+An agent never opens the application window on a desktop that a person is using. That covers `pnpm tauri dev`, `pnpm desktop:e2e`, `pnpm installer:e2e`, `scripts/run_offline_acceptance.mjs`, the installer and any test that opens a window. Run them on Linux under a virtual display as CI does (`xvfb-run -a dbus-run-session -- pnpm desktop:e2e`), in a container or WSL with a scratch home folder, or leave them to the pull request checks. Unit tests that open no window run anywhere. If you cannot tell whether a test opens a window, treat it as one that does.
+
 A change is incomplete when the relevant failure path is untested. Happy-path screenshots are not transaction, security, or recovery evidence.
 
 Use `hoi4-mod-setup-testing` for test architecture and release-gate changes.

@@ -2,7 +2,7 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## 1.0.0 - 2026-12-10
+## 1.0.0 - 2026-12-19
 
 - The app is now called HOI4 Agentic Setup (formerly HOI4 Mod Setup). The app ID is unchanged, so your installed app should update in place and keep its settings and projects. The install folder, Start menu entry, Mac app file and download file names keep the old name for now, so links and updates keep working.
 - The 3D models workflow has the same steps on Windows, macOS and Linux, where the setup files you install support your system.
@@ -15,6 +15,22 @@ HOI4 Agentic Setup follows semantic versioning.
 - Installing the latest version right after the source repository changes no longer fails with a message that the files do not match the manifest. Setup now waits up to about a minute and tries again.
 - A fresh install now leaves a clean Git tree. Before, the first commit was made before the last install stages, so `git status` showed changed files right after setup.
 - Codex projects update without a forced conflict. Before, the first Check for updates asked you to resolve a conflict in `.codex/config.toml`, a file you had not touched.
+- Comfy Cloud portrait production is removed, because it is not used. The portrait choices are Off, ComfyUI on this computer and RunPod. A project that used Comfy Cloud still opens, updates and repairs: the update removes only what Setup installed for it and keeps your other portrait files until you choose again.
+- A project folder typed for a new mod is checked at the identity step: a folder that already exists, a missing parent folder and a launcher file in the wrong place are reported there, with what to do. Before, the plan step refused it at the very end with a generic path message. The launcher field now says it is a file named `<id>.mod` beside the project folder.
+- The hoi4-imagegen step offers ComfyUI on RunPod, with a link to make the RunPod key, and your own ComfyUI server as an advanced choice. The ChatGPT sign-in stays the default. The RunPod key is kept in the system credential store, and the panel shows test pictures, their cost and a spend cap, and can stop RunPod work.
+- The app no longer updates itself. When a new version is out it says so, with "Update now" and "Later", and Update now waits until a running install, repair or update has finished, because installing restarts the app.
+- On an Intel Mac, HOI4 Agent Tools and the 3D models workflow show "Needs a Mac with Apple silicon." and cannot be ticked. Before, they could be picked and then ended incomplete, because both exist only for Apple silicon Macs.
+- Web edition: an existing setup in the dropped folder is shown first, so Continue is never pressed past it. A workflow that needs the desktop app says so on its radio and cannot be picked. The review lists every component by name, and the rows read "1 file" and "an OpenRouter API key".
+- Every installer now carries the licence texts of the third-party software inside the app (THIRD_PARTY_LICENSES.txt), and "Third-party licences" in the sidebar opens them. The release build fails when the file is out of date or missing from an installer.
+- When a project file is open in another program, such as an editor or a running MCP server, preparing an update, repair or removal says so and asks you to close it, instead of only saying the changes could not be prepared safely. Nothing is changed.
+- A new project's folder must carry its project ID. A folder typed with another name is named on the identity screen, Looks good stays off, and one click uses the matching folder. Before, the installation refused it only when it started.
+- Importing a mod that has its own `.gitignore` adds the managed rules to it and keeps every rule you wrote, instead of stopping on the file-conflict page.
+- A repair no longer adds a retired GPTImage entry to a project's lock that the install never wrote.
+- On Linux with no Node.js at `/usr/bin/node`, preparing the changes no longer fails with "A required tool could not run". The review shows Node.js as missing, and the installation is refused with the next step before anything changes.
+- The MCP setup guide describes HOI4 Live Tools as it is: a Python server on Windows and, from 1.5.0, the native runtime on Apple silicon. Setup registers its launcher per project, and the guide names `hoi4-live doctor`, `update` and `uninstall`.
+- Open in Claude Code or Start Codex on the finished screen and in Update and repair starts your coding client in the mod folder. A per-mod switch decides whether the agent may run commands without asking each time.
+- Node.js for HOI4 Agent Tools: the review, the tools and every client setting now use the same supported Node.js. Before, the review could find a newer Node.js while the clients started an older one first on PATH.
+- Check for updates leaves an unchanged `.gitignore` alone. Remove components still takes out only the rules Setup added.
 - A new install without the portrait workflow no longer registers a Codex portrait agent whose file is not installed. Codex warned about it on every start.
 - The component list no longer shows "Not recommended" labels.
 - A Discord link sits at the bottom of every screen, in the desktop app and the web edition.
