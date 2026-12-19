@@ -131,7 +131,7 @@ pub fn missing_executable_result(
             false,
             format!(
                 "{label} was found only as a desktop app. Open the app, start a session and choose this folder: {}",
-                root.display()
+                crate::paths::user_facing_path(root)
             ),
         ),
         _ => AgentStartResult::not_found(environment, label),
@@ -200,7 +200,7 @@ impl AgentStartResult {
             fix: Some("manual".into()),
             install_url: None,
             command: Some(command.to_owned()),
-            folder: Some(folder.display().to_string()),
+            folder: Some(crate::paths::user_facing_path(folder)),
         }
     }
 
@@ -216,7 +216,7 @@ impl AgentStartResult {
             fix: Some("manual".into()),
             install_url: None,
             command: Some(command.to_owned()),
-            folder: Some(folder.display().to_string()),
+            folder: Some(crate::paths::user_facing_path(folder)),
         }
     }
 
@@ -766,6 +766,21 @@ pub fn manual_command(environment: &str, command_permissions: bool) -> Option<St
 #[cfg(test)]
 mod manual_tests {
     use super::*;
+
+    /// The mod folder is shown without the Windows verbatim prefix.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_shown_mod_folder_has_no_verbatim_prefix() {
+        let result = AgentStartResult::not_verified(
+            "Claude Code",
+            "claude",
+            Path::new(r"\\?\D:\a\mods\one_click_mod"),
+        );
+        assert_eq!(result.folder.as_deref(), Some(r"D:\a\mods\one_click_mod"));
+        let unc =
+            AgentStartResult::no_terminal("Codex", "codex", Path::new(r"\\?\UNC\server\share\mod"));
+        assert_eq!(unc.folder.as_deref(), Some(r"\\server\share\mod"));
+    }
 
     #[test]
     fn the_hand_typed_command_carries_the_button_flags() {

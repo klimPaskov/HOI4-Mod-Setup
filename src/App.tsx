@@ -4560,10 +4560,13 @@ export function AgentStartNotes({ state, update, environment, label, showFeature
       setRechecking(false);
     }
   };
+  // The switch follows the click at once and then shows what was saved, so it never flips back while the
+  // setting is written. A failed save shows the earlier state again.
   const toggle = async (enabled: boolean) => {
-    if (!isTauriRuntime() || !root) { setPermissions(enabled); return; }
+    setPermissions(enabled);
+    if (!isTauriRuntime() || !root) return;
     const value = await setCommandPermissions(root, enabled);
-    if (value !== null) setPermissions(value);
+    setPermissions(value ?? !enabled);
   };
   return <div className="agent-start-notes">
     {known && <p className="agent-start-found muted">{`${label}: ${found ? "Found on this computer" : "Not found on this computer"}. `}<button type="button" className="text-button" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button></p>}
@@ -4575,6 +4578,13 @@ export function AgentStartNotes({ state, update, environment, label, showFeature
     </details>
     {showFeatures && features.length > 0 && <div className="agent-start-features"><strong>Turned on for this mod</strong><ul>{features.map((feature) => <li key={feature}>{feature}</li>)}</ul></div>}
   </div>;
+}
+
+/** A path as people write it: Windows' verbatim prefix (`\\?\` and `\\?\UNC\`) is left out. */
+export function displayPath(path: string): string {
+  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
+  if (path.startsWith("\\\\?\\")) return path.slice(4);
+  return path;
 }
 
 /** The command a person runs by hand when Setup cannot start the client itself. */
@@ -4589,7 +4599,7 @@ function ManualStartCommand({ command, folder }: { command: string; folder?: str
     }
   };
   return <div className="agent-start-manual">
-    {folder && <p className="muted">Mod folder: <code>{folder}</code></p>}
+    {folder && <p className="muted">Mod folder: <code>{displayPath(folder)}</code></p>}
     <p><code>{command}</code></p>
     <button type="button" className="button secondary" onClick={() => void copy()}>Copy command</button>
     {status && <span className="visually-hidden" role="status">{status}</span>}

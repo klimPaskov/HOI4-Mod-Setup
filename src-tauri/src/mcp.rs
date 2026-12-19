@@ -1185,14 +1185,17 @@ pub(crate) fn classify_mcp_node(
                     };
                     format!(
                         "Node.js {version} ({}) is {reason} and is not used.",
-                        candidate.display()
+                        crate::paths::user_facing_path(candidate)
                     )
                 });
             }
             Err(described) => {
                 first_unsupported.get_or_insert(described.clone());
                 skipped_note.get_or_insert_with(|| {
-                    format!("{described} ({}) is not used.", candidate.display())
+                    format!(
+                        "{described} ({}) is not used.",
+                        crate::paths::user_facing_path(candidate)
+                    )
                 });
             }
         }
