@@ -1012,7 +1012,7 @@ describe("web edition, audit fixes", () => {
       expect(footer.nextElementSibling).toBeNull();
       expect(footer.previousElementSibling).toBe(screen.getByRole("region", { name: "About this page" }));
       const nav = within(footer).getByRole("navigation", { name: "Footer" });
-      expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Docs", "Releases", "Showcase", "License"]);
+      expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(["Docs", "Releases", "Showcase", "Community", "Discord", "License"]);
       for (const a of footer.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^https:\/\//);
       // No link appears twice between the page's rows and the footer.
       const bottom = [...document.querySelectorAll(".web-page-info a, footer.hf-site-footer a")].map((a) => a.getAttribute("href"));

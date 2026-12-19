@@ -19,6 +19,13 @@ footer.hf-site-footer .brand { color: var(--color-text-strong); }
 footer.hf-site-footer .legal { margin: var(--space-4) 0 0; padding-top: var(--space-3); border-top: var(--border-w) solid var(--color-line); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--fs-xs); }
 footer.hf-site-footer .legal .updated { margin-left: auto; }
 @media (max-width: 900px) {
+  footer.hf-site-footer .frow nav { margin-inline: 0; }
+}
+footer.hf-site-footer .wrap { display: grid; justify-items: start; text-align: left; gap: var(--space-3); }
+footer.hf-site-footer nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+footer.hf-site-footer .legal { margin: 0; padding: 0; border: 0; display: grid; justify-items: start; gap: var(--space-1); font-size: var(--fs-xs); }
+footer.hf-site-footer .legal .updated { margin-left: 0; }
+@media (max-width: 900px) {
   footer.hf-site-footer { --section-pad: 72px; --hero-pad: 56px; --head-pad: 48px; --grid-gap: 24px; --card-pad: 24px; --scroll-offset: 80px; }
   footer.hf-site-footer .frow nav { margin-inline: 0; }
 }
@@ -32,9 +39,5 @@ footer.hf-site-footer { --fs-btn: 18px; --fs-btn-big: 20px; --btn-h: 48px; --btn
 @media (max-width: 600px) {
   footer.hf-site-footer { --fs-title: 34px; }
 }
-footer.hf-site-footer .wrap { display: grid; justify-items: start; text-align: left; gap: var(--space-3); }
-footer.hf-site-footer nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
-footer.hf-site-footer .legal { margin: 0; padding: 0; border: 0; display: grid; justify-items: start; gap: var(--space-1); font-size: var(--fs-xs); }
-footer.hf-site-footer .legal .updated { margin-left: 0; }
 footer.hf-site-footer { width: 100%; max-width: var(--content-max, 920px); margin: 32px auto 0; background: transparent; }
 footer.hf-site-footer .wrap { width: 100%; margin: 0; }

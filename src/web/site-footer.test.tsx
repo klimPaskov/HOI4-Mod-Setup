@@ -16,6 +16,8 @@ describe("the website footer (generated from the site source)", () => {
       ["Docs", "https://docs.hoi4factory.app/"],
       ["Releases", "https://hoi4factory.app/releases"],
       ["Showcase", "https://hoi4factory.app/showcase"],
+      ["Community", "https://hoi4factory.app/community"],
+      ["Discord", "https://discord.gg/rAXesGcT2t"],
       ["License", "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/LICENSE"],
     ]);
     for (const a of container.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^https:\/\//);

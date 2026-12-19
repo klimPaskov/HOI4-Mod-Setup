@@ -41,6 +41,8 @@ const html = inner[1]
   .replace(/\s*<span class="updated">\{\{builtnote\}\}<\/span>/, "")
   .replace(/src="\/brand-mark\.png"/, `src="${mark}"`)
   .replace(/href="\/(?!\/)([^"]*)"/g, `href="${SITE}/$1"`)
+  // Discord opens in a new tab, so a person in the middle of a setup keeps this page.
+  .replace(/href="(https:\/\/discord\.gg\/[^"]+)"/g, 'href="$1" target="_blank"')
   .replace(/\s+$/, "");
 if (/\{\{|href="\/[^/]|src="\/[^/]/.test(html)) fail("the site footer has markup the generator does not handle");
 
