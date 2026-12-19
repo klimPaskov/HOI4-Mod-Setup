@@ -83,6 +83,7 @@ export function AccountEntry(props: AccountAreaProps & { className?: string; sta
 
 function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean; openRequest?: number }) {
   const auth = useAuthState();
+  const { sync } = useAccountServices();
   // startOpen: the page was opened from a link (the web edition's password reset or ?signin=1).
   const [open, setOpen] = useState(startOpen);
   // openRequest: another part of the page (the website's Sign in link) asks for the dialog; each new number opens it.
@@ -92,6 +93,8 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...a
   const wasOpen = useRef(false);
   useEffect(() => {
     if (!open) return;
+    // Opening the dialog syncs, so the devices list and the sync line are current.
+    if (auth.status === "signed-in") void sync.sync();
     // The first field takes the focus, or the dialog itself when the screen has none.
     const first = dialog.current?.querySelector<HTMLElement>(".account-area input:not([type=checkbox]), .account-area button");
     (first ?? dialog.current)?.focus();

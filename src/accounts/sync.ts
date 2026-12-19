@@ -151,6 +151,11 @@ export class SyncEngine {
     return Object.entries(this.snapshot.conflicts).map(([id, conflict]) => ({ id, ...conflict }));
   }
   preferencesConflict(): PreferencesConflict | null { return this.snapshot.preferencesConflict; }
+  /** True when the preferences hold the account's stored value: synced once, nothing waiting to go up, no conflict. */
+  preferencesSettled(): boolean {
+    const prefs = this.snapshot.preferences;
+    return prefs.baseVersion > 0 && !prefs.dirty && !this.snapshot.preferencesConflict;
+  }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
     const run = this.chain.then(work, work);
@@ -188,6 +193,8 @@ export class SyncEngine {
   async setPreferences(value: Record<string, unknown>): Promise<void> {
     if (!this.deps.isSignedIn() || !this.loaded) return;
     value = normalizePreferences(value);
+    // The same value as the stored one is no change, so a value taken from the account is never sent back.
+    if (!this.snapshot.preferences.dirty && !this.snapshot.preferencesConflict && sameContent(value, this.snapshot.preferences.value)) return;
     this.snapshot.preferences = { ...this.snapshot.preferences, value, dirty: true };
     if (this.snapshot.preferencesConflict) this.snapshot.preferencesConflict.local = value;
     await this.persist();

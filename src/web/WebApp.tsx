@@ -21,7 +21,7 @@ import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
 import { AccountEntry, useAccountSync, useMaybeAccountServices } from "../ui/accounts";
-import { assistantPreferences } from "../accounts/preferences";
+import { assistantPreferences, assistantToApply } from "../accounts/preferences";
 import { takeMailLink } from "./mail-links";
 import type { ProjectDraft } from "../accounts/client";
 import type { BannerAction } from "../ui/Banner";
@@ -187,7 +187,17 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const accountDraft: ProjectDraft | null = PROJECT_ID.test(identity.projectId) && folder
     ? { id: identity.projectId, name: identity.displayName.trim() || identity.projectId, mod_folder: folder.name, git_remote: null, config: {}, preferences: {} }
     : null;
-  useAccountSync({ draft: accountDraft, preferences: assistantPreferences(assistantId) });
+  const accountSync = useAccountSync({
+    draft: accountDraft,
+    preferences: assistantPreferences(assistantId),
+    // The account's assistant applies when this page offers it and the switch loses nothing typed or found.
+    onRemotePreferences: (preferences) => {
+      const safe = !apiKey.trim() && !signedIn && !signInAbort && !busy && !analysis && !provenance
+        && assistantModel === assistantProvider.defaultModel && assistantEndpoint === assistantProvider.endpoint;
+      const next = assistantToApply(preferences, assistantId, (id) => BROWSER_PROVIDERS.some((item) => item.id === id), safe);
+      if (next) chooseAssistant(next);
+    },
+  });
   const assistantProvider = BROWSER_PROVIDERS.find((item) => item.id === assistantId) ?? BROWSER_PROVIDERS[0];
   const [assistantModel, setAssistantModel] = useState(BROWSER_PROVIDERS[0].defaultModel);
   const [assistantEffort, setAssistantEffort] = useState(BROWSER_PROVIDERS[0].defaultEffort);
@@ -1047,7 +1057,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           {/* The community links stay in the rail on every step, as on the desktop. */}
           <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
-          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
+          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
           <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />

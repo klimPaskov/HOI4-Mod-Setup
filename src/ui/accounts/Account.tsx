@@ -53,7 +53,9 @@ function AccountBody({ account, email, verified, saveExport, status, onSignedOut
     else if (result.error.kind === "network") setOffline(true);
     else await controller.noteError(result.error);
   }, [controller]);
-  useEffect(() => { void loadSessions(); }, [loadSessions]);
+  // The list loads when the page opens and again after each sync, so a device that signed in since shows up.
+  const syncedAt = syncStatus.kind === "synced" ? syncStatus.at : null;
+  useEffect(() => { void loadSessions(); }, [loadSessions, syncedAt]);
 
   const signOut = useSubmit(async () => {
     await controller.signOut();

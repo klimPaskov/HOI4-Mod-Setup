@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountController, MemorySessionStore } from "../../accounts/session";
 import { ServerConfig } from "../../accounts/config";
@@ -28,7 +28,7 @@ async function mount(handler: Handler, ui: React.ReactElement, account: Record<s
   await sync.init();
   render(<AccountsProvider controller={controller} sync={sync}>{ui}</AccountsProvider>);
   const patches = () => fetchImpl.mock.calls.filter(([, init]) => (init as RequestInit).method === "PATCH").map(([, init]) => JSON.parse((init as RequestInit).body as string));
-  return { controller, fetchImpl, patches };
+  return { controller, sync, fetchImpl, patches };
 }
 const avatarOf = () => document.querySelector<HTMLElement>(".account-profile .account-avatar")!;
 
@@ -167,5 +167,25 @@ describe("AccountEntry avatar", () => {
     expect(avatar).toHaveTextContent("AL");
     expect(avatar).toHaveAttribute("data-color", "green");
     expect(avatar).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("Signed-in devices", () => {
+  const sessionsCalls = (fetchImpl: { mock: { calls: unknown[][] } }) => fetchImpl.mock.calls.filter(([url]) => String(url).endsWith("/account/sessions")).length;
+
+  it("loads again after each sync, so a device that signed in since shows up", async () => {
+    const { sync, fetchImpl } = await mount(() => json(200, {}), <Account />);
+    await waitFor(() => expect(sessionsCalls(fetchImpl)).toBe(1));
+    await act(async () => { await sync.sync(); });
+    await waitFor(() => expect(sessionsCalls(fetchImpl)).toBe(2));
+  });
+
+  it("syncs when the Account dialog opens, which loads the list fresh", async () => {
+    const { fetchImpl } = await mount(() => json(200, {}), <AccountEntry />);
+    const syncCalls = () => fetchImpl.mock.calls.filter(([url]) => String(url).endsWith("/sync/preferences")).length;
+    const before = syncCalls();
+    fireEvent.click(await screen.findByRole("button", { name: base.email }));
+    await waitFor(() => expect(syncCalls()).toBeGreaterThan(before));
+    await waitFor(() => expect(sessionsCalls(fetchImpl)).toBeGreaterThanOrEqual(2));
   });
 });

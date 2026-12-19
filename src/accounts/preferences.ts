@@ -31,3 +31,14 @@ export function readAssistantPreference(preferences: Record<string, unknown>): s
   const value = normalizePreferences(preferences)[ASSISTANT_PREFERENCE];
   return typeof value === "string" && value ? value : null;
 }
+
+/**
+ * The synced assistant to switch to, or null to keep this device's choice:
+ * only a different provider this edition can use, and only when switching
+ * loses nothing the person typed (`safe`).
+ */
+export function assistantToApply(preferences: Record<string, unknown>, current: string | null | undefined, usable: (id: string) => boolean, safe: boolean): string | null {
+  const next = readAssistantPreference(preferences);
+  if (!next || next === current || !safe || !usable(next)) return null;
+  return next;
+}
