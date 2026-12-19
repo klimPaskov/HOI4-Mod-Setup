@@ -58,8 +58,7 @@ const manifestComponents = [
   component("workflow.super_events", "Super Events workflow", "Reusable event popup, templates, examples, and assets", "workflow", 9, true),
   component("workflow.live_testing", "Live testing", "Choose a provider for testing the running game", "workflow", 2, true),
   component("workflow.portraits.core", "Complete portrait production contract", "Grounded source, generated portraits, processing, wiring, manifest, and handoff contract.", "skill", 1, true),
-  component("workflow.portraits.router", "ComfyUI portrait-provider router", "Explicit Cloud, Local, or user-run RunPod selection contract", "workflow", 1, true),
-  component("workflow.portraits.cloud", "Comfy Cloud portrait production", "Selected provider route", "workflow", 1, true),
+  component("workflow.portraits.router", "ComfyUI portrait-provider router", "Explicit Local or user-run RunPod selection contract", "workflow", 1, true),
   component("workflow.portraits.local", "Loopback ComfyUI portrait production", "Selected provider route", "workflow", 1, true),
   component("workflow.portraits.runpod", "RunPod ComfyUI portrait production", "Selected provider route", "workflow", 1, true),
   component("workflow.portraits.subagent", "Portrait production subagent", "Bounded provider execution and portrait QA", "subagent", 1, true),
@@ -74,7 +73,6 @@ const portraitComponentIds = [
 const allPortraitComponentIds = [
   "workflow.portraits.core",
   "workflow.portraits.router",
-  "workflow.portraits.cloud",
   "workflow.portraits.local",
   "workflow.portraits.runpod",
   "workflow.portraits.subagent",

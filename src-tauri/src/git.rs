@@ -975,6 +975,74 @@ pub fn amend_initial_commit(root: &Path, relatives: &[String]) -> Result<bool, A
     Ok(true)
 }
 
+/// The subject of the commit made before the agent's first start.
+const AGENT_START_COMMIT_SUBJECT: &str = "Save the mod before the agent starts";
+
+/// Commit the mod's current state before an agent first works in it, so
+/// everything the agent changes can be compared with and undone from this
+/// point. Does nothing, and returns `false`, when the mod does not use Git or
+/// has nothing new to save. Files whose names look like secrets are never
+/// staged. Hooks do not run for this commit.
+pub fn commit_before_agent_start(root: &Path) -> Result<bool, AppError> {
+    if !root.join(".git").exists() {
+        return Ok(false);
+    }
+    let status = run_git_read_only(root, &["status", "--porcelain"])?;
+    if !process_succeeded(&status) {
+        return Err(AppError::Process(format!(
+            "git status failed: {}",
+            status.stderr.trim()
+        )));
+    }
+    if status.stdout.trim().is_empty() {
+        return Ok(false);
+    }
+    run_git(root, &["add", "-A"])?;
+    let staged = run_hardened_git(
+        root,
+        HardenedGitProfile::Mutation,
+        &["diff", "--cached", "--name-only", "-z"],
+        &[],
+    )?;
+    if !process_succeeded(&staged) {
+        return Err(AppError::Process(format!(
+            "git diff failed: {}",
+            staged.stderr.trim()
+        )));
+    }
+    for path in staged.stdout.split('\0').filter(|path| !path.is_empty()) {
+        if secret_like_path(path) {
+            run_git(root, &["reset", "-q", "--", path])?;
+        }
+    }
+    let remaining = run_hardened_git(
+        root,
+        HardenedGitProfile::Mutation,
+        &["diff", "--cached", "--name-only"],
+        &[],
+    )?;
+    if !process_succeeded(&remaining) || remaining.stdout.trim().is_empty() {
+        return Ok(false);
+    }
+    let output = run_hardened_git(
+        root,
+        HardenedGitProfile::Mutation,
+        &["commit", "--no-verify", "-m", AGENT_START_COMMIT_SUBJECT],
+        &[
+            ("user.name", APP_GIT_USER_NAME),
+            ("user.email", APP_GIT_USER_EMAIL),
+            ("user.useConfigOnly", "true"),
+        ],
+    )?;
+    if !process_succeeded(&output) {
+        return Err(AppError::Process(format!(
+            "git commit failed: {}",
+            output.stderr.trim()
+        )));
+    }
+    Ok(true)
+}
+
 /// Untracked, not ignored files under the agent folders and files Setup manages
 /// (`AGENTIC_INDEX_ROOT_PATHS`), at most `MAX_AGENTIC_GIT_PATHS`, without
 /// secret-like names.
@@ -2618,6 +2686,13 @@ pub fn secret_like_path(path: &str) -> bool {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_mod_without_git_needs_no_commit_before_the_agent_starts() {
+        let folder = tempdir().unwrap();
+        fs::write(folder.path().join("descriptor.mod"), "name=\"x\"").unwrap();
+        assert!(!commit_before_agent_start(folder.path()).unwrap());
+    }
 
     #[test]
     fn gitignore_merge_is_idempotent_and_preserves_local_rules() {

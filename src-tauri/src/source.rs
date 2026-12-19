@@ -1664,7 +1664,7 @@ mod tests {
         );
         assert!(manifest.profiles.iter().any(|profile| profile.default));
         assert_eq!(manifest.wiki.destination, "paradox_wiki/");
-        assert_eq!(manifest.components.len(), 60);
+        assert_eq!(manifest.components.len(), 58);
         assert!(manifest
             .components
             .iter()
@@ -1713,7 +1713,7 @@ mod tests {
             .components
             .iter()
             .any(|component| { component.id == "workflow.portraits.router" }));
-        assert!(manifest
+        assert!(!manifest
             .components
             .iter()
             .any(|component| { component.id == "workflow.portraits.cloud" }));
@@ -1729,7 +1729,7 @@ mod tests {
             .components
             .iter()
             .any(|component| { component.id == "workflow.portraits.subagent" }));
-        for provider in ["cloud", "local", "runpod"] {
+        for provider in ["local", "runpod"] {
             let component = manifest
                 .components
                 .iter()

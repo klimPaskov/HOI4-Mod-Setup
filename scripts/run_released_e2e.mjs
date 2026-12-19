@@ -164,7 +164,14 @@ async function commonSetup() {
     // Newer releases list every client once, with a Main client choice when more than one is ticked.
     const clients = page.getByRole("group", { name: "Coding clients" });
     await clients.getByRole("checkbox", { name: /^Claude Code/ }).check();
-    await clients.getByRole("checkbox", { name: /^Codex\b/ }).check();
+    // Since 1.0 a client Setup did not find on this computer is asked about once. The user keeps it.
+    const codex = clients.getByRole("checkbox", { name: /^Codex\b/ });
+    if (!await codex.isChecked()) {
+      await codex.click({ force: true });
+      const keep = page.getByRole("button", { name: "Use it anyway" });
+      if (await keep.count()) await keep.click();
+      if (!await codex.isChecked()) throw new Error("Codex stays unticked after Use it anyway");
+    }
     await page.getByRole("combobox", { name: "Main client" }).selectOption("claude_code");
   }
   await record("coding-environments");

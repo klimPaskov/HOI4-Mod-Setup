@@ -36,7 +36,6 @@
     "hoi4-ai-strategies",
     "hoi4-characters-leaders",
     "hoi4-comfyui",
-    "hoi4-comfyui-cloud",
     "hoi4-comfyui-local",
     "hoi4-comfyui-runpod",
     "hoi4-debug-playtest",
@@ -245,7 +244,7 @@
   ],
   "verified_findings": [
     "The repository provides canonical Claude instructions, skills, and Markdown agents; generated coding-client projections; portrait workflows; MCP integration; bounded 3D tooling; and an offline wiki.",
-    "The portrait component graph separates the complete production contract and explicit router from Cloud, Local, and RunPod skills; disabled projects do not receive those components.",
+    "The portrait component graph separates the complete production contract and explicit router from Local and RunPod skills; disabled projects do not receive those components.",
     "The portrait contract uses the project's selected image-generation route for generated portraits.",
     "The provider-neutral MCP component uses explicit Windows and Linux targets through a verified bootstrap; published canonical manifest evidence binds its complete bundled dependency tree and required routes. Codex adds structural TOML registration separately.",
     "The published MCP capability list names the working hoi4.tech_inspect and hoi4.tech_render Technology Tree Viewer routes; comparisons use tech_inspect mode compare.",

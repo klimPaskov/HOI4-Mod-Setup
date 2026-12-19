@@ -209,7 +209,7 @@ non-secret state. Local discovery is implemented behind a platform adapter:
 Windows uses bounded ComfyUI candidates and the verified NVIDIA probe; macOS
 uses bounded application candidates and reports unsupported hardware or route
 states without inventing a setup command. Both platforms accept only an HTTP
-loopback health URL. Cloud uses the fixed Comfy Cloud MCP endpoint, and RunPod
+loopback health URL. RunPod
 uses an explicitly entered HTTPS URL plus visible browser guidance.
 
 The canonical repository link is a fixed HTTPS destination opened through the
