@@ -5,28 +5,51 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App, { FIRST_MESSAGE, assistantProblemMessage, pinnedRefProblem, Ready, TutorialCard, initialState, maintenanceChangeSentence, maintenanceResultFor, maintenanceResultHeading, navigationSteps, stepLabel } from "../App";
 import type { WizardState } from "../types";
 import { Banner } from "./Banner";
-import { COMMUNITY_LINKS, CommunityRow, helpUrl, tutorialVideoUrl } from "./community";
+import { COMMUNITY_LINKS, CommunityRow, helpUrl, homeVideos, tutorialVideoUrl } from "./community";
 import { describeStateMessage } from "../state-messages";
 
 afterEach(() => cleanup());
 
-describe("Home video tutorial card", () => {
-  it("says the video is coming and offers nothing to press while the URL is empty", () => {
+describe("Home videos", () => {
+  const VIDEO_IDS = ["qdFbLO92dQI", "Dd36E_NK4rQ", "4ko6f-icwDc"];
+
+  it("shows the three published videos and no Coming soon placeholder while the tutorial is not set", () => {
     expect(tutorialVideoUrl({ tutorialVideoUrl: "" })).toBeUndefined();
     const { container } = render(<TutorialCard url={tutorialVideoUrl({ tutorialVideoUrl: "" })} />);
-    expect(screen.getByRole("heading", { name: "Video tutorial, coming soon" })).toBeInTheDocument();
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(container.querySelector(".tutorial-badge")).toHaveTextContent("Coming soon");
-    expect(container.querySelector(".tutorial-play-pending")).not.toBeNull();
+    const section = screen.getByRole("region", { name: "Videos" });
+    const links = within(section).getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(VIDEO_IDS.map((id) => `https://www.youtube.com/watch?v=${id}`));
+    for (const [index, title] of ["One App, All HOI4 Tools", "HOI4 Agent Tools demo", "HOI4 Imagegen trailer"].entries()) {
+      expect(links[index]).toHaveTextContent(title);
+      expect(links[index]).toHaveAttribute("target", "_blank");
+      expect(within(links[index]).getByRole("img")).toHaveAttribute("alt", expect.stringContaining(title));
+    }
+    expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Watch the video tutorial/ })).not.toBeInTheDocument();
+    expect(container.querySelector(".tutorial-badge, .tutorial-play-pending")).toBeNull();
   });
 
-  it("opens the published video once the URL is set", () => {
+  it("puts the tutorial first as the large card once its URL is set, then the three videos", () => {
     const url = "https://www.youtube.com/watch?v=example";
     render(<TutorialCard url={tutorialVideoUrl({ tutorialVideoUrl: url })} />);
-    const link = screen.getByRole("link", { name: /Watch the video tutorial/ });
-    expect(link).toHaveAttribute("href", url);
-    expect(link).toHaveAttribute("target", "_blank");
+    const links = within(screen.getByRole("region", { name: "Videos" })).getAllByRole("link");
+    expect(links).toHaveLength(4);
+    expect(links[0]).toHaveAccessibleName(/Watch the video tutorial/);
+    expect(links[0]).toHaveAttribute("href", url);
+    expect(links[0]).toHaveAttribute("target", "_blank");
+    expect(links.slice(1).map((link) => link.getAttribute("href"))).toEqual(VIDEO_IDS.map((id) => `https://www.youtube.com/watch?v=${id}`));
+  });
+
+  it("opens a video through the desktop opener when one is given", () => {
+    const onOpen = vi.fn();
+    render(<TutorialCard onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole("link", { name: /HOI4 Imagegen trailer/ }));
+    expect(onOpen).toHaveBeenCalledWith("https://www.youtube.com/watch?v=4ko6f-icwDc");
+  });
+
+  it("lists only https videos from community-links.json", () => {
+    expect(homeVideos({ videos: [{ url: "javascript:alert(1)", title: "x", subtitle: "", thumbnail: "", alt: "" }] })).toEqual([]);
+    expect(homeVideos().map((video) => video.thumbnailSrc)).toEqual([expect.any(String), expect.any(String), expect.any(String)]);
   });
 
   it("accepts only an https video address", () => {
@@ -41,13 +64,14 @@ describe("Home video tutorial card", () => {
 });
 
 describe("Home screen", () => {
-  it("shows the brand, the value statement, the two start cards and the video card, with every control named", () => {
+  it("shows the brand, the value statement, the two start cards and the videos, with every control named", () => {
     render(<App />);
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(screen.getByText(/Prepare a Hearts of Iron IV mod/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /import existing mod/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Video tutorial, coming soon" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Videos" })).toBeInTheDocument();
+    expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Help/ })).toHaveAttribute("href", COMMUNITY_LINKS.readmeUrl);
     expect(screen.getByText(/^Version \d/)).toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: "Setup phases" });

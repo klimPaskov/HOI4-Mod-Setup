@@ -4,7 +4,7 @@
 
 /** What counts as a card: a bordered surface that groups content. */
 export const CARD_SELECTOR = [
-  ".panel", ".choice-card", ".tutorial-card", ".client-card", ".image-provider-card",
+  ".panel", ".choice-card", ".tutorial-card", ".video-card", ".client-card", ".image-provider-card",
   ".recovery-card", ".banner", ".callout", ".ready-banner", ".home-assistant-card",
 ].join(", ");
 

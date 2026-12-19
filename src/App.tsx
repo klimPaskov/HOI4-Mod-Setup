@@ -2955,7 +2955,6 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
   };
   const assistantProblem = assistantProblemMessage(state);
   return <div className="home-grid welcome-screen"><StartCards mode={state.mode} choices={WELCOME_CHOICES} onChoose={chooseMode} />
-  <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={desktopRuntime ? (url) => void openExternalUrlResult(url) : undefined} />
   <HomeCard className="home-assistant" labelId="home-assistant-label" label="Setup assistant" title={selectedLabel} line="Reads your description and fills in the mod's details for you." action={<details className="provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary className="button secondary">{assistantOpen ? "Hide" : state.aiProvider === "free" ? "Use my own AI" : "Change"}</summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in to Claude.</p>}
     {desktopRuntime && !claudeAccount && <p className="muted" role="status">Checking Claude Code…</p>}
@@ -2981,6 +2980,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
     <details className="home-card-more"><summary>How this works</summary><p>{state.aiProvider === "free" ? "Setup sends your description through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit." : "Setup sends your description to the AI you chose, with your own account or key. It is only used to prepare the mod, not to build it."}</p></details>
   </HomeCard>
   <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or recover a mod this app set up before. No AI needed." action={<button type="button" className="button secondary" onClick={() => update({ ...clearedContext(state), screen: "identity", mode: "existing", recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined })}>Manage an existing project</button>} />
+  <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={desktopRuntime ? (url) => void openExternalUrlResult(url) : undefined} />
   </div>;
 }
 

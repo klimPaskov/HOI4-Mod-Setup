@@ -2040,6 +2040,7 @@ fn is_allowed_external_url(url: &str) -> bool {
 
 /// The community, help and referral links, read from the renderer's one copy
 /// (src/community-links.json), so a link added there opens without a second list.
+/// The Home screen's videos are the `url` fields of its `videos` list.
 fn community_link_urls() -> &'static [String] {
     static URLS: OnceLock<Vec<String>> = OnceLock::new();
     URLS.get_or_init(|| {
@@ -2047,9 +2048,16 @@ fn community_link_urls() -> &'static [String] {
             .ok()
             .and_then(|value| value.as_object().cloned())
             .map(|links| {
+                let videos = links
+                    .get("videos")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|video| video.get("url").and_then(Value::as_str));
                 links
                     .values()
                     .filter_map(Value::as_str)
+                    .chain(videos)
                     .filter(|url| url.starts_with("https://"))
                     .map(str::to_owned)
                     .collect()
@@ -12037,6 +12045,17 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
             assert!(is_allowed_external_url(url), "{url}");
         }
         assert!(!is_allowed_external_url("https://www.meshy.ai/"));
+    }
+
+    #[test]
+    fn the_home_videos_are_allowed_external_links() {
+        for id in ["qdFbLO92dQI", "Dd36E_NK4rQ", "4ko6f-icwDc"] {
+            let url = format!("https://www.youtube.com/watch?v={id}");
+            assert!(is_allowed_external_url(&url), "{url}");
+        }
+        assert!(!is_allowed_external_url(
+            "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+        ));
     }
 
     #[test]
