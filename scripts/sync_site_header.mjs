@@ -43,8 +43,6 @@ let html = inner[1]
   // The site's signed-in account menu needs its own script, which the web edition does not take: it has its own Account dialog.
   .replace(/\s*<details class="acct"[\s\S]*?<\/details>/, "")
   .replace(/\s*<li class="m-acct"[^\n]*<\/li>/, "")
-  // Setup is reached from Get started, so that link is the current place.
-  .replace(/\{\{cur:get-started\}\}/g, ' aria-current="page"')
   .replace(/\{\{cur:[\w-]+\}\}/g, "")
   .replace(/<a class="brand" href="\/">/, `<a class="brand" href="${SITE}/">`)
   .replace(/src="\/brand-mark\.png"/, `src="${mark}"`)

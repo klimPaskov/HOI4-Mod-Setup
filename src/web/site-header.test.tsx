@@ -13,13 +13,13 @@ afterEach(cleanup);
 const SITE = "https://hoi4factory.app";
 
 describe("the website header (generated from the site source)", () => {
-  it("has the site's links in order, absolute, with Get started as the current place", () => {
+  it("has the site's links in order, absolute, with no link marked current (the web edition is its own place)", () => {
     render(<SiteBar onSignIn={() => undefined} />);
     const nav = screen.getByRole("navigation", { name: "Main" });
     const links = [...nav.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]);
     expect(links).toEqual([
       ["Tools", `${SITE}/tools`, null],
-      ["Get started", `${SITE}/get-started`, "page"],
+      ["Get started", `${SITE}/get-started`, null],
       ["Docs", "https://docs.hoi4factory.app/", null],
       ["Tutorials", `${SITE}/tutorials`, null],
       ["Community", `${SITE}/community`, null],
