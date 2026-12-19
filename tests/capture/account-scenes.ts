@@ -149,7 +149,7 @@ export async function openAccount(page: Page, scene: AccountScene): Promise<void
   const entry = page.locator(".account-entry").first();
   await expect(entry, "the rail's Account entry").toBeVisible({ timeout: 15_000 });
   // Signed in, the rail names the account by its display name.
-  if (scene.kind !== "signed-out") await expect(entry).toHaveText(account.display_name, { timeout: 15_000 });
+  if (scene.kind !== "signed-out") await expect(entry).toHaveAccessibleName(account.display_name, { timeout: 15_000 });
   await entry.click();
   const dialog = page.getByRole("dialog", { name: "Account" });
   await expect(dialog).toBeVisible();
