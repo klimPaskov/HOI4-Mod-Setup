@@ -10,7 +10,7 @@ const dist = fileURLToPath(new URL("../dist-web/", import.meta.url));
 const problems = [];
 const freeAssistant = JSON.parse(readFileSync(new URL("../src/free-assistant.json", import.meta.url), "utf8"));
 const relayOrigin = freeAssistant.endpoint ? new URL(freeAssistant.endpoint).origin : null;
-const allowedHosts = new Set(["'self'", "https://api.github.com", "https://raw.githubusercontent.com", "https://api.anthropic.com", "https://api.openai.com", "https://generativelanguage.googleapis.com", "https://api.x.ai", "https://api.deepseek.com", "https://open.bigmodel.cn", "https://openrouter.ai", "http://127.0.0.1:*", "http://localhost:*", ...(relayOrigin ? [relayOrigin] : [])]);
+const allowedHosts = new Set(["'self'", "https://api.github.com", "https://raw.githubusercontent.com", "https://api.hoi4factory.app", "https://api.anthropic.com", "https://api.openai.com", "https://generativelanguage.googleapis.com", "https://api.x.ai", "https://api.deepseek.com", "https://open.bigmodel.cn", "https://openrouter.ai", "http://127.0.0.1:*", "http://localhost:*", ...(relayOrigin ? [relayOrigin] : [])]);
 
 // The setup page and the OpenRouter sign-in callback page.
 for (const page of ["index.html", "openrouter-callback.html"]) {

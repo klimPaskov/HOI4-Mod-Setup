@@ -337,7 +337,7 @@ core in a browser tab and never mutates a project in place.
   environments) are never read.
 - The built page has a Content Security Policy with `default-src 'none'`,
   `script-src 'self' 'wasm-unsafe-eval'`, no inline script, and a
-  `connect-src` limited to the GitHub API, `raw.githubusercontent.com`, and
+  `connect-src` limited to the GitHub API, `raw.githubusercontent.com`, the HOI4 account service (`api.hoi4factory.app`), and
   the reviewed assistant hosts. Every bundled script and stylesheet carries
   SRI, and `build-info.json` publishes each deployed file's SHA-256.
 - Source files are downloaded only at an exact commit and accepted only after

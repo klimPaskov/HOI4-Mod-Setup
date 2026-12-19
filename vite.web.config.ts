@@ -10,6 +10,8 @@ const freeAssistant = JSON.parse(readFileSync(new URL("./src/free-assistant.json
 export const WEB_CONNECT_SOURCES = [
   "https://api.github.com",
   "https://raw.githubusercontent.com",
+  // The HOI4 account service (sign-in and sync, D-403), the build-time default of the account client.
+  "https://api.hoi4factory.app",
   // Setup-assistant routes; only the one the user chooses is contacted, with
   // the API key they entered.
   "https://api.anthropic.com",
