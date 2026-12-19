@@ -216,7 +216,16 @@ fn cleanup_login_markers(provider: &str, id: Uuid) {
         let Ok(_state) = HomeAccess::acquire(&root, "state.lock") else {
             return;
         };
-        for suffix in ["done", "cancel"] {
+        // Keep the helper's last report in memory, so the card can still show
+        // why an attempt ended after its files are gone.
+        if remembered_progress(provider, id).is_none_or(|progress| {
+            !matches!(progress.phase, LoginPhase::Completed | LoginPhase::Failed)
+        }) {
+            if let Some(progress) = read_progress_file(&root, id) {
+                remember_progress(provider, id, &progress);
+            }
+        }
+        for suffix in ["done", "cancel", PROGRESS_SUFFIX] {
             let path = root.join(format!("login-{id}.{suffix}"));
             if !path_has_link_component(&path) {
                 let _ = fs::remove_file(path);
@@ -2222,7 +2231,21 @@ pub fn wait_login(provider: &str, attempt_id: &str) -> Result<AiAccountStatus, A
 
 fn start_console(provider: &str, id: Uuid, logout: bool) -> Result<AiAccountStatus, AppError> {
     let executable = std::env::current_exe()?;
-    if path_has_link_component(&executable) {
+    spawn_console(provider, id, logout, &executable, |_| {})
+}
+
+/// The command that starts the app's own sign-in helper. On Windows the
+/// helper is the GUI-subsystem app executable, so it starts with no console
+/// and allocates a visible one itself. It must not get `CREATE_NO_WINDOW`:
+/// that flag is meant for console programs, and a helper started with it got a
+/// console window that was never shown, so Sign in seemed to do nothing.
+fn console_command(
+    executable: &Path,
+    provider: &str,
+    id: Uuid,
+    logout: bool,
+) -> Result<Command, AppError> {
+    if path_has_link_component(executable) {
         return Err(AppError::PathSecurity(
             "account console executable contains a link".into(),
         ));
@@ -2234,7 +2257,7 @@ fn start_console(provider: &str, id: Uuid, logout: bool) -> Result<AiAccountStat
         if logout { "logout" } else { "login" }.to_owned(),
     ];
     #[cfg(windows)]
-    let mut command = Command::new(&executable);
+    let mut command = Command::new(executable);
     #[cfg(target_os = "linux")]
     let mut command = {
         let terminal = PathBuf::from("/usr/bin/gnome-terminal");
@@ -2244,7 +2267,7 @@ fn start_console(provider: &str, id: Uuid, logout: bool) -> Result<AiAccountStat
             )
         })?;
         let mut command = Command::new(terminal);
-        command.args(["--wait", "--"]).arg(&executable);
+        command.args(["--wait", "--"]).arg(executable);
         command
     };
     #[cfg(not(any(windows, target_os = "linux")))]
@@ -2264,7 +2287,10 @@ fn start_console(provider: &str, id: Uuid, logout: bool) -> Result<AiAccountStat
             "PATH",
             "SystemRoot",
             "SYSTEMROOT",
+            "windir",
             "SystemDrive",
+            "ComSpec",
+            "PATHEXT",
             "TEMP",
             "TMP",
             "TMPDIR",
@@ -2287,44 +2313,61 @@ fn start_console(provider: &str, id: Uuid, logout: bool) -> Result<AiAccountStat
         }
         // The helper clears its child environment; retain app-data routing so
         // both processes resolve the same private state without passing paths.
-        crate::process::configure_child_no_console_window(&mut command);
         #[cfg(target_os = "linux")]
         command.env("PATH", "/usr/bin:/bin");
-        let root = provider_root(provider)?;
-        let _state = HomeAccess::acquire(&root, "state.lock")?;
-        let mut logins = LOGINS
-            .get_or_init(Default::default)
-            .lock()
-            .map_err(|_| AppError::Process("account login state is unavailable".into()))?;
-        let login = logins
-            .get_mut(provider)
-            .filter(|login| login.id == id && !login.cancelled)
-            .ok_or_else(|| AppError::Credential("provider connection was cancelled".into()))?;
-        check_persisted_attempt(&root, id)?;
-        let process = command.spawn().map_err(|_| {
-            AppError::Process("the account sign-in terminal could not be opened".into())
-        })?;
-        login.process = Some(process);
-        let mut pending = status(
-            provider,
-            default_model(provider),
-            true,
-            false,
-            Some(if logout {
-                "Enter /logout in the Gemini terminal, close it, then choose Check again.".into()
-            } else {
-                "Complete sign-in in the provider terminal, close it, then choose Check again."
-                    .into()
-            }),
-        );
-        pending.auth_mode = if logout {
-            "provider_logout_pending"
-        } else {
-            "provider_login_pending"
-        }
-        .into();
-        Ok(pending)
+        Ok(command)
     }
+}
+
+fn spawn_console(
+    provider: &str,
+    id: Uuid,
+    logout: bool,
+    executable: &Path,
+    adjust: impl FnOnce(&mut Command),
+) -> Result<AiAccountStatus, AppError> {
+    let mut command = console_command(executable, provider, id, logout)?;
+    adjust(&mut command);
+    let root = provider_root(provider)?;
+    let _state = HomeAccess::acquire(&root, "state.lock")?;
+    let mut logins = LOGINS
+        .get_or_init(Default::default)
+        .lock()
+        .map_err(|_| AppError::Process("account login state is unavailable".into()))?;
+    let login = logins
+        .get_mut(provider)
+        .filter(|login| login.id == id && !login.cancelled)
+        .ok_or_else(|| AppError::Credential("provider connection was cancelled".into()))?;
+    check_persisted_attempt(&root, id)?;
+    // A stale report of an earlier helper with this ID must not be read as
+    // this one's progress.
+    let _ = fs::remove_file(progress_path(&root, id));
+    let process = command.spawn().map_err(|error| {
+        crate::paths::record_diagnostic(
+            "provider-account-console",
+            &format!("the sign-in helper could not start: {error}"),
+        );
+        AppError::Process("the account sign-in window could not be opened".into())
+    })?;
+    login.process = Some(process);
+    let mut pending = status(
+        provider,
+        default_model(provider),
+        true,
+        false,
+        Some(if logout {
+            "Enter /logout in the Gemini terminal, close it, then choose Check again.".into()
+        } else {
+            "Complete sign-in in the provider terminal, close it, then choose Check again.".into()
+        }),
+    );
+    pending.auth_mode = if logout {
+        "provider_logout_pending"
+    } else {
+        "provider_login_pending"
+    }
+    .into();
+    Ok(pending)
 }
 
 fn check_persisted_attempt(root: &Path, id: Uuid) -> Result<(), AppError> {
@@ -2363,12 +2406,25 @@ impl Drop for ConsoleHandles {
     }
 }
 
+/// What the helper found when it opened its console, before and after it
+/// asked Windows to show the window.
 #[cfg(windows)]
-fn open_interactive_console() -> Result<ConsoleHandles, AppError> {
+#[derive(Clone, Copy, Debug, Default)]
+struct ConsoleReport {
+    window: bool,
+    visible_before: bool,
+    visible_after: bool,
+}
+
+#[cfg(windows)]
+fn open_interactive_console() -> Result<(ConsoleHandles, ConsoleReport), AppError> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::Console::{
-        AllocConsole, FreeConsole, GetConsoleMode, GetConsoleWindow, GetStdHandle, SetStdHandle,
-        STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        AllocConsole, FreeConsole, GetConsoleMode, GetConsoleWindow, GetStdHandle,
+        SetConsoleTitleW, SetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IsWindowVisible, SetForegroundWindow, ShowWindow, SW_SHOWNORMAL,
     };
     // STARTF_USESTDHANDLES preserves the launcher's NUL handles across
     // AllocConsole. Reopen the console devices and replace all three handles.
@@ -2381,14 +2437,29 @@ fn open_interactive_console() -> Result<ConsoleHandles, AppError> {
     };
     unsafe {
         if GetConsoleWindow().is_null() {
-            // CREATE_NO_WINDOW can attach a windowless console. Detach it
-            // before allocating the interactive window requested by the user.
+            // A launch flag can attach a windowless console. Detach it before
+            // allocating the interactive window requested by the user.
             FreeConsole();
             if AllocConsole() == 0 {
                 return Err(AppError::Process(
                     "the provider console could not be created".into(),
                 ));
             }
+        }
+    }
+    let mut report = ConsoleReport::default();
+    unsafe {
+        let title: Vec<u16> = "HOI4 Mod Setup account sign-in\0".encode_utf16().collect();
+        SetConsoleTitleW(title.as_ptr());
+        let window = GetConsoleWindow();
+        report.window = !window.is_null();
+        if report.window {
+            report.visible_before = IsWindowVisible(window) != 0;
+            // Show the window even when the launch asked for a hidden one,
+            // and bring it in front of the app that the user just clicked.
+            ShowWindow(window, SW_SHOWNORMAL);
+            SetForegroundWindow(window);
+            report.visible_after = IsWindowVisible(window) != 0;
         }
     }
     let input = fs::OpenOptions::new()
@@ -2413,68 +2484,201 @@ fn open_interactive_console() -> Result<ConsoleHandles, AppError> {
             ));
         }
     }
-    Ok(ConsoleHandles {
-        _input: input,
-        _output: output,
-        previous,
-    })
+    Ok((
+        ConsoleHandles {
+            _input: input,
+            _output: output,
+            previous,
+        },
+        report,
+    ))
+}
+
+/// The rows of the helper's console screen as plain text, the newest last.
+/// The provider CLI draws into this console, so its sign-in link is read
+/// here without a pseudo terminal. The active buffer is reopened on every
+/// call because the CLI can switch to an alternate screen.
+#[cfg(windows)]
+fn read_console_rows(max_rows: usize) -> Option<Vec<String>> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Console::{
+        GetConsoleScreenBufferInfo, ReadConsoleOutputCharacterW, CONSOLE_SCREEN_BUFFER_INFO,
+        COORD,
+    };
+    let output = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("CONOUT$")
+        .ok()?;
+    let handle = output.as_raw_handle();
+    let mut info: CONSOLE_SCREEN_BUFFER_INFO = unsafe { std::mem::zeroed() };
+    if unsafe { GetConsoleScreenBufferInfo(handle, &mut info) } == 0 {
+        return None;
+    }
+    let width = usize::try_from(info.dwSize.X).ok().filter(|width| *width > 0)?;
+    let last = usize::try_from(info.dwCursorPosition.Y.max(info.srWindow.Bottom)).ok()?;
+    let first = (last + 1).saturating_sub(max_rows);
+    let count = (last + 1 - first) * width;
+    let mut buffer = vec![0_u16; count];
+    let mut read = 0_u32;
+    let origin = COORD {
+        X: 0,
+        Y: i16::try_from(first).ok()?,
+    };
+    if unsafe {
+        ReadConsoleOutputCharacterW(
+            handle,
+            buffer.as_mut_ptr(),
+            u32::try_from(count).ok()?,
+            origin,
+            &mut read,
+        )
+    } == 0
+    {
+        return None;
+    }
+    buffer.truncate(read as usize);
+    Some(
+        buffer
+            .chunks(width)
+            .map(|row| String::from_utf16_lossy(row).trim_end().to_owned())
+            .collect(),
+    )
+}
+
+/// Press Enter in the helper's console. Before the sign-in link exists the
+/// CLI shows only first-run questions whose default answers are the ones the
+/// user asked for by choosing Sign in: trust the empty private folder, sign
+/// in with Google, and open the sign-in page.
+#[cfg(windows)]
+fn press_console_enter() -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Console::{
+        WriteConsoleInputW, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT_RECORD, KEY_EVENT_RECORD_0,
+    };
+    let Ok(input) = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("CONIN$")
+    else {
+        return false;
+    };
+    let key = |down: bool| INPUT_RECORD {
+        // KEY_EVENT
+        EventType: 1,
+        Event: INPUT_RECORD_0 {
+            KeyEvent: KEY_EVENT_RECORD {
+                bKeyDown: i32::from(down),
+                wRepeatCount: 1,
+                wVirtualKeyCode: 0x0D,
+                wVirtualScanCode: 0x1C,
+                uChar: KEY_EVENT_RECORD_0 { UnicodeChar: 13 },
+                dwControlKeyState: 0,
+            },
+        },
+    };
+    let records = [key(true), key(false)];
+    let mut written = 0_u32;
+    unsafe { WriteConsoleInputW(input.as_raw_handle(), records.as_ptr(), 2, &mut written) != 0 }
 }
 
 /// A fixed self-executable helper gives the official interactive CLI a real
 /// terminal without constructing a shell command or relaying login secrets.
+/// Every failure is written to the attempt's progress file, which the app
+/// reads and shows on the account card, and to the diagnostics log: the
+/// helper's own standard streams go nowhere.
 pub fn run_cli_if_requested() -> Option<i32> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) != Some(CONSOLE_MARKER) {
         return None;
     }
-    let parsed = (|| -> Result<(), AppError> {
-        supported_host(std::env::consts::OS)?;
-        if args.len() != 5 {
-            return Err(AppError::InvalidInput(
-                "invalid account console request".into(),
-            ));
+    let mut report = None;
+    let result = run_console_helper(&args, &mut report);
+    if let Err(error) = &result {
+        let message = error.to_string();
+        crate::paths::record_diagnostic("provider-account-console", &message);
+        if let Some(report) = report.as_mut() {
+            report.fail(&message);
         }
-        let provider = &args[2];
-        provider_name(provider)?;
-        let id = Uuid::parse_str(&args[3])
-            .map_err(|_| AppError::InvalidInput("invalid account login ID".into()))?;
-        if !matches!(args[4].as_str(), "login" | "logout") {
-            return Err(AppError::InvalidInput(
-                "invalid account console action".into(),
-            ));
-        }
-        let root = provider_root(provider)?;
-        #[cfg(windows)]
-        let _console = open_interactive_console()?;
-        let deadline = Instant::now() + Duration::from_secs(3);
-        let _access = loop {
-            check_persisted_attempt(&root, id)?;
-            if let Ok(access) = HomeAccess::acquire(&root, "account.lock") {
-                break access;
-            }
-            if Instant::now() >= deadline {
-                return Err(AppError::Credential(
-                    "the previous account process is still stopping".into(),
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(25));
-        };
-        check_persisted_attempt(&root, id)?;
-        let result = run_interactive(provider, id, args[4] == "logout");
-        write_private(
-            &root.join(format!("login-{id}.done")),
-            if result.is_ok() {
-                b"completed"
-            } else {
-                b"failed"
-            },
-        )?;
-        result
-    })();
-    Some(if parsed.is_ok() { 0 } else { 1 })
+    }
+    Some(if result.is_ok() { 0 } else { 1 })
 }
 
-fn run_interactive(provider: &str, id: Uuid, logout: bool) -> Result<(), AppError> {
+fn run_console_helper(
+    args: &[String],
+    report: &mut Option<ProgressReport>,
+) -> Result<(), AppError> {
+    supported_host(std::env::consts::OS)?;
+    if args.len() != 5 {
+        return Err(AppError::InvalidInput(
+            "invalid account console request".into(),
+        ));
+    }
+    let provider = &args[2];
+    provider_name(provider)?;
+    let id = Uuid::parse_str(&args[3])
+        .map_err(|_| AppError::InvalidInput("invalid account login ID".into()))?;
+    if !matches!(args[4].as_str(), "login" | "logout") {
+        return Err(AppError::InvalidInput(
+            "invalid account console action".into(),
+        ));
+    }
+    let root = provider_root(provider)?;
+    let report = report.insert(ProgressReport::new(&root, id));
+    report.update(|_| {});
+    #[cfg(windows)]
+    let _console = {
+        let (console, found) = open_interactive_console()?;
+        crate::paths::record_diagnostic(
+            "provider-account-console",
+            &format!(
+                "console window allocated={} visible_before_show={} visible_after_show={}",
+                found.window, found.visible_before, found.visible_after
+            ),
+        );
+        report.update(|progress| {
+            progress.phase = progress.phase.max(LoginPhase::ConsoleOpen);
+            progress.console_window = Some(found.window);
+            progress.console_visible_before = Some(found.visible_before);
+            progress.console_visible = Some(found.visible_after);
+        });
+        console
+    };
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let _access = loop {
+        check_persisted_attempt(&root, id)?;
+        if let Ok(access) = HomeAccess::acquire(&root, "account.lock") {
+            break access;
+        }
+        if Instant::now() >= deadline {
+            return Err(AppError::Credential(
+                "the previous account process is still stopping".into(),
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    check_persisted_attempt(&root, id)?;
+    let result = run_interactive(provider, id, args[4] == "logout", report);
+    write_private(
+        &root.join(format!("login-{id}.done")),
+        if result.is_ok() {
+            b"completed"
+        } else {
+            b"failed"
+        },
+    )?;
+    if result.is_ok() {
+        report.update(|progress| progress.phase = LoginPhase::Completed);
+    }
+    result
+}
+
+fn run_interactive(
+    provider: &str,
+    id: Uuid,
+    logout: bool,
+    report: &mut ProgressReport,
+) -> Result<(), AppError> {
     let root = provider_root(provider)?;
     check_persisted_attempt(&root, id)?;
     let runtime = runtime(provider)?;
@@ -2532,16 +2736,24 @@ fn run_interactive(provider: &str, id: Uuid, logout: bool) -> Result<(), AppErro
             return Err(error);
         }
     };
+    report.update(|progress| progress.phase = progress.phase.max(LoginPhase::CliStarted));
     let started = Instant::now();
+    #[cfg(windows)]
+    let mut last_scan = started;
+    #[cfg(windows)]
+    let mut last_enter = started;
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut screen = ScreenFindings::default();
     loop {
         if let Some(code) = child.try_wait()? {
             runtime.tree.verify()?;
             return if code.success() {
                 Ok(())
             } else {
-                Err(AppError::Credential(
-                    "provider sign-in did not finish".into(),
-                ))
+                Err(AppError::Credential(with_last_output(
+                    format!("provider sign-in did not finish (exit code {:?})", code.code()),
+                    &screen,
+                )))
             };
         }
         if started.elapsed() > Duration::from_secs(600)
@@ -2553,8 +2765,391 @@ fn run_interactive(provider: &str, id: Uuid, logout: bool) -> Result<(), AppErro
                 "provider sign-in was cancelled or timed out".into(),
             ));
         }
+        #[cfg(windows)]
+        if last_scan.elapsed() >= Duration::from_millis(400) {
+            last_scan = Instant::now();
+            if let Some(rows) = read_console_rows(400) {
+                screen = screen_findings(provider, &rows);
+                report.update(|progress| progress.observe(&screen));
+            }
+            if !logout
+                && screen.url.is_none()
+                && !screen.signed_in
+                && last_enter.elapsed() >= Duration::from_secs(2)
+            {
+                last_enter = Instant::now();
+                press_console_enter();
+            }
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+fn with_last_output(message: String, screen: &ScreenFindings) -> String {
+    if screen.last_lines.is_empty() {
+        message
+    } else {
+        format!("{message}. Last output: {}", screen.last_lines.join(" | "))
+    }
+}
+
+const PROGRESS_SUFFIX: &str = "progress.json";
+const MAX_PROGRESS_BYTES: u64 = 16 * 1024;
+const MAX_PROGRESS_MESSAGE: usize = 400;
+const SIGN_IN_WINDOW_CLOSED: &str =
+    "The sign-in window closed before sign-in finished. Choose Try again.";
+
+/// How far one sign-in attempt has come, as the helper reports it. The order
+/// matters: a later phase never goes back to an earlier one.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginPhase {
+    #[default]
+    Starting,
+    ConsoleOpen,
+    CliStarted,
+    Link,
+    BrowserOpened,
+    SignedIn,
+    Completed,
+    Failed,
+}
+
+/// The progress of one sign-in attempt, shared by the helper and the app
+/// through a private file in the provider folder.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct LoginProgress {
+    pub phase: LoginPhase,
+    /// The provider's sign-in page, read from the CLI's own screen.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// The helper's last message: a failure, or why the browser did not open.
+    #[serde(default)]
+    pub message: Option<String>,
+    /// Whether this helper can read the CLI's screen (Windows). Without it the
+    /// card cannot expect a link and waits for the terminal instead.
+    #[serde(default)]
+    pub capture: bool,
+    #[serde(default)]
+    pub console_window: Option<bool>,
+    #[serde(default)]
+    pub console_visible_before: Option<bool>,
+    #[serde(default)]
+    pub console_visible: Option<bool>,
+    #[serde(default)]
+    pub updated: i64,
+}
+
+impl LoginProgress {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn observe(&mut self, screen: &ScreenFindings) {
+        if let Some(url) = &screen.url {
+            self.url = Some(url.clone());
+            self.phase = self.phase.max(LoginPhase::Link);
+        }
+        if screen.browser_opened {
+            self.phase = self.phase.max(LoginPhase::BrowserOpened);
+        }
+        if screen.browser_failed {
+            self.message = Some(
+                "The browser could not be opened. Open the sign-in link below instead.".into(),
+            );
+        }
+        if screen.signed_in {
+            self.phase = self.phase.max(LoginPhase::SignedIn);
+        }
+    }
+}
+
+fn progress_path(root: &Path, id: Uuid) -> PathBuf {
+    root.join(format!("login-{id}.{PROGRESS_SUFFIX}"))
+}
+
+/// The helper's side: write the progress file whenever it changes.
+struct ProgressReport {
+    path: PathBuf,
+    state: LoginProgress,
+    written: bool,
+}
+
+impl ProgressReport {
+    fn new(root: &Path, id: Uuid) -> Self {
+        Self {
+            path: progress_path(root, id),
+            state: LoginProgress {
+                capture: cfg!(windows),
+                ..LoginProgress::default()
+            },
+            written: false,
+        }
+    }
+
+    fn update(&mut self, change: impl FnOnce(&mut LoginProgress)) {
+        let before = self.state.clone();
+        change(&mut self.state);
+        if self.written && self.state == before {
+            return;
+        }
+        self.state.updated = chrono::Utc::now().timestamp();
+        self.written = true;
+        if let Ok(bytes) = serde_json::to_vec(&self.state) {
+            let _ = write_private(&self.path, &bytes);
+        }
+    }
+
+    fn fail(&mut self, message: &str) {
+        let message = message.to_owned();
+        self.update(|progress| {
+            progress.phase = LoginPhase::Failed;
+            progress.message = Some(message);
+        });
+    }
+}
+
+/// What the helper read on the CLI's screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ScreenFindings {
+    url: Option<String>,
+    browser_opened: bool,
+    browser_failed: bool,
+    signed_in: bool,
+    last_lines: Vec<String>,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn screen_findings(provider: &str, rows: &[String]) -> ScreenFindings {
+    let text = rows.join("\n");
+    ScreenFindings {
+        url: extract_sign_in_url(provider, rows),
+        // Gemini CLI prints this only after its browser opener started.
+        browser_opened: text.contains("Waiting for authentication"),
+        browser_failed: text.contains("Failed to open browser"),
+        signed_in: text.contains("Authentication succeeded"),
+        last_lines: rows
+            .iter()
+            .map(|row| row.trim())
+            .filter(|row| !row.is_empty() && !row.contains("https://"))
+            .filter(|row| row.chars().any(char::is_alphanumeric))
+            .rev()
+            .take(3)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|row| row.chars().take(160).collect())
+            .collect(),
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_url_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "-._~:/?#[]@!$&'()*+,;=%".contains(c)
+}
+
+/// The provider's sign-in link on the CLI's screen. The CLI wraps a long link
+/// over several rows, sometimes inside a box, so a link that runs to the end
+/// of its row continues on every following row that holds only link text.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn extract_sign_in_url(provider: &str, rows: &[String]) -> Option<String> {
+    let rows: Vec<String> = rows
+        .iter()
+        .map(|row| row.replace(['│', '║', '┃', '|'], " "))
+        .collect();
+    let mut found = None;
+    for (index, row) in rows.iter().enumerate() {
+        let mut search = 0;
+        while let Some(position) = row[search..].find("https://") {
+            let start = search + position;
+            let length = row[start..]
+                .find(|c: char| !is_url_char(c))
+                .unwrap_or(row.len() - start);
+            let mut url = row[start..start + length].to_owned();
+            if row[start + length..].trim().is_empty() {
+                for next in &rows[index + 1..] {
+                    let next = next.trim();
+                    if next.is_empty() || !next.chars().all(is_url_char) {
+                        break;
+                    }
+                    url.push_str(next);
+                }
+            }
+            if sign_in_url_allowed(provider, &url) {
+                found = Some(url);
+            }
+            search = start + length;
+        }
+    }
+    found
+}
+
+/// Only the provider's own sign-in host is shown or opened.
+fn sign_in_url_allowed(provider: &str, url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some()
+    {
+        return false;
+    }
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    if provider == GEMINI {
+        host == "accounts.google.com"
+    } else {
+        host == "x.ai" || host.ends_with(".x.ai")
+    }
+}
+
+/// Whether the helper process of an attempt is still there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HelperState {
+    /// Reserved or being prepared: the helper has not started yet.
+    Preparing,
+    Running,
+    Exited(Option<i32>),
+    /// The app no longer tracks the attempt.
+    Gone,
+}
+
+/// The app's view of an attempt, from the helper's report and the helper
+/// process itself. A helper that ends without a final report has failed, so
+/// the card never waits on a helper that is gone.
+fn settle_progress(found: Option<LoginProgress>, helper: HelperState) -> LoginProgress {
+    let terminal = |progress: &LoginProgress| {
+        matches!(progress.phase, LoginPhase::Completed | LoginPhase::Failed)
+    };
+    match (found, helper) {
+        (Some(progress), _) if terminal(&progress) => progress,
+        (Some(progress), HelperState::Preparing | HelperState::Running) => progress,
+        (None, HelperState::Preparing | HelperState::Running) => LoginProgress {
+            capture: cfg!(windows),
+            ..LoginProgress::default()
+        },
+        (Some(mut progress), HelperState::Exited(_) | HelperState::Gone)
+            if progress.phase == LoginPhase::SignedIn =>
+        {
+            progress.phase = LoginPhase::Completed;
+            progress
+        }
+        (Some(mut progress), HelperState::Exited(_) | HelperState::Gone) => {
+            progress.phase = LoginPhase::Failed;
+            progress.message = Some(match progress.message.take() {
+                Some(message) => format!("{SIGN_IN_WINDOW_CLOSED} {message}"),
+                None => SIGN_IN_WINDOW_CLOSED.into(),
+            });
+            progress
+        }
+        (None, HelperState::Exited(code)) => LoginProgress {
+            phase: LoginPhase::Failed,
+            message: Some(format!(
+                "The sign-in helper stopped before it reported anything (exit code {}). Choose Try again.",
+                code.map_or_else(|| "unknown".into(), |code| code.to_string())
+            )),
+            ..LoginProgress::default()
+        },
+        (None, HelperState::Gone) => LoginProgress {
+            phase: LoginPhase::Failed,
+            message: Some("This sign-in attempt is no longer running. Choose Try again.".into()),
+            ..LoginProgress::default()
+        },
+    }
+}
+
+/// Bound and redact what the card shows, and drop any link that is not the
+/// provider's own sign-in page.
+fn sanitize_progress(provider: &str, mut progress: LoginProgress) -> LoginProgress {
+    progress.url = progress
+        .url
+        .filter(|url| url.len() <= 4096 && sign_in_url_allowed(provider, url));
+    progress.message = progress.message.map(|message| {
+        let message = crate::security::redact_secrets(&message.replace(['\r', '\n'], " "), &[]);
+        if message.chars().count() > MAX_PROGRESS_MESSAGE {
+            let mut short: String = message.chars().take(MAX_PROGRESS_MESSAGE).collect();
+            short.push('…');
+            short
+        } else {
+            message
+        }
+    });
+    progress
+}
+
+static LAST_PROGRESS: OnceLock<Mutex<BTreeMap<String, (Uuid, LoginProgress)>>> = OnceLock::new();
+
+fn read_progress_file(root: &Path, id: Uuid) -> Option<LoginProgress> {
+    let path = progress_path(root, id);
+    if !path.exists() {
+        return None;
+    }
+    bounded_file(&path, MAX_PROGRESS_BYTES)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+
+fn remember_progress(provider: &str, id: Uuid, progress: &LoginProgress) -> Option<LoginProgress> {
+    LAST_PROGRESS
+        .get_or_init(Default::default)
+        .lock()
+        .ok()
+        .and_then(|mut last| last.insert(provider.to_owned(), (id, progress.clone())))
+        .and_then(|(previous_id, previous)| (previous_id == id).then_some(previous))
+}
+
+fn remembered_progress(provider: &str, id: Uuid) -> Option<LoginProgress> {
+    LAST_PROGRESS
+        .get_or_init(Default::default)
+        .lock()
+        .ok()
+        .and_then(|last| last.get(provider).cloned())
+        .and_then(|(found, progress)| (found == id).then_some(progress))
+}
+
+/// The progress of a sign-in attempt for the account card.
+pub fn login_progress(provider: &str, attempt_id: &str) -> Result<LoginProgress, AppError> {
+    supported_host(std::env::consts::OS)?;
+    provider_name(provider)?;
+    let id = Uuid::parse_str(attempt_id)
+        .map_err(|_| AppError::InvalidInput("invalid account attempt ID".into()))?;
+    let root = provider_root(provider)?;
+    let helper = {
+        let mut logins = LOGINS
+            .get_or_init(Default::default)
+            .lock()
+            .map_err(|_| AppError::Process("account login state is unavailable".into()))?;
+        match logins.get_mut(provider).filter(|login| login.id == id) {
+            None => HelperState::Gone,
+            Some(login) => match login.process.as_mut() {
+                None => HelperState::Preparing,
+                Some(process) => match process.try_wait() {
+                    Ok(Some(status)) => HelperState::Exited(status.code()),
+                    Ok(None) => HelperState::Running,
+                    Err(_) => HelperState::Exited(None),
+                },
+            },
+        }
+    };
+    // Read the file after the process state, so a helper that wrote its
+    // final report and then exited is never taken for one that said nothing.
+    let found = read_progress_file(&root, id).or_else(|| remembered_progress(provider, id));
+    let progress = sanitize_progress(provider, settle_progress(found, helper));
+    let previous = remember_progress(provider, id, &progress);
+    if progress.phase == LoginPhase::Failed
+        && previous.is_none_or(|previous| previous.phase != LoginPhase::Failed)
+    {
+        crate::paths::record_diagnostic(
+            "provider-account-login",
+            progress.message.as_deref().unwrap_or("sign-in failed"),
+        );
+    }
+    Ok(progress)
+}
+
+/// The sign-in link of an attempt, for the card's Open link button. The link
+/// comes from the helper's report, never from the renderer.
+pub fn login_link(provider: &str, attempt_id: &str) -> Result<String, AppError> {
+    login_progress(provider, attempt_id)?
+        .url
+        .ok_or_else(|| AppError::Credential("no sign-in link is available yet".into()))
 }
 
 #[cfg(test)]
@@ -2861,7 +3456,7 @@ mod tests {
             return;
         };
         fs::write(&marker, b"helper entered").unwrap();
-        let _console = open_interactive_console().unwrap_or_else(|error| {
+        let (_console, _) = open_interactive_console().unwrap_or_else(|error| {
             fs::write(&marker, format!("console setup failed: {error}")).unwrap();
             panic!("console setup failed");
         });
@@ -3641,7 +4236,7 @@ mod real_sign_in_probe {
         let login = std::thread::spawn(move || {
             let root = provider_root(&name)?;
             let _access = HomeAccess::acquire(&root, "account.lock")?;
-            run_interactive(&name, id, false)
+            run_interactive(&name, id, false, &mut ProgressReport::new(&root, id))
         });
         let deadline = Instant::now() + Duration::from_secs(300);
         let mut urls: Vec<String>;
