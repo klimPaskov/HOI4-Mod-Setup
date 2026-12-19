@@ -40,8 +40,8 @@ export const accountScenes: AccountScene[] = [
 
 const SERVER = "https://api.hoi4factory.app";
 const account = { id: "acc-1", email: "modder@example.com", email_verified: true, display_name: "Modder", created_at: "2026-11-02T10:00:00Z" };
-const remote = { id: "atlantis_rising", name: "Atlantis Rising", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["agent_tools", "kit"] }, preferences: {}, version: 3, updated_at: "2026-12-18T09:12:00Z" };
-const local = { id: "atlantis_rising", name: "Atlantis Rising (laptop)", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["agent_tools"] }, preferences: {} };
+const remote = { id: "atlantis_rising", name: "Atlantis Rising", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["mcp.hoi4_agent_tools", "wiki.snapshot", "core.agents", "core.skills", "runtime.agent_sync"] }, preferences: {}, version: 3, updated_at: "2026-12-18T09:12:00Z" };
+const local = { id: "atlantis_rising", name: "Atlantis Rising (laptop)", mod_folder: "atlantis_rising", git_remote: null, config: { selectedComponents: ["mcp.hoi4_agent_tools"] }, preferences: {} };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, PUT, DELETE" };
 
 function snapshot(kind: AccountKind) {

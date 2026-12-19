@@ -1,3 +1,4 @@
+import { copyName } from "../../accounts/copyName";
 // Every word the account screens show. Plain text a beginner understands.
 // Setup has no translation system, so this file is the one place to change them.
 
@@ -101,12 +102,12 @@ export const ACCOUNT_COPY = {
     review: "Review",
     conflictsTitle: "Changed on two devices",
     conflictsSupporting: "Both versions are kept until you choose. Nothing is overwritten.",
-    keepMine: "Keep this device's settings",
+    keepMine: "Keep this device's",
     keepMineHint: "Your other devices get this device's version.",
-    keepTheirs: "Use the settings from your other device",
+    keepTheirs: "Use the other device's",
     keepTheirsHint: "This device takes the version saved from your other device.",
     keepBoth: "Keep both",
-    keepBothHint: (name: string) => `The other device's version stays, and this device's version becomes a second project named "${name} (this device)".`,
+    keepBothHint: (name: string) => `The other device's version stays, and this device's version becomes a second project named "${copyName(name)}".`,
     thisDevice: "This device",
     otherDevice: (when: string) => when ? `Other device, changed ${when}` : "Other device",
     fieldName: "Name",
@@ -115,6 +116,9 @@ export const ACCOUNT_COPY = {
     fieldChoices: "Setup choices",
     noRemote: "None",
     choicesDiffer: "Different",
+    noComponents: "None",
+    componentCount: (count: number) => `${count} components`,
+    showList: "Show list",
     back: "Back to your account",
     preferencesName: "Your settings",
     projectLine: (name: string) => name || "Unnamed project",

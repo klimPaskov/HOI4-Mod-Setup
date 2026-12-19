@@ -8,6 +8,7 @@
 // Pure logic: the client, the saved snapshot and the clock are injected.
 
 import type { ApiError, PreferencesRecord, ProjectDraft, SyncProject } from "./client";
+import { copyName } from "./copyName";
 
 export interface SyncClientLike {
   listProjects(): Promise<Result<SyncProject[]>>;
@@ -357,7 +358,7 @@ export class SyncEngine {
         this.snapshot.projects[id] = { draft: draftOf(conflict.remote), baseVersion: conflict.remote.version, dirty: false, deleted: false };
         if (choice === "both") {
           const copyId = this.newId();
-          this.snapshot.projects[copyId] = { draft: { ...conflict.local, id: copyId, name: `${conflict.local.name} (this device)`.slice(0, 200) }, baseVersion: 0, dirty: true, deleted: false };
+          this.snapshot.projects[copyId] = { draft: { ...conflict.local, id: copyId, name: copyName(conflict.local.name) }, baseVersion: 0, dirty: true, deleted: false };
         }
       }
       await this.persist();

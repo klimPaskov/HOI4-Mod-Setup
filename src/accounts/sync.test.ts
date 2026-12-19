@@ -143,7 +143,7 @@ describe("sync engine", () => {
     const c = await make();
     await c.engine.resolve("p1", "both");
     expect(c.server.projects.get("p1")?.name).toBe("theirs");
-    expect(c.server.projects.get("copy-1")?.name).toBe("mine v2 (this device)");
+    expect(c.server.projects.get("copy-1")?.name).toBe("mine v2, copy from this device");
     expect(c.engine.projects()).toHaveLength(2);
   });
 

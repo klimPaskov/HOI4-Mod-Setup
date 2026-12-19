@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { ProjectDraft, SyncProject } from "../../accounts/client";
+import { componentName } from "../../accounts/componentNames";
 import { useAccountServices, useSyncStatus } from "./AccountsContext";
 import { ACCOUNT_COPY } from "./copy";
 import "./accounts.css";
@@ -11,18 +12,40 @@ function when(iso: string | undefined): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
-/** The fields that differ between the two versions, in words a person reads. */
-function differences(local: ProjectDraft, remote: SyncProject): Array<{ label: string; mine: string; theirs: string }> {
+type Row = { label: string; mine: ReactNode; theirs: ReactNode };
+
+/** A few names read inline. A long list shows its count and opens on request. */
+function ComponentList({ ids }: { ids: string[] }) {
   const copy = ACCOUNT_COPY.sync;
-  const rows: Array<{ label: string; mine: string; theirs: string }> = [];
+  const names = ids.map(componentName);
+  if (names.length === 0) return <>{copy.noComponents}</>;
+  if (names.length <= 3) return <>{names.join(", ")}</>;
+  return <details className="sync-list">
+    <summary>{copy.componentCount(names.length)} <span className="sync-list-show">{copy.showList}</span></summary>
+    <ul>{names.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul>
+  </details>;
+}
+
+/** The fields that differ between the two versions, in words a person reads. */
+function differences(local: ProjectDraft, remote: SyncProject): Row[] {
+  const copy = ACCOUNT_COPY.sync;
+  const rows: Row[] = [];
   if (local.name !== remote.name) rows.push({ label: copy.fieldName, mine: local.name, theirs: remote.name });
   if (local.mod_folder !== remote.mod_folder) rows.push({ label: copy.fieldFolder, mine: local.mod_folder, theirs: remote.mod_folder });
   if ((local.git_remote ?? "") !== (remote.git_remote ?? "")) rows.push({ label: copy.fieldRemote, mine: local.git_remote || copy.noRemote, theirs: remote.git_remote || copy.noRemote });
   if (JSON.stringify(local.config) !== JSON.stringify(remote.config)) {
-    const list = (config: Record<string, unknown>) => Array.isArray(config.selectedComponents) ? (config.selectedComponents as unknown[]).join(", ") : copy.choicesDiffer;
+    const list = (config: Record<string, unknown>): ReactNode => Array.isArray(config.selectedComponents) ? <ComponentList ids={(config.selectedComponents as unknown[]).map(String)} /> : copy.choicesDiffer;
     rows.push({ label: copy.fieldChoices, mine: list(local.config), theirs: list(remote.config) });
   }
   return rows;
+}
+
+/** One version of the project as a card, so two versions sit side by side or stack on a narrow screen. */
+function VersionCard({ title, rows, side }: { title: string; rows: Row[]; side: "mine" | "theirs" }) {
+  return <section className="sync-version" aria-label={title}>
+    <h3 className="sync-version-title">{title}</h3>
+    <dl>{rows.map((row) => <div key={row.label} className="sync-field"><dt>{row.label}</dt><dd>{row[side]}</dd></div>)}</dl>
+  </section>;
 }
 
 function Choice({ label, hint, onChoose }: { label: string; hint: string; onChoose: () => void }) {
@@ -49,10 +72,10 @@ export function SyncConflicts({ footer }: { footer?: ReactNode } = {}) {
       const rows = differences(item.local, item.remote);
       return <section key={item.id} className="panel form-panel sync-conflict" aria-label={copy.projectLine(item.local.name)}>
         <h2 className="panel-title">{copy.projectLine(item.remote.name || item.local.name)}</h2>
-        {rows.length > 0 && <table className="sync-diff">
-          <thead><tr><th scope="col"><span className="visually-hidden">Setting</span></th><th scope="col">{copy.thisDevice}</th><th scope="col">{copy.otherDevice(when(item.remote.updated_at))}</th></tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.mine}</td><td>{row.theirs}</td></tr>)}</tbody>
-        </table>}
+        {rows.length > 0 && <div className="sync-versions">
+          <VersionCard title={copy.thisDevice} rows={rows} side="mine" />
+          <VersionCard title={copy.otherDevice(when(item.remote.updated_at))} rows={rows} side="theirs" />
+        </div>}
         <div className="sync-choices">
           <Choice label={copy.keepMine} hint={copy.keepMineHint} onChoose={() => void sync.resolve(item.id, "mine")} />
           <Choice label={copy.keepTheirs} hint={copy.keepTheirsHint} onChoose={() => void sync.resolve(item.id, "theirs")} />

@@ -52,21 +52,14 @@
 .account-screen .sync-status-line { margin-top: calc(-1 * var(--space-2, 8px)); }
 /* Changed on two devices: what differs, then one line under each choice. */
 .sync-conflict { display: grid; gap: var(--space-3, 12px); }
-.sync-diff { width: 100%; border-collapse: collapse; font-size: var(--text-body, 14px); }
-.sync-diff th, .sync-diff td { padding: var(--space-2, 8px); border-bottom: 1px solid var(--line, #26344a); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.sync-diff thead th { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 600; }
-.sync-diff tbody th { color: var(--muted-strong, #aab5c7); font-weight: 600; }
 .sync-choices { display: grid; gap: var(--space-3, 12px); }
-.sync-choice { display: grid; grid-template-columns: minmax(220px, max-content) 1fr; align-items: center; gap: var(--space-3, 12px); }
-.sync-choice-hint { color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); }
+.sync-choice { display: grid; grid-template-columns: 240px 1fr; align-items: start; gap: var(--space-3, 12px); }
+.sync-choice-hint { padding-top: 10px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.45; overflow-wrap: break-word; }
 @media (max-width: 560px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } }
 .account-screen > p { margin: 0; }
 .account-screen > h1 + p { margin-top: calc(-1 * var(--space-2, 8px)); }
-.sync-diff { table-layout: fixed; }
-.sync-diff th:first-child { width: 120px; }
-.sync-choice { grid-template-columns: 280px 1fr; }
-.sync-choice > .button { width: 100%; }
-@media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } }
+.sync-choice > .button { width: 100%; min-height: 40px; white-space: nowrap; }
+@media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } .sync-choice-hint { padding-top: 0; } }
 .account-advanced summary { padding: 0; }
 .account-dialog-close { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 9px; color: var(--text, #e8edf6); background: transparent; cursor: pointer; }
 .account-dialog-close:hover { background: rgba(255, 255, 255, .06); }
@@ -76,3 +69,18 @@
   .account-dialog { width: 100%; max-height: none; height: 100%; border: 0; border-radius: 0; padding: var(--space-3, 12px) var(--space-4, 16px) 0; }
   .account-dialog::after { margin: 0 calc(-1 * var(--space-4, 16px)); }
 }
+
+/* Sync conflicts: the two versions as cards, side by side when wide and stacked when narrow. Words never break mid-word. */
+.sync-versions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3, 12px); }
+.sync-version { grid-row: span 2; display: grid; grid-template-rows: subgrid; align-content: start; gap: 0; min-width: 0; padding: var(--space-3, 12px); border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.sync-version-title { margin: 0 0 var(--space-2, 8px); color: var(--text, #e8edf6); font-size: var(--text-body, 14px); font-weight: 700; }
+.sync-version dl { display: grid; gap: var(--space-2, 8px); margin: 0; }
+.sync-field { display: grid; gap: 2px; min-width: 0; }
+.sync-field dt { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 600; }
+.sync-field dd { margin: 0; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.4; overflow-wrap: break-word; word-break: normal; }
+.sync-list summary { cursor: pointer; }
+.sync-list summary:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; border-radius: 4px; }
+.sync-list-show { color: var(--link, #a9bdff); text-decoration: underline; }
+.sync-list ul { margin: var(--space-1, 4px) 0 0; padding-left: 18px; }
+.account-dialog .account-screen.wide { padding-bottom: var(--space-5, 24px); }
+@media (max-width: 640px) { .sync-versions { grid-template-columns: 1fr; } .sync-version { grid-row: auto; display: block; } }
