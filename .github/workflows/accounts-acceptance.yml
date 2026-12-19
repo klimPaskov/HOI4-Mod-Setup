@@ -6,9 +6,8 @@ name: Accounts acceptance
 # PostgreSQL and a real Mailpit. Signed-out use is checked first in each run, and on desktop the whole signed-out install
 # flow (full acceptance "git-new") runs again on the same build.
 #
-# The server binary comes from the hoi4-factory release setup-accounts-v0.1.0 (checked against its .sha256). Until that
-# release exists, start the workflow by hand with `server_run_id` set to a run of the hoi4-factory "Accounts tests"
-# workflow: its artifacts are then downloaded across repositories, which the workflow's own GITHUB_TOKEN cannot do, so
+# The server binary comes from the hoi4-factory release setup-accounts-v0.1.0 (checked against its .sha256). As a fallback,
+# start the workflow by hand with `server_run_id` set to a run of the hoi4-factory "Accounts tests" workflow: its artifacts are then downloaded across repositories, which the workflow's own GITHUB_TOKEN cannot do, so
 # add a repository secret ACCOUNTS_SERVER_TOKEN (a token that may read Actions of klimPaskov/hoi4-factory) first.
 #
 # Windows desktop runs one profile: Windows keeps the account sign-in in the per-user Credential Manager, so a second app

@@ -18,5 +18,10 @@ export async function createAccountServices(options: { sessionStore?: SessionSto
     isSignedIn: () => controller.state.status === "signed-in",
     onUnauthenticated: () => { void controller.forget(); },
   });
+  // The accounts acceptance (scripts/run_accounts_acceptance.mjs) makes and reads a project through the sync engine, as the
+  // wizard does. Only a build made for it sets the flag.
+  if ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_HOI4_ACCOUNTS_ACCEPTANCE === "1") {
+    (globalThis as unknown as { __hoi4Accounts?: unknown }).__hoi4Accounts = { controller, sync };
+  }
   return { controller, sync };
 }

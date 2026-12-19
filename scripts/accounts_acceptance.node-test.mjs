@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { expectedSha256, newestMessageTo, resetTokenFromMail, serverEnvironment, uniqueEmail } from "./accounts_acceptance_support.mjs";
+import { expectedSha256, linkFromMail, newestMessageTo, resetTokenFromMail, serverEnvironment, uniqueEmail } from "./accounts_acceptance_support.mjs";
 
 test("an address is unique per run and safe to type", () => {
   const first = uniqueEmail("web", "linux", "123", "aa");
@@ -19,9 +19,12 @@ test("the newest mail to the address is chosen, whatever its case", () => {
   assert.equal(newestMessageTo({}, "me@example.com"), undefined);
 });
 
-test("the reset token is read from the link and decoded", () => {
-  assert.equal(resetTokenFromMail("Open https://app.example/reset-password?token=abc_DEF-123 to continue"), "abc_DEF-123");
-  assert.equal(resetTokenFromMail("x reset-password?token=a%2Bb%3D&next=1"), "a+b=");
+test("the reset and verify links are read from the mail and decoded", () => {
+  const reset = linkFromMail("Open http://127.0.0.1:4173/setup/?reset_token=abc_DEF-123 to continue", "reset_token");
+  assert.deepEqual(reset, { url: "http://127.0.0.1:4173/setup/?reset_token=abc_DEF-123", token: "abc_DEF-123" });
+  assert.equal(resetTokenFromMail("x http://h/p?reset_token=a%2Bb%3D&next=1"), "a+b=");
+  assert.equal(linkFromMail("http://h/p?verify_token=v1", "reset_token"), undefined);
+  assert.equal(linkFromMail("http://h/p?verify_token=v1", "verify_token").token, "v1");
   assert.equal(resetTokenFromMail("no link here"), undefined);
 });
 
@@ -33,9 +36,12 @@ test("a hash is read from a .sha256 line or a digest", () => {
 });
 
 test("the server environment carries the settings the inputs name", () => {
-  const env = serverEnvironment({ listen: "127.0.0.1:8787", databaseUrl: "postgres://u@127.0.0.1/d", smtpPort: 1025, origins: ["http://127.0.0.1:4173", "tauri://localhost"] });
+  const env = serverEnvironment({ listen: "127.0.0.1:8787", databaseUrl: "postgres://u@127.0.0.1/d", smtpPort: 1025, origins: ["http://127.0.0.1:4173", "tauri://localhost"], webLinkBase: "http://127.0.0.1:4173/app/" });
   assert.equal(env.FACTORY_ENV, "development");
   assert.equal(env.FACTORY_SMTP_URL, "smtp://127.0.0.1:1025");
   assert.equal(env.FACTORY_ALLOWED_ORIGINS, "http://127.0.0.1:4173,tauri://localhost");
+  assert.equal(env.FACTORY_RESET_LINK, "http://127.0.0.1:4173/app/?reset_token={token}");
+  assert.equal(env.FACTORY_VERIFY_LINK, "http://127.0.0.1:4173/app/?verify_token={token}");
   assert.equal(env.FACTORY_SIGNUP_ALLOWLIST, undefined);
+  assert.equal(env.FACTORY_SKIP_MIGRATIONS, undefined);
 });

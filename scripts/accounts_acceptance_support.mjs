@@ -21,11 +21,18 @@ export function newestMessageTo(list, address) {
   return messages[0];
 }
 
-/** The reset token in a mail's text, taken from the link after reset-password?token= . */
-export function resetTokenFromMail(text) {
-  const match = /reset-password\?token=([^\s"'<>&]+)/.exec(String(text ?? ""));
+/** The link in a mail's text that carries a query parameter (reset_token or verify_token), and the decoded token. */
+export function linkFromMail(text, param) {
+  const match = new RegExp(`(https?://[^\\s"'<>]*[?&]${param}=([^\\s"'<>&]+))`).exec(String(text ?? ""));
   if (!match) return undefined;
-  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+  let token = match[2];
+  try { token = decodeURIComponent(token); } catch { /* keep it as written */ }
+  return { url: match[1], token };
+}
+
+/** The reset token in a mail's text. */
+export function resetTokenFromMail(text) {
+  return linkFromMail(text, "reset_token")?.token;
 }
 
 /** The expected hash from a `<hash>  <name>` line or a bare hash, as a .sha256 file or a release digest holds it. */
@@ -39,7 +46,7 @@ export function sha256(bytes) {
 }
 
 /** The account server's environment, exactly as the accounts-1 inputs list it. */
-export function serverEnvironment({ listen, databaseUrl, smtpPort, origins, base = {} }) {
+export function serverEnvironment({ listen, databaseUrl, smtpPort, origins, webLinkBase, base = {} }) {
   return {
     ...base,
     FACTORY_ENV: "development",
@@ -47,5 +54,8 @@ export function serverEnvironment({ listen, databaseUrl, smtpPort, origins, base
     DATABASE_URL: databaseUrl,
     FACTORY_SMTP_URL: `smtp://127.0.0.1:${smtpPort}`,
     FACTORY_ALLOWED_ORIGINS: origins.join(","),
+    // The mails carry a link the web edition opens; the desktop run pastes the token.
+    FACTORY_RESET_LINK: `${webLinkBase}?reset_token={token}`,
+    FACTORY_VERIFY_LINK: `${webLinkBase}?verify_token={token}`,
   };
 }
