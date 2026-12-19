@@ -17,6 +17,8 @@ export const COMMUNITY_LINKS = links as {
   pythonDownload: string;
   nodeDownload: string;
   gitDownload: string;
+  /** The desktop app download page, linked from the web edition. */
+  desktopDownload: string;
 };
 
 /** The published tutorial, or undefined while it is not set. */
