@@ -461,9 +461,13 @@ export interface OpenInCodexResult {
 
 /** What the one-click agent start reports. A problem names what is wrong and a fix the screen offers. */
 export interface AgentStartResult extends OpenInCodexResult {
-  problem?: "not_found" | "not_signed_in" | "misconfigured" | "needs_update";
-  fix?: "install" | "sign_in" | "repair";
+  problem?: "not_found" | "not_verified" | "no_terminal" | "not_signed_in" | "misconfigured" | "needs_update";
+  fix?: "install" | "sign_in" | "repair" | "manual";
   install_url?: string;
+  /** The command to type by hand when the fix is "manual". */
+  command?: string;
+  /** The mod folder to run it in when the fix is "manual". */
+  folder?: string;
 }
 
 /** How the agent reaches Tripo: its MCP server (default) or the website. */
@@ -865,6 +869,10 @@ export interface WizardState {
   imageGeneration: ImageGenerationSelection;
   liveTesting: LiveTestingSelection;
   liveTestingVisited?: boolean;
+  /** The experimental HOI4 Engine Accelerator is chosen. Off by default. */
+  acceleratorSelected?: boolean;
+  /** What happened when the accelerator was installed or removed. */
+  acceleratorMessage?: string;
   imageGenerationCredentialDrafts: Record<string, string>;
   installedCodingEnvironments?: CodingEnvironmentId[];
   /** Coding clients found on this computer's PATH, once checked. */
@@ -935,4 +943,12 @@ export interface WizardState {
   /** Context document IDs sent with the current analysis. */
   contextAnalysisDocumentIds?: string[];
   draftSaved: boolean;
+}
+
+export interface AcceleratorStatus {
+  available: boolean;
+  /** "Not available yet for Windows" when no verified release is pinned for this system. */
+  reason: string;
+  version: string | null;
+  installed_version: string | null;
 }

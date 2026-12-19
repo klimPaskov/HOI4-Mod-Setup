@@ -2,7 +2,7 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -3466,7 +3466,38 @@ describe("live testing selection", () => {
     expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    // The only checkbox is the experimental accelerator, which cannot be chosen yet.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(screen.getByRole("checkbox", { name: /Engine Accelerator/ })).toBeDisabled();
+  });
+  it("shows the engine accelerator as Experimental, off and not available yet", () => {
+    for (const [agent, name] of [["Windows NT 10.0", "Windows"], ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "macOS"], ["Mozilla/5.0 (X11; Linux x86_64)", "Linux"]]) {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+      window.history.replaceState({}, "", "/?screenshot=live-testing");
+      const state = documentationFixture(initialState)!;
+      const { unmount } = render(<LiveTestingSetup state={state} update={vi.fn()} />);
+      const box = screen.getByRole("checkbox", { name: /Engine Accelerator.*Experimental/ });
+      expect(box).not.toBeChecked();
+      expect(box).toBeDisabled();
+      expect(screen.getByText(`Not available yet for ${name}`)).toBeInTheDocument();
+      expect(screen.getByText(/changes the running game in memory/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Source/ })).toBeInTheDocument();
+      unmount();
+    }
+  });
+  it("lets a pinned accelerator be chosen on Windows only", () => {
+    const pinned = { available: true, reason: "", version: "0.1.0", installed_version: null };
+    expect(acceleratorChoice(pinned, "windows").selectable).toBe(true);
+    expect(acceleratorChoice(null, "windows")).toEqual({ selectable: false, notice: "Not available yet for Windows" });
+    expect(acceleratorChoice({ ...pinned, available: false, reason: "Not available yet for macOS" }, "macos").notice).toBe("Not available yet for macOS");
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const update = vi.fn();
+    render(<AcceleratorEntry state={documentationFixture(initialState)!} update={update} statusOverride={pinned} />);
+    const box = screen.getByRole("checkbox", { name: /Engine Accelerator/ });
+    expect(box).toBeEnabled();
+    fireEvent.click(box);
+    expect(update.mock.calls[0][0].acceleratorSelected).toBe(true);
   });
   it("starts off and selecting HOI4 Live Tools selects its components", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
@@ -3836,6 +3867,32 @@ describe("one-click agent start", () => {
     fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("was not found on this computer"));
     expect(screen.getByRole("link", { name: /official install page/i })).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
+  });
+
+  it("explains a found but unverifiable client and offers the command to copy", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "Codex was found on this computer, but Setup can start only the build from the official installer, because it can check who published it. To use the copy you have, open a terminal in the mod folder and run the command below.", problem: "not_verified", fix: "manual", command: "codex --sandbox workspace-write", folder: "C:\\mods\\cold-war-curtain" });
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("was found on this computer"));
+    expect(screen.queryByText(/was not found/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /official install page/i })).not.toBeInTheDocument();
+    expect(screen.getByText("codex --sandbox workspace-write")).toBeInTheDocument();
+    expect(screen.getByText("C:\\mods\\cold-war-curtain")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("codex --sandbox workspace-write"));
+  });
+
+  it("names the usable terminals when Linux has none Setup can use", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+    vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: false, message: "Setup found no terminal it can use to start Codex. It can use gnome-terminal, konsole, xterm. Open any terminal in the mod folder and run the command below.", problem: "no_terminal", fix: "manual", command: "codex", folder: "/home/me/mod" });
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("gnome-terminal, konsole, xterm"));
+    expect(screen.getByRole("button", { name: "Copy command" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /official install page/i })).not.toBeInTheDocument();
   });
 
   it("offers Repair for a damaged agent setup and opens the repair route", async () => {

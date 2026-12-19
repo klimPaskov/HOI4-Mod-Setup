@@ -3173,4 +3173,79 @@ mod tests {
             super::MANIFEST_REFRESH_RETRIES
         );
     }
+    // The three windows of 2026-12-10, from the merge to its manifest refresh.
+    const NIGHT_WINDOWS: [(&str, u64); 3] = [("PR 291", 43), ("PR 292", 41), ("PR 284", 40)];
+
+    // The head is stale until `refresh_after` seconds past the merge. Waiting
+    // moves the clock, so the test runs in no time.
+    struct ReplayedMerge {
+        clock: std::sync::atomic::AtomicU64,
+        refresh_after: u64,
+        manifest: Vec<u8>,
+    }
+
+    impl super::SourceFetcher for ReplayedMerge {
+        fn resolve_commit(
+            &self,
+            _request: &super::SourceRequest,
+        ) -> Result<(String, Option<String>, Option<String>), crate::AppError> {
+            let refreshed =
+                self.clock.load(std::sync::atomic::Ordering::SeqCst) >= self.refresh_after;
+            let head = if refreshed {
+                REFRESHED_HEAD
+            } else {
+                MERGE_HEAD
+            };
+            Ok((head.into(), Some("main".into()), None))
+        }
+        fn fetch_manifest(&self, _revision: &str) -> Result<Vec<u8>, crate::AppError> {
+            Ok(self.manifest.clone())
+        }
+        fn fetch_verified_file(
+            &self,
+            _revision: &str,
+            _path: &str,
+            _sha256: &str,
+            _size: Option<u64>,
+        ) -> Result<Vec<u8>, crate::AppError> {
+            unreachable!()
+        }
+        fn newest_commit_outruns_manifest(&self, _generated_for: &str, revision: &str) -> bool {
+            revision == MERGE_HEAD
+        }
+        fn pause_for_manifest_refresh(&self) {
+            self.clock.fetch_add(
+                super::MANIFEST_REFRESH_PAUSE.as_secs(),
+                std::sync::atomic::Ordering::SeqCst,
+            );
+        }
+    }
+
+    const MERGE_HEAD: &str = "1111111111111111111111111111111111111111";
+    const REFRESHED_HEAD: &str = "2222222222222222222222222222222222222222";
+
+    #[test]
+    fn a_latest_install_started_anywhere_in_last_nights_windows_gets_the_refreshed_head() {
+        let request = super::SourceRequest {
+            mode: super::SourceMode::Latest,
+            requested_ref: None,
+            release: None,
+        };
+        let manifest =
+            include_bytes!("../../docs/source-manifest/hoi4-mod-setup.manifest.json").to_vec();
+        for (merge, seconds) in NIGHT_WINDOWS {
+            for started in 0..seconds {
+                let source = ReplayedMerge {
+                    clock: started.into(),
+                    refresh_after: seconds,
+                    manifest: manifest.clone(),
+                };
+                let resolution = super::resolve_source_uncached(&source, &request).unwrap();
+                assert_eq!(
+                    resolution.identity.resolved_revision, REFRESHED_HEAD,
+                    "{merge}, started {started} s after the merge"
+                );
+            }
+        }
+    }
 }

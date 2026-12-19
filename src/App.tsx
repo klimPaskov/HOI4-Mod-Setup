@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult } from "./lib/tauri";
+import { acceleratorInstall, acceleratorRemove, acceleratorStatus, applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
-import type { AgentStartResult, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState } from "./types";
+import type { AcceleratorStatus, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState, AgentStartResult } from "./types";
 import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
@@ -1531,6 +1531,12 @@ export default function App() {
         update({ installStage: "Preparing the development tools" });
         await runAgentSetupResult(plan.plan_id, state.identity.projectRoot);
       }
+      let acceleratorMessage: string | undefined;
+      if (state.acceleratorSelected && state.maintenanceMode !== "remove") {
+        update({ installStage: "Installing the engine accelerator" });
+        const accelerator = await acceleratorInstall();
+        acceleratorMessage = accelerator.value ? `HOI4 Engine Accelerator ${accelerator.value} is installed for your user.` : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
+      }
       const maintenance = state.maintenanceMode !== undefined;
       const removalSummary = state.maintenanceMode === "remove"
         ? {
@@ -1548,6 +1554,7 @@ export default function App() {
         codexAnalysisRecord: maintenance ? undefined : state.codexAnalysisRecord,
         transaction: journal,
         transactionError: undefined,
+        acceleratorMessage,
         readiness: maintenance ? null : state.readiness,
         installProgress: 100,
         installStage: journal.last_checkpoint,
@@ -3562,8 +3569,46 @@ export function LiveTestingSetup({ state, update }: { state: WizardState; update
   return <div className="stack narrow"><section className="panel form-panel workflow-provider-panel"><PanelTitle title="Live testing" /><div className="radio-row" role="radiogroup" aria-label="Live testing provider">{choices.map((item) => <label className="radio-option" key={item.id}><input type="radio" name="live-testing-provider" disabled={item.id === "hoi4_live_tools" && !liveToolsSupported} checked={selection.provider === item.id} onChange={() => save({ provider: item.id })} /><span><strong>{item.title}</strong><small>{item.description}</small></span></label>)}</div>
     {!liveToolsSupported && <p className="muted">HOI4 Live Tools is not available on this system.</p>}
     {selection.provider === "hoi4_live_tools" && <p className="muted">Setup installs it for the current user and registers it for the selected clients.</p>}
+    <AcceleratorEntry state={state} update={update} />
     {provider && provider.id === "hoi4_live_tools" && <details><summary>Requirements and guidance</summary><div className="manifest-details">{[...provider.requirements, ...provider.guidance].map((text, index) => <span key={index}>{text}</span>)}</div></details>}
   </section></div>;
+}
+
+const ACCELERATOR_SOURCE = "https://github.com/klimPaskov/hoi4-engine-accelerator";
+const ACCELERATOR_LICENSE = "https://github.com/klimPaskov/hoi4-engine-accelerator/blob/main/LICENSE";
+const PLATFORM_NAME = { windows: "Windows", macos: "macOS", linux: "Linux" } as const;
+
+/** The pure rule of the entry: a verified release must exist for this system before it can be chosen. */
+export function acceleratorChoice(status: AcceleratorStatus | null | undefined, platform: "windows" | "macos" | "linux"): { selectable: boolean; notice: string } {
+  if (status?.available) return { selectable: true, notice: "" };
+  return { selectable: false, notice: status?.reason || `Not available yet for ${PLATFORM_NAME[platform]}` };
+}
+
+export function AcceleratorEntry({ state, update, statusOverride }: { state: WizardState; update: (patch: Partial<WizardState>) => void; statusOverride?: AcceleratorStatus }) {
+  const [loaded, setLoaded] = useState<AcceleratorStatus | null>(null);
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    if (statusOverride || !isTauriRuntime()) return;
+    let active = true;
+    void acceleratorStatus().then((result) => { if (active) setLoaded(result.value); });
+    return () => { active = false; };
+  }, [statusOverride]);
+  const status = statusOverride ?? loaded;
+  const choice = acceleratorChoice(status, currentUiPlatform());
+  const remove = async () => {
+    setRemoving(true);
+    const result = await acceleratorRemove();
+    setRemoving(false);
+    if (result.value) setLoaded(status ? { ...status, installed_version: null } : status);
+    update({ acceleratorMessage: result.value ? "The accelerator was removed from this computer." : result.error ?? "The accelerator could not be removed." });
+  };
+  return <div className="accelerator-entry">
+    <label className="radio-option"><input type="checkbox" disabled={!choice.selectable} checked={choice.selectable && state.acceleratorSelected === true} onChange={(event) => update({ acceleratorSelected: event.target.checked, plan: undefined })} /><span><strong>HOI4 Engine Accelerator <span className="muted">Experimental</span></strong><small>Makes the game simulate faster for test runs. Off by default.</small></span></label>
+    {!choice.selectable && <p className="muted">{choice.notice}</p>}
+    <p className="muted">HOI4 Live Tools uses it only when you switch acceleration on in Live Tools. Setup installs it for your user account and never touches the game folder. The accelerator changes the running game in memory, and whether the game's licence allows that is for you to decide. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink> <ExternalLink href={ACCELERATOR_LICENSE}>MIT licence</ExternalLink></p>
+    {status?.installed_version && <p className="muted">{`Version ${status.installed_version} is installed. `}<button type="button" className="button" disabled={removing} onClick={() => void remove()}>Remove the accelerator</button></p>}
+    {state.acceleratorMessage && <p className="muted" role="status">{state.acceleratorMessage}</p>}
+  </div>;
 }
 
 export function ImageGenerationSetup({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
@@ -4532,11 +4577,32 @@ export function AgentStartNotes({ state, update, environment, label, showFeature
   </div>;
 }
 
-/** The fix that goes with a start problem: the official install page, or the repair. */
+/** The command a person runs by hand when Setup cannot start the client itself. */
+function ManualStartCommand({ command, folder }: { command: string; folder?: string }) {
+  const [status, setStatus] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setStatus("Command copied.");
+    } catch {
+      setStatus("Copying was blocked. Select the command and copy it.");
+    }
+  };
+  return <div className="agent-start-manual">
+    {folder && <p className="muted">Mod folder: <code>{folder}</code></p>}
+    <p><code>{command}</code></p>
+    <button type="button" className="button secondary" onClick={() => void copy()}>Copy command</button>
+    {status && <span className="visually-hidden" role="status">{status}</span>}
+    {status && <span aria-hidden="true" className="muted"> {status}</span>}
+  </div>;
+}
+
+/** The fix that goes with a start problem: the official install page, a command to run by hand, or the repair. */
 function AgentStartFollowUp({ result, onRepair }: { result?: AgentStartResult; onRepair: () => void }) {
   if (!result?.problem) return null;
   return <div className="agent-start-followup">
     {result.fix === "install" && result.install_url && <ExternalLink href={result.install_url}>Open the official install page <span aria-hidden="true">↗</span></ExternalLink>}
+    {result.fix === "manual" && result.command && <ManualStartCommand command={result.command} folder={result.folder} />}
     {result.fix === "repair" && <button type="button" className="button secondary" onClick={onRepair}>Repair</button>}
   </div>;
 }
@@ -4694,6 +4760,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
           {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
+          {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
           <details>
             <summary>Readiness details</summary>
