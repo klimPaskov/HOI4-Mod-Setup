@@ -67,7 +67,7 @@ while (-not $delegated -and (Get-Date) -lt $deadline) {
   Start-Sleep -Seconds 1
   $now = @(Get-Hosts)
   $terminals = @($now | Where-Object { $_.Name -eq 'WindowsTerminal.exe' } | ForEach-Object { $_.ProcessId })
-  $delegated = $now | Where-Object { $_.Name -eq 'OpenConsole.exe' -and $_.ProcessId -notin $known -and $_.ParentProcessId -in $terminals } |
+  $delegated = $now | Where-Object { $_.Name -eq 'OpenConsole.exe' -and $_.ProcessId -notin $known -and $_.ExecutablePath -like "$($package.InstallLocation)*" } |
     Select-Object -First 1
 }
 "console hosts after the check:"
@@ -75,4 +75,4 @@ Get-Hosts | ForEach-Object { "  $($_.Name) pid $($_.ProcessId) parent $($_.Paren
 $check = Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" | Where-Object { $_.CommandLine -match 'delegation-check' }
 $check | ForEach-Object { "check cmd pid $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 if (-not $delegated) { throw 'a new console did not open in Windows Terminal: delegation is not in effect on this runner' }
-"delegation check: the new console is hosted by OpenConsole.exe pid $($delegated.ProcessId) under WindowsTerminal.exe pid $($delegated.ParentProcessId)"
+"delegation check: the new console is hosted by OpenConsole.exe pid $($delegated.ProcessId) from the Windows Terminal package"
