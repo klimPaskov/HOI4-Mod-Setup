@@ -237,3 +237,6 @@
 @media (max-width: 420px) {
   .web-shell .home-hero-mark { width: 48px; height: 48px; }
 }
+/* The client cards sit in the narrower right column, one per row. */
+.web-client-cards { grid-template-columns: minmax(0, 1fr); }
+.web-shell .coding-main-client.web-field { margin-top: 0; }

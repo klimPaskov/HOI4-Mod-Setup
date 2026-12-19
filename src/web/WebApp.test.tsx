@@ -288,7 +288,10 @@ describe("web edition", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Primary")).toHaveValue("claude_code");
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Codex/ })).not.toBeChecked();
+    // With one client ticked there is no main client to choose.
+    expect(screen.queryByLabelText("Main client")).toBeNull();
     // The assistant's recommendation is preselected.
     expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).toBeChecked();
     expect(screen.getByText(/Recommended by Claude/)).toBeInTheDocument();
@@ -461,7 +464,8 @@ describe("web edition", () => {
     await screen.findByRole("heading", { name: "Existing setup found" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Primary")).toHaveValue("codex");
+    expect(screen.getByLabelText("Main client")).toHaveValue("codex");
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     await screen.findByRole("heading", { name: "Review changes" });
     expect(calls.some((call) => call.op === "fetchBases")).toBe(true);
@@ -964,6 +968,29 @@ describe("web edition, audit fixes", () => {
     expect(screen.getByText("Step 3 of 5: Workflows")).toBeInTheDocument();
     // The eyebrow above the title is the rail's current step.
     expect(document.querySelector(".eyebrow")).toHaveTextContent("WORKFLOWS");
+  });
+
+  it("picks coding clients as checkbox cards, keeps one ticked and asks for the main one only with two", async () => {
+    stubGitHub();
+    const { client, calls } = fakeCore();
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
+    const claude = screen.getByRole("checkbox", { name: /Claude Code/ });
+    expect(claude).toBeChecked();
+    expect(claude).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Codex/ }));
+    expect(screen.getByLabelText("Main client")).toHaveValue("claude_code");
+    fireEvent.change(screen.getByLabelText("Main client"), { target: { value: "codex" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Claude Code/ }));
+    expect(screen.getByRole("checkbox", { name: /Codex/ })).toBeChecked();
+    expect(screen.queryByLabelText("Main client")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Continue|Download and review/ }));
+    if (screen.queryByRole("heading", { name: "Choose integrations" })) fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    await screen.findByRole("heading", { name: "Review changes" });
+    const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
+    expect(select.request).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: [] });
   });
 
   it("lists an import's Scan step, and the Manage steps for an existing setup", async () => {

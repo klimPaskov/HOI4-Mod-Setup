@@ -14,7 +14,7 @@ import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { StartCards, TutorialCard, HomeCard } from "../ui/home";
-import { StepRail } from "../ui/layout";
+import { ClientCheckboxCard, StepRail } from "../ui/layout";
 import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
@@ -742,6 +742,26 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setStep("components");
   });
 
+  /** Tick or untick a coding client. One always stays ticked; the main one moves to the next ticked client. */
+  const toggleClient = (id: string, checked: boolean) => {
+    const ticked = [primary, ...additional].filter(Boolean);
+    if (checked) {
+      if (!primary) setPrimary(id);
+      else setAdditional((current) => new Set(current).add(id));
+      return;
+    }
+    const remaining = ticked.filter((candidate) => candidate !== id);
+    if (remaining.length === 0) return;
+    const nextPrimary = id === primary ? remaining[0] : primary;
+    setPrimary(nextPrimary);
+    setAdditional(new Set(remaining.filter((candidate) => candidate !== nextPrimary)));
+  };
+  const chooseMain = (id: string) => {
+    const ticked = [primary, ...additional].filter(Boolean);
+    setPrimary(id);
+    setAdditional(new Set(ticked.filter((candidate) => candidate !== id)));
+  };
+
   const changePlatform = (next: Platform) => run("Checking clients for this computer", async () => {
     setPlatform(next);
     const updated = await client().call("preview", { platform: next });
@@ -1218,26 +1238,34 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   </section>
                   <section className="panel">
                     <h2 className="panel-title">Coding clients</h2>
-                    <label className="field web-field">
-                      <span className="field-label">Primary</span>
-                      <select className="text-input" value={primary} onChange={(event) => { setPrimary(event.target.value); setAdditional((current) => { const next = new Set(current); next.delete(event.target.value); return next; }); }}>
-                        {preview.coding_environments.map((environment) => <option key={environment.id} value={environment.id}>{environment.display_name}</option>)}
-                      </select>
-                    </label>
-                    <details className="web-additional">
-                      <summary className="details">Additional clients{additional.size > 0 ? ` (${additional.size})` : ""}</summary>
-                      {preview.coding_environments.filter((environment) => environment.id !== primary).map((environment) => (
-                        <label key={environment.id} className="check-row">
-                          <input type="checkbox" checked={additional.has(environment.id)} onChange={(event) => setAdditional((current) => { const next = new Set(current); if (event.target.checked) next.add(environment.id); else next.delete(environment.id); return next; })} />
-                          {environment.display_name}
-                        </label>
-                      ))}
-                      {preview.unavailable_coding_environments.length > 0 && (
+                    {/* One list, as on the desktop: every ticked client gets its project files, and the main client is asked only when more than one is ticked. */}
+                    <div className="coding-environment-options web-client-cards" role="group" aria-label="Coding clients">
+                      {preview.coding_environments.map((environment) => {
+                        const checked = environment.id === primary || additional.has(environment.id);
+                        const only = checked && additional.size === 0;
+                        return <ClientCheckboxCard key={environment.id} label={environment.display_name} detail={environment.description ?? undefined} checked={checked}
+                          disabled={only} lockedReason={only ? "Your mod needs at least one client. Tick another to change this one." : undefined}
+                          main={additional.size > 0 && environment.id === primary}
+                          onChange={(tick) => toggleClient(environment.id, tick)} />;
+                      })}
+                    </div>
+                    {additional.size > 0 && (
+                      <div className="field web-field coding-main-client">
+                        <label className="field-label" htmlFor="main-coding-client">Main client</label>
+                        <select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={primary} onChange={(event) => chooseMain(event.target.value)}>
+                          {[primary, ...additional].map((id) => <option key={id} value={id}>{preview.coding_environments.find((environment) => environment.id === id)?.display_name ?? id}</option>)}
+                        </select>
+                        <span id="main-coding-client-help" className="muted">The last screen shows how to open the mod in it.</span>
+                      </div>
+                    )}
+                    {preview.unavailable_coding_environments.length > 0 && (
+                      <details className="web-additional coding-environment-unavailable">
+                        <summary className="details">{`Not available (${preview.unavailable_coding_environments.length})`}</summary>
                         <ul className="web-unavailable">
                           {preview.unavailable_coding_environments.map((environment) => <li key={environment.id} className="muted">{environment.display_name}: {environment.reason}</li>)}
                         </ul>
-                      )}
-                    </details>
+                      </details>
+                    )}
                     <label className="field web-field">
                       <span className="field-label">Your computer</span>
                       <select className="text-input" value={platform} disabled={busy !== null} onChange={(event) => changePlatform(event.target.value as Platform)}>

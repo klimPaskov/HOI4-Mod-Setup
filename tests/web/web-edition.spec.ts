@@ -112,7 +112,7 @@ test("the assistant fills a new mod and it reaches the component choice with the
   await expect(page.getByLabel(/Event namespace/)).toHaveValue("ecm");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByLabel("Primary")).not.toHaveValue("");
+  await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox", { checked: true }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
