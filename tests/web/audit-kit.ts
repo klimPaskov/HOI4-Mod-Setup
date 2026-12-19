@@ -161,6 +161,8 @@ export function readZip(zip: Buffer): TreeFile[] {
 
 /** Choose a folder the way the picker reports one, in any engine. */
 export async function chooseFolder(page: Page, name: string, files: TreeFile[]): Promise<void> {
+  // The folder input is on the folder card the Import card opens.
+  if (await page.locator("input[webkitdirectory]").count() === 0) await page.getByRole("button", { name: /Import existing mod/ }).click();
   await page.evaluate(({ folder, items }) => {
     const input = document.querySelector<HTMLInputElement>("input[webkitdirectory]")!;
     const list = items.map((item) => {
@@ -273,7 +275,7 @@ export class Audit {
   private async touch(name: string): Promise<void> {
     const found = await this.page.evaluate(() => {
       const targets = [...document.querySelectorAll<HTMLElement>(".web-shell button, .web-shell summary, .web-shell select, .web-shell textarea, .web-shell input:not([type=hidden]):not(.visually-hidden), .web-shell [role=button]")]
-        .filter((element) => element.getClientRects().length > 0 && !element.closest(".visually-hidden") && !element.closest(".web-steps"));
+        .filter((element) => element.getClientRects().length > 0 && !element.closest(".visually-hidden") && !element.closest(".phase-list"));
       const small: string[] = [];
       for (const element of targets) {
         const input = element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");

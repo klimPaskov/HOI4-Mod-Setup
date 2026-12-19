@@ -2,6 +2,7 @@
 // choices, minus anything only the desktop can install or store.
 
 import type { ImageChoice, ImageProvider, LiveTestingProvider, PortraitChoice } from "../protocol";
+import { DesktopAppLink, DesktopOnlyNote } from "../parts/DesktopOnly";
 import { imageSettingLabel, NO_IMAGE_PROVIDER, RETIRED_CLOUD_PORTRAIT_NOTICE } from "../integrations";
 
 interface Props {
@@ -74,7 +75,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
                   </label>
                 ))}
               </div>
-              {backend && backend.credential_field && <p className="status-review web-needs"><span className="status-symbol" aria-hidden="true">!</span> Its key is read from the operating-system credential store. A browser cannot save it there; add it later with the desktop app.</p>}
+              {backend && backend.credential_field && <DesktopOnlyNote className="web-needs">Its key is kept in the computer's credential store, which a browser cannot reach. Add the key later with the desktop app.</DesktopOnlyNote>}
               {backend?.settings.map((setting) => (
                 <label className="field" key={setting.key}>
                   <span className="field-label">{imageSettingLabel(setting.key)}{setting.required ? "" : " (optional)"}</span>
@@ -154,7 +155,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
             </label>
             <label className="radio-row web-disabled-choice">
               <input type="radio" name="live-testing-provider" disabled checked={false} onChange={() => undefined} />
-              {liveTools.display_name} <span className="muted">— desktop app only</span>
+              <span>{liveTools.display_name}<span className="web-desktop-only web-row-note">Needs the desktop app, which installs a program that tests the running game. <DesktopAppLink /></span></span>
             </label>
           </div>
         </section>

@@ -1,12 +1,29 @@
 /* Web edition additions to the shared desktop styles. */
 .web-shell .titlebar { gap: 12px; }
 .web-badge { padding: 2px 8px; border: 1px solid #3a4f73; border-radius: 999px; color: #a9bdff; font-size: 12px; font-weight: 700; }
-.web-header-link { margin-left: auto; font-size: 13px; }
-.web-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.web-header-link { margin-left: 4px; font-size: 13px; white-space: nowrap; }
 .web-title { outline: none; }
-.web-dropzone { display: flex; flex-direction: column; align-items: flex-start; border-style: dashed; }
-.web-dropzone.dragging { border-color: var(--blue); background: #132443; }
-.web-pick { margin-top: 10px; }
+.web-dropzone { display: grid; gap: 10px; border-style: dashed; }
+.web-dropzone > .panel-title { margin: 0; }
+.web-dropzone p { margin: 0; }
+.web-dropzone.dragging, .web-start-drop:has(+ .web-dropzone.dragging) .choice-card { border-color: var(--blue); background: #132443; }
+.web-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+/* The start cards and the paired Home cards, as on the desktop Home. */
+/* The desktop Home grid: start cards across, the video beside the paired cards,
+ * and every web panel (folder, scan, context, source, community) across. */
+.web-home > :not(.tutorial-card):not(.home-assistant) { grid-column: 1 / -1; min-width: 0; }
+.web-home > .tutorial-card:not(:has(+ .home-assistant)) { grid-column: 1 / -1; max-width: 560px; }
+.web-start-drop .home-start { margin: 0; max-width: none; }
+.web-assistant details { border-top: 0; }
+.web-assistant .home-card-more > summary { padding: 0; }
+.web-assistant .home-card-more > p { padding: 0; }
+.web-shell .web-provider-choice > summary.button { display: inline-flex; padding: 8px 14px; border: 1px solid #3a4a63; border-radius: 10px; }
+.web-provider-choice { margin-top: var(--space-2); }
+.web-provider-choice > summary { width: fit-content; list-style: none; justify-content: center; }
+.web-provider-choice > summary::-webkit-details-marker { display: none; }
+.web-provider-choice[open] > .web-provider-panel { display: grid; gap: 12px; margin-top: var(--space-3); }
+.web-provider-panel .form-grid { margin: 0; }
+
 .web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
 .web-fixed-model .field-label { display: block; margin-bottom: 8px; }
 .web-manual-copy { flex-basis: 100%; }
@@ -40,10 +57,11 @@
 .web-status { max-height: 45vh; overflow: auto; padding: 10px clamp(16px, 5vw, 80px); border-top: 1px solid var(--line); background: var(--canvas); }
 .web-progress { max-width: 920px; margin: 0 auto; display: grid; gap: 8px; color: var(--muted-strong); font-size: 14px; }
 .web-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
-.web-error { max-width: 920px; margin: 0 auto; justify-content: flex-start; text-align: left; font-size: 14px; }
+.web-status .banner { max-width: 920px; margin: 0 auto; }
+.web-status .banner + .banner { margin-top: 8px; }
 .web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: 12px; }
 .web-network p { margin: 8px 0; }
-.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 11px; overflow-wrap: anywhere; }
+.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 12px; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -61,7 +79,7 @@
 
 @media (max-width: 420px) {
   .web-shell .brand-name { font-size: 14px; }
-  .web-badge { padding: 1px 6px; font-size: 11px; }
+  .web-badge { padding: 1px 6px; font-size: 12px; }
   .web-header-link { font-size: 12px; }
 }
 
@@ -111,8 +129,6 @@
 @media (max-width: 760px) {
   .web-compare-grid.three { grid-template-columns: 1fr; }
 }
-.web-error-row { max-width: 920px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.web-error-row .web-error { margin: 0; }
 .web-problem { display: block; color: var(--muted-strong); }
 .web-problem:empty { display: none; }
 
@@ -124,7 +140,7 @@
   .web-shell .workspace { grid-template-columns: minmax(0, 1fr); }
   .web-shell .phase-rail, .web-shell .main-viewport { min-width: 0; }
   .web-shell .phase-rail { flex-direction: column; align-items: stretch; gap: 6px; overflow: visible; }
-  .web-shell .web-steps { max-width: 100%; grid-auto-flow: column; justify-content: start; overflow-x: auto; }
+  .web-shell .phase-list { max-width: 100%; grid-auto-flow: column; justify-content: start; overflow-x: auto; }
   .web-shell .rail-label { display: none; }
   .web-shell .phase-item { white-space: nowrap; }
   .web-shell .web-network { margin-top: 0; padding: 6px 0 0; border-top: 0; }
@@ -175,17 +191,20 @@
 @media (max-width: 760px) {
   /* The steps become a short bar and one line, so no step is ever cut off. */
   .web-shell .web-step-summary { display: block; margin: 0 0 8px; color: var(--muted-strong); font-size: 13px; font-weight: 650; }
-  .web-shell .web-steps { display: flex; gap: 4px; overflow: visible; }
-  .web-shell .web-steps .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
-  .web-shell .web-steps .phase-item.completed { background: var(--green); }
-  .web-shell .web-steps .phase-item.active { background: var(--blue); }
-  .web-shell .web-steps .phase-number { display: none; }
+  /* The rail's footer opens into the rail, so the step line sits above the bars. */
+  .web-shell .rail-footer, .web-shell .web-rail-footer { display: contents; }
+  .web-shell .web-step-summary { order: -1; }
+  .web-shell .rail-link { display: none; }
+  .web-shell .phase-list { display: flex; gap: 4px; overflow: visible; }
+  .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
+  .web-shell .phase-list .phase-item.completed { background: var(--green); }
+  .web-shell .phase-list .phase-item.active { background: var(--blue); }
+  .web-shell .phase-list .phase-number { display: none; }
   .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: 12px; }
   /* A smaller error bar: the form stays in view above it. */
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }
-  .web-shell .web-error { font-size: 13px; }
-  .web-shell .web-error-row { gap: 6px 8px; }
-  .web-shell .web-error-row .button { padding: 4px 12px; font-size: 13px; }
+  .web-shell .web-status .banner { padding: 10px 12px; }
+  .web-shell .web-status .banner-actions .button { padding: 4px 12px; font-size: 13px; }
   /* A finger needs 44 px: buttons, text buttons, fields and every disclosure line. */
   .web-shell .button, .web-shell .text-button, .web-shell .web-pick { min-height: 44px; }
   .web-shell .text-button { display: inline-flex; align-items: center; }
@@ -194,3 +213,55 @@
   .web-shell .web-tag, .web-shell label.web-inline { min-height: 44px; }
   .web-shell .web-decision label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 }
+
+/* Desktop-only lines: one calm sentence and the link, in the muted text colour. */
+.web-desktop-only { margin: 0; color: var(--muted-strong); font-size: 13px; line-height: 1.5; }
+.web-desktop-only .web-desktop-link { white-space: nowrap; }
+.web-panel-text > .banner { margin-top: 4px; }
+.web-rail-footer { display: grid; gap: 2px; }
+.web-rail-footer .web-network { margin-top: 0; padding: 0 10px 8px; border-top: 0; }
+@media (max-width: 900px) and (min-width: 761px) {
+  .web-shell .rail-footer { margin-top: 0; padding-top: 6px; border-top: 0; }
+  .web-shell .web-rail-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+}
+
+/* The completion screen: open the mod in the client, then the community, then
+ * the readiness checks folded away, as on the desktop. */
+.web-open-client { display: grid; gap: 8px; }
+.web-open-client > .section-label { margin: 0; }
+.web-open-client p { margin: 0; }
+.web-open-client .web-command-block { margin: 0; }
+.web-client-notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted-strong); font-size: 14px; line-height: 1.5; }
+.web-done ul { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
+.web-done-screen .completion-community .section-label { margin: 0 0 8px; }
+.web-readiness > summary { display: flex; align-items: center; min-height: 44px; padding: 0 18px; }
+.web-readiness[open] > summary { border-bottom: 1px solid var(--line); }
+.web-readiness .web-checks { padding-top: 4px; }
+@media (max-width: 420px) {
+  .web-shell .community-row { grid-template-columns: minmax(0, 1fr); }
+}
+.web-shell .home-hero { flex-wrap: nowrap; }
+.web-home-community { max-width: var(--content-max); }
+/* On a phone the header keeps the brand, an icon-only Help and the desktop link,
+ * and the heading drops the second brand mark the header already shows. */
+@media (max-width: 760px) {
+  .web-shell .home-hero-mark { display: none; }
+}
+@media (max-width: 520px) {
+  .web-shell .web-badge { display: none; }
+  .web-shell .titlebar-help { padding: 6px 10px; }
+  .web-shell .titlebar-help > span:not(.visually-hidden) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* The client cards sit in the narrower right column, one per row. */
+.web-client-cards { grid-template-columns: minmax(0, 1fr); }
+.web-shell .coding-main-client.web-field { margin-top: 0; }
+
+/* An open assistant grows tall, so the video keeps its own height. */
+.web-home > .tutorial-card { align-self: start; }
+
+/* A long command or path scrolls inside its own block and never widens a screen. */
+.web-shell .stack { grid-template-columns: minmax(0, 1fr); }
+.web-shell .stack > * { min-width: 0; }
+.web-shell pre, .web-shell .command-block { max-width: 100%; overflow-x: auto; }
+.web-open-client { grid-template-columns: minmax(0, 1fr); }
+.web-open-client > *, .web-open-client .agent-launch > * { min-width: 0; }
