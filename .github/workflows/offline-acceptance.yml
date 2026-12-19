@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   offline:
-    name: Offline lifecycle (Linux)
+    name: Offline lifecycle (Linux, no MCP server start)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -57,7 +57,8 @@ jobs:
         run: |
           git clone -q https://github.com/klimPaskov/Agentic-HOI4-Modding.git "$RUNNER_TEMP/kit"
           git -C "$RUNNER_TEMP/kit" checkout -q "$KIT_REF"
-          echo "Setup $(git rev-parse HEAD), kit $KIT_REF at $(git -C "$RUNNER_TEMP/kit" rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Offline acceptance (no MCP server start): Setup $(git rev-parse HEAD), kit $KIT_REF at $(git -C "$RUNNER_TEMP/kit" rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "This run starts no Agent Tools server. Full acceptance covers that." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Fetch crates
         # The acceptance runs cargo with --offline, so every crate must be in the cache first.
         run: cargo fetch --locked
