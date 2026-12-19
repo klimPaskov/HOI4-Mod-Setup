@@ -12,6 +12,7 @@ use hoi4_setup_core::adapt::{
     GameFolders, ProjectConventions,
 };
 use hoi4_setup_core::adapters::ProjectFs;
+use hoi4_setup_core::agent_settings;
 use hoi4_setup_core::coding_environment::{
     definitions_for_platform, image_and_live_config_path, is_native_mcp_config_path,
     selected_environment_ids, serves_environment,
@@ -89,6 +90,10 @@ pub(crate) struct ExportOptions {
     /// the page as PNG or JPEG.
     #[serde(default)]
     context_images: Vec<ContextCopyInput>,
+    /// The "Report tool faults" box (D-395). A setup treats a missing value as
+    /// ticked; maintenance without a value keeps the folder's file as it is.
+    #[serde(default)]
+    report_tool_faults: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -802,6 +807,27 @@ pub(crate) fn prepare(
             }
         }
     }
+    // The "Report tool faults" choice, merged into the mod's
+    // `.hoi4-agent/settings.json` with every other key kept. The kit reads it
+    // in `.tools/report_fault.py`; its own fault log is never touched.
+    let report_tool_faults = match maintenance {
+        None => Some(options.report_tool_faults.unwrap_or(true)),
+        Some(_) => options.report_tool_faults,
+    };
+    if let Some(report) = report_tool_faults {
+        let existing = read_local(local, agent_settings::PROJECT_SETTINGS_PATH)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        if let Some(content) = agent_settings::project_settings_content(existing.as_deref(), report)
+        {
+            incoming.retain(|file| file.path != agent_settings::PROJECT_SETTINGS_PATH);
+            incoming.push(generated(
+                agent_settings::PROJECT_SETTINGS_PATH,
+                agent_settings::PROJECT_SETTINGS_COMPONENT_ID,
+                content.into_bytes(),
+                Ownership::Generated,
+            ));
+        }
+    }
     // Image generation: the runtime's settings, the provider reference, and
     // the routes in each selected client's MCP file not already shipped.
     if let Some(content) = image_generation_config_content(&source.manifest, &chosen.image)? {
@@ -1491,6 +1517,82 @@ mod tests {
             .readiness
             .iter()
             .any(|check| check.id == "image.openai_api" && check.state == "action"));
+    }
+
+    fn agent_settings_in(export: &Export) -> Option<Value> {
+        export
+            .incoming
+            .iter()
+            .find(|file| file.path == agent_settings::PROJECT_SETTINGS_PATH)
+            .map(|file| serde_json::from_slice(&file.bytes).unwrap())
+    }
+
+    #[test]
+    fn the_zip_carries_the_fault_report_choice() {
+        let source = source_with(selection());
+        // Ticked by default.
+        let export = prepare(&source, &setup_request().to_string(), None).unwrap();
+        assert_eq!(
+            agent_settings_in(&export),
+            Some(json!({ "report_tool_faults_automatically": true }))
+        );
+        let archive = export.build_zip(&BTreeMap::new()).unwrap();
+        let entry = read_zip(&archive)
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.path == "iron_dawn/.hoi4-agent/settings.json")
+            .expect("the ZIP carries the project agent settings");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&entry.bytes).unwrap(),
+            json!({ "report_tool_faults_automatically": true })
+        );
+        // Unticked writes an exact false.
+        let mut request = setup_request();
+        request["reportToolFaults"] = json!(false);
+        let export = prepare(&source, &request.to_string(), None).unwrap();
+        assert_eq!(
+            agent_settings_in(&export),
+            Some(json!({ "report_tool_faults_automatically": false }))
+        );
+    }
+
+    #[test]
+    fn maintenance_keeps_the_fault_report_choice_unless_it_is_changed() {
+        let source = source_with(selection());
+        let mut request = setup_request();
+        request["reportToolFaults"] = json!(false);
+        let archive = prepare(&source, &request.to_string(), None)
+            .unwrap()
+            .build_zip(&BTreeMap::new())
+            .unwrap();
+        let mut project = Project::new();
+        for entry in read_zip(&archive).unwrap() {
+            if let Some(path) = entry.path.strip_prefix("iron_dawn/") {
+                let bytes = if path == agent_settings::PROJECT_SETTINGS_PATH {
+                    // Another tool added its own key since.
+                    b"{\"preview_port\": 8123, \"report_tool_faults_automatically\": false}\n"
+                        .to_vec()
+                } else {
+                    entry.bytes
+                };
+                project.add_file(path, &bytes).unwrap();
+            }
+        }
+        project.scan().unwrap();
+        let update = json!({ "maintenance": "update", "installedAt": "2026-10-20T00:00:00Z" });
+        let export = prepare(&source, &update.to_string(), Some(project.snapshot())).unwrap();
+        assert!(export
+            .entries
+            .iter()
+            .filter(|entry| entry.path == agent_settings::PROJECT_SETTINGS_PATH)
+            .all(|entry| entry.action != ExportAction::Update
+                && entry.action != ExportAction::Remove));
+        let mut change = update.clone();
+        change["reportToolFaults"] = json!(true);
+        let export = prepare(&source, &change.to_string(), Some(project.snapshot())).unwrap();
+        let settings = agent_settings_in(&export).unwrap();
+        assert_eq!(settings["report_tool_faults_automatically"], true);
+        assert_eq!(settings["preview_port"], 8123);
     }
 
     #[test]

@@ -7,7 +7,27 @@
 // project would mean nothing, because no tool reads it there. So the web
 // edition shows no box and says plainly who asks for it.
 
-import { USAGE_DATA_TITLE, USAGE_WEB_NOTE } from "../../ui/usage-copy";
+import { REPORT_TOOL_FAULTS_SENTENCE, REPORT_TOOL_FAULTS_TITLE, USAGE_DATA_TITLE, USAGE_WEB_NOTE } from "../../ui/usage-copy";
+
+/** The mod's agent settings file. Its merged content keeps every key the folder had. */
+export const AGENT_SETTINGS_PATH = ".hoi4-agent/settings.json";
+
+/**
+ * "Report tool faults" (D-395), ticked by default. The choice goes into the
+ * ZIP's .hoi4-agent/settings.json as report_tool_faults_automatically, merged
+ * with any keys the dropped folder's file already has.
+ */
+export function FaultReportsChoice({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <section className="panel form-panel" aria-labelledby="fault-reports-title">
+      <h2 id="fault-reports-title" className="panel-title">{REPORT_TOOL_FAULTS_TITLE}</h2>
+      <label className="check-row web-top">
+        <input type="checkbox" name="web-report-tool-faults" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+        <span><strong>{REPORT_TOOL_FAULTS_TITLE}</strong><small> {REPORT_TOOL_FAULTS_SENTENCE}</small></span>
+      </label>
+    </section>
+  );
+}
 
 export function UsageNote() {
   return (

@@ -144,7 +144,7 @@ interface TauriCommandMap {
   preview_descriptors: { args: { state: WizardState }; result: GeneratedArtifactPreview[] };
   preview_installation_conflict: { args: { planId: string; path: string }; result: ConflictPreview };
   build_installation_plan: { args: { state: WizardState }; result: InstallationPlan };
-  build_maintenance_plan: { args: { mode: "update" | "repair" | "reinstall" | "remove"; projectRoot: string; analysisOverride?: CodexAnalysisRecord | null; addOptionalComponents?: string[]; portraitPipeline?: WizardState["portraitPipeline"]; imageGeneration?: ImageGenerationSelection; liveTesting?: LiveTestingSelection; primaryCodingEnvironment?: CodingEnvironmentId; additionalCodingEnvironments?: CodingEnvironmentId[]; analysisConfirmationValues?: CodexAnalysisConfirmationValues; updateSource?: UpdateSourceSelection; meshMotionLibrary?: boolean; tripoRoute?: TripoRoute }; result: InstallationPlan };
+  build_maintenance_plan: { args: { mode: "update" | "repair" | "reinstall" | "remove"; projectRoot: string; analysisOverride?: CodexAnalysisRecord | null; addOptionalComponents?: string[]; portraitPipeline?: WizardState["portraitPipeline"]; imageGeneration?: ImageGenerationSelection; liveTesting?: LiveTestingSelection; primaryCodingEnvironment?: CodingEnvironmentId; additionalCodingEnvironments?: CodingEnvironmentId[]; analysisConfirmationValues?: CodexAnalysisConfirmationValues; updateSource?: UpdateSourceSelection; meshMotionLibrary?: boolean; tripoRoute?: TripoRoute; reportToolFaults?: boolean }; result: InstallationPlan };
   approve_installation: { args: { planId: string }; result: void };
   check_installation_requirements: { args: { planId: string }; result: SetupRequirement[] };
   run_agent_setup: { args: { planId: string; projectRoot: string }; result: AgentSetupResult };
@@ -160,6 +160,7 @@ interface TauriCommandMap {
   command_permissions_status: { args: { projectRoot: string }; result: boolean };
   set_command_permissions: { args: { projectRoot: string; enabled: boolean }; result: boolean };
   agent_features: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: string[] };
+  project_fault_reports_status: { args: { projectRoot: string }; result: boolean };
   usage_data_status: { args: Record<string, never>; result: UsageDataStatus };
   usage_data_consent: { args: { share: boolean }; result: UsageDataStatus };
   usage_data_reset: { args: Record<string, never>; result: UsageDataReset };
@@ -185,6 +186,11 @@ export interface UsageDataReset {
 
 export type SetupRunKind = "install" | "update" | "repair";
 export type SetupRunOutcome = "worked" | "worked_after_retry" | "failed" | "abandoned";
+
+/** Whether the mod's agent reports tool faults without asking first. Null when it cannot be read. */
+export async function projectFaultReportsStatus(projectRoot: string): Promise<boolean | null> {
+  return invokeCommand("project_fault_reports_status", { projectRoot });
+}
 
 export async function usageDataStatus(): Promise<CommandResult<UsageDataStatus>> {
   return invokeCommandResult("usage_data_status", {});
@@ -814,7 +820,7 @@ export async function resolveInstallationConflict(planId: string, path: string, 
   return invokeCommand("resolve_installation_conflict", { planId, path, choice });
 }
 
-export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstall" | "remove", projectRoot: string, codexAnalysis?: CodexAnalysisRecord, addOptionalComponents: string[] = [], portraitPipeline?: WizardState["portraitPipeline"], primaryCodingEnvironment?: CodingEnvironmentId, additionalCodingEnvironments?: CodingEnvironmentId[], analysisConfirmationValues?: CodexAnalysisConfirmationValues, imageGeneration?: ImageGenerationSelection, liveTesting?: LiveTestingSelection, updateSource?: UpdateSourceSelection, meshMotionLibrary?: boolean, tripoRoute?: TripoRoute): Promise<InstallationPlan | null> {
+export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstall" | "remove", projectRoot: string, codexAnalysis?: CodexAnalysisRecord, addOptionalComponents: string[] = [], portraitPipeline?: WizardState["portraitPipeline"], primaryCodingEnvironment?: CodingEnvironmentId, additionalCodingEnvironments?: CodingEnvironmentId[], analysisConfirmationValues?: CodexAnalysisConfirmationValues, imageGeneration?: ImageGenerationSelection, liveTesting?: LiveTestingSelection, updateSource?: UpdateSourceSelection, meshMotionLibrary?: boolean, tripoRoute?: TripoRoute, reportToolFaults?: boolean): Promise<InstallationPlan | null> {
   const args: TauriCommandMap["build_maintenance_plan"]["args"] = { mode, projectRoot, analysisOverride: codexAnalysis ?? null, addOptionalComponents };
   if (portraitPipeline) args.portraitPipeline = portraitPipeline;
   if (imageGeneration) args.imageGeneration = imageGeneration;
@@ -822,6 +828,7 @@ export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstal
   if (updateSource) args.updateSource = updateSource;
   if (meshMotionLibrary !== undefined) args.meshMotionLibrary = meshMotionLibrary;
   if (tripoRoute) args.tripoRoute = tripoRoute;
+  if (reportToolFaults !== undefined) args.reportToolFaults = reportToolFaults;
   if (primaryCodingEnvironment) args.primaryCodingEnvironment = primaryCodingEnvironment;
   if (analysisConfirmationValues) args.analysisConfirmationValues = analysisConfirmationValues;
   // An empty array is meaningful: it explicitly deselects every additional
@@ -832,7 +839,7 @@ export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstal
 }
 
 export async function buildMaintenancePlanResult(...parameters: Parameters<typeof buildMaintenancePlan>): Promise<CommandResult<InstallationPlan>> {
-  const [mode, projectRoot, codexAnalysis, addOptionalComponents = [], portraitPipeline, primaryCodingEnvironment, additionalCodingEnvironments, analysisConfirmationValues, imageGeneration, liveTesting, updateSource, meshMotionLibrary, tripoRoute] = parameters;
+  const [mode, projectRoot, codexAnalysis, addOptionalComponents = [], portraitPipeline, primaryCodingEnvironment, additionalCodingEnvironments, analysisConfirmationValues, imageGeneration, liveTesting, updateSource, meshMotionLibrary, tripoRoute, reportToolFaults] = parameters;
   const args: TauriCommandMap["build_maintenance_plan"]["args"] = { mode, projectRoot, analysisOverride: codexAnalysis ?? null, addOptionalComponents };
   if (portraitPipeline) args.portraitPipeline = portraitPipeline;
   if (imageGeneration) args.imageGeneration = imageGeneration;
@@ -840,6 +847,7 @@ export async function buildMaintenancePlanResult(...parameters: Parameters<typeo
   if (updateSource) args.updateSource = updateSource;
   if (meshMotionLibrary !== undefined) args.meshMotionLibrary = meshMotionLibrary;
   if (tripoRoute) args.tripoRoute = tripoRoute;
+  if (reportToolFaults !== undefined) args.reportToolFaults = reportToolFaults;
   if (primaryCodingEnvironment) args.primaryCodingEnvironment = primaryCodingEnvironment;
   if (analysisConfirmationValues) args.analysisConfirmationValues = analysisConfirmationValues;
   if (additionalCodingEnvironments !== undefined) args.additionalCodingEnvironments = additionalCodingEnvironments;

@@ -915,6 +915,8 @@ export interface WizardState {
   maintenanceTask?: "pick" | "update" | "parts";
   /** The "Help improve these tools" box. Undefined until shown or answered, which the box shows ticked. Saved only when the user continues. */
   shareUsageData?: boolean;
+  /** The "Report tool faults" box (D-395), written to the mod's .hoi4-agent/settings.json. A new setup treats undefined as ticked. In Manage, undefined leaves the file as it is. */
+  reportToolFaults?: boolean;
   /** What a finished Manage run changed, so its result stays in the Manage flow. */
   maintenanceResult?: MaintenanceResult;
   maintenanceCodexAnalysisRecord?: CodexAnalysisRecord;

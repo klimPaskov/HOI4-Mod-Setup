@@ -230,7 +230,13 @@ fn a_new_project_is_planned_approved_and_applied_through_the_facade() {
         .generated_artifacts
         .iter()
         .all(|artifact| !artifact.external));
-    for destination in ["CLAUDE.md", "descriptor.mod", "thumbnail.png", ".gitignore"] {
+    for destination in [
+        "CLAUDE.md",
+        "descriptor.mod",
+        "thumbnail.png",
+        ".gitignore",
+        ".hoi4-agent/settings.json",
+    ] {
         assert!(
             plan.operations
                 .iter()
@@ -273,6 +279,15 @@ fn an_import_never_overwrites_a_user_file_without_a_decision() {
     let hosted = hosted();
     let session = hosted.session();
     let root = existing_project(&hosted);
+    // The mod already keeps agent settings of its own, and the kit's fault
+    // log, which Setup never touches.
+    fs::create_dir_all(root.join(".hoi4-agent")).unwrap();
+    fs::write(
+        root.join(".hoi4-agent/settings.json"),
+        "{\"preview_port\": 8123}\n",
+    )
+    .unwrap();
+    fs::write(root.join(".hoi4-agent/fault-reports.jsonl"), "{}\n").unwrap();
     let mut state = fixture::planning_state("existing", &root, None, None);
     analyze_existing(&session, &hosted.latest(), &root, &mut state);
 
@@ -352,6 +367,17 @@ fn an_import_never_overwrites_a_user_file_without_a_decision() {
     );
     let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
     assert!(ignore.starts_with("*.log\n"), "{ignore}");
+    // The ticked "Report tool faults" box is merged into the mod's own agent
+    // settings without a conflict, and the kit's fault log is untouched.
+    let settings: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".hoi4-agent/settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["preview_port"], 8123);
+    assert_eq!(settings["report_tool_faults_automatically"], true);
+    assert_eq!(
+        fs::read_to_string(root.join(".hoi4-agent/fault-reports.jsonl")).unwrap(),
+        "{}\n"
+    );
     assert!(
         ignore.contains("# BEGIN HOI4 Mod Setup managed rules"),
         "{ignore}"

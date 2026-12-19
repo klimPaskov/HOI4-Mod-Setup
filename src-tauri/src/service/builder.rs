@@ -491,6 +491,13 @@ pub(crate) fn build_plan_with(
     {
         generated.push(project_config);
     }
+    // The "Report tool faults" box (D-395), merged into the project's
+    // `.hoi4-agent/settings.json`, so rollback, repair and update cover it.
+    if let Some(agent_settings) =
+        agent_settings_artifact(&root, report_tool_faults_from_state(state))?
+    {
+        generated.push(agent_settings);
+    }
     let selected_config_destinations = selections
         .iter()
         .map(|selection| selection.destination.clone())
@@ -630,7 +637,11 @@ pub(crate) fn build_plan_with(
         // The managed ignore block is merged into the user's own .gitignore,
         // which keeps every rule the user wrote, so it is a merge to review in
         // the plan and never a conflict that stops the import for a decision.
-        let lossless_merge = artifact.component_id == "git.ignore";
+        // The project agent settings are merged the same way: every key the
+        // user or another tool keeps there stays.
+        let lossless_merge = artifact.component_id == "git.ignore"
+            || artifact.component_id
+                == hoi4_setup_core::agent_settings::PROJECT_SETTINGS_COMPONENT_ID;
         if local_state == LocalState::Modified && !lossless_merge {
             let options = allowed_choices(
                 path_file_kind(&artifact.destination),
