@@ -138,7 +138,7 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
   for (const name of ["iron_dawn.mod", "iron_dawn/descriptor.mod", "iron_dawn/thumbnail.png", "iron_dawn/.hoi4-mod-setup/install.lock.json", "iron_dawn/.hoi4-mod-setup/state.json", "iron_dawn/AGENTS.md"]) {
     expect(zip.includes(Buffer.from(name)), name).toBe(true);
   }
-  await expect(page.getByRole("heading", { name: "Your ZIP is ready" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ready", level: 1 })).toBeVisible();
   // The checks the desktop's Ready screen shows, computed by the core, under the shared Readiness details.
   await page.getByText("Readiness details").click();
   await expect(page.getByText("descriptor.mod names the mod for the launcher.")).toBeVisible();

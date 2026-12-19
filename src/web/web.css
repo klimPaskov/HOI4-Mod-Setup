@@ -350,3 +350,35 @@
   .site-bar-menu { display: block; }
   .web-shell .rail-desktop { display: none; }
 }
+
+/* Review round 3. One column on a phone, the video card included. */
+@media (max-width: 760px) {
+  .web-shell .web-home { grid-template-columns: minmax(0, 1fr); }
+  .web-shell .web-home > * { grid-column: 1 / -1; max-width: none; }
+}
+/* The ready box: Download ZIP is the one primary button, the Copy command button is secondary,
+ * both 44 px high, and the sections sit at one even spacing. */
+.web-hero-download .button, .web-open-client .agent-launch-copy { min-height: 44px; }
+.web-shell .web-open-client .agent-launch-copy { border: 1px solid #33445c; color: var(--link-hover); background: #111a29; box-shadow: none; }
+.web-shell .web-open-client .agent-launch-copy:hover { border-color: #5b79ad; background: #162238; color: white; }
+.web-done-screen .completion-hero, .ready-screen .completion-hero { row-gap: 24px; }
+.web-hero-unpack ol { margin-bottom: 0; }
+.web-hero-download { margin-bottom: 24px; }
+/* The agent note reassures, so its icon is green, not an amber warning. */
+.web-shell .web-open-client .agent-launch-note svg { color: var(--green); }
+/* The short badge shows only on a phone, next to the short name. */
+.web-badge-short { display: none; }
+@media (max-width: 520px) {
+  .web-shell .titlebar .web-badge-short { display: inline-flex; padding: 1px 8px; border: 1px solid #4b5fa0; border-radius: 999px; color: var(--link-hover); font-size: var(--text-caption); font-weight: 600; }
+  .web-shell .titlebar { gap: 8px; }
+  /* The check mark gives the title its room on a phone. */
+  .web-shell .completion-hero-head { gap: 12px; }
+  .web-shell .completion-mark { width: 40px; height: 40px; flex: 0 0 40px; }
+  .web-shell .completion-mark svg { width: 22px; height: 22px; }
+}
+/* A command wraps only between words, and on a phone its Copy button sits under it. */
+.web-shell .web-open-client .agent-launch-command code { overflow-wrap: anywhere; word-break: normal; white-space: pre-wrap; }
+@media (max-width: 520px) {
+  .web-shell .web-open-client .agent-launch-command { flex-wrap: wrap; }
+  .web-shell .web-open-client .agent-launch-command code { flex: 1 1 100%; }
+}

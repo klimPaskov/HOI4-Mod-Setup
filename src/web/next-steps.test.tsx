@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MOD_FOLDER, nextSteps, nextStepsMarkdown, startCommand } from "./next-steps";
+import { MOD_FOLDER, enterAndStartCommand, nextSteps, nextStepsMarkdown, startCommand } from "./next-steps";
 import DoneStep from "./steps/DoneStep";
 import type { Platform, ReadinessCheck } from "./protocol";
 
@@ -50,5 +50,15 @@ describe("the command that opens the mod in the coding client", () => {
 
   it("is nothing for a client with no terminal program", () => {
     expect(startCommand("cursor")).toBeNull();
+  });
+});
+
+describe("enterAndStartCommand", () => {
+  it("enters the mod folder and starts the client in each system's shell", () => {
+    expect(enterAndStartCommand("claude_code", "windows", "iron_dawn")).toBe(`Set-Location "$([Environment]::GetFolderPath('MyDocuments'))\\Paradox Interactive\\Hearts of Iron IV\\mod\\iron_dawn"; claude`);
+    expect(enterAndStartCommand("claude_code", "macos", "iron_dawn")).toBe('cd "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && claude');
+    expect(enterAndStartCommand("codex", "linux", "iron_dawn")).toBe('cd "$HOME/.local/share/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && codex');
+    expect(enterAndStartCommand("cursor", "linux", "iron_dawn")).toBeNull();
+    expect(enterAndStartCommand("claude_code", "linux", "")).toBeNull();
   });
 });

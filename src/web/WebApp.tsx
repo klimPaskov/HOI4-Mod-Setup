@@ -87,6 +87,11 @@ interface Progress {
 
 function guessPlatform(): Platform {
   const agent = `${navigator.userAgent} ${(navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? ""}`.toLowerCase();
+  // The user agent string names the system first; the platform hint only fills in.
+  const ua = navigator.userAgent.toLowerCase();
+  if (ua.includes("windows")) return "windows";
+  if (ua.includes("mac")) return "macos";
+  if (ua.includes("linux") || ua.includes("x11")) return "linux";
   if (agent.includes("mac")) return "macos";
   if (agent.includes("linux") || agent.includes("x11")) return "linux";
   return "windows";
@@ -1017,6 +1022,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
           <span className="brand-name">HOI4 Agentic Setup</span>
           <span className="brand-short" aria-hidden="true">Setup</span>
+          <span className="web-badge-short" aria-hidden="true">Web</span>
           <span className="web-badge">Web edition</span>
           <a className="external-link titlebar-help" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></a>
           <a className="web-header-link web-site-link external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (the HOI4 Factory website, opens in a new tab)</span></a>
@@ -1029,9 +1035,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           footer={<div className="web-rail-footer" ref={railRef}>
           {embedded && <a className="rail-link rail-help external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" />Help<span className="visually-hidden"> (opens in a new tab)</span></a>}
           {embedded && <DesktopOnlyNote className="rail-desktop">Setup is also a desktop app.</DesktopOnlyNote>}
-          {/* The last screen has its own community row, so the rail repeats neither link there. */}
-          {step !== "done" && <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>}
-          {step !== "done" && <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>}
+          {/* The community links stay in the rail on every step, as on the desktop. */}
+          <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
+          <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
           <AccountEntry startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
         </div>} />
         <main className="main-viewport">
@@ -1341,7 +1347,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "done" && (
-              <Screen phase={eyebrow} title="Your ZIP is ready" sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Unpack it, then start your coding client in the mod."} headingRef={headingRef}>
+              <Screen phase={eyebrow} title="Ready" sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Three steps and the agent can start."} headingRef={headingRef}>
                 <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
               </Screen>
             )}
@@ -1349,6 +1355,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             <section className="web-help-area" aria-labelledby="web-help-title">
               <h2 id="web-help-title" className="web-step-title">Help</h2>
               <p className="web-help-line"><a className="external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener">Read the guide<span className="visually-hidden"> (opens in a new tab)</span></a>{" · "}<a className="external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Get the desktop app<span className="visually-hidden"> (opens the download page)</span></a>{" · "}<a className="external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (opens in a new tab)</span></a></p>
+              {step === "done" && primary === "claude_code" && <p className="web-help-line">In Claude Code, type <code className="mono web-command">/mcp</code> to see whether the HOI4 tools connected.</p>}
               <p className="web-help-line web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</p>
               <NetworkPanel records={network} />
             </section>
