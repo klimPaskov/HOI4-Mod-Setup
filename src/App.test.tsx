@@ -3280,10 +3280,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByText("2 of 4 files")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Installation progress" }).getAttribute("aria-valuetext")).toContain("2 of 4 files");
     const prepareRow = screen.getByText("Prepare the setup").closest(".timeline-row") as HTMLElement;
-    expect(within(prepareRow).getByText("50%")).toBeInTheDocument();
+    // The active step counts its files; finished and waiting steps carry no percentages.
+    expect(within(prepareRow).getByText("2 of 4")).toBeInTheDocument();
     expect(within(prepareRow).getByRole("progressbar", { name: "Prepare the setup progress" })).toHaveAttribute("aria-valuenow", "50");
-    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).getByText("100%")).toBeInTheDocument();
-    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).getByText("0%")).toBeInTheDocument();
+    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).queryByText("100%")).not.toBeInTheDocument();
+    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).queryByText("0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("Calculating time remaining")).not.toBeInTheDocument();
 
     await act(async () => finishInstallation?.({
       value: {
