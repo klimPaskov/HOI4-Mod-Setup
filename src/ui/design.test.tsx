@@ -206,3 +206,14 @@ describe("pieces the web edition uses", () => {
     expect(limit.body).not.toMatch(/Recovery still works/);
   });
 });
+
+describe("integration with main", () => {
+  it("ticks Overview in the recovery rail only when Recovery was opened from it", () => {
+    const fromStart = navigationSteps({ ...initialState, screen: "recovery" } as WizardState);
+    expect(fromStart.items.map((item) => item.label)).toEqual(["Recovery"]);
+    expect(fromStart.active).toBe(0);
+    const fromOverview = navigationSteps({ ...initialState, screen: "recovery", recoveryFromOverview: true } as WizardState);
+    expect(fromOverview.items.map((item) => item.label)).toEqual(["Overview", "Recovery"]);
+    expect(fromOverview.active).toBe(1);
+  });
+});

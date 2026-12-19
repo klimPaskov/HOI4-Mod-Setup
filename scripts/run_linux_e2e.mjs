@@ -285,7 +285,7 @@ try {
     await applyAndReady(true);
     assert.equal(await fileHash(repairPath), repairFile.installed_sha256);
     // There is no Finish step: a Manage run ends on its result ("Updated to X" or "Repair complete").
-    await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete)$/); await record("finished");
+    await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/); await record("finished");
     assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
     } catch (error) {
       await diagnose(error);

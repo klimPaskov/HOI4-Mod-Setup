@@ -201,6 +201,13 @@ The folder's name is the project ID (lowercase letters, digits and underscores, 
 launcher descriptor beside the project, so `<folder name>.mod` is written
 in that parent, next to the kept folder and not inside it.
 
+Before a release, run the **Full acceptance** workflow (Actions, or label a pull
+request `full-acceptance`). It builds Windows and Linux candidates and drives the
+installed app through Git setup, rerun and removal, unusual paths, missing or
+unsupported Node.js and Git, no network, a locked file and every optional workflow,
+on disposable hosted runners only. `node scripts/run_full_acceptance.mjs <scenario>`
+refuses to run on a developer desktop.
+
 On Windows, activate the MSVC environment before the all-feature Rust gates
 when using PowerShell:
 

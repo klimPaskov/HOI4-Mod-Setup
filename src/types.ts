@@ -846,6 +846,8 @@ export interface WizardState {
   finished?: boolean;
   mode: "new" | "existing";
   recoveryEntry?: boolean;
+  /** True when Recovery was opened from the Manage overview, so the rail shows Overview as a step already passed. */
+  recoveryFromOverview?: boolean;
   identity: ProjectIdentity;
   /** Fields the user explicitly changed; generated conventions stay live elsewhere. */
   identityOverrides?: IdentityGeneratedField[];

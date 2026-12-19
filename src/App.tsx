@@ -19,9 +19,9 @@ import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
-import { ClientCheckboxCard, CompletionLayout, CopyablePath, FirstMessage, PathText, StepRail, type RailItem } from "./ui/layout";
+import { ClientCheckboxCard, CompletionLayout, CopyablePath, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
 import { HomeCard, StartCards, TutorialCard } from "./ui/home";
-export { ClientCheckboxCard, CopyablePath, FIRST_MESSAGE, FirstMessage, PathText } from "./ui/layout";
+export { ClientCheckboxCard, CopyablePath, FIRST_MESSAGE, FirstMessage, PathText, displayPath } from "./ui/layout";
 export { TutorialCard } from "./ui/home";
 export { COMMAND_PERMISSIONS_SENTENCE } from "./ui/agent-launch";
 import { findingLabel } from "./findings";
@@ -31,7 +31,7 @@ import packageInfo from "../package.json";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
 import tripoSignup from "./tripo-signup.json";
-import { effectiveTripoRoute, installedTripoRoute, kitShipsTripoMcp, TRIPO_KIT_LACKS_MCP_NOTE, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
+import { effectiveTripoRoute, installedTripoRoute, kitShipsTripoMcp, TRIPO_COST_NOTE, TRIPO_KIT_LACKS_MCP_NOTE, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
 import type { TripoSignInWhen } from "./tripo-route";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
@@ -1960,6 +1960,7 @@ export default function App() {
       removalSummary: undefined,
       ...(screen === "update" ? { sourceMode: "latest" as const, pinnedRef: "", manifestPreview: undefined } : {}),
       transaction: screen === "recovery" ? transaction ?? undefined : state.transaction,
+      recoveryFromOverview: screen === "recovery" && state.screen === "update",
       recoveryChoice: transaction ? preferredRecoveryChoice(transaction) : state.recoveryChoice,
       plan: undefined,
       maintenanceMode: undefined,
@@ -1988,6 +1989,7 @@ export default function App() {
     ? {
       title: "Project ready",
       supporting: state.readiness ? state.readiness.coreReady ? "Setup is finished. Your mod is ready for an AI agent." : "Setup is finished, but some checks need your attention." : "Setup is finished. Checking the installed files.",
+      status: state.readiness?.coreReady ? { label: "Ready to build with your agent", tone: "pass" as const } : state.readiness ? { label: "Needs review", tone: "review" as const } : undefined,
     }
     : state.screen === "recovery" && state.transaction
       ? {
@@ -2075,7 +2077,8 @@ export function inManageFlow(state: Pick<WizardState, "screen" | "maintenanceMod
 export function navigationSteps(state: WizardState): { manage: boolean; items: RailItem[]; active: number } {
   const screen = state.screen;
   if (inManageFlow(state)) {
-    if (screen === "recovery") return { manage: true, items: [{ id: "overview", label: "Overview" }, { id: "recovery", label: "Recovery" }], active: 1 };
+    // Overview is a passed step only when Recovery was opened from it; a recovery found at start shows Recovery alone.
+    if (screen === "recovery") return state.recoveryFromOverview ? { manage: true, items: [{ id: "overview", label: "Overview" }, { id: "recovery", label: "Recovery" }], active: 1 } : { manage: true, items: [{ id: "recovery", label: "Recovery" }], active: 0 };
     const mode = state.maintenanceResult?.mode ?? (state.removalSummary ? "remove" : state.maintenanceMode);
     const flow = maintenanceTaskOf(state) === "parts" && mode !== "remove" ? "Change parts" : mode ? MAINTENANCE_FLOW_LABEL[mode] : "Update";
     const conflicts = screen === "conflict" || (state.plan?.conflicts.length ?? 0) > 0;
@@ -2208,7 +2211,10 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
   }
   if (banner?.kind === "client" && !state.maintenanceMode && onGoTo) bannerActions.push({ label: "Choose another client", primary: true, onClick: () => onGoTo("environments") });
   if (banner?.kind === "rollback" && screen === "welcome") bannerActions.push({ label: "Start setup again", primary: true, onClick: onNext, disabled: !canAdvance });
-  const note = footerNote(screen, state);
+  // A stopped scan says so in its banner; the footer does not keep saying it is reading files.
+  const note = screen === "scan" && copy.status?.tone === "block" ? "" : footerNote(screen, state);
+  // An error or a blocked step is announced at once, unless the screen banner already announces it.
+  const noteIsProblem = Boolean(note) && /\b(?:cannot|could not|failed|stopped|blocked)\b/i.test(note) && !banner;
   return <>
     <div className={`content-scroll ${screen === "welcome" ? "content-home" : ""}`}>
       {screen === "welcome"
@@ -2226,11 +2232,11 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
       {children}
     </div>
     <footer className="footer-bar">
-      <span className="footer-note" role="status">{note}</span>
+      <span className={`footer-note ${noteIsProblem ? "footer-note-problem" : ""}`} role={noteIsProblem ? "alert" : "status"}>{note}</span>
       <div className="footer-actions">
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && banner?.kind !== "download" && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
         {showBack && <button className="button secondary" onClick={onBack}>Back</button>}
-        {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => void closeApp()}>Close</button>}
+        {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => onMaintenance("update")}>Manage installation</button>}{screen === "ready" && !manageResult && <button className="button secondary" onClick={() => void closeApp()}>Close</button>}
         {primaryLabel && <button className="button primary" onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
       </div>
     </footer>
@@ -4354,6 +4360,7 @@ export function TripoRouteStep({ state, update }: { state: WizardState; update: 
         </label>;
       })}
     </div>
+    <p className="workflow-resource-note tripo-cost-note">{TRIPO_COST_NOTE}</p>
     {kitLacksMcp && <p className="workflow-resource-note">{TRIPO_KIT_LACKS_MCP_NOTE}</p>}
     {unsupported.length > 0 && <ul className="tripo-unsupported" role="list" aria-label="Clients on the website route">
       {unsupported.map((id) => {
@@ -4840,10 +4847,13 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
       setRechecking(false);
     }
   };
+  // The switch follows the click at once and then shows what was saved, so it never flips back while the
+  // setting is written. A failed save shows the earlier state again.
   const toggle = async (enabled: boolean) => {
-    if (!isTauriRuntime() || !root) { setPermissions(enabled); return; }
+    setPermissions(enabled);
+    if (!isTauriRuntime() || !root) return;
     const value = await setCommandPermissions(root, enabled);
-    if (value !== null) setPermissions(value);
+    setPermissions(value ?? !enabled);
   };
   const open = async () => {
     if (pending || !environment) return;
@@ -4861,8 +4871,8 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
       setPending(false);
     }
   };
-  // The mod folder has its own card on the last screen, so the command block names only the command.
-  const manual = result?.fix === "manual" && result.command ? { command: result.command } : undefined;
+  // On the last screen the mod folder has its own card; on Manage the command block names the folder too.
+  const manual = result?.fix === "manual" && result.command ? { command: result.command, folder: announce === "message" && result.folder ? displayPath(result.folder) : undefined } : undefined;
   return <AgentLaunch
     clientLabel={label}
     onOpen={() => void open()}
@@ -4977,6 +4987,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
           {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
+          {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
       </div>}
@@ -5005,13 +5016,12 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
             {portraitPipeline.enabled && <CheckRow label="Portrait production" status={!portraitPipeline.enabled ? "Disabled" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "RunPod: set up later" : `${portraitProviderLabel}: ${portraits.status}`} tone={!portraitPipeline.enabled ? "muted" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "info" : portraits.tone} />}
           </div>
           <div className="ready-check-details">
-            {report ? <div className="manifest-details">{report.checks.filter((check) => check.id !== "codex.chat_flatten").map((check) => <div key={check.id}><strong>{check.label}</strong><span>{check.status === "configured" || check.status === "pass" ? "Ready" : check.status === "unsupported_platform" ? "Not available on this computer" : check.status === "planned_unavailable" ? "Optional tool not installed" : check.status === "not_selected" ? "Not selected" : check.blocking ? "Action needed" : "Optional setup incomplete"}</span></div>)}</div> : <p className="muted">Details appear after the checks finish.</p>}
+            {report ? <div className="manifest-details">{report.checks.filter((check) => check.id !== "codex.chat_flatten").map((check) => <div key={check.id}><strong>{check.label}</strong><span>{check.status === "configured" || check.status === "pass" ? "Ready" : check.status === "unsupported_platform" ? "Not available on this computer" : check.status === "planned_unavailable" ? "Optional tool not installed" : check.status === "not_selected" ? "Not selected" : check.blocking ? "Action needed" : "Optional setup incomplete"}</span>{check.status === "block" && check.message && <small className="muted">{check.message}</small>}</div>)}</div> : <p className="muted">Details appear after the checks finish.</p>}
           </div>
         </section>
       </div>
       </>}
       detailsActions={<>
-        <button type="button" className="button secondary" onClick={() => onMaintenance("update")}>Manage installation</button>
         <button type="button" className="button secondary" onClick={() => update({ readiness: null })}>Check again</button>
       </>}
     />

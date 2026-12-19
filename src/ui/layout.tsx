@@ -28,8 +28,16 @@ export function StepRail({ heading, label, items, active, footer, summary }: { h
   </nav>;
 }
 
+/** A path as people write it: Windows' verbatim prefix (`\\?\` and `\\?\UNC\`) is left out. */
+export function displayPath(path: string): string {
+  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
+  if (path.startsWith("\\\\?\\")) return path.slice(4);
+  return path;
+}
+
 /** A path that wraps after its folder separators instead of in the middle of a name. */
-export function PathText({ path, className }: { path: string; className?: string }) {
+export function PathText({ path: raw, className }: { path: string; className?: string }) {
+  const path = displayPath(raw);
   const parts = path.split(/(?<=[\\/])/);
   // Text and break hints sit directly in the code element, so it reads (and is found) as one path.
   return <code className={["path-text", className].filter(Boolean).join(" ")} title={path}>{parts.map((part, index) => <Fragment key={index}>{part}{index < parts.length - 1 && <wbr />}</Fragment>)}</code>;
@@ -54,7 +62,8 @@ function useCopy(copyText: (text: string) => Promise<void>) {
 }
 
 /** A path with a Copy button, for folders a person opens or pastes elsewhere. */
-export function CopyablePath({ path, label, copyText = browserCopy, action }: { path: string; label: string; copyText?: (text: string) => Promise<void>; action?: ReactNode }) {
+export function CopyablePath({ path: raw, label, copyText = browserCopy, action }: { path: string; label: string; copyText?: (text: string) => Promise<void>; action?: ReactNode }) {
+  const path = displayPath(raw);
   const { copy, live } = useCopy(copyText);
   return <div className="copyable-path">
     <span className="copyable-path-label">{label}</span>

@@ -267,6 +267,16 @@ the same-workflow artifact must match all recorded hashes and exact build SHA,
 version, product, architecture and bundle. Label this separately from signed
 published-binary evidence. Historical released-app pins run manually and retain
 known failures; never weaken those assertions to approve a candidate fix.
+The release acceptance is `.github/workflows/full-acceptance.yml` (manual, release
+branches, or a same-repository pull request labelled `full-acceptance`). It builds
+its own Windows NSIS and Linux deb candidates and runs `scripts/run_full_acceptance.mjs
+<scenario>` on hosted runners: git-new, git-existing, paths, node, no-git, offline,
+locked (Windows) and workflows. One scenario script drives both platforms through
+the WebDriver session API; on Windows `acceptance_windows_session.mjs` maps it onto
+Playwright over WebView2 CDP. Check each step by its result (Git state, lock,
+journals, readiness report, byte snapshots, MCP servers answering) and record it
+with `step()` so `result.json` reads as the test record. Add a scenario here
+before a release changes a user-visible flow.
 The hosted MCP diagnostic matrix compares clean supported Node/npm installs;
 `HOI4_MCP_DIAGNOSTICS=1` retains public package hashes only. Never replace a
 reviewed tree hash with a diagnostic result merely to make a test pass.
