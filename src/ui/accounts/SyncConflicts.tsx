@@ -4,6 +4,8 @@ import type { ProjectDraft, SyncProject } from "../../accounts/client";
 import { componentName } from "../../accounts/componentNames";
 import { useAccountServices, useSyncStatus } from "./AccountsContext";
 import { ACCOUNT_COPY } from "./copy";
+import { thisDeviceLabel } from "./device";
+import type { Edition } from "./device";
 import "./accounts.css";
 
 function when(iso: string | undefined): string {
@@ -58,12 +60,14 @@ function Choice({ label, hint, onChoose }: { label: string; hint: string; onChoo
 }
 
 /** Lists what changed on two devices and lets a person pick. Mount it where SyncStatusLine's Review leads. */
-export function SyncConflicts({ footer }: { footer?: ReactNode } = {}) {
+export function SyncConflicts({ footer, edition = "web" }: { footer?: ReactNode; edition?: Edition } = {}) {
   const { sync } = useAccountServices();
   useSyncStatus();
   const [, setTick] = useState(0);
   useEffect(() => sync.subscribe(() => setTick((value) => value + 1)), [sync]);
   const copy = ACCOUNT_COPY.sync;
+  // The kept copy is named after this device, so it reads right on the other device too.
+  const device = thisDeviceLabel(edition);
   const projects = sync.conflicts();
   const preferences = sync.preferencesConflict();
   if (projects.length === 0 && !preferences) return footer ? <>{footer}</> : null;
@@ -75,13 +79,13 @@ export function SyncConflicts({ footer }: { footer?: ReactNode } = {}) {
       return <section key={item.id} className="panel form-panel sync-conflict" aria-label={copy.projectLine(item.local.name)}>
         <h2 className="panel-title">{copy.projectLine(item.remote.name || item.local.name)}</h2>
         {rows.length > 0 && <div className="sync-versions">
-          <VersionCard title={copy.thisDevice} rows={rows} side="mine" />
+          <VersionCard title={copy.thisDevice(when(item.localChangedAt))} rows={rows} side="mine" />
           <VersionCard title={copy.otherDevice(when(item.remote.updated_at))} rows={rows} side="theirs" />
         </div>}
         <div className="sync-choices">
           <Choice label={copy.keepMine} hint={copy.keepMineHint} onChoose={() => void sync.resolve(item.id, "mine")} />
           <Choice label={copy.keepTheirs} hint={copy.keepTheirsHint} onChoose={() => void sync.resolve(item.id, "theirs")} />
-          <Choice label={copy.keepBoth} hint={copy.keepBothHint(item.local.name)} onChoose={() => void sync.resolve(item.id, "both")} />
+          <Choice label={copy.keepBoth} hint={copy.keepBothHint(item.local.name, device)} onChoose={() => void sync.resolve(item.id, "both", device)} />
         </div>
       </section>;
     })}

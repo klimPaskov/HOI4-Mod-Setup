@@ -183,7 +183,7 @@
 .web-review-summary { padding-bottom: 8px; }
 .web-key-row { display: flex; align-items: center; gap: 8px; }
 .web-key-row .text-input { flex: 1 1 auto; min-width: 0; }
-.web-key-row .text-button { flex: 0 0 auto; min-width: 52px; }
+.web-key-row .input-action { flex: 0 0 auto; min-width: 52px; }
 .web-component-names ul { max-height: 220px; margin: 6px 0 0; padding-left: 18px; overflow: auto; }
 .web-component-names li { overflow-wrap: anywhere; }
 
@@ -293,6 +293,12 @@
     #0a111c;
 }
 .web-command-block .web-copy { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; }
+/* A command that scrolls sideways says so under its box, and its edge shadow is stronger. */
+.web-command-wrap { display: block; max-width: 100%; margin: 6px 0; }
+.web-command-wrap > .web-command-block { margin: 0; }
+.web-command-wrap.is-scrollable .web-command-block code { border-color: #6b7d98; }
+.web-command-scroll-hint { display: block; margin-top: 4px; color: var(--muted-strong); font-size: var(--text-caption); line-height: 1.4; }
+.web-command-block code:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 760px) {
   /* The sticky footer never covers the end of the page. */
   .web-shell .content-scroll { padding-bottom: 140px; scroll-padding-bottom: 140px; }

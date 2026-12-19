@@ -45,9 +45,9 @@ export function ResetPassword({ initialToken = "", onDone }: ResetPasswordProps)
     <p className="muted">{fromLink ? copy.supportingFromLink : copy.supporting}</p>
     <form className="account-form" onSubmit={submit} noValidate>
       {!fromLink && <TextField label={copy.token} value={token} onChange={setToken} autoComplete="one-time-code" error={touched ? requiredError(token) : null} />}
-      <PasswordField label={ACCOUNT_COPY.newPassword} autoComplete="new-password" value={password} onChange={setPassword} hint={ACCOUNT_COPY.register.passwordRule}
+      <PasswordField label={ACCOUNT_COPY.newPassword} name={ACCOUNT_COPY.newPasswordName} autoComplete="new-password" value={password} onChange={setPassword} hint={ACCOUNT_COPY.register.passwordRule}
         error={passwordProblem ?? (touched ? requiredError(password) : null)} />
-      <TextField label={ACCOUNT_COPY.confirmPassword} type="password" autoComplete="new-password" value={confirm} onChange={setConfirm}
+      <PasswordField label={ACCOUNT_COPY.confirmPassword} name={ACCOUNT_COPY.confirmPasswordName} autoComplete="new-password" value={confirm} onChange={setConfirm}
         error={confirmProblem ?? (touched ? requiredError(confirm) : null)} />
       {problem && <AccountMessage tone="error" heading={problem} compact />}
       <div className="button-row"><button type="submit" className="button primary" disabled={busy} aria-busy={busy || undefined}>{busy ? copy.busy : copy.button}</button></div>

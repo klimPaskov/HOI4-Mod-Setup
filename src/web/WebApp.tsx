@@ -14,7 +14,7 @@ import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { StartCards, TutorialCard, HomeCard } from "../ui/home";
-import { ClientCheckboxCard, StepRail } from "../ui/layout";
+import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
 import type { CodingEnvironmentId } from "../types";
 import { webRail } from "./rail";
@@ -27,7 +27,7 @@ import type { BannerAction } from "../ui/Banner";
 import { describeStateMessage } from "../state-messages";
 import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
-import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, helpUrl, tutorialVideoUrl } from "../ui/community";
+import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, helpUrl, tutorialVideoUrl } from "../ui/community";
 import packageInfo from "../../package.json";
 import { DesktopAppLink, DesktopOnlyNote, DESKTOP_APP_URL } from "./parts/DesktopOnly";
 import { SiteBar, webEmbedded } from "./parts/SiteBar";
@@ -1033,7 +1033,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       )}
       <div className="workspace">
         <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
-          summary={rail.active >= 0 ? <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p> : undefined}
+          summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}
           footer={<div className="web-rail-footer" ref={railRef}>
           {embedded && <a className="rail-link rail-help external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" />Help<span className="visually-hidden"> (opens in a new tab)</span></a>}
           {embedded && <DesktopOnlyNote className="rail-desktop">Setup is also a desktop app.</DesktopOnlyNote>}
@@ -1041,6 +1041,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
           <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
+          {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
+          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
@@ -1130,9 +1132,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       ) : (
                         <div className="field">
                           <label className="field-label" htmlFor="web-api-key">API key</label>
-                          <div className="web-key-row">
+                          {/* The same Show button as every key and password field: at the right of the input. */}
+                          <div className="input-with-action web-key-row">
                             <input id="web-api-key" className="text-input mono" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
-                            <button type="button" className="text-button" aria-pressed={showKey} aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide" : "Show"}</button>
+                            <button type="button" className="input-action" aria-pressed={showKey} aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide" : "Show"}</button>
                           </div>
                         </div>
                       )}
@@ -1351,14 +1354,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "done" && (
-              <Screen phase={eyebrow} title="Ready" sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Unpack it, then start the agent in the mod."} headingRef={headingRef}>
+              <Screen phase={eyebrow} title={removal ? "Removal ZIP downloaded" : "ZIP downloaded"} sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Unpack it, then start the agent in the mod."} headingRef={headingRef}>
                 <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} onPlatform={setPlatform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
               </Screen>
             )}
             {/* Help: the guide, where the files come from and every request this page made. */}
             <section className="web-help-area" aria-labelledby="web-help-title">
               <h2 id="web-help-title" className="web-step-title">Help</h2>
-              <p className="web-help-line"><a className="external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener">Read the guide<span className="visually-hidden"> (opens in a new tab)</span></a>{" · "}<a className="external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Get the desktop app<span className="visually-hidden"> (opens the download page)</span></a>{" · "}<a className="external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (opens in a new tab)</span></a></p>
+              <p className="web-help-line"><a className="external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener">Read the guide<span className="visually-hidden"> (opens in a new tab)</span></a>{" · "}<a className="external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Get the desktop app<span className="visually-hidden"> (opens the download page)</span></a>{" · "}<a className="external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (opens in a new tab)</span></a>{" · "}<a className="external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a></p>
               {step === "done" && primary === "claude_code" && <p className="web-help-line">In Claude Code, type <code className="mono web-command">/mcp</code> to see whether the HOI4 tools connected.</p>}
               <p className="web-help-line web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</p>
               <NetworkPanel records={network} />

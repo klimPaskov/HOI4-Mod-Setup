@@ -23,9 +23,10 @@
 /* A narrow web page hides the rail's links, but the account stays reachable. */
 @media (max-width: 760px) { .web-shell .rail-link.account-entry { display: inline-flex; margin-left: auto; } }
 /* The app stays behind the dialog, dimmed and blurred: its shape shows, its text does not read. */
-.account-dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: center; padding: var(--space-5, 24px) var(--space-4, 16px); overflow: hidden; background: rgba(5, 8, 14, 0.85); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+/* The card hangs from a fixed top edge, so switching screens (sign in, create account, reset password, signed in) changes only its height. */
+.account-dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: var(--account-dialog-top, clamp(24px, 10vh, 96px)) var(--space-4, 16px) var(--space-5, 24px); overflow: hidden; background: rgba(5, 8, 14, 0.85); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 /* Centred on a desktop window; a full-height sheet on a narrow screen. */
-.account-dialog { display: grid; align-content: start; gap: var(--space-4, 16px); width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--space-4, 16px) var(--space-5, 24px) 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 12px; background: var(--surface-strong, #131d2d); box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
+.account-dialog { display: grid; align-content: start; gap: var(--space-4, 16px); width: min(560px, 100%); max-height: calc(100vh - var(--account-dialog-top, clamp(24px, 10vh, 96px)) - var(--space-5, 24px)); overflow: auto; padding: var(--space-4, 16px) var(--space-5, 24px) 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 12px; background: var(--surface-strong, #131d2d); box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
 /* One width for every account screen, so the card never jumps between screens. */
 /* A fade at the bottom edge shows that more follows when the card scrolls. */
 .account-dialog::after { content: ""; position: sticky; bottom: 0; display: block; height: 28px; margin: 0 calc(-1 * var(--space-5, 24px)); background: linear-gradient(to bottom, rgba(19, 29, 45, 0), var(--surface-strong, #131d2d)); pointer-events: none; }
@@ -42,7 +43,6 @@
 .account-form > .button-row { justify-content: stretch; margin-top: var(--space-2, 8px); }
 .account-form > .button-row > .button.primary { flex: 1 1 100%; }
 .account-form > .button-row > .button.secondary { margin-right: auto; }
-.account-check { display: inline-flex; align-items: center; gap: var(--space-2, 8px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
 .account-screen .button:disabled { opacity: 1; color: var(--muted-strong, #aab5c7); border-color: var(--line, #26344a); background: transparent; }
 /* The server address folds away under a caption-size line, no wider than the form. */
 .account-advanced { padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, #26344a); }
@@ -94,11 +94,10 @@
 /* One full-width action, and a primary with a secondary under it. */
 .account-screen .button-row.account-full > .button, .account-screen .button-row.account-stack > .button { flex: 1 1 100%; }
 .account-screen .button-row.account-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2, 8px); }
-/* Show password: a themed box, its left edge on the field's edge. */
-.account-check input { appearance: none; -webkit-appearance: none; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin: 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 5px; background: #0a111c; cursor: pointer; }
-.account-check input:checked { border-color: var(--focus, #9bb4ff); background: var(--focus, #9bb4ff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b111c' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8'/%3E%3C/svg%3E") center / 14px no-repeat; }
-.account-check input:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
-.account-check { justify-self: start; font-size: var(--text-body, 14px); cursor: pointer; }
+/* Show password: the key fields' Show button at the right of the input, with a border of at least 3:1 against the card. */
+.account-dialog .input-action { border-color: var(--field-line, #6b7d98); color: var(--text-soft, #cfd8e6); }
+.account-dialog .input-action[aria-pressed="true"] { border-color: var(--focus, #9bb4ff); }
+.account-dialog .input-action:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
 /* Offline: an amber pill with a warning icon, and Try again beside it. */
 .sync-status-line.is-offline { color: var(--text-soft, #cfd8e6); }
 .sync-pill { display: inline-flex; align-items: center; gap: var(--space-2, 8px); padding: 4px 10px; border: 1px solid rgba(233, 181, 78, .7); border-radius: 999px; color: var(--amber, #e9b54e); background: rgba(233, 181, 78, .1); font-size: var(--text-body, 14px); line-height: 1.4; }
@@ -109,7 +108,6 @@
 .account-form { gap: var(--space-4, 16px); }
 .account-form > .field, .account-form .field { margin-bottom: 0; }
 .account-form > .button-row { margin-top: 0; }
-.account-form > .account-check { margin-top: calc(-1 * var(--space-2, 8px)); }
 /* Account details: actions start at the left edge like every other card, and the facts stack on a phone. */
 .account-screen .button-row.account-actions { justify-content: flex-start; margin-top: var(--space-2, 8px); }
 @media (max-width: 640px) { .account-facts { grid-template-columns: 1fr; gap: 2px; } .account-facts dd + dt { margin-top: var(--space-2, 8px); } }

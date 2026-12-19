@@ -14,7 +14,7 @@ import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
 import { Banner } from "./ui/Banner";
 import type { BannerAction } from "./ui/Banner";
-import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, helpUrl, tutorialVideoUrl } from "./ui/community";
+import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, helpUrl, tutorialVideoUrl } from "./ui/community";
 import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
@@ -424,7 +424,7 @@ export const screenCopy: Record<ScreenId, { title: string; supporting?: string; 
   git: { title: "Choose Git setup", supporting: "Keep your project local or connect it online." },
   "dry-run": { ...SCREEN_COPY.dryRun, supporting: "Review the files and folders to install." },
   install: { title: "Installing components", supporting: "Installing the reviewed changes." },
-  ready: { title: "Project ready", supporting: "Setup checks passed." },
+  ready: { title: "Setup complete", supporting: "Every required check passed." },
   update: { title: "Update and repair", supporting: "Manage the installed workflow." },
   conflict: { title: "Resolve file conflicts", supporting: "Choose the result for each changed file before continuing." },
   recovery: { title: "Recover or remove a setup", supporting: "Choose the project to continue an interrupted setup, or to remove its managed files." },
@@ -2011,9 +2011,10 @@ export default function App() {
     }
     : state.screen === "ready"
     ? {
-      title: "Project ready",
-      // The hero already says the mod is ready, so the header neither repeats it nor adds a green status line.
-      supporting: state.readiness ? state.readiness.coreReady ? "Setup is finished." : "Setup is finished, but some checks need your attention." : "Setup is finished. Checking the installed files.",
+      // Each line says something new: the rail and the eyebrow name the step (Ready), the title says setup is done,
+      // the line under it gives the check result, and the hero names the next action. No heading repeats "ready".
+      title: "Setup complete",
+      supporting: state.readiness ? state.readiness.coreReady ? "Every required check passed." : "Some checks need your attention." : "Checking the installed files.",
       status: state.readiness?.coreReady ? undefined : state.readiness ? { label: "Needs review", tone: "review" as const } : undefined,
     }
     : state.screen === "recovery" && state.transaction
@@ -2141,7 +2142,7 @@ function PhaseRail({ state }: { state: WizardState }) {
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: { aiProvider: state.aiProvider } })} />
-    <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_ONLINE_URL} onClick={(event) => {
+    <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_URL} onClick={(event) => {
       if (!isTauriRuntime()) return;
       // The desktop app opens the copy installed beside it, and the online copy only when that is missing.
       event.preventDefault();
@@ -2150,7 +2151,6 @@ function PhaseRail({ state }: { state: WizardState }) {
   </>} />;
 }
 
-const THIRD_PARTY_LICENSES_ONLINE_URL = "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
 
 /** Opens a page in the system browser from the desktop app, or in a new tab on the web. */
 function openLink(href: string) {
@@ -5013,7 +5013,9 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   const manageFinish = Boolean(state.maintenanceResult);
   // When Setup cannot start the client itself, the line says how to start it by hand.
   const [manualStart, setManualStart] = useState(false);
-  const title = readinessPending ? "Checking readiness" : `${state.identity.displayName || "Project"} ${coreReady ? "is ready" : "needs review"}`;
+  const projectName = state.identity.displayName || "your mod";
+  // The first-run hero names the next action. A Manage result keeps its own status words.
+  const title = readinessPending ? "Checking readiness" : !coreReady ? `${state.identity.displayName || "Project"} needs review` : manageFinish ? `${state.identity.displayName || "Project"} is ready` : `Start building ${projectName}`;
   return (
     <CompletionLayout
       banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : undefined}

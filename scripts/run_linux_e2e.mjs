@@ -47,6 +47,9 @@ async function record(name) {
   console.log(`E2E linux ${scenario}: ${name}`);
 }
 async function next(name = "Next") { await session.click("button", name, { timeout: 180_000 }); }
+// The first-run finish screen: "Setup complete" since 1.0.1, "Project ready" in earlier builds. Its hero is "Start building <name>" (earlier "<name> is ready").
+const READY_TITLE = /^(Setup complete|Project ready)$/;
+const READY_HERO = /^Start building .+$| is ready$/;
 async function at(title) { await session.waitUntil(async () => title instanceof RegExp ? title.test(await heading() ?? "") : (await heading()) === title, 180_000, `screen "${title}"`); }
 
 // The app's data folder follows XDG_DATA_HOME, so find the journal folder instead of hard-coding the product name.
@@ -109,11 +112,11 @@ async function applyAndReady(maintenance = false) {
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
     if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
-    // A first run ends on "Project ready" with "<name> is ready". A Manage run ends on its result: "Updated to X" or "Repair complete".
+    // A first run ends on "Setup complete" with "Start building <name>". A Manage run ends on its result: "Updated to X" or "Repair complete".
     if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
     else {
-      await at("Project ready");
-      await session.waitUntil(async () => /\bis ready\b/.test(await session.text()), 90_000, "ready heading");
+      await at(READY_TITLE);
+      await session.waitUntil(async () => /\bis ready\b|\bStart building\b/.test(await session.text()), 90_000, "ready heading");
     }
   });
   const readiness = JSON.parse(await readFile(join(await journalRoot(), journal.transaction_id, "readiness-report.json"), "utf8"));

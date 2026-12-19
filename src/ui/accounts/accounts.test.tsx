@@ -55,8 +55,14 @@ describe("SignIn", () => {
   it("shows the password on request", async () => {
     await mount(() => json(200, {}), <SignIn />);
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
-    fireEvent.click(screen.getByLabelText("Show password"));
+    // The Show button sits at the right of the field, the same control as every key field's Show button.
+    const toggle = screen.getByRole("button", { name: "Show password" });
+    expect(toggle).toHaveClass("input-action");
+    expect(toggle).toHaveTextContent("Show");
+    expect(toggle.closest(".input-with-action")).toContainElement(screen.getByLabelText("Password"));
+    fireEvent.click(toggle);
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -89,9 +95,9 @@ describe("ForgotPassword", () => {
     const haveCode = vi.fn();
     await mount(() => json(202, {}), <ForgotPassword onHaveCode={haveCode} />);
     type("Email address", "me@example.test");
-    fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send the reset email" }));
     expect(await screen.findByText(/on its way/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Email me a reset link" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send the reset email" })).toBeNull();
     expect(screen.getByRole("button", { name: /^Send again in \d+ s$/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Enter the code from the email" }));
     expect(haveCode).toHaveBeenCalled();
@@ -100,10 +106,10 @@ describe("ForgotPassword", () => {
   it("never pretends a mail was sent when the server has no mail service", async () => {
     await mount(() => json(503, { error: { code: "mail_unavailable", message: "no mail" } }), <ForgotPassword onHaveCode={() => undefined} />);
     type("Email address", "me@example.test");
-    fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send the reset email" }));
     expect(await screen.findByText("Password reset is not available yet.")).toBeInTheDocument();
     expect(screen.queryByText(/on its way/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "I already have a reset code from the email" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "I already have the code from the email" })).toBeNull();
   });
 });
 
@@ -214,7 +220,7 @@ describe("SyncStatusLine and SyncConflicts", () => {
       if (url.includes("/sync/projects/p1") && init.method === "PUT") {
         const body = JSON.parse(init.body as string);
         if (body.base_version === 0) { server.set("p1", { id: "p1", ...body, version: 1 }); return json(200, server.get("p1")); }
-        return json(409, { error: { code: "version_conflict", message: "changed" }, current: { id: "p1", name: "theirs", mod_folder: "m", git_remote: null, config: {}, preferences: {}, version: 7 } });
+        return json(409, { error: { code: "version_conflict", message: "changed" }, current: { id: "p1", name: "theirs", mod_folder: "m", git_remote: null, config: {}, preferences: {}, version: 7, updated_at: "2026-12-01T10:00:00Z" } });
       }
       return json(200, {});
     };
@@ -224,7 +230,10 @@ describe("SyncStatusLine and SyncConflicts", () => {
     expect(await screen.findByText("1 item was changed on two devices.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
     expect(screen.getByText("mine 2")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    // Both versions carry a change date, so the person can tell which is newer.
+    expect(screen.getByRole("region", { name: /^This device, changed / })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /^Other device, changed / })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use the other device's version" }));
     await waitFor(() => expect(screen.queryByText("Changed on two devices")).toBeNull());
   });
 });
@@ -239,5 +248,14 @@ describe("ServerAddress", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save address" }));
     expect(await screen.findByText("Server address saved.")).toBeInTheDocument();
     expect(controller.config.url).toBe("https://other.example.test");
+  });
+
+  it("starts with the default address filled in, and saving the default stores no override", async () => {
+    const { controller } = await mount(() => json(200, {}), <ServerAddress />);
+    expect(screen.getByLabelText("Server address")).toHaveValue("https://accounts.example.test");
+    expect(screen.getByText("The default is https://accounts.example.test")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    expect(await screen.findByText("Server address saved.")).toBeInTheDocument();
+    expect(controller.config.overridden).toBe(false);
   });
 });

@@ -98,7 +98,7 @@ async function toDone(page: Page): Promise<void> {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download ZIP" }).click();
   await download;
-  await expect(page.getByRole("heading", { name: "Ready", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeVisible();
 }
 
 /** The last screen follows the visitor's system, so it is captured as Windows and macOS see it too. */
@@ -157,7 +157,7 @@ for (const viewport of VIEWPORTS) {
       const download = page.waitForEvent("download");
       await page.getByRole("button", { name: "Download ZIP" }).click();
       await download;
-      await expect(page.getByRole("heading", { name: "Ready", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeVisible();
       await record(page, "08", "done", "ready", viewport.name, errors);
       await recordHero(page, viewport.name);
       expect(errors).toEqual([]);

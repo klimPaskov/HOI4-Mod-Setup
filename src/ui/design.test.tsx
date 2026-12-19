@@ -92,7 +92,7 @@ describe("completion screen", () => {
 
   it("shows the success mark, the open action, the folder with Copy and the community links", () => {
     render(<Ready state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "Atlantis is ready" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start building Atlantis" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Open in / })).toBeInTheDocument();
     expect(screen.getByText(FIRST_MESSAGE)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy the first message" })).toBeInTheDocument();

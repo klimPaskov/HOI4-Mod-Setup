@@ -40,6 +40,10 @@ export class ServerConfig {
   get url(): string {
     return this.override ?? this.defaultUrl;
   }
+  /** The address used when no override is set: the build's address or the public service. */
+  get builtInUrl(): string {
+    return this.defaultUrl;
+  }
   get configured(): boolean {
     return this.url !== "";
   }
