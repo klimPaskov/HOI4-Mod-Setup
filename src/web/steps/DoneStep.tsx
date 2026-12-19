@@ -125,10 +125,10 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
     <ol>
       {platform === "windows" ? <>
         <li>In Downloads, right-click the ZIP and choose Extract All.</li>
-        <li>Click Browse and choose <span className="mono">Documents\Paradox Interactive\Hearts of Iron IV\mod</span>. If the path then ends in the ZIP's name, delete that part, so it ends in <span className="mono">\mod</span>. Click Extract.</li>
+        <li>Change the folder in the Extract All window so it ends in <span className="mono">Documents\Paradox Interactive\Hearts of Iron IV\mod</span>, then click Extract.</li>
       </> : platform === "macos" ? <>
         <li>In Downloads, double-click the ZIP. It opens into a folder.</li>
-        <li>Open Documents, then Paradox Interactive, Hearts of Iron IV and mod, and drag the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> from that folder into it.</li>
+        <li>Drag the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> from that new folder into Documents, then Paradox Interactive, Hearts of Iron IV and mod.</li>
       </> : <>
         <li>In Downloads, right-click the ZIP and choose Extract Here. It opens into a folder.</li>
         <li>Move the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> into the mod folder: your home folder, then .local, share, Paradox Interactive, Hearts of Iron IV and mod. The .local folder is hidden, so press Ctrl+H in the file manager to see it.</li>

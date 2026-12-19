@@ -46,7 +46,7 @@ describe("next steps after the download", () => {
     expect(chosen).toEqual(["windows"]);
     rerender(view("windows"));
     expect(screen.getByText(/right-click the ZIP and choose Extract All/)).toBeInTheDocument();
-    expect(screen.getByText(/delete that part/)).toBeInTheDocument();
+    expect(screen.getByText(/Change the folder in the Extract All window so it ends in/)).toBeInTheDocument();
     rerender(view("macos"));
     expect(screen.getByText(/double-click the ZIP/)).toBeInTheDocument();
   });
