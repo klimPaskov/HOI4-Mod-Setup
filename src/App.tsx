@@ -2122,7 +2122,11 @@ export default function App() {
         <ExternalLink className="titlebar-help" href={helpUrl()}><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></ExternalLink>
       </header>
       <div className="workspace">
-        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} />
+        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} onOpenManage={() => {
+          // Usage sharing lives on the Manage overview, reached from Home. Already in Manage, or while a change runs, the page stays.
+          if (inManageFlow(state) || state.screen === "welcome" || installationPending || maintenancePending || recoveryPending) return;
+          update({ screen: "welcome", transactionError: undefined });
+        }} />
         <main className="main-viewport" aria-labelledby="screen-title" aria-describedby="screen-supporting" onKeyDown={closeDisclosureOnEscape}>
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
           <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
@@ -2185,13 +2189,14 @@ export function stepLabel(state: WizardState): string {
   return items[active]?.label ?? "";
 }
 
-function PhaseRail({ state, accountPreferences }: { state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined }) {
+function PhaseRail({ state, accountPreferences, onOpenManage }: { state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void }) {
+  const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
   const { manage, items, active } = navigationSteps(state);
   return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} footer={<>
     {/* The same footer on every screen, so the links and the divider never move. */}
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
-    <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} />
+    <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} assistantOptions={profiles.map((profile) => ({ id: profile.id, label: assistantLabel(profile.id, profiles) }))} onOpenManage={onOpenManage} />
     <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_URL} onClick={(event) => {
       if (!isTauriRuntime()) return;
       // The desktop app opens the copy installed beside it, and the online copy only when that is missing.

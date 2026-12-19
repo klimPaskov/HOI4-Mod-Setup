@@ -11,7 +11,15 @@ export interface Account {
   /** A colour name, or null (or absent from an older server) for one derived from the id. */
   avatar_color?: string | null;
   github_linked?: boolean;
+  /** False for an account that signs in with GitHub only. Absent from an older server: treat as true. */
+  has_password?: boolean;
   created_at?: string;
+}
+
+/** The answer to a request for a new verification email. */
+export interface ResendResult {
+  sent: boolean;
+  already_verified: boolean;
 }
 
 export interface SyncProject {
@@ -135,6 +143,17 @@ export class AccountsClient {
   }
   signOut(): Promise<ApiResult<null>> {
     return this.call("POST", "/auth/signout", undefined, () => null);
+  }
+  /** Ends every session of the account, this one included. */
+  signOutAll(): Promise<ApiResult<null>> {
+    return this.call("POST", "/auth/signout-all", undefined, () => null);
+  }
+  /** Sends the verification email again. The server allows 3 in 5 minutes and answers 429 after that. */
+  resendVerification(): Promise<ApiResult<ResendResult>> {
+    return this.call("POST", "/auth/resend-verification", undefined, (json) => {
+      const body = (json ?? {}) as Partial<ResendResult>;
+      return { sent: body.sent === true, already_verified: body.already_verified === true };
+    });
   }
   me(): Promise<ApiResult<Account>> {
     return this.call("GET", "/auth/me", undefined, (json) => (json as { account: Account }).account);

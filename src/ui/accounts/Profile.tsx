@@ -1,6 +1,7 @@
-// The profile card on the account page, the same in the desktop app and the web
-// edition: the avatar, the display name with an Edit control, and the avatar
-// colour as ten swatches plus Automatic. A problem shows at its own field.
+// The Profile section of the account page, the same in the desktop app and the
+// web edition: the avatar, the display name with an Edit control, the email
+// address with its verified state, and the avatar colour as ten swatches plus
+// Automatic. A problem shows at its own field. Offline, every change waits.
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Account, ApiError } from "../../accounts/client";
@@ -24,7 +25,7 @@ function fieldOf(error: ApiError, changed: ProfileField): ProfileField {
   return error.field === "display_name" || error.field === "avatar_color" ? error.field : changed;
 }
 
-export function Profile({ account }: { account: Account }) {
+export function Profile({ account, offline = false }: { account: Account; offline?: boolean }) {
   const { controller } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [editing, setEditing] = useState(false);
@@ -38,6 +39,7 @@ export function Profile({ account }: { account: Account }) {
   const groupName = useId();
   const colorNoteId = useId();
   const wasEditing = useRef(false);
+  const reasonId = useId();
 
   // Edit puts the focus in the name field, and leaving the editor puts it back on Edit.
   useEffect(() => {
@@ -76,14 +78,14 @@ export function Profile({ account }: { account: Account }) {
   const nameError = errors.display_name;
   const colorError = errors.avatar_color;
   return <section className="panel form-panel account-profile" aria-labelledby="account-profile">
-    <h2 className="panel-title" id="account-profile">{copy.profile}</h2>
+    <h2 className="panel-title" id="account-profile" tabIndex={-1}>{copy.profile}</h2>
     <div className="account-profile-head">
       <Avatar account={account} color={chosen === "auto" ? automatic : chosen} />
       {editing
         ? <form className="account-form account-name-form" onSubmit={saveName.submit} noValidate>
           <TextField id={inputId} label={copy.displayName} autoComplete="nickname" value={name} onChange={setName} error={nameError} hint={copy.displayNameHint} />
           <div className="button-row account-name-actions">
-            <button type="submit" className="button secondary" disabled={saveName.busy}>{saveName.busy ? copy.savingName : copy.saveName}</button>
+            <button type="submit" className="button secondary" disabled={saveName.busy || offline} aria-describedby={offline ? reasonId : undefined}>{saveName.busy ? copy.savingName : copy.saveName}</button>
             <button type="button" className="button secondary" onClick={() => { setErrors({}); setEditing(false); }}>{copy.cancel}</button>
           </div>
         </form>
@@ -91,13 +93,14 @@ export function Profile({ account }: { account: Account }) {
           <span className="account-name-label">{copy.displayName}</span>
           <span className="account-name-row">
             <strong className="account-name-value">{displayNameOf(account)}</strong>
-            <button ref={editButton} type="button" className="button secondary account-name-edit" aria-label={copy.editNameLabel} onClick={startEdit}>{copy.editName}</button>
+            <button ref={editButton} type="button" className="button secondary account-name-edit" aria-label={copy.editNameLabel} disabled={offline} aria-describedby={offline ? reasonId : undefined} onClick={startEdit}>{copy.editName}</button>
           </span>
           {nameError && <span className="account-field-error" role="alert">{nameError}</span>}
         </div>}
     </div>
+    <EmailLine account={account} offline={offline} reasonId={reasonId} />
     {note && <AccountMessage tone="success" heading={note} compact />}
-    <fieldset className="account-colors" aria-describedby={colorNoteId}>
+    <fieldset className="account-colors" aria-describedby={colorNoteId} disabled={offline}>
       <legend className="field-label">{copy.avatarColor}</legend>
       <div className="account-swatches">
         <label className="account-swatch automatic">
@@ -112,5 +115,44 @@ export function Profile({ account }: { account: Account }) {
       </div>
       <span id={colorNoteId} className={colorError ? "account-field-error" : "muted account-colors-hint"} role={colorError ? "alert" : undefined}>{colorError ?? copy.avatarAutomaticHint}</span>
     </fieldset>
+    {offline && <p id={reasonId} className="muted account-reason">{copy.needsConnection}</p>}
   </section>;
+}
+
+export function formatDate(value: string | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+}
+
+/** The email address with its verified state, the date the account was made, and, when not verified, Send the link again. */
+function EmailLine({ account, offline, reasonId }: { account: Account; offline: boolean; reasonId: string }) {
+  const { controller } = useAccountServices();
+  const copy = ACCOUNT_COPY.account;
+  const [note, setNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const resend = useSubmit(async () => {
+    setNote(null);
+    const result = await controller.client.resendVerification();
+    if (result.ok) {
+      if (result.value.already_verified) { setNote({ tone: "success", text: copy.alreadyVerified }); await controller.refreshAccount(); }
+      else setNote({ tone: "success", text: copy.resent });
+      return;
+    }
+    await controller.noteError(result.error);
+    // The server allows three emails in five minutes, so a 429 says how long to wait.
+    setNote({ tone: "error", text: result.error.status === 429 ? copy.resendLimited : describeError(result.error) });
+  });
+  const since = formatDate(account.created_at);
+  if (!account.email) return null;
+  return <div className="account-email">
+    <span className="account-name-label">{copy.email}</span>
+    <span className="account-email-row"><span className="account-email-value" dir="ltr">{account.email}</span>
+      <span className={account.email_verified ? "account-pill ok" : "account-pill warn"}>{account.email_verified ? copy.verified : copy.notVerified}</span></span>
+    {since && <span className="muted account-since">{copy.memberSince(since)}</span>}
+    {!account.email_verified && <div className="account-verify">
+      <span>{copy.verifyNote}</span>
+      <button type="button" className="button secondary" disabled={resend.busy || offline} aria-describedby={offline ? reasonId : undefined} onClick={() => void resend.submit()}>{resend.busy ? copy.resending : copy.resend}</button>
+    </div>}
+    {note && <AccountMessage tone={note.tone} heading={note.text} compact />}
+  </div>;
 }

@@ -1,12 +1,22 @@
-import { useCallback, useEffect, useId, useState } from "react";
+// The signed-in account page, the same in the desktop app and the web edition.
+// It has the website's four sections in the website's order: Profile, Settings,
+// Security and Your data. ACCOUNT-FIELDS.md beside this file lists every field
+// with its label and API field, so the site and the app stay in step.
+// Offline, every action that needs the server waits and says "Needs a connection."
+
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { Account as AccountRecord, SessionInfo } from "../../accounts/client";
+import type { Account as AccountRecord, ProjectDraft, SessionInfo, SyncProject } from "../../accounts/client";
+import { ASSISTANT_PREFERENCE, readAssistantPreference } from "../../accounts/preferences";
 import { useAccountServices, useAuthState, useSyncStatus } from "./AccountsContext";
 import { AccountMessage, LinkButton, PasswordField, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import { deviceLabel, thisDeviceLabel } from "./device";
 import type { Edition } from "./device";
-import { Profile } from "./Profile";
+import { Profile, formatDate } from "./Profile";
+
+/** One choice of the synced setup assistant: the provider id and the name this edition shows for it. */
+export interface AssistantOption { id: string; label: string }
 
 export interface AccountProps {
   /** Saves the exported data. The default downloads a JSON file in a browser. */
@@ -17,6 +27,10 @@ export interface AccountProps {
   onSignedOut?: () => void;
   /** Which edition runs here, which names this device in the devices list. */
   edition?: Edition;
+  /** The setup assistants this edition offers, for the synced Setup assistant setting. */
+  assistantOptions?: AssistantOption[];
+  /** The desktop app's way to its Manage area, where usage sharing and fault reports are set. */
+  onOpenManage?: () => void;
 }
 
 export function downloadJson(fileName: string, json: string) {
@@ -30,90 +44,201 @@ export function downloadJson(fileName: string, json: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web" }: AccountProps) {
+export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web", assistantOptions, onOpenManage }: AccountProps) {
   const auth = useAuthState();
   if (auth.status !== "signed-in") return null;
-  return <AccountBody account={auth.account} email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} />;
+  return <AccountBody account={auth.account} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} assistantOptions={assistantOptions ?? []} onOpenManage={onOpenManage} />;
 }
 
-function AccountBody({ account, email, verified, saveExport, status, onSignedOut, edition }: { account: AccountRecord; email: string; verified: boolean; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition }) {
-  const nameOf = (item: SessionInfo) => item.current ? thisDeviceLabel(edition) : deviceLabel(item.user_agent) ?? ACCOUNT_COPY.account.unknownDevice;
+const SECTIONS = [
+  { id: "account-profile", label: ACCOUNT_COPY.account.profile },
+  { id: "account-settings", label: ACCOUNT_COPY.account.settings },
+  { id: "account-security", label: ACCOUNT_COPY.account.security },
+  { id: "account-data", label: ACCOUNT_COPY.account.data },
+];
+
+function AccountBody({ account, saveExport, status, onSignedOut, edition, assistantOptions, onOpenManage }: { account: AccountRecord; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition; assistantOptions: AssistantOption[]; onOpenManage?: () => void }) {
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
-  const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
-  const [offline, setOffline] = useState(false);
-  const [deviceNote, setDeviceNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
   const syncStatus = useSyncStatus();
   // Offline: the account server did not answer, or the sync found no connection. One banner says so.
-  const offlineNow = offline || syncStatus.kind === "offline";
-
-  const loadSessions = useCallback(async () => {
-    const result = await controller.client.listSessions();
-    if (result.ok) { setSessions(result.value); setOffline(false); }
-    else if (result.error.kind === "network") setOffline(true);
-    else await controller.noteError(result.error);
-  }, [controller]);
-  // The list loads when the page opens and again after each sync, so a device that signed in since shows up.
+  const offline = unreachable || syncStatus.kind === "offline";
+  // The lists load when the page opens and again after each sync, so a device that signed in since shows up.
   const syncedAt = syncStatus.kind === "synced" ? syncStatus.at : null;
-  useEffect(() => { void loadSessions(); }, [loadSessions, syncedAt]);
+  const [reload, setReload] = useState(0);
 
-  const signOut = useSubmit(async () => {
-    await controller.signOut();
-    onSignedOut?.();
-  });
-
-  const revoke = async (id: string) => {
-    const result = await controller.client.revokeSession(id);
-    if (result.ok) { setDeviceNote({ tone: "success", text: copy.deviceEnded }); await loadSessions(); }
-    else setDeviceNote({ tone: "error", text: describeError(result.error) });
+  const jump = (id: string) => {
+    const heading = document.getElementById(id);
+    heading?.scrollIntoView({ block: "start" });
+    heading?.focus({ preventScroll: true });
   };
 
   return <div className="account-screen wide">
     <h1>{copy.title}</h1>
     {/* Offline, the banner replaces the sync line, which would say the same, and keeps its Try again. */}
-    {offlineNow
+    {offline
       ? <AccountMessage tone="warning" heading={ACCOUNT_COPY.sync.offline(sync.queued())}>
-        <div className="account-links"><LinkButton onClick={() => { void sync.sync(); void loadSessions(); }}>{ACCOUNT_COPY.sync.tryAgain}</LinkButton></div>
+        <div className="account-links"><LinkButton onClick={() => { void sync.sync(); setReload((value) => value + 1); }}>{ACCOUNT_COPY.sync.tryAgain}</LinkButton></div>
       </AccountMessage>
       : status}
 
-    <Profile account={account} />
+    <nav className="account-nav" aria-label={copy.sections}>
+      {SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} onClick={(event) => { event.preventDefault(); jump(section.id); }}>{section.label}</a>)}
+    </nav>
 
-    <section className="panel form-panel" aria-labelledby="account-details">
-      <h2 className="panel-title" id="account-details">{copy.details}</h2>
-      <dl className="account-facts">
-        <dt>{ACCOUNT_COPY.email}</dt><dd dir="ltr">{email}</dd>
-        <dt>{copy.emailStatus}</dt><dd>{verified ? copy.verified : copy.notVerified}</dd>
-      </dl>
-      <div className="button-row account-actions">
-        <button type="button" className="button secondary" disabled={signOut.busy} onClick={() => void signOut.submit()}>{signOut.busy ? copy.signingOut : copy.signOut}</button>
-      </div>
-    </section>
-
-    <ChangePassword onChanged={loadSessions} offline={offlineNow} />
-
-    <section className="panel form-panel" aria-labelledby="account-devices">
-      <h2 className="panel-title" id="account-devices">{copy.devices}</h2>
-      {deviceNote && <AccountMessage tone={deviceNote.tone} heading={deviceNote.text} />}
-      {sessions && sessions.filter((item) => !item.current).length === 0 && <p className="muted">{copy.devicesNone}</p>}
-      {sessions && <ul className="account-list">
-        {sessions.map((item) => <li key={item.id}>
-          <span>
-            <strong>{nameOf(item)}</strong>{item.current && <> ({copy.thisDevice.toLowerCase()})</>}
-            <br /><span className="muted">{copy.lastSeen}: {formatTime(item.last_seen_at)}</span>
-          </span>
-          {!item.current && <button type="button" className="button secondary" aria-label={`${copy.signOutDevice}: ${nameOf(item)}`} onClick={() => void revoke(item.id)}>{copy.signOutDevice}</button>}
-        </li>)}
-      </ul>}
-    </section>
-
-    <ExportAndDelete email={email} saveExport={saveExport} onDeleted={async () => { await controller.forget(); await sync.reset(); onSignedOut?.(); }} />
+    <Profile account={account} offline={offline} />
+    <Settings edition={edition} offline={offline} options={assistantOptions} onOpenManage={onOpenManage} />
+    <Security account={account} edition={edition} offline={offline} refresh={`${syncedAt}-${reload}`} onUnreachable={setUnreachable} onSignedOut={onSignedOut} />
+    <YourData account={account} offline={offline} refresh={`${syncedAt}-${reload}`} saveExport={saveExport} onDeleted={async () => { await controller.forget(); await sync.reset(); onSignedOut?.(); }} />
   </div>;
 }
 
-function formatTime(value: string): string {
+/** Why a button waits while offline, as one line under it. */
+function NeedsConnection({ id, shown }: { id: string; shown: boolean }) {
+  return shown ? <p id={id} className="muted account-reason">{ACCOUNT_COPY.account.needsConnection}</p> : null;
+}
+
+function ago(value: string | undefined, now = Date.now()): string {
+  if (!value) return "";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return "";
+  const seconds = Math.round((now - date.getTime()) / 1000);
+  if (seconds < 90) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  return formatDate(value);
+}
+
+// ---------- Settings ----------
+
+function Settings({ edition, offline, options, onOpenManage }: { edition: Edition; offline: boolean; options: AssistantOption[]; onOpenManage?: () => void }) {
+  const { sync } = useAccountServices();
+  // Follows the sync, so a value saved on another computer shows here.
+  useSyncStatus();
+  const copy = ACCOUNT_COPY.account;
+  const stored = readAssistantPreference(sync.preferences()) ?? "";
+  const [picked, setPicked] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const selectId = useId();
+  const helpId = useId();
+  const value = picked ?? stored;
+  const choices = [{ id: "", label: copy.assistantNone }, ...options];
+  if (value && !options.some((option) => option.id === value)) choices.push({ id: value, label: copy.assistantOther(value) });
+
+  // A synced setting is saved here first and sent when the connection allows, so it never waits on the network.
+  const saving = useSubmit(async () => {
+    setNote(null);
+    // Every other key stays as it is: the preferences are shared with the other clients.
+    const rest = { ...sync.preferences() };
+    delete rest[ASSISTANT_PREFERENCE];
+    await sync.setPreferences(value ? { ...rest, [ASSISTANT_PREFERENCE]: value } : rest);
+    setPicked(null);
+    setNote(offline || sync.status().kind === "offline" ? copy.settingsQueued : copy.settingsSaved);
+  });
+
+  return <section className="panel form-panel" aria-labelledby="account-settings">
+    <h2 className="panel-title" id="account-settings" tabIndex={-1}>{copy.settings}</h2>
+    <p className="muted">{copy.settingsSupporting}</p>
+    <form className="account-form" onSubmit={saving.submit} noValidate>
+      <div className="field">
+        <label className="field-label" htmlFor={selectId}>{copy.assistant}</label>
+        <select id={selectId} className="text-input" value={value} aria-describedby={helpId} onChange={(event) => { setPicked(event.target.value); setNote(null); }}>
+          {choices.map((choice) => <option key={choice.id || "none"} value={choice.id}>{choice.label}</option>)}
+        </select>
+        <span id={helpId} className="muted">{copy.assistantHelp}</span>
+      </div>
+      {note && <AccountMessage tone="success" heading={note} compact />}
+      <div className="button-row"><button type="submit" className="button secondary" disabled={saving.busy || value === stored}>{saving.busy ? copy.settingsSaving : copy.settingsSave}</button></div>
+    </form>
+    <div className="account-local-settings">
+      <p className="muted">{edition === "desktop" ? copy.localSettingsDesktop : copy.localSettingsWeb}</p>
+      {edition === "desktop" && onOpenManage && <div className="button-row account-actions"><button type="button" className="button secondary" onClick={onOpenManage}>{copy.openManage}</button></div>}
+    </div>
+  </section>;
+}
+
+// ---------- Security ----------
+
+interface SessionRow { id: string; name: string; current: boolean; line: string }
+
+function Security({ account, edition, offline, refresh, onUnreachable, onSignedOut }: { account: AccountRecord; edition: Edition; offline: boolean; refresh: string; onUnreachable: (value: boolean) => void; onSignedOut?: () => void }) {
+  const { controller } = useAccountServices();
+  const copy = ACCOUNT_COPY.account;
+  const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [deviceNote, setDeviceNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const reasonId = useId();
+
+  const loadSessions = useCallback(async () => {
+    const result = await controller.client.listSessions();
+    if (result.ok) { setSessions(result.value); setProblem(null); onUnreachable(false); }
+    else if (result.error.kind === "network") onUnreachable(true);
+    else { await controller.noteError(result.error); setProblem(copy.devicesUnavailable); }
+  }, [controller, onUnreachable, copy.devicesUnavailable]);
+  useEffect(() => { void loadSessions(); }, [loadSessions, refresh]);
+
+  const nameOf = (item: SessionInfo) => item.current ? thisDeviceLabel(edition) : deviceLabel(item.user_agent) ?? copy.unknownDevice;
+  // This device is always listed, so it can sign out even when the list cannot load.
+  const listed = sessions ?? [];
+  const rows: SessionRow[] = listed.map((item) => ({ id: item.id, name: nameOf(item), current: item.current, line: copy.sessionLine(formatDate(item.created_at), ago(item.last_seen_at)) }));
+  if (!rows.some((row) => row.current)) rows.unshift({ id: "", name: thisDeviceLabel(edition), current: true, line: "" });
+  rows.sort((a, b) => Number(b.current) - Number(a.current));
+
+  const signOutHere = useSubmit(async () => {
+    // Signs out here even when the server cannot be reached.
+    await controller.signOut();
+    onSignedOut?.();
+  });
+  const signOutAll = useSubmit(async () => {
+    setDeviceNote(null);
+    const result = await controller.signOutEverywhere();
+    if (result.ok) onSignedOut?.();
+    else setDeviceNote({ tone: "error", text: describeError(result.error) });
+  });
+  const [ending, setEnding] = useState<string | null>(null);
+  const revoke = async (id: string) => {
+    setEnding(id); setDeviceNote(null);
+    const result = await controller.client.revokeSession(id);
+    setEnding(null);
+    // 404: that session had already ended.
+    if (result.ok || result.error.status === 404) { setDeviceNote({ tone: "success", text: copy.deviceEnded }); await loadSessions(); }
+    else { await controller.noteError(result.error); setDeviceNote({ tone: "error", text: describeError(result.error) }); }
+  };
+
+  return <section className="panel form-panel" aria-labelledby="account-security">
+    <h2 className="panel-title" id="account-security" tabIndex={-1}>{copy.security}</h2>
+    <h3 className="account-subtitle">{copy.password}</h3>
+    {account.has_password === false
+      ? <p className="muted">{copy.noPassword}</p>
+      : <ChangePassword onChanged={loadSessions} offline={offline} />}
+
+    <h3 className="account-subtitle">{copy.devices}</h3>
+    {deviceNote && <AccountMessage tone={deviceNote.tone} heading={deviceNote.text} compact />}
+    {problem && <AccountMessage tone="error" heading={problem} compact />}
+    <ul className="account-list">
+      {rows.map((row) => {
+        const busy = row.current ? signOutHere.busy : ending === row.id;
+        // Signing out this device works offline. Ending another device needs the server.
+        const waits = !row.current && offline;
+        return <li key={row.id || "this-device"}>
+          <span className="account-row-text">
+            <strong>{row.name}</strong>{row.current && <span className="account-pill ok">{copy.thisDevice}</span>}
+            {row.line && <span className="muted account-row-line">{row.line}</span>}
+          </span>
+          <button type="button" className="button secondary" disabled={busy || waits} aria-describedby={waits ? reasonId : undefined} aria-label={copy.signOutLabel(row.name, row.current)}
+            onClick={() => void (row.current ? signOutHere.submit() : revoke(row.id))}>{busy ? copy.signingOut : copy.signOut}</button>
+        </li>;
+      })}
+    </ul>
+    {sessions && sessions.filter((item) => !item.current).length === 0 && <p className="muted">{copy.devicesNone}</p>}
+    <div className="button-row account-actions">
+      <button type="button" className="button secondary" disabled={signOutAll.busy || offline} aria-describedby={offline ? reasonId : undefined} onClick={() => void signOutAll.submit()}>{signOutAll.busy ? copy.signingOut : copy.signOutEverywhere}</button>
+    </div>
+    <NeedsConnection id={reasonId} shown={offline} />
+  </section>;
 }
 
 function ChangePassword({ onChanged, offline }: { onChanged: () => Promise<void>; offline: boolean }) {
@@ -128,10 +253,11 @@ function ChangePassword({ onChanged, offline }: { onChanged: () => Promise<void>
     setNote(null);
     if (offline) return;
     if (!current || !next || !again) { setNote({ tone: "error", text: copy.passwordMissing }); return; }
+    if (Array.from(next).length < 10) { setNote({ tone: "error", text: copy.passwordShort }); return; }
     if (next !== again) { setNote({ tone: "error", text: copy.passwordMismatch }); return; }
     const result = await controller.client.changePassword(current, next);
+    setCurrent(""); setNext(""); setAgain("");
     if (result.ok) {
-      setCurrent(""); setNext(""); setAgain("");
       setNote({ tone: "success", text: copy.passwordSaved });
       await onChanged();
     } else {
@@ -139,28 +265,40 @@ function ChangePassword({ onChanged, offline }: { onChanged: () => Promise<void>
       setNote({ tone: "error", text: describeError(result.error) });
     }
   });
-  return <section className="panel form-panel" aria-labelledby="account-password">
-    <h2 className="panel-title" id="account-password">{copy.password}</h2>
-    <form className="account-form" onSubmit={submit} noValidate>
-      {/* Each field has its own Show button at its right, as every key field in Setup does. */}
-      <PasswordField label={ACCOUNT_COPY.currentPassword} name={ACCOUNT_COPY.currentPasswordName} autoComplete="current-password" value={current} onChange={setCurrent} />
-      <PasswordField label={ACCOUNT_COPY.newPassword} name={ACCOUNT_COPY.newPasswordName} autoComplete="new-password" value={next} onChange={setNext} />
-      <PasswordField label={ACCOUNT_COPY.confirmPassword} name={ACCOUNT_COPY.confirmPasswordName} autoComplete="new-password" value={again} onChange={setAgain} />
-      {note && <AccountMessage tone={note.tone} heading={note.text} />}
-      {/* A password change needs the server, so offline the button waits and says why. */}
-      <div className="button-row"><button type="submit" className="button secondary" disabled={busy || offline} aria-describedby={offline ? reasonId : undefined}>{copy.passwordButton}</button></div>
-      {offline && <p id={reasonId} className="muted account-reason">{copy.needsConnection}</p>}
-    </form>
-  </section>;
+  return <form className="account-form" onSubmit={submit} noValidate aria-label={copy.password}>
+    {/* Each field has its own Show button at its right, as every key field in Setup does. */}
+    <PasswordField label={copy.currentPassword} name={ACCOUNT_COPY.currentPasswordName} autoComplete="current-password" value={current} onChange={setCurrent} />
+    <PasswordField label={copy.newPassword} name={ACCOUNT_COPY.newPasswordName} autoComplete="new-password" value={next} onChange={setNext} />
+    <PasswordField label={ACCOUNT_COPY.confirmPassword} name={ACCOUNT_COPY.confirmPasswordName} autoComplete="new-password" value={again} onChange={setAgain} />
+    {note && <AccountMessage tone={note.tone} heading={note.text} compact />}
+    {/* A password change needs the server, so offline the button waits and says why. */}
+    <div className="button-row"><button type="submit" className="button secondary" disabled={busy || offline} aria-describedby={offline ? reasonId : undefined}>{copy.passwordButton}</button></div>
+    <NeedsConnection id={reasonId} shown={offline} />
+  </form>;
 }
 
-function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; saveExport: (name: string, json: string) => unknown; onDeleted: () => Promise<void> }) {
-  const { controller } = useAccountServices();
+// ---------- Your data ----------
+
+type ProjectsState = { kind: "loading" } | { kind: "server"; projects: SyncProject[] } | { kind: "local"; projects: ProjectDraft[] } | { kind: "error" };
+
+function YourData({ account, offline, refresh, saveExport, onDeleted }: { account: AccountRecord; offline: boolean; refresh: string; saveExport: (name: string, json: string) => unknown; onDeleted: () => Promise<void> }) {
+  const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
+  const [projects, setProjects] = useState<ProjectsState>({ kind: "loading" });
   const [exportNote, setExportNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-  const [typed, setTyped] = useState("");
-  const [password, setPassword] = useState("");
-  const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
+  const reasonId = useId();
+
+  useEffect(() => {
+    let live = true;
+    void controller.client.listProjects().then(async (result) => {
+      if (!live) return;
+      if (result.ok) setProjects({ kind: "server", projects: result.value });
+      // Offline, the list is this computer's copy of the synced projects.
+      else if (result.error.kind === "network") setProjects({ kind: "local", projects: sync.projects() });
+      else { await controller.noteError(result.error); if (live) setProjects({ kind: "error" }); }
+    });
+    return () => { live = false; };
+  }, [controller, sync, refresh]);
 
   const exporting = useSubmit(async () => {
     setExportNote(null);
@@ -176,30 +314,74 @@ function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; save
     setExportNote({ tone: "success", text: copy.exported });
   });
 
-  const confirmed = typed.trim().toLowerCase() === email.toLowerCase() && email !== "";
-  const deleting = useSubmit(async () => {
-    setDeleteProblem(null);
-    if (!confirmed) return;
-    const result = await controller.client.deleteAccount(password ? { password } : { confirmEmail: email });
-    if (result.ok) await onDeleted(); else setDeleteProblem(describeError(result.error));
-  });
+  const list = projects.kind === "server" || projects.kind === "local" ? projects.projects : [];
+  return <section className="panel form-panel" aria-labelledby="account-data">
+    <h2 className="panel-title" id="account-data" tabIndex={-1}>{copy.data}</h2>
+    <h3 className="account-subtitle">{copy.projects}</h3>
+    {projects.kind === "local" && <p className="muted">{copy.projectsLocal}</p>}
+    {projects.kind === "error" && <AccountMessage tone="error" heading={copy.projectsUnavailable} compact />}
+    {list.length > 0 && <ul className="account-list">
+      {list.map((project) => <li key={project.id}>
+        <span className="account-row-text">
+          <strong>{project.name || copy.unnamedProject}</strong>
+          <span className="muted account-row-line">{copy.projectLine(project.mod_folder, ago((project as Partial<SyncProject>).updated_at))}</span>
+        </span>
+      </li>)}
+    </ul>}
+    {(projects.kind === "server" || projects.kind === "local") && list.length === 0 && <p className="muted">{copy.projectsNone}</p>}
 
-  return <>
-    <section className="panel form-panel" aria-labelledby="account-data">
-      <h2 className="panel-title" id="account-data">{copy.data}</h2>
-      <p className="muted">{copy.dataSupporting}</p>
-      {exportNote && <AccountMessage tone={exportNote.tone} heading={exportNote.text} />}
-      <div className="button-row"><button type="button" className="button secondary" disabled={exporting.busy} onClick={() => void exporting.submit()}>{exporting.busy ? copy.exporting : copy.export}</button></div>
-    </section>
-    <section className="panel form-panel" aria-labelledby="account-delete">
-      <h2 className="panel-title" id="account-delete">{copy.delete}</h2>
-      <p className="muted">{copy.deleteSupporting}</p>
-      <form className="account-form" onSubmit={deleting.submit} noValidate>
-        <TextField label={copy.deleteConfirm} type="text" autoComplete="off" value={typed} onChange={setTyped} />
-        <PasswordField label={copy.deletePasswordHint} autoComplete="current-password" value={password} onChange={setPassword} />
-        {deleteProblem && <AccountMessage tone="error" heading={deleteProblem} />}
-        <div className="button-row"><button type="submit" className="button secondary" disabled={!confirmed || deleting.busy}>{deleting.busy ? copy.deleting : copy.deleteButton}</button></div>
-      </form>
-    </section>
-  </>;
+    <h3 className="account-subtitle">{copy.exportTitle}</h3>
+    <p className="muted">{copy.dataSupporting}</p>
+    {exportNote && <AccountMessage tone={exportNote.tone} heading={exportNote.text} compact />}
+    <div className="button-row account-actions"><button type="button" className="button secondary" disabled={exporting.busy || offline} aria-describedby={offline ? reasonId : undefined} onClick={() => void exporting.submit()}>{exporting.busy ? copy.exporting : copy.export}</button></div>
+
+    <h3 className="account-subtitle">{copy.delete}</h3>
+    <p className="muted">{copy.deleteSupporting}</p>
+    <DeleteAccount account={account} offline={offline} reasonId={reasonId} onDeleted={onDeleted} />
+    <NeedsConnection id={reasonId} shown={offline} />
+  </section>;
+}
+
+function DeleteAccount({ account, offline, reasonId, onDeleted }: { account: AccountRecord; offline: boolean; reasonId: string; onDeleted: () => Promise<void> }) {
+  const { controller } = useAccountServices();
+  const copy = ACCOUNT_COPY.account;
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [password, setPassword] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const wasOpen = useRef(false);
+  const needsPassword = account.has_password !== false;
+  const email = account.email;
+  const confirmed = email !== "" && typed.trim().toLowerCase() === email.toLowerCase();
+
+  // Opening puts the focus in the email field, and Cancel puts it back on the button that opened it.
+  useEffect(() => {
+    if (open) { wasOpen.current = true; form.current?.querySelector<HTMLInputElement>("input")?.focus(); }
+    else if (wasOpen.current) { wasOpen.current = false; opener.current?.focus(); }
+  }, [open]);
+
+  const deleting = useSubmit(async () => {
+    setProblem(null);
+    if (!confirmed || offline) return;
+    if (needsPassword && !password) { setProblem(copy.deletePasswordMissing); return; }
+    const result = await controller.client.deleteAccount(needsPassword ? { password } : { confirmEmail: email });
+    setPassword("");
+    if (result.ok) await onDeleted();
+    else setProblem(describeError(result.error));
+  });
+  const cancel = () => { setOpen(false); setTyped(""); setPassword(""); setProblem(null); };
+
+  if (!open) return <div className="button-row account-actions"><button ref={opener} type="button" className="button secondary danger" disabled={offline} aria-describedby={offline ? reasonId : undefined} onClick={() => setOpen(true)}>{copy.deleteOpen}</button></div>;
+  return <form ref={form} className="account-form account-delete" onSubmit={deleting.submit} noValidate aria-label={copy.delete}>
+    <p><strong>{copy.deleteSure}</strong> {copy.deleteConfirmLine}</p>
+    <TextField label={copy.deleteEmail} type="email" autoComplete="off" value={typed} onChange={setTyped} />
+    {needsPassword && <PasswordField label={copy.deletePassword} autoComplete="current-password" value={password} onChange={setPassword} />}
+    {problem && <AccountMessage tone="error" heading={problem} compact />}
+    <div className="button-row account-actions">
+      <button type="submit" className="button secondary danger" disabled={!confirmed || deleting.busy || offline} aria-describedby={offline ? reasonId : undefined}>{deleting.busy ? copy.deleting : copy.deleteButton}</button>
+      <button type="button" className="button secondary" onClick={cancel}>{copy.cancel}</button>
+    </div>
+  </form>;
 }

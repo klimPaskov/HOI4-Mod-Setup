@@ -187,6 +187,17 @@ export class AccountController {
     await this.forget();
   }
 
+  /**
+   * Ends every session of the account on the server, then signs out here.
+   * Returns the server's problem and stays signed in when it refused or could not be reached.
+   */
+  async signOutEverywhere(): Promise<ApiResult<null>> {
+    const result = await this.client.signOutAll();
+    // 401: the session had already ended, so everything is signed out anyway.
+    if (result.ok || result.error.kind === "unauthenticated") { await this.forget(); return { ok: true, value: null }; }
+    return result;
+  }
+
   /** The token is gone or refused: go back to signed out. */
   async forget(): Promise<void> {
     this.token = null;
