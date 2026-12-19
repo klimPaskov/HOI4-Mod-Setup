@@ -1110,6 +1110,8 @@ pub fn run() {
             provider_account_cancel,
             provider_account_login_wait,
             provider_account_pending,
+            provider_account_progress,
+            provider_account_open_link,
             codex_account_read,
             codex_login_start,
             codex_login_wait,
@@ -1813,6 +1815,31 @@ async fn provider_account_login_wait(
 async fn provider_account_pending(provider: String) -> Result<Option<String>, String> {
     run_blocking_command("provider-account-pending", move || {
         crate::account_cli::pending_login_id(&provider).map_err(provider_analysis_user_error)
+    })
+    .await
+}
+
+/// How far a provider sign-in attempt has come: the helper's phase, the
+/// sign-in link it read from the provider CLI, and its last message.
+#[tauri::command(async)]
+async fn provider_account_progress(
+    provider: String,
+    attempt_id: String,
+) -> Result<crate::account_cli::LoginProgress, String> {
+    run_blocking_command("provider-account-progress", move || {
+        crate::account_cli::login_progress(&provider, &attempt_id).map_err(command_error)
+    })
+    .await
+}
+
+/// Open the attempt's sign-in link in the system browser. The link is read
+/// from the helper's report here, never taken from the renderer.
+#[tauri::command(async)]
+async fn provider_account_open_link(provider: String, attempt_id: String) -> Result<(), String> {
+    run_blocking_command("provider-account-open-link", move || {
+        let url =
+            crate::account_cli::login_link(&provider, &attempt_id).map_err(command_error)?;
+        open_url_in_system_browser(url)
     })
     .await
 }

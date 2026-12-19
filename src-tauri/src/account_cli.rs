@@ -4332,3 +4332,358 @@ mod real_sign_in_probe {
         probe(GROK, None);
     }
 }
+
+/// The sign-in progress the helper reports and the card reads.
+#[cfg(test)]
+mod sign_in_progress_tests {
+    use super::*;
+
+    const LINK: &str = "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=http%3A%2F%2F127.0.0.1%3A50111%2Foauth2callback&access_type=offline&scope=openid&code_challenge=abc&state=xyz&response_type=code&client_id=123.apps.googleusercontent.com";
+
+    fn rows(text: &[&str]) -> Vec<String> {
+        text.iter().map(|row| (*row).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_link_is_read_whole_when_the_cli_wraps_it_inside_a_box() {
+        let (first, rest) = LINK.split_at(70);
+        let (second, third) = rest.split_at(80);
+        let screen = rows(&[
+            "│ Attempting to open authentication page in your browser.",
+            "│ Otherwise navigate to:",
+            "│",
+            &format!("│ {first}"),
+            &format!("│ {second}"),
+            &format!("│ {third}   │"),
+            "│",
+            "│ Waiting for authentication...",
+        ]);
+        let found = screen_findings(GEMINI, &screen);
+        assert_eq!(found.url.as_deref(), Some(LINK));
+        assert!(found.browser_opened);
+        assert!(!found.browser_failed);
+        assert!(!found.signed_in);
+    }
+
+    #[test]
+    fn text_after_the_link_and_other_hosts_are_not_taken_for_the_link() {
+        let screen = rows(&[
+            "See https://github.com/google-gemini/gemini-cli for help",
+            LINK,
+            "Waiting for authentication...",
+        ]);
+        assert_eq!(extract_sign_in_url(GEMINI, &screen).as_deref(), Some(LINK));
+        let foreign = rows(&["https://accounts.google.com.evil.test/o/oauth2/v2/auth?x=1"]);
+        assert_eq!(extract_sign_in_url(GEMINI, &foreign), None);
+        assert_eq!(extract_sign_in_url(GROK, &rows(&[LINK])), None);
+        assert!(sign_in_url_allowed(GROK, "https://accounts.x.ai/sign-in?x=1"));
+        assert!(!sign_in_url_allowed(GEMINI, "http://accounts.google.com/o/oauth2/v2/auth"));
+        assert!(!sign_in_url_allowed(GEMINI, "https://user@accounts.google.com/"));
+    }
+
+    #[test]
+    fn the_screen_reports_a_browser_failure_and_the_last_lines() {
+        let screen = rows(&[
+            "",
+            LINK,
+            "Failed to open browser with error: spawn EPERM",
+            "Please try running again with NO_BROWSER=true set.",
+            "────────",
+        ]);
+        let found = screen_findings(GEMINI, &screen);
+        assert!(found.browser_failed);
+        assert!(!found.browser_opened);
+        assert_eq!(
+            found.last_lines,
+            vec![
+                "Failed to open browser with error: spawn EPERM".to_owned(),
+                "Please try running again with NO_BROWSER=true set.".to_owned()
+            ]
+        );
+        let mut progress = LoginProgress::default();
+        progress.observe(&found);
+        assert_eq!(progress.phase, LoginPhase::Link);
+        assert_eq!(progress.url.as_deref(), Some(LINK));
+        assert!(progress.message.unwrap().contains("could not be opened"));
+        assert_eq!(
+            with_last_output("provider sign-in did not finish".into(), &found),
+            "provider sign-in did not finish. Last output: Failed to open browser with error: spawn EPERM | Please try running again with NO_BROWSER=true set."
+        );
+    }
+
+    #[test]
+    fn a_phase_never_goes_back() {
+        let mut progress = LoginProgress {
+            phase: LoginPhase::BrowserOpened,
+            ..LoginProgress::default()
+        };
+        progress.observe(&ScreenFindings {
+            url: Some(LINK.into()),
+            ..ScreenFindings::default()
+        });
+        assert_eq!(progress.phase, LoginPhase::BrowserOpened);
+        progress.observe(&ScreenFindings {
+            signed_in: true,
+            ..ScreenFindings::default()
+        });
+        assert_eq!(progress.phase, LoginPhase::SignedIn);
+        assert!(LoginPhase::Starting < LoginPhase::ConsoleOpen);
+        assert!(LoginPhase::Link < LoginPhase::BrowserOpened);
+        assert_eq!(
+            serde_json::to_value(LoginPhase::BrowserOpened).unwrap(),
+            json!("browser_opened")
+        );
+    }
+
+    #[test]
+    fn a_helper_that_ends_without_a_final_report_has_failed() {
+        let running = LoginProgress {
+            phase: LoginPhase::CliStarted,
+            ..LoginProgress::default()
+        };
+        // While it runs, its own report stands, and no report means starting.
+        assert_eq!(
+            settle_progress(Some(running.clone()), HelperState::Running),
+            running
+        );
+        assert_eq!(
+            settle_progress(None, HelperState::Preparing).phase,
+            LoginPhase::Starting
+        );
+        // Closed before sign-in: failed, with the helper's last message kept.
+        let mut with_message = running.clone();
+        with_message.message = Some("The browser could not be opened.".into());
+        let closed = settle_progress(Some(with_message), HelperState::Exited(Some(1)));
+        assert_eq!(closed.phase, LoginPhase::Failed);
+        let message = closed.message.unwrap();
+        assert!(message.starts_with(SIGN_IN_WINDOW_CLOSED));
+        assert!(message.ends_with("The browser could not be opened."));
+        // A helper that never reported names its exit code.
+        let silent = settle_progress(None, HelperState::Exited(Some(3)));
+        assert_eq!(silent.phase, LoginPhase::Failed);
+        assert!(silent.message.unwrap().contains("exit code 3"));
+        assert_eq!(
+            settle_progress(None, HelperState::Gone).phase,
+            LoginPhase::Failed
+        );
+        // Signed in, then the window closed: complete.
+        let signed_in = LoginProgress {
+            phase: LoginPhase::SignedIn,
+            ..LoginProgress::default()
+        };
+        assert_eq!(
+            settle_progress(Some(signed_in), HelperState::Gone).phase,
+            LoginPhase::Completed
+        );
+        // A final report stands whatever the process does.
+        let failed = LoginProgress {
+            phase: LoginPhase::Failed,
+            message: Some("a verified Node.js runtime is required".into()),
+            ..LoginProgress::default()
+        };
+        assert_eq!(
+            settle_progress(Some(failed.clone()), HelperState::Exited(Some(1))),
+            failed
+        );
+    }
+
+    #[test]
+    fn the_card_gets_only_the_provider_link_and_a_bounded_message() {
+        let progress = LoginProgress {
+            phase: LoginPhase::Link,
+            url: Some("https://example.test/phish".into()),
+            message: Some(format!("line one\r\nline two {}", "x".repeat(1000))),
+            ..LoginProgress::default()
+        };
+        let shown = sanitize_progress(GEMINI, progress);
+        assert_eq!(shown.url, None);
+        let message = shown.message.unwrap();
+        assert!(!message.contains('\n'));
+        assert!(message.chars().count() <= MAX_PROGRESS_MESSAGE + 1);
+        let progress = LoginProgress {
+            url: Some(LINK.into()),
+            ..LoginProgress::default()
+        };
+        assert_eq!(sanitize_progress(GEMINI, progress).url.as_deref(), Some(LINK));
+    }
+
+    #[test]
+    fn the_helper_report_is_written_on_change_and_read_back() {
+        let root = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        let mut report = ProgressReport::new(root.path(), id);
+        report.update(|_| {});
+        let first = read_progress_file(root.path(), id).unwrap();
+        assert_eq!(first.phase, LoginPhase::Starting);
+        assert_eq!(first.capture, cfg!(windows));
+        report.update(|progress| progress.phase = LoginPhase::CliStarted);
+        report.fail("process error: a verified Node.js runtime is required for Gemini sign-in");
+        let last = read_progress_file(root.path(), id).unwrap();
+        assert_eq!(last.phase, LoginPhase::Failed);
+        assert_eq!(
+            last.message.as_deref(),
+            Some("process error: a verified Node.js runtime is required for Gemini sign-in")
+        );
+        // Another attempt's report is not this one's.
+        assert_eq!(read_progress_file(root.path(), Uuid::new_v4()), None);
+    }
+
+    #[test]
+    fn the_helper_launch_never_hides_its_console() {
+        let source = include_str!("account_cli.rs");
+        let start = source.find("fn console_command(").unwrap();
+        let body = &source[start..source[start..].find("\nfn spawn_console(").unwrap() + start];
+        assert!(!body.contains("configure_child_no_console_window"));
+        assert!(!body.contains("creation_flags"));
+        assert!(body.contains("\"ComSpec\""));
+        assert!(body.contains("\"windir\""));
+    }
+}
+
+/// The real Windows sign-in path up to Google's page, run on a disposable
+/// GitHub-hosted Windows runner by `.github/workflows/account-signin-probe.yml`
+/// and never in the ordinary test run. It downloads and verifies the pinned
+/// package as `wait_login` does, then starts the built app executable as the
+/// sign-in helper exactly as the app starts it, and follows the helper's
+/// progress report: whether its console window exists and is shown, the link
+/// it read from the CLI's screen, and whether the CLI started its browser
+/// opener. Nobody signs in: the attempt is cancelled once the opener ran.
+#[cfg(all(test, windows))]
+mod windows_sign_in_probe {
+    use super::*;
+
+    fn host_and_path(url: &str) -> String {
+        let url = reqwest::Url::parse(url).expect("a sign-in URL");
+        format!("{}{}", url.host_str().unwrap_or("?"), url.path())
+    }
+
+    #[test]
+    #[ignore = "downloads the pinned package and starts the built app's sign-in helper; run by the account sign-in probe workflow"]
+    fn gemini_windows_helper_shows_its_console_and_reaches_the_google_page() {
+        let scratch = PathBuf::from(
+            std::env::var_os("ACCOUNT_SIGNIN_SCRATCH").expect("ACCOUNT_SIGNIN_SCRATCH is set"),
+        );
+        let helper = PathBuf::from(
+            std::env::var_os("ACCOUNT_HELPER_EXE").expect("ACCOUNT_HELPER_EXE names the app"),
+        );
+        let result_file = PathBuf::from(
+            std::env::var_os("ACCOUNT_SIGNIN_RESULT").expect("ACCOUNT_SIGNIN_RESULT is set"),
+        );
+        // The launch of candidate a452fac, kept to show what it did.
+        let legacy = std::env::var_os("ACCOUNT_HELPER_LEGACY_NO_WINDOW").is_some();
+        let provider = GEMINI;
+        let root = provider_root(provider).unwrap();
+        assert!(
+            root.starts_with(&scratch),
+            "the probe must run in a throwaway data folder, not {}",
+            root.display()
+        );
+        let id_text = reserve_login(provider, false).unwrap();
+        let id = Uuid::parse_str(&id_text).unwrap();
+        let prepared = prepare_with_checks(
+            std::env::consts::OS,
+            || check_login_attempt(provider, id),
+            || prepare_package(provider),
+            || runtime(provider),
+            |runtime| isolation_preflight(runtime, provider),
+        )
+        .expect("the pinned runtime is downloaded, verified and prepared");
+        drop(prepared);
+        LOGINS
+            .get()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .get_mut(provider)
+            .unwrap()
+            .claim(id)
+            .unwrap();
+        let reservation = LoginReservation {
+            provider: provider.into(),
+            id,
+        };
+        let pending = spawn_console(provider, id, false, &helper, |command| {
+            if legacy {
+                use std::os::windows::process::CommandExt;
+                command.creation_flags(0x0800_0000);
+            }
+        })
+        .expect("the helper starts");
+        assert_eq!(pending.auth_mode, "provider_login_pending");
+        let started = Instant::now();
+        let mut last_phase = None;
+        let mut link_seen: Option<Instant> = None;
+        let progress = loop {
+            let progress = login_progress(provider, &id_text).unwrap();
+            if last_phase != Some(progress.phase) {
+                eprintln!(
+                    "[{:>5.1}s] phase={:?} console_window={:?} visible_before_show={:?} visible={:?} link={:?} message={:?}",
+                    started.elapsed().as_secs_f32(),
+                    progress.phase,
+                    progress.console_window,
+                    progress.console_visible_before,
+                    progress.console_visible,
+                    progress.url.as_deref().map(host_and_path),
+                    progress.message,
+                );
+                last_phase = Some(progress.phase);
+            }
+            if progress.url.is_some() && link_seen.is_none() {
+                link_seen = Some(Instant::now());
+            }
+            if progress.phase >= LoginPhase::BrowserOpened
+                || link_seen.is_some_and(|seen| seen.elapsed() > Duration::from_secs(30))
+                || started.elapsed() > Duration::from_secs(240)
+            {
+                break progress;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        };
+        let link_after = link_seen.map(|seen| (seen - started).as_secs_f32());
+        let summary = json!({
+            "legacy_no_window_launch": legacy,
+            "phase": progress.phase,
+            "console_window": progress.console_window,
+            "console_visible_before_show": progress.console_visible_before,
+            "console_visible": progress.console_visible,
+            "link": progress.url.as_deref().map(host_and_path),
+            "link_is_google": progress.url.as_deref().is_some_and(|url| url.starts_with("https://accounts.google.com/")),
+            "link_after_seconds": link_after,
+            "message": progress.message,
+        });
+        fs::write(&result_file, serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
+        eprintln!("RESULT {summary}");
+        // Cancel as the Cancel button does and wait for the helper to stop.
+        cancel_login(provider, &id_text).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let ended = LOGINS
+                .get()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .get_mut(provider)
+                .and_then(|login| login.process.as_mut())
+                .is_none_or(|process| process.try_wait().ok().flatten().is_some());
+            if ended {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the helper did not stop after cancel");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        drop(reservation);
+        if legacy {
+            return;
+        }
+        assert_eq!(progress.console_window, Some(true), "{summary}");
+        assert_eq!(progress.console_visible, Some(true), "{summary}");
+        assert!(
+            progress
+                .url
+                .as_deref()
+                .is_some_and(|url| url.starts_with("https://accounts.google.com/")),
+            "{summary}"
+        );
+        assert_eq!(progress.phase, LoginPhase::BrowserOpened, "{summary}");
+    }
+}

@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountProviderAccess } from "./AccountProviderAccess";
 import { initialState } from "./App";
-import { cancelProviderAccountLogin, logoutProviderAccount, readAiAccountResult, readPendingProviderAccount, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
-import type { AiAccountStatus } from "./types";
+import { cancelProviderAccountLogin, logoutProviderAccount, openProviderAccountLink, readAiAccountResult, readPendingProviderAccount, readProviderAccountProgress, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
+import type { AiAccountStatus, ProviderLoginProgress } from "./types";
 
 vi.mock("./lib/tauri", async () => ({
   ...await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri"),
@@ -13,8 +13,21 @@ vi.mock("./lib/tauri", async () => ({
   logoutProviderAccount: vi.fn(),
   waitForProviderAccountLogin: vi.fn(),
   readPendingProviderAccount: vi.fn(),
+  readProviderAccountProgress: vi.fn(async () => ({ value: { phase: "cli_started", capture: true, updated: 0 } })),
+  openProviderAccountLink: vi.fn(async () => ({ value: undefined })),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
+
+const LINK = "https://accounts.google.com/o/oauth2/v2/auth?client_id=1.apps.googleusercontent.com&state=s";
+const pendingLogin: AiAccountStatus = { available: true, authenticated: false, provider: "gemini_account", model: "gemini-3.8-flash", auth_mode: "provider_login_pending", usage_limited: false };
+const progressOf = (patch: Partial<ProviderLoginProgress>): ProviderLoginProgress => ({ phase: "cli_started", capture: true, updated: 0, ...patch });
+
+async function startSignIn(attempt = "attempt-p") {
+  vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: attempt });
+  vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: pendingLogin });
+  render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
+}
 
 describe("experimental account access", () => {
   it.each(["gemini_account", "grok_account"] as const)("shows account controls without credentials for %s", (provider) => {
@@ -34,7 +47,7 @@ describe("experimental account access", () => {
     await act(async () => { fireEvent.click(button); });
     fireEvent.click(button);
     expect(button).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Preparing Gemini sign-in");
+    expect(screen.getByRole("status")).toHaveTextContent("Opening a sign-in window for Gemini…");
     expect(startProviderAccountLogin).toHaveBeenCalledTimes(1);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancel sign-in" })); });
     expect(cancelProviderAccountLogin).toHaveBeenCalledWith("gemini_account", "attempt-1");
@@ -93,5 +106,75 @@ describe("experimental account access", () => {
     expect(await screen.findByRole("button", { name: "Sign-in window open" })).toBeDisabled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cancel sign-in" })); });
     expect(cancelProviderAccountLogin).toHaveBeenCalledWith("gemini_account", "restored-attempt");
+  });
+
+  it("shows the sign-in link the helper read, with Copy link and Open link", async () => {
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "link", url: LINK }) });
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await startSignIn();
+    expect(await screen.findByRole("textbox", { name: "Sign-in link" })).toHaveValue(LINK);
+    expect(screen.getByRole("status")).toHaveTextContent("If no browser page opened, open the Gemini sign-in link.");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy link" })); });
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    expect(screen.getByRole("note")).toHaveTextContent("Link copied.");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open link" })); });
+    // The renderer names only the attempt: the link itself is read in the app.
+    expect(openProviderAccountLink).toHaveBeenCalledWith("gemini_account", "attempt-p");
+  });
+
+  it("says when the browser opened", async () => {
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "browser_opened", url: LINK }) });
+    await startSignIn();
+    await screen.findByRole("textbox", { name: "Sign-in link" });
+    expect(screen.getByRole("status")).toHaveTextContent("A browser page opened for Gemini sign-in.");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the helper's failure with Try again", async () => {
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "failed", message: "process error: a verified Node.js runtime is required for Gemini sign-in" }) });
+    await startSignIn("attempt-f");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("a verified Node.js runtime is required for Gemini sign-in");
+    expect(screen.getByRole("status")).toHaveTextContent("Gemini sign-in did not start.");
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "link", url: LINK }) });
+    vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: "attempt-g" });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+    expect(cancelProviderAccountLogin).toHaveBeenCalledWith("gemini_account", "attempt-f");
+    expect(startProviderAccountLogin).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole("textbox", { name: "Sign-in link" })).toHaveValue(LINK);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reports a helper that shows no link within ten seconds, with its last message", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "cli_started", message: "Waiting for the trust question" }) });
+    await startSignIn();
+    expect(screen.getByRole("status")).toHaveTextContent("Opening a sign-in window for Gemini…");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("No sign-in link appeared within 10 seconds.");
+    expect(alert).toHaveTextContent("Last message: Waiting for the trust question");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("keeps waiting on a terminal helper that cannot report a link", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ capture: false }) });
+    await startSignIn();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows a sign-in that failed before its window opened on the card", async () => {
+    vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: "attempt-e" });
+    vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: null, error: "Gemini requires a verified Node.js runtime version 20 or newer" });
+    render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
+    expect(screen.getByRole("alert")).toHaveTextContent("verified Node.js runtime");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
   });
 });
