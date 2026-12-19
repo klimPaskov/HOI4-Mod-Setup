@@ -115,3 +115,31 @@
 .sync-version .sync-list { border-top: 0; }
 @media (max-width: 640px) { .sync-choices { gap: var(--space-4, 16px); } }
 .account-screen .button-row.account-stack > .button { margin: 0; width: 100%; }
+/* Profile: the avatar circle with initials, the display name with Edit, and the colour swatches. */
+.account-avatar { display: inline-grid; flex: none; place-items: center; border-radius: 50%; font-weight: 700; line-height: 1; letter-spacing: .02em; user-select: none; }
+.account-avatar.large { width: 56px; height: 56px; font-size: 20px; }
+.account-avatar.small { width: 20px; height: 20px; font-size: 9px; }
+.account-profile-head { display: flex; align-items: flex-start; gap: var(--space-4, 16px); }
+.account-name { display: grid; gap: 2px; min-width: 0; }
+.account-name-label { color: var(--muted, #8a98ad); font-size: var(--text-caption, 12px); }
+.account-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
+.account-name-value { color: var(--text-strong, #f0f4fc); font-size: var(--text-title, 16px); overflow-wrap: anywhere; }
+.account-name-form { flex: 1 1 auto; min-width: 0; }
+.account-screen .button-row.account-name-actions { justify-content: flex-start; gap: var(--space-2, 8px); }
+.account-colors { display: grid; gap: var(--space-2, 8px); margin: 0; padding: 0; border: 0; min-width: 0; }
+.account-colors legend { padding: 0; margin-bottom: var(--space-2, 8px); }
+.account-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); }
+/* Each swatch is a real radio button: arrow keys move between them, and the ring shows where the focus is. */
+.account-swatch { position: relative; display: inline-flex; align-items: center; gap: var(--space-2, 8px); min-height: 36px; padding: 3px; border-radius: 999px; cursor: pointer; }
+.account-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.account-swatch-dot { display: block; width: 28px; height: 28px; border: 2px solid transparent; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.account-swatch.automatic { padding-right: var(--space-3, 12px); border: 1px solid var(--field-line, #6b7d98); }
+.account-swatch-text { color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); }
+.account-swatch input:checked + .account-swatch-dot { border-color: var(--text-strong, #f0f4fc); box-shadow: 0 0 0 2px var(--surface-strong, #131d2d), 0 0 0 4px var(--text-strong, #f0f4fc); }
+.account-swatch.automatic:has(input:checked) { border-color: var(--text-strong, #f0f4fc); }
+.account-swatch.automatic input:checked + .account-swatch-dot { box-shadow: none; }
+.account-swatch:has(input:focus-visible) { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+.account-colors-hint { font-size: var(--text-caption, 12px); }
+/* The rail's Account entry carries the small avatar in place of the person icon. */
+.rail-link.account-entry .account-avatar.small { width: 20px; height: 20px; max-width: none; overflow: visible; }
+@media (max-width: 640px) { .account-profile-head { flex-direction: column; } }

@@ -8,6 +8,8 @@ export interface Account {
   email: string;
   email_verified: boolean;
   display_name?: string | null;
+  /** A colour name, or null (or absent from an older server) for one derived from the id. */
+  avatar_color?: string | null;
   github_linked?: boolean;
   created_at?: string;
 }
@@ -50,6 +52,16 @@ export interface ApiError {
   message: string;
   /** The server's stored record, present on a `version_conflict`. */
   current?: unknown;
+  /** The request field the server refused (`affected_ids.field`), present on a bad value. */
+  field?: string;
+}
+
+/** The profile fields a person can change. A field left out stays as it is. */
+export interface ProfileChange {
+  /** At most 80 characters. Empty goes back to the address's local part. */
+  display_name?: string;
+  /** A colour name, or null for the colour derived from the account id. */
+  avatar_color?: string | null;
 }
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: ApiError };
@@ -74,12 +86,14 @@ function failure(status: number, body: unknown): ApiError {
   const code = typeof envelope.code === "string" ? envelope.code : "unknown";
   const message = typeof envelope.message === "string" && envelope.message ? envelope.message : "The account server could not do that.";
   const current = root.current ?? envelope.current;
+  const affected = envelope.affected_ids && typeof envelope.affected_ids === "object" ? envelope.affected_ids as Record<string, unknown> : {};
+  const field = typeof affected.field === "string" ? affected.field : undefined;
   let kind: ApiErrorKind = "server";
   if (status === 401) kind = "unauthenticated";
   else if (status === 409 && code === "version_conflict") kind = "conflict";
   else if (code === "mail_unavailable") kind = "mail_unavailable";
   else if (status === 429) kind = "rate_limited";
-  return { kind, status, code, message, ...(current !== undefined ? { current } : {}) };
+  return { kind, status, code, message, ...(current !== undefined ? { current } : {}), ...(field !== undefined ? { field } : {}) };
 }
 
 export class AccountsClient {
@@ -124,6 +138,13 @@ export class AccountsClient {
   }
   me(): Promise<ApiResult<Account>> {
     return this.call("GET", "/auth/me", undefined, (json) => (json as { account: Account }).account);
+  }
+  /** Changes the display name or the avatar colour. Only the fields given are sent. */
+  updateProfile(change: ProfileChange): Promise<ApiResult<Account>> {
+    const body: Record<string, unknown> = {};
+    if (change.display_name !== undefined) body.display_name = change.display_name;
+    if (change.avatar_color !== undefined) body.avatar_color = change.avatar_color;
+    return this.call("PATCH", "/account/profile", body, (json) => (json as { account: Account }).account);
   }
   requestPasswordReset(email: string): Promise<ApiResult<null>> {
     return this.call("POST", "/auth/password-reset/request", { email }, () => null, false);

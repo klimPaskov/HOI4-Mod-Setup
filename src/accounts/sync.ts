@@ -9,6 +9,7 @@
 
 import type { ApiError, PreferencesRecord, ProjectDraft, SyncProject } from "./client";
 import { copyName } from "./copyName";
+import { normalizePreferences } from "./preferences";
 
 export interface SyncClientLike {
   listProjects(): Promise<Result<SyncProject[]>>;
@@ -150,6 +151,11 @@ export class SyncEngine {
     return Object.entries(this.snapshot.conflicts).map(([id, conflict]) => ({ id, ...conflict }));
   }
   preferencesConflict(): PreferencesConflict | null { return this.snapshot.preferencesConflict; }
+  /** True when the preferences hold the account's stored value: synced once, nothing waiting to go up, no conflict. */
+  preferencesSettled(): boolean {
+    const prefs = this.snapshot.preferences;
+    return prefs.baseVersion > 0 && !prefs.dirty && !this.snapshot.preferencesConflict;
+  }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
     const run = this.chain.then(work, work);
@@ -186,6 +192,9 @@ export class SyncEngine {
 
   async setPreferences(value: Record<string, unknown>): Promise<void> {
     if (!this.deps.isSignedIn() || !this.loaded) return;
+    value = normalizePreferences(value);
+    // The same value as the stored one is no change, so a value taken from the account is never sent back.
+    if (!this.snapshot.preferences.dirty && !this.snapshot.preferencesConflict && sameContent(value, this.snapshot.preferences.value)) return;
     this.snapshot.preferences = { ...this.snapshot.preferences, value, dirty: true };
     if (this.snapshot.preferencesConflict) this.snapshot.preferencesConflict.local = value;
     await this.persist();
@@ -200,6 +209,7 @@ export class SyncEngine {
       this.snapshot.projects[draft.id] = { draft, baseVersion: 0, dirty: true, deleted: false };
     }
     if (preferences && !this.snapshot.preferences.dirty && this.snapshot.preferences.baseVersion === 0) {
+      preferences = normalizePreferences(preferences);
       this.snapshot.preferences = { value: preferences, baseVersion: 0, dirty: Object.keys(preferences).length > 0 };
     }
     await this.persist();
@@ -277,12 +287,15 @@ export class SyncEngine {
     const prefs = await this.deps.client.getPreferences();
     if (!prefs.ok) { await this.handle(prefs.error); return false; }
     const local = this.snapshot.preferences;
-    const remote = prefs.value;
+    // An account saved by an older app reads under today's keys, so it is not a conflict.
+    // An old key on the server marks the record dirty, so the next push stores it under today's keys.
+    const remote = { ...prefs.value, preferences: normalizePreferences(prefs.value.preferences ?? {}) };
+    const legacy = remote.preferences !== prefs.value.preferences;
     if (!local.dirty) {
-      if (remote.version !== local.baseVersion) this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: false };
+      if (remote.version !== local.baseVersion) this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: legacy };
     } else if (remote.version !== local.baseVersion) {
       if (sameContent(local.value, remote.preferences)) {
-        this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: false };
+        this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: legacy };
         this.snapshot.preferencesConflict = null;
       } else {
         this.snapshot.preferencesConflict = { local: local.value, remote };
@@ -321,11 +334,12 @@ export class SyncEngine {
       if (result.ok) {
         const now = this.snapshot.preferences;
         this.snapshot.preferences = { value: now.value, baseVersion: result.value.version, dirty: now.value !== sent };
-      } else if (result.error.kind === "conflict" && isPreferences(result.error.current) && sameContent(sent, result.error.current.preferences)) {
+      } else if (result.error.kind === "conflict" && isPreferences(result.error.current) && sameContent(sent, normalizePreferences(result.error.current.preferences))) {
         const now = this.snapshot.preferences;
-        this.snapshot.preferences = { value: now.value, baseVersion: result.error.current.version, dirty: now.value !== sent };
+        const legacy = normalizePreferences(result.error.current.preferences) !== result.error.current.preferences;
+        this.snapshot.preferences = { value: now.value, baseVersion: result.error.current.version, dirty: now.value !== sent || legacy };
       } else if (result.error.kind === "conflict" && isPreferences(result.error.current)) {
-        this.snapshot.preferencesConflict = { local: sent, remote: result.error.current };
+        this.snapshot.preferencesConflict = { local: sent, remote: { ...result.error.current, preferences: normalizePreferences(result.error.current.preferences) } };
       } else {
         await this.handle(result.error);
         if (result.error.kind === "network" || result.error.kind === "unauthenticated") return false;

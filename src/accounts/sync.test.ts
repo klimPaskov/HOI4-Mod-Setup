@@ -167,6 +167,28 @@ describe("sync engine", () => {
     expect(engine.preferences()).toEqual({ v: "theirs" });
   });
 
+  it("reads an account saved under the old aiProvider key as assistant, without a conflict, and writes only assistant", async () => {
+    const { engine, server } = await setup();
+    server.prefs = { preferences: { aiProvider: "codex" }, version: 3 };
+    await engine.sync();
+    expect(engine.preferences()).toEqual({ assistant: "codex" });
+    // The pull marks the old record, and the same sync stores it under the new key.
+    expect(server.prefs).toEqual({ preferences: { assistant: "codex" }, version: 4 });
+    await engine.setPreferences({ assistant: "codex" });
+    expect(engine.status().kind).not.toBe("conflict");
+  });
+
+  it("migrates the old key on a write that meets it on the server", async () => {
+    const { engine, server } = await setup();
+    await engine.setPreferences({ aiProvider: "free" });
+    expect(server.prefs.preferences).toEqual({ assistant: "free" });
+    server.prefs = { preferences: { aiProvider: "claude" }, version: 7 };
+    await engine.setPreferences({ assistant: "claude" });
+    expect(engine.status().kind).not.toBe("conflict");
+    await engine.sync();
+    expect(server.prefs).toEqual({ preferences: { assistant: "claude" }, version: 8 });
+  });
+
   it("sends a delete with its version and keeps the project if it changed elsewhere", async () => {
     const { engine, server } = await setup();
     await engine.setProject(draft("p1"));

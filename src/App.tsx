@@ -19,6 +19,7 @@ import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 import { AccountEntry, useAccountSync } from "./ui/accounts";
+import { assistantPreferences, assistantToApply } from "./accounts/preferences";
 import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
 import { ClientCheckboxCard, CompletionLayout, CopyablePath, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
@@ -680,13 +681,53 @@ export function accountDraft(state: WizardState): ProjectDraft | null {
   };
 }
 
+/** What choosing a setup assistant resets: the model, the endpoint, the account check and any analysis. */
+export function providerSelectionPatch(provider: AiProviderId, profiles: AiProviderProfile[]): Partial<WizardState> {
+  const selectedProfile = profiles.find((candidate) => candidate.id === provider);
+  return {
+    aiProvider: provider,
+    aiModel: selectedProfile?.default_model ?? "",
+    aiModelChoiceExplicit: false,
+    aiReasoningEffort: selectedProfile?.default_reasoning_effort ?? (provider === "codex" ? "xhigh" : "high"),
+    aiModelCatalogStatus: "idle",
+    aiEndpoint: selectedProfile?.default_endpoint ?? "",
+    aiAccount: null,
+    codexAnalysis: undefined,
+    codexAnalysisRecord: undefined,
+    semanticComponentRecommendations: undefined,
+  };
+}
+
+/** A key typed on Home that is not saved yet. The synced assistant never replaces the provider it was typed for. */
+export const welcomeKeyDraft = { current: "" };
+
+/**
+ * Whether the account's assistant may replace this device's choice now: on
+ * Home, with no key typed, no sign-in running, no model picked by hand and no
+ * analysis that the switch would throw away.
+ */
+export function syncedAssistantSafe(state: WizardState): boolean {
+  return state.screen === "welcome"
+    && !welcomeKeyDraft.current.trim()
+    && !state.codexLoginPending
+    && !state.aiModelChoiceExplicit
+    && !state.codexAnalysis
+    && !state.codexAnalysisRecord;
+}
+
 export default function App() {
   const [state, setState] = useState<WizardState>(() => import.meta.env.DEV && window.__HOI4_DOCUMENTATION_STATE__ ? window.__HOI4_DOCUMENTATION_STATE__ : initialState);
   // Accounts (D-403): only while signed in, the open project and the assistant choice follow the account.
-  useAccountSync({
+  const accountSync = useAccountSync({
     draft: accountDraft(state),
-    preferences: { aiProvider: state.aiProvider },
+    preferences: assistantPreferences(state.aiProvider),
     removedProjectId: state.removalSummary ? state.identity.projectId : undefined,
+    // The account's assistant applies on Home only, when this app offers it and nothing typed or found would be lost.
+    onRemotePreferences: (preferences) => {
+      const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
+      const next = assistantToApply(preferences, state.aiProvider, (id) => profiles.some((profile) => profile.id === id), syncedAssistantSafe(state));
+      if (next) setState((current) => ({ ...current, ...providerSelectionPatch(next as AiProviderId, profiles) }));
+    },
   });
   const maintenanceAnalysisBusy = useRef(false);
   const maintenanceReviewKey = useRef("");
@@ -2081,7 +2122,7 @@ export default function App() {
         <ExternalLink className="titlebar-help" href={helpUrl()}><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></ExternalLink>
       </header>
       <div className="workspace">
-        <PhaseRail state={state} />
+        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} />
         <main className="main-viewport" aria-labelledby="screen-title" aria-describedby="screen-supporting" onKeyDown={closeDisclosureOnEscape}>
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
           <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
@@ -2144,13 +2185,13 @@ export function stepLabel(state: WizardState): string {
   return items[active]?.label ?? "";
 }
 
-function PhaseRail({ state }: { state: WizardState }) {
+function PhaseRail({ state, accountPreferences }: { state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined }) {
   const { manage, items, active } = navigationSteps(state);
   return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} footer={<>
     {/* The same footer on every screen, so the links and the divider never move. */}
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
-    <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: { aiProvider: state.aiProvider } })} />
+    <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} />
     <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_URL} onClick={(event) => {
       if (!isTauriRuntime()) return;
       // The desktop app opens the copy installed beside it, and the online copy only when that is missing.
@@ -2656,6 +2697,9 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
 
 export function Welcome({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const [aiKeyDraft, setAiKeyDraft] = useState("");
+  // The synced assistant reads this, so a typed key keeps its provider.
+  useEffect(() => { welcomeKeyDraft.current = aiKeyDraft; }, [aiKeyDraft]);
+  useEffect(() => () => { welcomeKeyDraft.current = ""; }, []);
   // The free assistant needs no choice, so its settings start closed. Any other provider shows them.
   const [assistantOpen, setAssistantOpen] = useState(state.aiProvider !== "free" && !providerReady(state));
   useEffect(() => { if (state.aiProvider !== "free") setAssistantOpen(true); }, [state.aiProvider]);
@@ -2752,7 +2796,6 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
     setModelListStatus(nextCatalogStatus);
   };
   const selectProvider = (provider: AiProviderId) => {
-    const selectedProfile = profiles.find((candidate) => candidate.id === provider);
     if (openRouterPending && provider !== "openrouter") void cancelOpenRouterSignIn();
     const pendingClaudeLogin = activeClaudeLoginId.current;
     if (pendingClaudeLogin && provider !== "claude_account") {
@@ -2761,16 +2804,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
       void cancelClaudeLogin(pendingClaudeLogin);
     }
     update({
-      aiProvider: provider,
-      aiModel: selectedProfile?.default_model ?? "",
-      aiModelChoiceExplicit: false,
-      aiReasoningEffort: selectedProfile?.default_reasoning_effort ?? (provider === "codex" ? "xhigh" : "high"),
-      aiModelCatalogStatus: "idle",
-      aiEndpoint: selectedProfile?.default_endpoint ?? "",
-      aiAccount: null,
-      codexAnalysis: undefined,
-      codexAnalysisRecord: undefined,
-      semanticComponentRecommendations: undefined,
+      ...providerSelectionPatch(provider, profiles),
       meshSelected: state.meshSelected,
       meshMotionLibrary: state.meshMotionLibrary !== false,
       transactionError: undefined,

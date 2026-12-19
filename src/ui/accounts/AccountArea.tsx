@@ -16,6 +16,7 @@ import { ServerAddress } from "./ServerAddress";
 import { LinkButton } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import type { Edition } from "./device";
+import { Avatar } from "./avatar";
 import "./accounts.css";
 
 export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
@@ -82,6 +83,7 @@ export function AccountEntry(props: AccountAreaProps & { className?: string; sta
 
 function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean; openRequest?: number }) {
   const auth = useAuthState();
+  const { sync } = useAccountServices();
   // startOpen: the page was opened from a link (the web edition's password reset or ?signin=1).
   const [open, setOpen] = useState(startOpen);
   // openRequest: another part of the page (the website's Sign in link) asks for the dialog; each new number opens it.
@@ -91,6 +93,8 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...a
   const wasOpen = useRef(false);
   useEffect(() => {
     if (!open) return;
+    // Opening the dialog syncs, so the devices list and the sync line are current.
+    if (auth.status === "signed-in") void sync.sync();
     // The first field takes the focus, or the dialog itself when the screen has none.
     const first = dialog.current?.querySelector<HTMLElement>(".account-area input:not([type=checkbox]), .account-area button");
     (first ?? dialog.current)?.focus();
@@ -106,7 +110,10 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...a
   const label = auth.status === "signed-in" && auth.account.email ? auth.account.email : "Account";
   return <>
     <button ref={opener} type="button" className={["rail-link", "account-entry", className].filter(Boolean).join(" ")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></svg>
+      {/* Signed in, the rail shows the same avatar as the account page. */}
+      {auth.status === "signed-in" && auth.account.email
+        ? <Avatar account={auth.account} size="small" />
+        : <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></svg>}
       <span>{label}</span>
     </button>
     {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
-import type { SessionInfo } from "../../accounts/client";
+import type { Account as AccountRecord, SessionInfo } from "../../accounts/client";
 import { useAccountServices, useAuthState, useSyncStatus } from "./AccountsContext";
 import { AccountMessage, LinkButton, PasswordField, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import { deviceLabel, thisDeviceLabel } from "./device";
 import type { Edition } from "./device";
+import { Profile } from "./Profile";
 
 export interface AccountProps {
   /** Saves the exported data. The default downloads a JSON file in a browser. */
@@ -32,10 +33,10 @@ export function downloadJson(fileName: string, json: string) {
 export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web" }: AccountProps) {
   const auth = useAuthState();
   if (auth.status !== "signed-in") return null;
-  return <AccountBody email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} />;
+  return <AccountBody account={auth.account} email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} />;
 }
 
-function AccountBody({ email, verified, saveExport, status, onSignedOut, edition }: { email: string; verified: boolean; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition }) {
+function AccountBody({ account, email, verified, saveExport, status, onSignedOut, edition }: { account: AccountRecord; email: string; verified: boolean; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition }) {
   const nameOf = (item: SessionInfo) => item.current ? thisDeviceLabel(edition) : deviceLabel(item.user_agent) ?? ACCOUNT_COPY.account.unknownDevice;
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
@@ -52,7 +53,9 @@ function AccountBody({ email, verified, saveExport, status, onSignedOut, edition
     else if (result.error.kind === "network") setOffline(true);
     else await controller.noteError(result.error);
   }, [controller]);
-  useEffect(() => { void loadSessions(); }, [loadSessions]);
+  // The list loads when the page opens and again after each sync, so a device that signed in since shows up.
+  const syncedAt = syncStatus.kind === "synced" ? syncStatus.at : null;
+  useEffect(() => { void loadSessions(); }, [loadSessions, syncedAt]);
 
   const signOut = useSubmit(async () => {
     await controller.signOut();
@@ -73,6 +76,8 @@ function AccountBody({ email, verified, saveExport, status, onSignedOut, edition
         <div className="account-links"><LinkButton onClick={() => { void sync.sync(); void loadSessions(); }}>{ACCOUNT_COPY.sync.tryAgain}</LinkButton></div>
       </AccountMessage>
       : status}
+
+    <Profile account={account} />
 
     <section className="panel form-panel" aria-labelledby="account-details">
       <h2 className="panel-title" id="account-details">{copy.details}</h2>

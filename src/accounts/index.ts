@@ -6,6 +6,7 @@ import { IndexedDbSyncStore } from "./sync-store";
 
 export * from "./client";
 export * from "./config";
+export * from "./preferences";
 export * from "./session";
 export * from "./sync";
 

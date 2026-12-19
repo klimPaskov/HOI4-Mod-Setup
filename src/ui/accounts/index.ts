@@ -9,3 +9,5 @@ export { SyncConflicts } from "./SyncConflicts";
 export { ServerAddress } from "./ServerAddress";
 export { AccountArea, AccountEntry } from "./AccountArea";
 export { useAccountSync } from "./useAccountSync";
+export { Profile } from "./Profile";
+export { Avatar } from "./avatar";

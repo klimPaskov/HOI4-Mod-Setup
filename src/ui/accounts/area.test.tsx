@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountController, MemorySessionStore } from "../../accounts/session";
 import { ServerConfig } from "../../accounts/config";
@@ -79,7 +80,7 @@ describe("useAccountSync", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(0);
   });
 
-  it("syncs at start and sends the open project and the preferences while signed in", async () => {
+  it("syncs at start and sends the open project, but never the untouched default preferences, and sends a change the person makes", async () => {
     const { controller, sync } = await services(true);
     const run = vi.spyOn(sync, "sync");
     const setProject = vi.spyOn(sync, "setProject");
@@ -87,10 +88,12 @@ describe("useAccountSync", () => {
     const view = render(<AccountsProvider controller={controller} sync={sync}><Syncing draft={draft} preferences={{ assistant: "free" }} /></AccountsProvider>);
     expect(run).toHaveBeenCalled();
     expect(setProject).toHaveBeenCalledWith(draft);
-    expect(setPreferences).toHaveBeenCalledWith({ assistant: "free" });
+    expect(setPreferences).not.toHaveBeenCalled();
     view.rerender(<AccountsProvider controller={controller} sync={sync}><Syncing draft={{ ...draft, name: "Iron Dawn 2" }} preferences={{ assistant: "free" }} /></AccountsProvider>);
     expect(setProject).toHaveBeenLastCalledWith({ ...draft, name: "Iron Dawn 2" });
-    expect(setPreferences).toHaveBeenCalledTimes(1);
+    expect(setPreferences).not.toHaveBeenCalled();
+    view.rerender(<AccountsProvider controller={controller} sync={sync}><Syncing draft={draft} preferences={{ assistant: "gemini" }} /></AccountsProvider>);
+    expect(setPreferences).toHaveBeenCalledWith({ assistant: "gemini" });
   });
 
   it("clears the synced copy when another account signs in", async () => {
@@ -99,6 +102,127 @@ describe("useAccountSync", () => {
     render(<AccountsProvider controller={controller} sync={sync}><Syncing draft={null} preferences={{}} /></AccountsProvider>);
     await act(async () => { await controller.signIn("other@example.test", "secret"); });
     expect(reset).toHaveBeenCalled();
+  });
+});
+
+// A host that applies the account's assistant, as the desktop app and the web edition do.
+function Host({ initial, apply = true, onOffer }: { initial: string; apply?: boolean; onOffer?: (preferences: Record<string, unknown>) => void }) {
+  const [assistant, setAssistant] = useState(initial);
+  const handle = useAccountSync({ draft: null, preferences: { assistant }, onRemotePreferences: (preferences) => {
+    onOffer?.(preferences);
+    if (apply && typeof preferences.assistant === "string") setAssistant(preferences.assistant);
+  } });
+  return <>
+    <output aria-label="assistant">{assistant}</output>
+    <button type="button" onClick={() => setAssistant("gemini")}>Pick Gemini</button>
+    <AccountEntry localData={() => ({ drafts: [], preferences: handle.localPreferences() })} />
+  </>;
+}
+
+function preferencesServer(stored: { preferences: Record<string, unknown>; version: number }) {
+  const puts: unknown[] = [];
+  return {
+    puts,
+    stored,
+    handler: (url: string, init: RequestInit) => {
+      if (url.endsWith("/auth/signin")) return json(200, { account, session_token: "tok" });
+      if (url.endsWith("/auth/me")) return json(200, { account });
+      if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+      if (url.endsWith("/sync/preferences") && init.method === "PUT") {
+        const body = JSON.parse(init.body as string) as { preferences: Record<string, unknown>; base_version: number };
+        puts.push(body.preferences);
+        if (body.base_version !== stored.version) return json(409, { error: { code: "version_conflict", message: "changed", current: stored } });
+        stored.preferences = body.preferences; stored.version += 1;
+        return json(200, stored);
+      }
+      if (url.endsWith("/sync/preferences")) return json(200, stored);
+      return json(200, { projects: [] });
+    },
+  };
+}
+
+describe("synced assistant", () => {
+  it("applies the account's value on a reload, and never pushes the untouched default over it", async () => {
+    const server = preferencesServer({ preferences: { assistant: "openrouter" }, version: 3 });
+    const { controller, sync } = await services(true, server.handler);
+    render(<AccountsProvider controller={controller} sync={sync}><Host initial="free" /></AccountsProvider>);
+    await waitFor(() => expect(screen.getByLabelText("assistant")).toHaveTextContent("openrouter"));
+    await act(async () => { await sync.sync(); });
+    expect(server.puts).toEqual([]);
+    expect(sync.status().kind).not.toBe("conflict");
+  });
+
+  it("applies an old aiProvider value too", async () => {
+    const server = preferencesServer({ preferences: { aiProvider: "claude" }, version: 2 });
+    const { controller, sync } = await services(true, server.handler);
+    render(<AccountsProvider controller={controller} sync={sync}><Host initial="free" /></AccountsProvider>);
+    await waitFor(() => expect(screen.getByLabelText("assistant")).toHaveTextContent("claude"));
+  });
+
+  it("a fresh device takes the account's value quietly at its first sign-in, with no conflict", async () => {
+    const server = preferencesServer({ preferences: { assistant: "openrouter" }, version: 4 });
+    const { controller, sync } = await services(false, server.handler);
+    const adopt = vi.spyOn(sync, "adoptLocal");
+    render(<AccountsProvider controller={controller} sync={sync}><Host initial="free" /></AccountsProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "me@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(adopt).toHaveBeenCalledWith([], undefined));
+    await waitFor(() => expect(screen.getByLabelText("assistant")).toHaveTextContent("openrouter"));
+    expect(sync.status().kind).not.toBe("conflict");
+    expect(screen.queryByText(/changed on two devices/)).toBeNull();
+    expect(server.puts).toEqual([]);
+  });
+
+  it("a choice made on this device before sign-in is still offered for upload", async () => {
+    const server = preferencesServer({ preferences: {}, version: 0 });
+    const { controller, sync } = await services(false, server.handler);
+    const adopt = vi.spyOn(sync, "adoptLocal");
+    render(<AccountsProvider controller={controller} sync={sync}><Host initial="free" /></AccountsProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Pick Gemini" }));
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "me@example.test" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(adopt).toHaveBeenCalledWith([], { assistant: "gemini" }));
+    await waitFor(() => expect(server.stored.preferences).toEqual({ assistant: "gemini" }));
+  });
+
+  it("a local change wins and goes up, and the old account value is not applied over it", async () => {
+    const server = preferencesServer({ preferences: { assistant: "openrouter" }, version: 3 });
+    const { controller, sync } = await services(true, server.handler);
+    render(<AccountsProvider controller={controller} sync={sync}><Host initial="free" /></AccountsProvider>);
+    await waitFor(() => expect(screen.getByLabelText("assistant")).toHaveTextContent("openrouter"));
+    fireEvent.click(screen.getByRole("button", { name: "Pick Gemini" }));
+    await waitFor(() => expect(server.stored).toEqual({ preferences: { assistant: "gemini" }, version: 4 }));
+    await act(async () => { await sync.sync(); });
+    expect(screen.getByLabelText("assistant")).toHaveTextContent("gemini");
+  });
+
+  it("offers a value the host cannot use once, and the host keeps its own quietly", async () => {
+    const server = preferencesServer({ preferences: { assistant: "codex" }, version: 3 });
+    const { controller, sync } = await services(true, server.handler);
+    const offer = vi.fn();
+    render(<AccountsProvider controller={controller} sync={sync}><Host initial="free" apply={false} onOffer={offer} /></AccountsProvider>);
+    await waitFor(() => expect(offer).toHaveBeenCalledTimes(1));
+    await act(async () => { await sync.sync(); });
+    expect(offer).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("assistant")).toHaveTextContent("free");
+    expect(server.puts).toEqual([]);
+  });
+
+  it("applies the value picked in Review", async () => {
+    const server = preferencesServer({ preferences: { assistant: "openrouter" }, version: 3 });
+    const { controller, sync } = await services(true, server.handler);
+    render(<AccountsProvider controller={controller} sync={sync}><Host initial="free" /></AccountsProvider>);
+    await waitFor(() => expect(screen.getByLabelText("assistant")).toHaveTextContent("openrouter"));
+    // Another device changes the account while this one changes its own choice.
+    server.stored.preferences = { assistant: "claude" }; server.stored.version = 9;
+    fireEvent.click(screen.getByRole("button", { name: "Pick Gemini" }));
+    await waitFor(() => expect(sync.status().kind).toBe("conflict"));
+    await act(async () => { await sync.resolvePreferences("theirs"); });
+    await waitFor(() => expect(screen.getByLabelText("assistant")).toHaveTextContent("claude"));
   });
 });
 
