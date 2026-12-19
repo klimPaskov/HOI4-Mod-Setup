@@ -330,7 +330,7 @@ export class Audit {
   }
 
   /** Tag every visible control and return what each one is. */
-  private async tag(scopes: string[]): Promise<Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean }>> {
+  private async tag(scopes: string[]): Promise<Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean; readOnly: boolean }>> {
     return this.page.evaluate(({ flowNames, selector }) => {
       const win = window as unknown as { __audit?: number };
       win.__audit ??= 0;
@@ -343,7 +343,7 @@ export class Audit {
         }
         return element.getClientRects().length > 0;
       };
-      const found: Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean }> = [];
+      const found: Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean; readOnly: boolean }> = [];
       const problem = document.querySelector(".web-problem")?.textContent?.trim() ?? "";
       const busy = Boolean(document.querySelector(".web-progress"));
       for (const element of document.querySelectorAll<HTMLElement>(selector)) {
@@ -368,6 +368,7 @@ export class Audit {
           flow: Boolean(element.closest(".footer-actions, .web-error-row")) || (kind === "button" && flowNames.includes(label)),
           href: element.getAttribute("href"), target: element.getAttribute("target"), rel: element.getAttribute("rel"),
           accept: element.getAttribute("accept"), dir: element.hasAttribute("webkitdirectory"), multiple: input.multiple === true,
+          readOnly: (element as HTMLInputElement | HTMLTextAreaElement).readOnly === true,
         });
       }
       return found;
@@ -438,7 +439,7 @@ export class Audit {
     await page.evaluate(() => document.querySelectorAll("[data-audit]").forEach((element) => element.removeAttribute("data-audit")));
   }
 
-  private async exercise(state: string, control: { kind: string; label: string; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean }, locator: ReturnType<Page["locator"]>, where: string): Promise<void> {
+  private async exercise(state: string, control: { kind: string; label: string; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean; readOnly: boolean }, locator: ReturnType<Page["locator"]>, where: string): Promise<void> {
     const page = this.page;
     const { kind, label } = control;
     const timeout = { timeout: 8000 };
@@ -482,6 +483,12 @@ export class Audit {
       return;
     }
     if (kind === "text" || kind === "password" || kind === "textarea" || kind === "search" || kind === "url") {
+      // A read-only field (the copy fallback holds text to select) is checked for that, not typed into.
+      if (control.readOnly) {
+        const text = await locator.inputValue();
+        this.row(state, kind, label, text.trim() ? "ok-read-only" : "DEAD", text.trim() ? "read-only text to select" : "a read-only field with nothing in it");
+        return;
+      }
       const original = await locator.inputValue();
       await locator.fill(`${original}x`, timeout);
       const typed = (await locator.inputValue()) === `${original}x`;
@@ -530,9 +537,21 @@ export class Audit {
     if (await locator.getAttribute("aria-pressed") === "true") { this.row(state, kind, label, "ok-already-chosen", "pressed"); return; }
     // A plain button: a visible change, a request, a download, or a new tab.
     const before = await this.fingerprint();
+    const modal = "[role=dialog][aria-modal=true]";
+    const modalBefore = await page.locator(modal).count();
     const download = page.waitForEvent("download", { timeout: 40_000 }).then(() => true, () => false);
     await locator.click(timeout);
     await page.waitForTimeout(150);
+    // A button that opens a modal dialog (the rail's Account entry) is checked for that, and the dialog must
+    // close again with Escape, so no person is left behind it. Its own screens have their own tests.
+    if ((await page.locator(modal).count()) > modalBefore) {
+      await page.keyboard.press("Escape");
+      await this.idle();
+      const stuck = (await page.locator(modal).count()) > modalBefore;
+      this.row(state, kind, label, stuck ? "DIALOG-STUCK" : "ok-opens-dialog", stuck ? "the dialog did not close with Escape" : "opened a dialog that closes with Escape");
+      void download;
+      return;
+    }
     const changed = await effect(before);
     const downloaded = changed ? false : await download;
     this.row(state, kind, label, changed || downloaded ? "ok" : "DEAD", downloaded ? "download" : undefined);
