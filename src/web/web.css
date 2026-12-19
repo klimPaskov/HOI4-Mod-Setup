@@ -59,9 +59,6 @@
 .web-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
 .web-status .banner { max-width: 920px; margin: 0 auto; }
 .web-status .banner + .banner { margin-top: 8px; }
-.web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: var(--text-caption); }
-.web-network p { margin: 8px 0; }
-.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-caption); overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -143,7 +140,6 @@
   .web-shell .phase-list { max-width: 100%; grid-auto-flow: column; justify-content: start; overflow-x: auto; }
   .web-shell .rail-label { display: none; }
   .web-shell .phase-item { white-space: nowrap; }
-  .web-shell .web-network { margin-top: 0; padding: 6px 0 0; border-top: 0; }
 }
 
 /* The file inputs inside these buttons are visually hidden, so the button
@@ -171,8 +167,7 @@
 
 /* Audit round: small controls, the phone step bar, the phone error bar, long
  * commands, and the choice card's icon. */
-.web-shell .text-button, .web-shell summary.details, .web-network { font-size: var(--text-body); }
-.web-network ul { font-size: var(--text-caption); }
+.web-shell .text-button, .web-shell summary.details { font-size: var(--text-body); }
 .web-desktop-only { color: var(--muted-strong); font-size: var(--text-body); }
 .web-shell .web-row-note { display: block; margin-top: 2px; font-size: var(--text-body); }
 .web-shell .choice-card.selected .choice-icon { background: #243a63; box-shadow: inset 0 0 0 1px #4a6fb8; }
@@ -220,7 +215,6 @@
 .web-desktop-only .web-desktop-link { white-space: nowrap; }
 .web-panel-text > .banner { margin-top: 4px; }
 .web-rail-footer { display: grid; gap: 2px; }
-.web-rail-footer .web-network { margin-top: 0; padding: 0 10px 8px; border-top: 0; }
 @media (max-width: 900px) and (min-width: 761px) {
   .web-shell .rail-footer { margin-top: 0; padding-top: 6px; border-top: 0; }
   .web-shell .web-rail-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
@@ -266,13 +260,6 @@
 }
 
 /* Help at the end of every screen: the guide, the source of the files and what the page sent. */
-.web-help-area { display: grid; gap: 8px; margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
-.web-help-area .web-step-title { margin: 0; }
-.web-help-line { margin: 0; color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
-.web-help-area .web-network { margin: 0; }
-.web-network > summary { padding: 8px 0; }
-.web-network > p, .web-network ul { margin: 0 0 8px; padding: 0; }
-.web-network li { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 8px; }
 
 /* The done screen's hero: Download ZIP, then how to unpack, then the open command. */
 .web-hero-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
@@ -378,3 +365,21 @@
 .web-shell .ready-start, .web-shell .web-open-client, .web-shell .web-open-client .agent-launch,
 .web-shell .web-open-client .agent-launch-main, .web-shell .web-open-client .agent-launch-manual,
 .web-shell .web-open-client .agent-launch-command, .web-shell .web-open-client .agent-launch-command code { min-width: 0; max-width: 100%; }
+/* The end of the page: where the files come from and what the page sent, in the
+   content column, then (on hoi4factory.app/setup/) the website's own footer. */
+.web-page-info { width: 100%; max-width: var(--content-max); margin: 40px auto 0; padding-top: 16px; border-top: 1px solid var(--line); display: grid; gap: 12px; color: var(--muted-strong); font-size: var(--text-body); }
+.web-page-info-tip { margin: 0; overflow-wrap: anywhere; }
+.web-page-info-rows { margin: 0; display: grid; gap: 8px; }
+.web-page-info-row { display: grid; grid-template-columns: 8ch minmax(0, 1fr); gap: 4px 16px; align-items: baseline; }
+.web-page-info-row dt { color: var(--muted); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.web-page-info-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.web-shell .web-network-toggle { margin-left: 12px; padding: 0; font-size: var(--text-body); }
+.web-network-list { margin-top: 8px; }
+.web-network-list[hidden] { display: none; }
+.web-network-list > p { margin: 0 0 8px; }
+.web-network-list ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-caption); overflow-wrap: anywhere; }
+.web-network-list li { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 8px; }
+@media (max-width: 520px) {
+  .web-page-info-row { grid-template-columns: minmax(0, 1fr); }
+  .web-shell .web-network-toggle { margin-left: 0; display: block; }
+}

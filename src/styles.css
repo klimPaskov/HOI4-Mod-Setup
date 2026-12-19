@@ -737,7 +737,7 @@ textarea.proposal-editor { min-height: 96px; resize: vertical; }
 body { font-size: var(--text-body); }
 a:focus-visible, [tabindex]:not(h1):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
 /* One link style: every link in the content reads the same. */
-.content-scroll a:not(.button):not(.community-link):not(.tutorial-link):not(.video-card) { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(169, 189, 255, .4); text-underline-offset: 3px; }
+.content-scroll a:not(.button):not(.community-link):not(.tutorial-link):not(.video-card):not(footer.hf-site-footer a) { color: var(--link); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(169, 189, 255, .4); text-underline-offset: 3px; }
 .content-scroll a:not(.button):not(.community-link):not(.tutorial-link):not(.video-card):hover { color: var(--link-hover); text-decoration-color: currentColor; }
 .stack, .stack.narrow, .stack.wide, .center-column, .scan-wrap, .choice-grid, .two-column, .screen-heading, .screen-banner, .home-grid { max-width: var(--content-max); }
 small, .muted small { font-size: var(--text-caption); }
