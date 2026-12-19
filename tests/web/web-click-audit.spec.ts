@@ -60,8 +60,10 @@ async function finish(audit: Audit, allowFailedRequests = false): Promise<void> 
 
 /** The step list: how many steps there are, and which one is current. */
 async function stepper(page: Page): Promise<{ count: number; current: string }> {
-  const items = page.locator(".web-steps li");
-  return { count: await items.count(), current: (await page.locator(".web-steps li[aria-current=step]").innerText()).replace(/^\S+\s+/, "").trim() };
+  const items = page.locator(".phase-rail .phase-list li");
+  // Home is the start, not a step, so nothing is current there.
+  const current = page.locator(".phase-rail .phase-list li[aria-current=step]");
+  return { count: await items.count(), current: await current.count() ? (await current.textContent() ?? "").replace(/^[0-9✓]+/, "").replace(" (done)", "").trim() : "" };
 }
 
 async function expectDisabledWithReason(page: Page, name: string, reason: RegExp): Promise<void> {
@@ -132,7 +134,7 @@ for (const width of WIDTHS) {
       const a = await begin(page, context, testInfo, "new-mod");
       await a.shot("start-empty");
       await expectDisabledWithReason(page, "Continue", /Choose a new mod or an existing mod folder/);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Project" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "" });
       await page.getByRole("button", { name: /Create new mod/ }).click();
       await expect(page.getByRole("button", { name: /Create new mod/ })).toHaveAttribute("aria-pressed", "true");
       await a.shot("start-new-free");
@@ -149,7 +151,7 @@ for (const width of WIDTHS) {
       await go(a, "start", "Continue");
       await expect(heading(page, "Describe the mod")).toBeVisible();
       await expectDisabledWithReason(page, "Continue", /Enter the mod name/);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Describe" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Project" });
       await a.shot("describe-empty");
       await a.controls("describe-empty");
       await page.getByLabel("Mod name").fill("Iron Dawn");
@@ -160,7 +162,7 @@ for (const width of WIDTHS) {
 
       await go(a, "describe", "Continue");
       await expect(heading(page, "Project identity")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Details" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Project" });
       await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
       await a.shot("details");
       await a.controls("details");
@@ -174,13 +176,13 @@ for (const width of WIDTHS) {
       await expect(heading(page, "Project identity")).toBeVisible(SLOW);
       await go(a, "details", "Continue");
       await expect(heading(page, "Choose what to install")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Components" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Components" });
       await a.shot("components");
       await a.controls("components");
 
       await go(a, "components", "Continue");
       await expect(heading(page, "Choose integrations")).toBeVisible();
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Integrations" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Workflows" });
       await a.shot("integrations");
       await a.controls("integrations");
 
@@ -195,7 +197,7 @@ for (const width of WIDTHS) {
       a.net.hold = null;
       release();
       await expect(heading(page, "Review changes")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Review" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Install" });
       await a.shot("review");
       await a.controls("review");
 
@@ -203,7 +205,7 @@ for (const width of WIDTHS) {
       await go(a, "review", "Download ZIP");
       await download;
       await expect(heading(page, "Your ZIP is ready")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Download" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Ready" });
       await a.shot("done");
       await a.controls("done");
       await go(a, "done", "Back to review");
@@ -288,7 +290,7 @@ for (const width of WIDTHS) {
       await expect(heading(page, "Fill in the details")).toBeVisible();
       await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
       await a.shot("fill-in-myself");
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 6, current: "Details" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Project" });
       await a.controls("fill-in-myself");
       await finish(a, true);
     });
@@ -417,7 +419,7 @@ for (const width of WIDTHS) {
       await open();
       await a.shot("setup-found");
       await a.controls("setup-found");
-      for (const [label, expected, count] of [["Update", "Choose what to install", 5], ["Repair", "Review changes", 3], ["Change clients or workflows", "Choose what to install", 5], ["Remove the setup", "Review changes", 3]] as const) {
+      for (const [label, expected, count] of [["Update", "Choose what to install", 4], ["Repair", "Review changes", 3], ["Change clients or workflows", "Choose what to install", 4], ["Remove the setup", "Review changes", 3]] as const) {
         await open();
         await page.getByRole("radio", { name: new RegExp(`^${label}`) }).check();
         await a.shot(`choice-${label.split(" ")[0].toLowerCase()}`);

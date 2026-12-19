@@ -206,6 +206,7 @@ test("filling in by hand is offered only after the assistant fails", async ({ pa
 test("an existing mod folder is scanned in the browser", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Folder upload with webkitdirectory is a Chromium-only Playwright feature.");
   const errors = await prepare(page);
+  await page.getByRole("button", { name: /Import existing mod/ }).click();
   await page.locator("input[type=file]").first().setInputFiles(GOLDEN_MOD);
   await expect(page.getByRole("heading", { name: "event-chain-mod" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("ecm_crisis").first()).toBeVisible();
