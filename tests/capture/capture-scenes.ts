@@ -107,11 +107,10 @@ export const captureScenes: CaptureScene[] = [
   { id: "step-mcp", scenario: "mcp" },
   { id: "step-git", scenario: "git" },
   { id: "step-dry-run", scenario: "dry-run" },
-  // Install, ready, finished (1,145 files, the 1,146th is the launcher file outside the project folder)
+  // Install and ready (1,145 files, the 1,146th is the launcher file outside the project folder)
   { id: "install-preparing-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("staging", "selective download", 6, 612, "staged", false) as never } },
   { id: "install-applying-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("applying", "apply", 8, 700, "applied", true) as never } },
   { id: "ready", scenario: "ready" },
-  { id: "finished", scenario: "ready", patch: { finished: true } },
   { id: "focus-ring-primary-button", scenario: "description", steps: [{ focus: ".footer-bar .button.primary" }] },
   // Manage
   audit("update-pick", "manage-overview"),

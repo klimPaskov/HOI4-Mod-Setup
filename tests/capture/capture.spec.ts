@@ -78,11 +78,13 @@ captureScenes.forEach((scene, index) => {
 });
 
 // The account dialog (D-403) over the Home screen, with the account server stood in.
-accountScenes.forEach((scene, index) => {
-  const number = `a${String(index + 1).padStart(2, "0")}`;
+// Each at the window size and at a phone width, where the dialog becomes a full-height sheet.
+const ACCOUNT_VIEWPORTS = [{ suffix: "", width: 1280, height: 820 }, { suffix: "-narrow", width: 390, height: 844 }];
+for (const viewport of ACCOUNT_VIEWPORTS) accountScenes.forEach((scene, index) => {
+  const number = `a${String(index + 1).padStart(2, "0")}${viewport.suffix}`;
   const file = `${number}-${scene.id}.png`;
   test(`${number} ${scene.id}`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
+    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));

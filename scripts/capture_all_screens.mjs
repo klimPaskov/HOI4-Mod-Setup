@@ -90,6 +90,8 @@ const index = {
   layoutFindings: total,
   captured: entries.filter((entry) => entry.file).length,
   skipped: entries.filter((entry) => entry.skipped).length,
+  // The web states the web edition cannot have are skips too, so they count.
+  webSkipped: webEntries.filter((entry) => entry.skipped).length,
   web: webEntries.map((entry) => ({ number: entry.number, state: entry.id, pairedWith: entry.pair, file: entry.file, skipped: entry.skipped, width: entry.width ?? null, height: entry.height ?? null })),
   states: entries.map((entry) => ({ number: entry.number, state: entry.id, scenario: entry.scenario, file: entry.file, skipped: entry.skipped, title: entry.title ?? null, edition: "desktop", group: entry.group ?? null, scale: entry.scale ?? 1 })),
 };
@@ -107,7 +109,7 @@ const webCells = (state) => webFor(state).map((entry) => entry.file
   ? `<div class="side"><span>Web ${entry.width}px</span><img src="${escape(entry.file)}" alt="${escape(entry.id)}"></div>`
   : `<div class="side"><span>Web</span><div class="skip">${escape(entry.skipped)}</div></div>`).join("");
 const cell = (state) => {
-  const label = `<figcaption>${state.group ? `${escape(state.group)} · ` : ""}${escape(state.number)} ${escape(state.state)}${state.scale > 1 ? ` (${state.scale}x)` : ""}</figcaption>`;
+  const label = `<figcaption>${state.group ? `${escape(state.group)} ï¿½ ` : ""}${escape(state.number)} ${escape(state.state)}${state.scale > 1 ? ` (${state.scale}x)` : ""}</figcaption>`;
   const now = state.file ? `<img src="${escape(state.file)}" alt="${escape(state.state)}">` : `<div class="skip">Skipped: ${escape(state.skipped)}</div>`;
   const web = webCells(state);
   if (!before) return web ? `<figure class="pair web"><div class="side"><span>Desktop</span>${now}</div>${web}${label}</figure>` : `<figure>${now}${label}</figure>`;
@@ -125,7 +127,7 @@ figcaption{margin-top:6px;font-weight:600;word-break:break-all}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}.pair figcaption{grid-column:1/-1}.web{grid-column:span 2}img[alt$="-narrow"]{width:auto;max-width:100%}.side img{max-height:620px;object-fit:contain;object-position:top left}
 .side span{display:block;font-size:11px;color:#9aa;margin-bottom:3px}
 .skip{aspect-ratio:1280/820;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;border:1px dashed #666;color:#bbb;font-size:12px}
-</style></head><body><h1>${index.captured} screens captured, ${index.skipped} skipped, at 1280x820</h1><main>${index.states.map(cell).join("")}</main></body></html>`;
+</style></head><body><h1>${index.captured} screens captured, ${index.skipped} skipped on the desktop and ${index.webSkipped} on the web, at 1280x820</h1><main>${index.states.map(cell).join("")}</main></body></html>`;
 writeFileSync(join(out, "contact-sheet.html"), html);
 
 const { chromium } = require("@playwright/test");
@@ -138,7 +140,7 @@ try {
 } finally {
   await browser.close();
 }
-console.log(`Captured ${index.captured}, skipped ${index.skipped}. Output: ${out}`);
+console.log(`Captured ${index.captured}, skipped ${index.skipped} on the desktop and ${index.webSkipped} on the web. Output: ${out}`);
 console.log(lines.join("\n"));
 if (args.includes("--strict") && total > 0) {
   console.error(`--strict: ${total} layout findings. See ${join(out, "layout-report.json")}.`);

@@ -102,7 +102,7 @@ function AccountEntryInner({ className, startOpen = false, ...area }: AccountAre
     </button>
     {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
       <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
-        <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="button secondary" onClick={() => setOpen(false)}>Close</button></div>
+        <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="account-dialog-close" aria-label="Close" onClick={() => setOpen(false)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
         {/* The first screen follows the sign-in state, so it waits until that is known (a page opened at ?signin=1 opens before it is). */}
         {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} />}
       </div>
