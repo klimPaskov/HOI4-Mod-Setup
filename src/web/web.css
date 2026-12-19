@@ -1,7 +1,7 @@
 /* Web edition additions to the shared desktop styles. */
 .web-shell .titlebar { gap: 12px; }
 .web-badge { padding: 2px 8px; border: 1px solid #3a4f73; border-radius: 999px; color: #a9bdff; font-size: 12px; font-weight: 700; }
-.web-header-link { margin-left: auto; font-size: 13px; }
+.web-header-link { margin-left: 4px; font-size: 13px; white-space: nowrap; }
 .web-title { outline: none; }
 .web-dropzone { display: grid; gap: 10px; border-style: dashed; }
 .web-dropzone > .panel-title { margin: 0; }
@@ -9,12 +9,22 @@
 .web-dropzone.dragging, .web-start-drop:has(+ .web-dropzone.dragging) .choice-card { border-color: var(--blue); background: #132443; }
 .web-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 /* The start cards and the paired Home cards, as on the desktop Home. */
-.web-start-drop { max-width: var(--content-max); }
-.web-start-drop .home-start { margin: 0; }
-.web-home-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; max-width: var(--content-max); }
-.web-home-pair > .home-card:only-child { grid-column: 1 / -1; }
-.web-assistant .form-grid { margin-top: 4px; }
-.web-assistant-privacy { margin: 0; font-size: 13px; line-height: 1.5; }
+/* The desktop Home grid: start cards across, the video beside the paired cards,
+ * and every web panel (folder, scan, context, source, community) across. */
+.web-home > :not(.tutorial-card):not(.home-pair) { grid-column: 1 / -1; min-width: 0; }
+.web-home > .tutorial-card:not(:has(+ .home-pair)) { grid-column: 1 / -1; max-width: 560px; }
+.web-start-drop .home-start { margin: 0; max-width: none; }
+.web-home-pair { align-items: start; grid-template-rows: auto auto; }
+.web-home-pair > .home-card:only-child { grid-row: 1 / -1; }
+.web-assistant details { border-top: 0; }
+.web-assistant .home-card-more > summary { padding: 0; }
+.web-assistant .home-card-more > p { padding: 0; }
+.web-shell .web-provider-choice > summary.button { display: inline-flex; padding: 8px 14px; border: 1px solid #3a4a63; border-radius: 10px; }
+.web-provider-choice { margin-top: var(--space-2); }
+.web-provider-choice > summary { width: fit-content; list-style: none; justify-content: center; }
+.web-provider-choice > summary::-webkit-details-marker { display: none; }
+.web-provider-choice[open] > .web-provider-panel { display: grid; gap: 12px; margin-top: var(--space-3); }
+.web-provider-panel .form-grid { margin: 0; }
 @media (max-width: 900px) { .web-home-pair { grid-template-columns: minmax(0, 1fr); } }
 .web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
 .web-fixed-model .field-label { display: block; margin-bottom: 8px; }
@@ -234,9 +244,26 @@
 }
 .web-shell .home-hero { flex-wrap: nowrap; }
 .web-home-community { max-width: var(--content-max); }
-@media (max-width: 420px) {
-  .web-shell .home-hero-mark { width: 48px; height: 48px; }
+/* On a phone the header keeps the brand, an icon-only Help and the desktop link,
+ * and the heading drops the second brand mark the header already shows. */
+@media (max-width: 760px) {
+  .web-shell .home-hero-mark { display: none; }
+}
+@media (max-width: 520px) {
+  .web-shell .web-badge { display: none; }
+  .web-shell .titlebar-help { padding: 6px 10px; }
+  .web-shell .titlebar-help > span:not(.visually-hidden) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 /* The client cards sit in the narrower right column, one per row. */
 .web-client-cards { grid-template-columns: minmax(0, 1fr); }
 .web-shell .coding-main-client.web-field { margin-top: 0; }
+
+/* An open assistant makes the pair tall, so the video keeps its own height. */
+.web-home > .tutorial-card { align-self: start; }
+
+/* A long command or path scrolls inside its own block and never widens a screen. */
+.web-shell .stack { grid-template-columns: minmax(0, 1fr); }
+.web-shell .stack > * { min-width: 0; }
+.web-shell pre, .web-shell .command-block { max-width: 100%; overflow-x: auto; }
+.web-open-client { grid-template-columns: minmax(0, 1fr); }
+.web-open-client > *, .web-open-client .agent-launch > * { min-width: 0; }

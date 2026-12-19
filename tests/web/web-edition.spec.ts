@@ -82,6 +82,7 @@ async function fakeAssistant(page: Page): Promise<void> {
 
 /** Choose the Claude API route the tests mock. */
 async function useClaude(page: Page): Promise<void> {
+  if (!(await page.getByLabel("AI provider").isVisible())) await page.getByText("Use my own AI").click();
   await page.getByLabel("AI provider").selectOption("claude");
   await page.getByLabel("API key", { exact: true }).fill("sk-ant-test");
 }

@@ -21,6 +21,10 @@ import type { TreeFile } from "./audit-kit";
 // markup does it in Playwright 1.65.1 with Firefox 1572 on Windows and in the Linux image.
 // The provider select is therefore found by role, which does not crash.
 const providerSelect = (page: Page) => page.getByRole("combobox", { name: "AI provider" });
+/** The assistant's settings fold away on Home until Use my own AI is pressed. */
+async function openAssistant(page: Page): Promise<void> {
+  if (!(await providerSelect(page).isVisible())) await page.locator(".web-provider-choice > summary").click();
+}
 
 const GOLDEN_MOD = fileURLToPath(new URL("../../crates/hoi4-setup-core/tests/golden/event-chain-mod", import.meta.url));
 const OUT = process.env.AUDIT_OUT;
@@ -73,6 +77,7 @@ async function expectDisabledWithReason(page: Page, name: string, reason: RegExp
 }
 
 async function chooseClaude(page: Page): Promise<void> {
+  await openAssistant(page);
   await providerSelect(page).selectOption("claude");
   await page.getByLabel("API key", { exact: true }).fill("sk-ant-test");
 }
@@ -140,6 +145,7 @@ for (const width of WIDTHS) {
       await a.shot("start-new-free");
       await a.controls("start");
       // Every assistant has its own fields; each is driven in turn.
+      await openAssistant(page);
       const providers = await providerSelect(page).locator("option").evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value));
       for (const provider of providers.slice(1)) {
         await providerSelect(page).selectOption(provider);

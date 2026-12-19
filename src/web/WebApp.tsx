@@ -159,6 +159,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   // The key lives only in this component's memory and is never stored.
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
+  // The assistant's settings fold away while the free assistant is chosen, as on the desktop Home.
+  const [assistantOpen, setAssistantOpen] = useState(false);
   // OpenRouter sign-in: a pending popup can be cancelled; the returned key is
   // kept like a typed one.
   const [signInAbort, setSignInAbort] = useState<AbortController | null>(null);
@@ -1001,6 +1003,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <div className="content-scroll">
             {step === "start" && (
               <Screen hero phase="HOI4 Agentic Setup" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your files stay on this computer. Nothing is uploaded.`} headingRef={headingRef}>
+                <div className="home-grid web-home">
                 {/* A folder dropped on the start cards imports it, as on the folder card below. */}
                 <div className="web-start-drop" onDragOver={canDropFolder ? (event) => { event.preventDefault(); setDragging(true); } : undefined} onDragLeave={() => setDragging(false)} onDrop={canDropFolder ? onDrop : undefined}>
                   <StartCards mode={kind ?? undefined} choices={WELCOME_CHOICES} onChoose={(mode) => { if (busy === null) chooseKind(mode); }} />
@@ -1053,14 +1056,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     {usesAssistant && <div className="web-panel-text"><FindingsPanel findings={scan.findings} excluded={excluded} onToggle={(id, include) => { setExcluded((current) => { const next = new Set(current); if (include) next.delete(id); else next.add(id); return next; }); resetAnalysis(); }} assistantName={assistantLabel} /></div>}
                   </section>
                 )}
+                <TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />
                 {usesAssistant && (
-                  <div className="web-home-pair">
-                  <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you. It is not the AI you build the mod with.">
-                    <p className="muted web-assistant-privacy">{assistantProvider.free
-                      ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit."
+                  <div className="home-pair web-home-pair">
+                  <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
+                    <details className="home-card-more"><summary>How this works</summary><p>{assistantProvider.free
+                      ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit. It is not the AI you build the mod with."
                       : assistantProvider.local
-                      ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. Requests go only to the model server on this computer."
-                      : `It fills in the mod's details and recommends components; you review everything before the ZIP is made. Your API key stays in this tab's memory, is sent only to ${new URL(assistantProvider.endpoint).host}, and is forgotten when you close or reload the page.`}</p>
+                      ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Requests go only to the model server on this computer."
+                      : `It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Your API key stays in this tab's memory, is sent only to ${new URL(assistantProvider.endpoint).host}, and is forgotten when you close or reload the page.`}</p></details>
+                    <details className="provider-choice web-provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}>
+                    <summary className="button secondary">{assistantOpen ? "Hide" : assistantProvider.free ? "Use my own AI" : "Change"}</summary>
+                    <div className="provider-panel web-provider-panel">
                     <div className="form-grid">
                       <label className="field">
                         <span className="field-label">AI provider</span>
@@ -1109,11 +1116,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     {signedIn && <Banner tone="success" heading={`Signed in with ${assistantLabel}`}><p>The key stays in this tab's memory.</p></Banner>}
                     {signInError && (() => { const message = webErrorMessage(signInError); return <Banner tone={message.tone} announce="alert" heading={message.heading} details={message.details ? <code className="path-text">{message.details}</code> : undefined}>{message.body && <p>{message.body}</p>}</Banner>; })()}
                     {assistantProvider.keyUrl && <a className="external-link" href={assistantProvider.keyUrl} target="_blank" rel="noreferrer noopener">{assistantProvider.local ? "Local model setup" : `Get ${withArticle(assistantLabel)} API key`}</a>}
+                    </div>
+                    </details>
                   </HomeCard>
                   {kind !== "existing" && <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
                   </div>
                 )}
-                <TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />
                 {kind === "existing" && usesAssistant && scan && (
                   <ContextPanel documents={documents} images={images} refused={refused} onAddDocuments={addDocuments} onAddImages={addImages}
                     onDocument={(id, change) => { setDocuments((current) => current.map((entry) => entry.document.id === id ? { ...entry, ...change } : entry)); if ("include" in change) resetAnalysis(); }}
@@ -1132,6 +1140,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <h2 className="section-label" id="home-community-title">Community</h2>
                   <CommunityRow />
                 </section>
+                </div>
               </Screen>
             )}
 
