@@ -692,9 +692,9 @@ fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
             "ready",
             match skipped {
                 Some(note) => {
-                    format!("Node.js {version} was found ({}). {note}", path.display())
+                    format!("Node.js {version} was found ({}). {note}", crate::paths::user_facing_path(path))
                 }
-                None => format!("Node.js {version} was found ({}).", path.display()),
+                None => format!("Node.js {version} was found ({}).", crate::paths::user_facing_path(path)),
             },
         ),
         McpNode::Absent if platform == Platform::Linux => (
@@ -3517,7 +3517,10 @@ fn mcp_bootstrap_python() -> Result<PathBuf, McpPython> {
     let mut not_python_org = false;
     for candidate in search.candidates.into_iter().take(8) {
         if crate::python_lookup::version_hint(&candidate).is_some_and(|version| version < (3, 9)) {
-            notes.push(format!("{} is older than Python 3.9.", candidate.display()));
+            notes.push(format!(
+                "{} is older than Python 3.9.",
+                crate::paths::user_facing_path(&candidate)
+            ));
             continue;
         }
         if crate::process::validate_executable_publisher(&candidate, "Python Software Foundation")
@@ -3571,7 +3574,7 @@ fn python_requirement(check: Result<PathBuf, McpPython>) -> SetupRequirement {
     let (status, detail) = match check {
         Ok(path) => (
             "ready",
-            format!("Python from python.org was found ({}).", path.display()),
+            format!("Python from python.org was found ({}).", crate::paths::user_facing_path(&path)),
         ),
         Err(McpPython::Missing(notes)) => (
             "missing",
@@ -3600,7 +3603,7 @@ const GIT_REQUIREMENT_ID: &str = "git.project";
 
 fn git_requirement(found: Option<PathBuf>) -> SetupRequirement {
     let (status, detail) = match found {
-        Some(path) => ("ready", format!("Git was found ({}).", path.display())),
+        Some(path) => ("ready", format!("Git was found ({}).", crate::paths::user_facing_path(&path))),
         None => (
             "missing",
             "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it.".to_string(),
@@ -4234,6 +4237,13 @@ fn installed_mcp_target(
     let manifest = resolve_installed_manifest(lock)?;
     let target = crate::mcp::manifest_target_for_platform(&manifest, Platform::current())?;
     let expected = mcp_client_launch(&target, Platform::current())?;
+    // A new mod reviewed before any supported Node.js was installed names
+    // npm's wrapper. The bootstrap then installs Node.js, so today's launch
+    // names node.exe, yet the registration is the one Setup wrote.
+    let wrapper = (Platform::current() == Platform::Windows)
+        .then(|| crate::paths::windows_npm_prefix().ok())
+        .flatten()
+        .map(|prefix| crate::service::runtime::windows_wrapper_launch(&target, &prefix));
     let mut environments = vec![lock.primary_coding_environment.as_str()];
     environments.extend(
         lock.additional_coding_environments
@@ -4265,13 +4275,27 @@ fn installed_mcp_target(
             destination,
             1024 * 1024,
         )?;
-        if crate::mcp::client_registration(&bytes, destination)? != Some(expected.clone()) {
+        if !registration_is_setups(
+            crate::mcp::client_registration(&bytes, destination)?,
+            &expected,
+            wrapper.as_ref(),
+        ) {
             return Err(AppError::Process(format!(
                 "the HOI4 Agent Tools registration in {destination} differs from the launch Setup writes on this computer; Update or Repair rewrites it"
             )));
         }
     }
     Ok(target)
+}
+
+/// Whether a client's tools registration is a launch Setup writes on this
+/// computer: today's launch, or on Windows npm's wrapper (`installed_mcp_target`).
+fn registration_is_setups(
+    found: Option<(String, Vec<String>)>,
+    expected: &(String, Vec<String>),
+    wrapper: Option<&(String, Vec<String>)>,
+) -> bool {
+    found.is_some_and(|found| &found == expected || Some(&found) == wrapper)
 }
 
 fn mcp_client_launch(
@@ -8418,7 +8442,10 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
             },
             Err(_) => OpenInCodexResult {
                 opened: false,
-                message: format!("Open a terminal in {} and run codex.", root.display()),
+                message: format!(
+                    "Open a terminal in {} and run codex.",
+                    crate::paths::user_facing_path(&root)
+                ),
             },
         });
     }
@@ -9003,6 +9030,42 @@ mod tests {
             &readme,
             false
         ));
+    }
+
+    /// Issue seen in full acceptance (Windows, no Node.js): the review wrote
+    /// npm's wrapper, the bootstrap installed Node.js, and readiness then
+    /// expected the node.exe form and blocked the tools.
+    #[test]
+    fn readiness_accepts_the_wrapper_registration_written_before_node_was_installed() {
+        let node = (
+            r"C:\Users\u\AppData\Local\Programs\nodejs\node.exe".to_string(),
+            vec![
+                r"C:\Users\u\AppData\Roaming\npm\node_modules\hoi4-agent-tools\dist\index.js"
+                    .to_string(),
+            ],
+        );
+        let wrapper = (
+            r"C:\Users\u\AppData\Roaming\npm\hoi4-agent-tools.cmd".to_string(),
+            Vec::new(),
+        );
+        assert!(registration_is_setups(
+            Some(node.clone()),
+            &node,
+            Some(&wrapper)
+        ));
+        assert!(registration_is_setups(
+            Some(wrapper.clone()),
+            &node,
+            Some(&wrapper)
+        ));
+        // Off Windows there is no wrapper form, and anything else is refused.
+        assert!(!registration_is_setups(Some(wrapper.clone()), &node, None));
+        assert!(!registration_is_setups(
+            Some(("other.cmd".to_string(), Vec::new())),
+            &node,
+            Some(&wrapper)
+        ));
+        assert!(!registration_is_setups(None, &node, Some(&wrapper)));
     }
 
     /// Readiness details name why the tools are blocked, not only that they are.
