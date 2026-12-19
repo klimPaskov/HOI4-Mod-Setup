@@ -1037,3 +1037,8 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
 .home-assistant .home-card-action > .provider-choice[open] > summary.button { margin-bottom: var(--space-3); border-bottom: 1px solid #33445c; border-radius: 10px; }
 /* The card's text, the disclosure and the button sit together. The spare height goes below them, so the bottom still lines up with the video card. */
 .home-assistant { grid-template-rows: auto auto auto auto 1fr; }
+/* The video keeps its 16:9 box at the top. When the row grows (the assistant panel opens), the extra height goes below the caption, so the poster never moves. */
+.tutorial-card { grid-template-rows: auto 1fr; align-content: stretch; align-items: stretch; }
+.tutorial-card:has(.tutorial-link) { grid-template-rows: 1fr; }
+.tutorial-card .tutorial-link { grid-template-rows: auto 1fr; align-content: stretch; align-items: stretch; }
+.tutorial-caption { align-content: start; }
