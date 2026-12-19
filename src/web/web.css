@@ -182,7 +182,7 @@
 .web-command-block { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; margin: 6px 0; }
 .web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: var(--text-body); line-height: 1.5; }
 .web-command-block .text-button { flex: 0 0 auto; }
-.web-step-summary, .web-footer-privacy { display: none; }
+.web-step-summary, .web-footer-privacy, .web-shell .rail-summary { display: none; }
 .web-review-summary { padding-bottom: 8px; }
 .web-key-row { display: flex; align-items: center; gap: 8px; }
 .web-key-row .text-input { flex: 1 1 auto; min-width: 0; }
@@ -192,10 +192,11 @@
 
 @media (max-width: 760px) {
   /* The steps become a short bar and one line, so no step is ever cut off. */
+  .web-shell .rail-summary { display: block; order: -1; padding: 0; }
   .web-shell .web-step-summary { display: block; margin: 0 0 8px; color: var(--muted-strong); font-size: var(--text-body); font-weight: 600; }
   /* The rail's footer opens into the rail, so the step line sits above the bars. */
   .web-shell .rail-footer, .web-shell .web-rail-footer { display: contents; }
-  .web-shell .web-step-summary { order: -1; }
+
   .web-shell .rail-link { display: none; }
   .web-shell .phase-list { display: flex; gap: 4px; overflow: visible; }
   .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }

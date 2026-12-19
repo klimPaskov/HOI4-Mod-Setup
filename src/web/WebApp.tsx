@@ -15,6 +15,8 @@ import DescriptionWand from "../DescriptionWand";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail } from "../ui/layout";
+import { clientInstallPage, mcpSupportNote } from "../ui/clients";
+import type { CodingEnvironmentId } from "../types";
 import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
@@ -992,8 +994,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
       </header>
       <div className="workspace">
-        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active} footer={<div className="web-rail-footer" ref={railRef}>
-          {rail.active >= 0 && <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p>}
+        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
+          summary={rail.active >= 0 ? <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p> : undefined}
+          footer={<div className="web-rail-footer" ref={railRef}>
           <NetworkPanel records={network} />
           {/* The last screen has its own community row, so the rail repeats neither link there. */}
           {step !== "done" && <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>}
@@ -1255,6 +1258,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         return <ClientCheckboxCard key={environment.id} label={environment.display_name} detail={environment.description ?? undefined} checked={checked}
                           disabled={only} lockedReason={only ? "Your mod needs at least one client. Tick another to change this one." : undefined}
                           main={additional.size > 0 && environment.id === primary}
+                          note={mcpSupportNote({ mcpSupport: environment.mcp_support })}
+                          getIt={clientInstallPage(environment.id as CodingEnvironmentId) ? <a className="external-link" href={clientInstallPage(environment.id as CodingEnvironmentId)} target="_blank" rel="noreferrer noopener">{`Get ${environment.display_name}`}<span className="visually-hidden"> (opens in a new tab)</span></a> : undefined}
                           onChange={(tick) => toggleClient(environment.id, tick)} />;
                       })}
                     </div>
@@ -1355,15 +1360,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 }
 
 /**
- * The banner for an error the page shows. A known kind of problem gets the
- * shared plain heading, and the web edition's own sentence stays as the body,
- * because the desktop's advice for that kind names things a page does not have.
+ * The banner for an error the page shows: the shared plain heading and, with
+ * the web flag, a body that gives no advice that needs the desktop app.
  */
 export function webErrorMessage(error: string): StateMessage {
-  const described = describeStateMessage(error);
-  const tone = described.tone === "success" ? "info" : described.tone;
-  if (described.kind && described.kind !== "progress") return { tone, kind: described.kind, heading: described.heading, body: error };
-  return { ...described, tone };
+  const described = describeStateMessage(error, { web: true });
+  return { ...described, tone: described.tone === "success" ? "info" : described.tone };
 }
 
 /** "1 file", "2 files", with the number formatted for the reader. */

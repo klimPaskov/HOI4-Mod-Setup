@@ -2,9 +2,10 @@
 // what needs it, and a link to get it. No warning colour and no scare words.
 
 import type { ReactNode } from "react";
+import { COMMUNITY_LINKS } from "../../ui/community";
 
-/** The desktop app's download page. */
-export const DESKTOP_APP_URL = "https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest";
+/** The desktop app's download page, from the shared community links. */
+export const DESKTOP_APP_URL = COMMUNITY_LINKS.desktopDownload;
 
 export function DesktopAppLink({ children = "Get the desktop app" }: { children?: ReactNode }) {
   return <a className="external-link web-desktop-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">{children}<span className="visually-hidden"> (opens the download page)</span></a>;
