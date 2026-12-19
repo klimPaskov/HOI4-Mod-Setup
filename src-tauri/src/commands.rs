@@ -12909,6 +12909,7 @@ developer_instructions = "Work on the named files."
             None,
             None,
             None,
+            None,
         ))
         .unwrap_err();
         assert!(error.contains("could not be prepared safely"));
@@ -13887,6 +13888,7 @@ developer_instructions = "Work on the named files."
                 mode: SourceMode::Latest,
                 selected_ref: None,
             }),
+            None,
             None,
             None,
         ))
