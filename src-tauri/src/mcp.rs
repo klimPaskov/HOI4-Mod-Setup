@@ -543,6 +543,26 @@ fn write_private_copy(
     }
 }
 
+/// The bootstrap outcomes that only lack a python.org Python. The review
+/// already names it and says Repair finishes the tools, so the installation
+/// keeps its files and the Ready screen shows the tools as needing Repair,
+/// on Windows as on Linux (`python_only_deferral`).
+pub(crate) const PYTHON_MISSING_EVIDENCE: &str =
+    "Python is unavailable for the source-declared MCP bootstrap";
+pub(crate) const PYTHON_PUBLISHER_EVIDENCE: &str =
+    "Python publisher validation did not pass for the MCP bootstrap";
+
+/// Whether the journal's MCP bootstrap stopped only because Python was
+/// missing or not the python.org build. Any other incomplete outcome (a failed
+/// bootstrap, a failed health check) is not deferred.
+pub(crate) fn python_only_deferral<'a>(evidence: impl IntoIterator<Item = &'a String>) -> bool {
+    evidence.into_iter().any(|line| {
+        [PYTHON_MISSING_EVIDENCE, PYTHON_PUBLISHER_EVIDENCE]
+            .iter()
+            .any(|reason| *line == format!("external-action:{COMPONENT_ID}:incomplete:{reason}"))
+    })
+}
+
 #[cfg(test)]
 pub(crate) const HOISTED_FIXTURE_ENTRY: &str = "@fixture/entry/dist/index.js";
 #[cfg(test)]
@@ -1165,14 +1185,17 @@ pub(crate) fn classify_mcp_node(
                     };
                     format!(
                         "Node.js {version} ({}) is {reason} and is not used.",
-                        candidate.display()
+                        crate::paths::user_facing_path(candidate)
                     )
                 });
             }
             Err(described) => {
                 first_unsupported.get_or_insert(described.clone());
                 skipped_note.get_or_insert_with(|| {
-                    format!("{described} ({}) is not used.", candidate.display())
+                    format!(
+                        "{described} ({}) is not used.",
+                        crate::paths::user_facing_path(candidate)
+                    )
                 });
             }
         }

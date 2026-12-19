@@ -2,7 +2,7 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -3424,6 +3424,28 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("Optional")).toBeInTheDocument();
   });
 
+  it("names why the tools are blocked in Readiness details, so a missing Python points to Repair", () => {
+    const message = "Python is unavailable for the source-declared MCP bootstrap. Install Python from python.org, then choose Repair to finish HOI4 Agent Tools.";
+    render(<Ready state={{
+      ...readyState(),
+      selectedComponents: ["mcp.hoi4_agent_tools"],
+      readiness: {
+        openInCodex: false,
+        coreReady: false,
+        blockingCheckIds: ["mcp.hoi4"],
+        checks: [
+          { id: "mcp.hoi4", label: "HOI4 Agent Tools", status: "block", blocking: true, message },
+          { id: "git.project", label: "Git", status: "pass", blocking: false, message: "Git is reported as selected, preserved, or intentionally skipped." },
+        ],
+      },
+    } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
+
+    expect(screen.getByRole("heading", { name: /needs review/ })).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    // A passing row keeps its description out of the details.
+    expect(screen.queryByText(/intentionally skipped/)).not.toBeInTheDocument();
+  });
+
   it("keeps recovery actions out of the completed readiness screen", () => {
     const state = {
       ...readyState(),
@@ -3858,6 +3880,32 @@ describe("one-click agent start", () => {
     await waitFor(() => expect(setCommandPermissions).toHaveBeenCalledWith("C:\\mods\\cold-war-curtain", false));
     await waitFor(() => expect(screen.getByText("The agent asks before it runs commands in this mod.")).toBeInTheDocument());
     expect(screen.queryByText("The agent runs commands on this computer without asking each time.")).not.toBeInTheDocument();
+  });
+
+  it("moves the command permissions switch at once and shows the earlier state when the save fails", async () => {
+    enableTauri();
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
+    vi.mocked(commandPermissionsStatus).mockResolvedValue(true);
+    let finish: ((value: boolean | null) => void) | undefined;
+    vi.mocked(setCommandPermissions).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
+    const toggle = screen.getByRole("checkbox", { name: /command permissions/i });
+    await waitFor(() => expect(commandPermissionsStatus).toHaveBeenCalled());
+    fireEvent.click(toggle);
+    // While the setting is written the switch already shows the new state.
+    expect(toggle).not.toBeChecked();
+    await act(async () => finish?.(false));
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    await act(async () => finish?.(null));
+    expect(toggle).not.toBeChecked();
+  });
+
+  it("shows Windows paths without the verbatim prefix", () => {
+    expect(displayPath("\\\\?\\D:\\a\\mods\\one")).toBe("D:\\a\\mods\\one");
+    expect(displayPath("\\\\?\\UNC\\server\\share\\mod")).toBe("\\\\server\\share\\mod");
+    expect(displayPath("/home/u/mods/one")).toBe("/home/u/mods/one");
   });
 
   it("offers the official install page when the client is not found", async () => {

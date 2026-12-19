@@ -692,9 +692,9 @@ fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
             "ready",
             match skipped {
                 Some(note) => {
-                    format!("Node.js {version} was found ({}). {note}", path.display())
+                    format!("Node.js {version} was found ({}). {note}", crate::paths::user_facing_path(path))
                 }
-                None => format!("Node.js {version} was found ({}).", path.display()),
+                None => format!("Node.js {version} was found ({}).", crate::paths::user_facing_path(path)),
             },
         ),
         McpNode::Absent if platform == Platform::Linux => (
@@ -3517,7 +3517,10 @@ fn mcp_bootstrap_python() -> Result<PathBuf, McpPython> {
     let mut not_python_org = false;
     for candidate in search.candidates.into_iter().take(8) {
         if crate::python_lookup::version_hint(&candidate).is_some_and(|version| version < (3, 9)) {
-            notes.push(format!("{} is older than Python 3.9.", candidate.display()));
+            notes.push(format!(
+                "{} is older than Python 3.9.",
+                crate::paths::user_facing_path(&candidate)
+            ));
             continue;
         }
         if crate::process::validate_executable_publisher(&candidate, "Python Software Foundation")
@@ -3571,7 +3574,7 @@ fn python_requirement(check: Result<PathBuf, McpPython>) -> SetupRequirement {
     let (status, detail) = match check {
         Ok(path) => (
             "ready",
-            format!("Python from python.org was found ({}).", path.display()),
+            format!("Python from python.org was found ({}).", crate::paths::user_facing_path(&path)),
         ),
         Err(McpPython::Missing(notes)) => (
             "missing",
@@ -3600,7 +3603,7 @@ const GIT_REQUIREMENT_ID: &str = "git.project";
 
 fn git_requirement(found: Option<PathBuf>) -> SetupRequirement {
     let (status, detail) = match found {
-        Some(path) => ("ready", format!("Git was found ({}).", path.display())),
+        Some(path) => ("ready", format!("Git was found ({}).", crate::paths::user_facing_path(&path))),
         None => (
             "missing",
             "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it.".to_string(),
@@ -3723,14 +3726,14 @@ fn run_reviewed_mcp_bootstrap(
             return Ok(PostInstallActionOutcome {
                 component_id: crate::mcp::COMPONENT_ID.into(),
                 state: "incomplete".into(),
-                evidence: "Python is unavailable for the source-declared MCP bootstrap".into(),
+                evidence: crate::mcp::PYTHON_MISSING_EVIDENCE.into(),
             });
         }
         Err(McpPython::PublisherNotVerified(_)) => {
             return Ok(PostInstallActionOutcome {
                 component_id: crate::mcp::COMPONENT_ID.into(),
                 state: "incomplete".into(),
-                evidence: "Python publisher validation did not pass for the MCP bootstrap".into(),
+                evidence: crate::mcp::PYTHON_PUBLISHER_EVIDENCE.into(),
             });
         }
     };
@@ -4234,6 +4237,13 @@ fn installed_mcp_target(
     let manifest = resolve_installed_manifest(lock)?;
     let target = crate::mcp::manifest_target_for_platform(&manifest, Platform::current())?;
     let expected = mcp_client_launch(&target, Platform::current())?;
+    // A new mod reviewed before any supported Node.js was installed names
+    // npm's wrapper. The bootstrap then installs Node.js, so today's launch
+    // names node.exe, yet the registration is the one Setup wrote.
+    let wrapper = (Platform::current() == Platform::Windows)
+        .then(|| crate::paths::windows_npm_prefix().ok())
+        .flatten()
+        .map(|prefix| crate::service::runtime::windows_wrapper_launch(&target, &prefix));
     let mut environments = vec![lock.primary_coding_environment.as_str()];
     environments.extend(
         lock.additional_coding_environments
@@ -4265,11 +4275,27 @@ fn installed_mcp_target(
             destination,
             1024 * 1024,
         )?;
-        if crate::mcp::client_registration(&bytes, destination)? != Some(expected.clone()) {
-            return Err(AppError::Process("a selected coding client's MCP registration differs from the locked manifest launch".into()));
+        if !registration_is_setups(
+            crate::mcp::client_registration(&bytes, destination)?,
+            &expected,
+            wrapper.as_ref(),
+        ) {
+            return Err(AppError::Process(format!(
+                "the HOI4 Agent Tools registration in {destination} differs from the launch Setup writes on this computer; Update or Repair rewrites it"
+            )));
         }
     }
     Ok(target)
+}
+
+/// Whether a client's tools registration is a launch Setup writes on this
+/// computer: today's launch, or on Windows npm's wrapper (`installed_mcp_target`).
+fn registration_is_setups(
+    found: Option<(String, Vec<String>)>,
+    expected: &(String, Vec<String>),
+    wrapper: Option<&(String, Vec<String>)>,
+) -> bool {
+    found.is_some_and(|found| &found == expected || Some(&found) == wrapper)
 }
 
 fn mcp_client_launch(
@@ -4500,7 +4526,34 @@ fn evaluate_installed_readiness(
         .map(|lock| cached_three_d_state(project_root, &lock))
         .unwrap_or(workflow_3d_state);
     detected.notes.extend(notes);
-    Ok(crate::readiness::evaluate(&detected))
+    let mut report = crate::readiness::evaluate(&detected);
+    name_failed_mcp_health(&mut report, || mcp_bootstrap_python().is_err());
+    Ok(report)
+}
+
+/// What Readiness details says when the tools could not be installed
+/// because no python.org Python was found.
+pub(crate) const MCP_PYTHON_REPAIR_MESSAGE: &str = "Python for HOI4 Agent Tools is missing, so the tools are not installed yet. Install Python from python.org, then choose Repair to finish HOI4 Agent Tools.";
+
+/// A blocked tools check names what failed, so Readiness details says why and
+/// not only that it is blocked: a missing Python (the install keeps its files
+/// and Repair finishes the tools), or else the note the health refresh wrote.
+fn name_failed_mcp_health(report: &mut ReadinessReport, python_missing: impl FnOnce() -> bool) {
+    let Some(check) = report
+        .checks
+        .iter_mut()
+        .find(|check| check.id == "mcp.hoi4" && check.status == "block")
+    else {
+        return;
+    };
+    if python_missing() {
+        check.message = Some(MCP_PYTHON_REPAIR_MESSAGE.into());
+    } else if let Some(detail) = report.notes.iter().find_map(|note| {
+        note.strip_prefix("MCP initialize health unavailable or failed: ")
+            .map(|detail| detail.chars().take(736).collect::<String>())
+    }) {
+        check.message = Some(detail);
+    }
 }
 
 #[tauri::command(async)]
@@ -7361,7 +7414,13 @@ fn build_maintenance_plan_blocking(
                     operation.action = OperationAction::Merge;
                     operation.resolution = Some("merge".into());
                     operation.rollback = RollbackAction::RestoreBackup;
-                    bytes = merged;
+                    // The tools launch is Setup's own entry: an earlier
+                    // release's launch is replaced, never kept as an edit.
+                    bytes = crate::service::plans::carry_setup_mcp_launch(
+                        &operation.destination,
+                        merged,
+                        &bytes,
+                    );
                 }
                 crate::service::plans::MergedUpdate::NeedsReview => {
                     // The file can still be merged by hand from the
@@ -8383,7 +8442,10 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
             },
             Err(_) => OpenInCodexResult {
                 opened: false,
-                message: format!("Open a terminal in {} and run codex.", root.display()),
+                message: format!(
+                    "Open a terminal in {} and run codex.",
+                    crate::paths::user_facing_path(&root)
+                ),
             },
         });
     }
@@ -8968,6 +9030,74 @@ mod tests {
             &readme,
             false
         ));
+    }
+
+    /// Issue seen in full acceptance (Windows, no Node.js): the review wrote
+    /// npm's wrapper, the bootstrap installed Node.js, and readiness then
+    /// expected the node.exe form and blocked the tools.
+    #[test]
+    fn readiness_accepts_the_wrapper_registration_written_before_node_was_installed() {
+        let node = (
+            r"C:\Users\u\AppData\Local\Programs\nodejs\node.exe".to_string(),
+            vec![
+                r"C:\Users\u\AppData\Roaming\npm\node_modules\hoi4-agent-tools\dist\index.js"
+                    .to_string(),
+            ],
+        );
+        let wrapper = (
+            r"C:\Users\u\AppData\Roaming\npm\hoi4-agent-tools.cmd".to_string(),
+            Vec::new(),
+        );
+        assert!(registration_is_setups(
+            Some(node.clone()),
+            &node,
+            Some(&wrapper)
+        ));
+        assert!(registration_is_setups(
+            Some(wrapper.clone()),
+            &node,
+            Some(&wrapper)
+        ));
+        // Off Windows there is no wrapper form, and anything else is refused.
+        assert!(!registration_is_setups(Some(wrapper.clone()), &node, None));
+        assert!(!registration_is_setups(
+            Some(("other.cmd".to_string(), Vec::new())),
+            &node,
+            Some(&wrapper)
+        ));
+        assert!(!registration_is_setups(None, &node, Some(&wrapper)));
+    }
+
+    /// Readiness details name why the tools are blocked, not only that they are.
+    #[test]
+    fn a_failed_tools_health_check_is_named_in_its_readiness_row() {
+        let detail = "the HOI4 Agent Tools registration in .mcp.json differs from the launch Setup writes on this computer; Update or Repair rewrites it";
+        let mut report = crate::readiness::evaluate(&crate::readiness::ReadinessInput {
+            selected_components: vec![crate::mcp::COMPONENT_ID.into()],
+            mcp_status: "block".into(),
+            mcp_blocking: true,
+            notes: vec![format!(
+                "MCP initialize health unavailable or failed: {detail}"
+            )],
+            ..Default::default()
+        });
+        let mut without_python = report.clone();
+        name_failed_mcp_health(&mut report, || false);
+        let row = report
+            .checks
+            .iter()
+            .find(|check| check.id == "mcp.hoi4")
+            .unwrap();
+        assert_eq!(row.status, "block");
+        assert_eq!(row.message.as_deref(), Some(detail));
+        // With no python.org Python the row says to install it and choose Repair.
+        name_failed_mcp_health(&mut without_python, || true);
+        let row = without_python
+            .checks
+            .iter()
+            .find(|check| check.id == "mcp.hoi4")
+            .unwrap();
+        assert_eq!(row.message.as_deref(), Some(MCP_PYTHON_REPAIR_MESSAGE));
     }
 
     #[test]
