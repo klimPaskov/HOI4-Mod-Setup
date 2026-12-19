@@ -1036,9 +1036,10 @@ mod missing_executable_tests {
                 desktop_app: false,
             }],
         );
-        assert_eq!(on.command, manual_command(CODEX, true));
+        assert_eq!(on.command, manual_command(CODEX, false));
         assert_eq!(off.command, manual_command(CODEX, false));
-        assert_ne!(on.command, off.command);
+        // An unverified client never gets the permission bypass, whatever the switch says.
+        assert_eq!(on.command, off.command);
     }
 
     #[test]
@@ -1058,7 +1059,7 @@ mod missing_executable_tests {
         assert_eq!(result.fix.as_deref(), Some("manual"));
         assert_eq!(
             result.command.as_deref(),
-            Some("gemini --approval-mode yolo")
+            Some("gemini")
         );
         let nowhere =
             missing_executable_result(GEMINI_CLI, "Gemini CLI", Path::new("mod"), true, &[]);

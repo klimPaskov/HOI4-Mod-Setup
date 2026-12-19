@@ -5272,7 +5272,7 @@ fn append_agent_settings_operation(
 
 /// Whether the mod's agent files issues for tool faults on their own, read
 /// the way the kit reads it: only an exact JSON `false` turns it off.
-#[tauri::command]
+#[tauri::command(async)]
 async fn project_fault_reports_status(project_root: String) -> Result<bool, String> {
     run_blocking_command("Reading the fault report setting", move || {
         let root = validate_project_root(Path::new(&project_root))
