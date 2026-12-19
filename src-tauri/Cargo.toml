@@ -23,6 +23,9 @@ path = "src/main.rs"
 default = ["os-keyring"]
 os-keyring = ["dep:keyring"]
 desktop = ["os-keyring", "dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater"]
+# Full acceptance only: HOI4_SETUP_ACCEPTANCE_KIT_REF points Latest at an
+# unmerged kit branch, tag or commit. Never in a release build.
+acceptance = []
 
 [dependencies]
 base64 = "0.23"
