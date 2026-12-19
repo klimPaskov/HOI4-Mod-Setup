@@ -140,7 +140,6 @@ export const ACCOUNT_COPY = {
       imagegen_route: { label: "Image generation", help: "Where hoi4-imagegen makes pictures." },
       portraits_route: { label: "Portraits", help: "Off, ComfyUI on this computer, or RunPod." },
       models_3d_route: { label: "3D models", help: "Tripo's MCP server, the Tripo website, or Meshy." },
-      mod_folder: { label: "Mod folder", help: "Use the suggested folder, or ask each time." },
     },
     localSettingsWeb: "Usage sharing and fault reports are not account settings. The desktop app and the tools ask for them on each computer.",
     thisComputer: "This computer",

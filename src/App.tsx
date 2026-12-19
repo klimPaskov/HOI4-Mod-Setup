@@ -20,9 +20,10 @@ import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTA
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 import { AccountEntry, useAccountSync } from "./ui/accounts";
 import { assistantPreferences, assistantToApply } from "./accounts/preferences";
-import { flowDefaultsPatch } from "./accounts/flowDefaults";
+import { COMPONENT_CHOICES, CODING_CLIENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PERMISSION_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, flowDefaultsPatch, optionalComponentUniverse, portraitComponentIdsFor, tickedWithAccountList, workflowUniverse } from "./accounts/flowDefaults";
+import { readChoice } from "./accounts/setupDefaults";
 import { sameContent } from "./accounts/sync";
-import { AccountDefaultsProvider, FromAccount } from "./ui/accounts/FromAccount";
+import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/accounts/FromAccount";
 import { UsageDataSettings as UsageDataSwitch } from "./ui/usage-data";
 import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
@@ -131,16 +132,6 @@ const DEFAULT_PORTRAIT_PIPELINE: PortraitPipelineState = {
   runpodWorkspace: "/workspace/comfyui-hoi4-portraits",
   mcpRegistered: false,
 };
-
-function portraitComponentIdsFor(provider: PortraitProviderId): string[] {
-  if (provider === "disabled") return [];
-  return [
-    "workflow.portraits.core",
-    `workflow.portraits.${provider}`,
-    "workflow.portraits.subagent",
-    "workflow.portraits.config",
-  ];
-}
 
 const DEFAULT_SEMANTIC_CONVENTIONS: SemanticConventions = {
   agents_profile: "default",
@@ -2217,7 +2208,7 @@ function PhaseRail({ state, accountPreferences, onOpenManage, openRequest, thisM
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} assistantOptions={profiles.map((profile) => ({ id: profile.id, label: assistantLabel(profile.id, profiles) }))} onOpenManage={onOpenManage} openRequest={openRequest}
-      setupDefaults={DESKTOP_SETUP_DEFAULTS}
+      setupDefaults={desktopSetupDefaults(state.manifestPreview)}
       thisComputer={isTauriRuntime() ? <UsageDataSwitch /> : undefined}
       thisMod={thisMod} />
     <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_URL} onClick={(event) => {
@@ -3747,6 +3738,12 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   const options = codingEnvironmentOptions(state.manifestPreview);
   const unavailable = state.manifestPreview?.unavailable_coding_environments ?? [];
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
+  // A client from the account that this manifest does not offer is dropped, so the state holds only offered clients.
+  useEffect(() => {
+    if (!state.manifestPreview || !(state.accountDefaultKeys ?? []).some((key) => key === "coding_client" || key === "extra_clients")) return;
+    const next = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
+    if (next.primary !== state.primaryCodingEnvironment || next.additional.join() !== state.additionalCodingEnvironments.join()) update({ primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined });
+  }, [state.manifestPreview, state.primaryCodingEnvironment, state.additionalCodingEnvironments.join(), state.accountDefaultKeys?.join()]);
   const onComputer = new Set(state.clientsOnComputer ?? []);
   // Detection ran in the desktop app: a client missing from its result reads "not found",
   // never "not installed", because a portable copy or another folder is invisible to it.
@@ -3805,6 +3802,7 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   return <div className="stack narrow">
     <section className="panel coding-clients">
       <PanelTitle title="Coding clients" />
+      <FromAccount settingKey="coding_client" value={selection.primary} also={[{ settingKey: "extra_clients", value: selection.additional, offered: options.map((option) => option.id).filter((id) => id !== selection.primary) }]} />
       <p className="muted">{sharedDetail ? `Each one gets: ${sharedDetail}.` : "Each client gets the project files it reads."}</p>
       <div className="coding-environment-options" role="group" aria-label="Coding clients">
         {[...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary))).map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
@@ -4070,6 +4068,18 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   const backends = imagegen?.route.backends ?? [];
   const recorded = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.backend;
   const backend = backends.find((candidate) => candidate.id === recorded) ?? backends.find((candidate) => candidate.default) ?? backends[0];
+  // A new mod starts on the account's picture service, once, when the setup source lists it.
+  const account = useAccountDefaults();
+  useEffect(() => {
+    if (!account || state.mode !== "new" || state.accountDefaultKeys?.includes("imagegen_route")) return;
+    const wanted = readChoice(account.preferences, "imagegen_route", IMAGEGEN_BACKEND_CHOICES.map((choice) => choice.id));
+    if (!wanted || selection.primary_provider !== IMAGEGEN_PROVIDER_ID || !backends.some((candidate) => candidate.id === wanted)) return;
+    update({
+      imageGeneration: { ...selection, route_settings: { ...selection.route_settings, [IMAGEGEN_PROVIDER_ID]: { ...selection.route_settings[IMAGEGEN_PROVIDER_ID], backend: wanted } } },
+      accountDefaultKeys: [...(state.accountDefaultKeys ?? []), "imagegen_route"],
+      plan: undefined,
+    });
+  }, [account?.preferences, catalog]);
   const legacyIds = selectedIds.filter((id) => id !== IMAGEGEN_PROVIDER_ID && id !== "none");
   const usingImagegen = selection.primary_provider === IMAGEGEN_PROVIDER_ID;
   const chooseImagegen = (use: boolean) => saveSelection({ ...selection, primary_provider: use ? IMAGEGEN_PROVIDER_ID : "none", additional_providers: [] });
@@ -4144,6 +4154,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
           {backend?.default ? <li>Sign in with ChatGPT after setup</li> : <li>The download is verified before install</li>}
         </ul>
         : <p className="muted image-off">No image tool is installed. You add artwork yourself.</p>)}
+      {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <FromAccount settingKey="imagegen_route" value={backend?.id} />}
       {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <details className="image-backend-details" open={Boolean(backend && !backend.default)}>
         <summary><span>Use another picture service</span>{backend && <small className="image-backend-current">Now: {backend.display_name}</small>}</summary>
         <div className="image-backend-panel">
@@ -4182,6 +4193,7 @@ export function Components({ state, update }: { state: WizardState; update: (pat
   const [manifestRetrying, setManifestRetrying] = useState(false);
   const [manifestRequest, setManifestRequest] = useState(0);
   const manifestStatusRef = useRef<HTMLParagraphElement | null>(null);
+  const account = useAccountDefaults();
 
   useEffect(() => {
     if (import.meta.env.DEV && window.__HOI4_DOCUMENTATION_STATE__ && state.manifestPreview) {
@@ -4236,12 +4248,35 @@ export function Components({ state, update }: { state: WizardState; update: (pat
         ...Array.from(explicitlyRequestedIds).filter((id) => availableIds.has(id) && supportedIds.has(id)),
         ...requiredIds,
       ]));
-      const rows = result.components.map((component) => manifestRow(component, selectedComponents.includes(component.id), state.aiProvider, result.components));
+      // A new mod starts from the account's components and workflows, once, for the parts this source offers here.
+      let ticked = selectedComponents;
+      let accountPatch: Partial<WizardState> = {};
+      const appliedKeys = [...(state.accountDefaultKeys ?? [])];
+      if (account && state.mode === "new" && !state.existingInstallationDetected) {
+        const offeredHere = (ids: string[]) => ids.filter((id) => supportedIds.has(id));
+        const componentIds = offeredHere(optionalComponentUniverse(result.components));
+        const wantedComponents = appliedKeys.includes("components") ? null : accountListFor(account.preferences, "components", componentIds);
+        if (wantedComponents) { ticked = tickedWithAccountList(ticked, componentIds, wantedComponents) ?? ticked; appliedKeys.push("components"); }
+        const workflowIds = offeredHere(workflowUniverse(result.components));
+        const wantedWorkflows = appliedKeys.includes("workflows") ? null : accountListFor(account.preferences, "workflows", workflowIds);
+        if (wantedWorkflows) {
+          ticked = tickedWithAccountList(ticked, workflowIds, wantedWorkflows) ?? ticked;
+          if (wantedWorkflows.includes("workflow.live_tools")) ticked = Array.from(new Set([...ticked, "workflow.live_testing"]));
+          accountPatch = {
+            meshSelected: wantedWorkflows.includes("workflow.3d"),
+            superEventsSelected: wantedWorkflows.includes("workflow.super_events"),
+            ...(workflowIds.includes("workflow.live_tools") ? { liveTesting: { provider: wantedWorkflows.includes("workflow.live_tools") ? "hoi4_live_tools" : "none" } as LiveTestingSelection } : {}),
+          };
+          appliedKeys.push("workflows");
+        }
+        if (appliedKeys.length !== (state.accountDefaultKeys ?? []).length) accountPatch = { ...accountPatch, accountDefaultKeys: appliedKeys, plan: undefined };
+      }
+      const rows = result.components.map((component) => manifestRow(component, ticked.includes(component.id), state.aiProvider, result.components));
       setManifest(result);
       setManifestMessage("Components loaded.");
       setManifestFailed(false);
       setManifestRetrying(false);
-      update({ manifestPreview: result, components: rows, selectedComponents });
+      update({ manifestPreview: result, components: rows, selectedComponents: ticked, ...accountPatch });
       if (returningFromRetry) window.setTimeout(() => manifestStatusRef.current?.focus(), 0);
     };
     // Every source change clears the stored manifest, so one in state belongs
@@ -4280,8 +4315,10 @@ export function Components({ state, update }: { state: WizardState; update: (pat
   };
   const recommendations = componentRecommendationsFromAnalysis(state.codexAnalysis, state.semanticComponentRecommendations).filter((item) => item.recommendation !== "not_recommended");
   const selectedVisible = visibleRows.filter((component) => component.selected);
+  const supportedHere = new Set((manifest?.components ?? []).filter((component) => manifestComponentSupportsPlatform(component) && providerSupportsComponent(component, manifest?.components ?? [], state.aiProvider)).map((component) => component.id));
+  const componentsOffered = optionalComponentUniverse(manifest?.components ?? []).filter((id) => supportedHere.has(id));
   const customizeOpen = Boolean(state.existingInstallationDetected || visibleRows.some((component) => component.state === "blocked"));
-  return <div className="stack narrow"><section className="panel component-summary"><div className="component-summary-head"><h2 className="panel-title">Recommended setup</h2>{manifest && <Status label={`${selectedVisible.length} of ${visibleRows.length} parts`} tone="info" />}</div>{manifest && <p className="component-summary-list">{selectedVisible.map((component) => component.title).join(", ")}</p>}{recommendations.length > 0 && manifest && <section className="component-recommendation-summary" aria-labelledby="component-recommendation-title"><h3 id="component-recommendation-title" className="component-recommendation-title">Setup assistant recommendations</h3><p className="muted">Suggestions only. They do not change the parts above.</p><div className="manifest-details">{recommendations.map((recommendation) => { const component = manifest.components.find((candidate) => candidate.id === recommendation.component_id); return <div className="component-recommendation-row" key={recommendation.component_id}><div className="proposal-heading"><strong>{component?.display_name ?? recommendation.component_id}</strong><Status label={componentRecommendationLabel(recommendation.recommendation)} tone={recommendation.recommendation === "required" ? "review" : "info"} /></div><span>{recommendation.reason}</span></div>; })}</div></section>}{manifest ? <details className="component-customize" open={customizeOpen || undefined}><summary>Customize parts</summary>{visibleRows.map((component) => <button type="button" key={component.id} className="component-row" onClick={() => toggle(component.id)} aria-pressed={component.selected} aria-disabled={component.required || component.state === "blocked" || undefined} disabled={component.required || component.state === "blocked"}><span className={`checkbox ${component.selected ? "checked" : ""}`}>{component.selected ? "✓" : ""}</span><span><strong>{component.title}</strong><small>{component.detail}</small></span><span className="size">{component.size}</span></button>)}</details> : null}{manifestFailed || manifestRetrying ? <div className="callout block" role={manifestRetrying ? "status" : "alert"}><span>{manifestMessage}</span><button type="button" className="button secondary" aria-disabled={manifestRetrying || undefined} aria-busy={manifestRetrying || undefined} onClick={retryManifest}>{manifestRetrying ? "Loading components…" : "Retry loading components"}</button></div> : <p className={manifest ? "visually-hidden" : "muted component-loading"} role="status" tabIndex={-1} ref={manifestStatusRef}>{manifestMessage}</p>}<details><summary>Dependencies and file list</summary>{manifest ? <div className="manifest-details">{manifest.components.map((component) => <div key={component.id}><strong>{component.display_name}</strong><span>{component.dependencies.length ? `Requires ${component.dependencies.join(", ")}` : "No additional components required"}</span><small>Platforms: {component.platforms.join(", ")}</small><small>{component.expected_files.length === 1 ? "1 file" : `${component.expected_files.length} files`} · destination: {component.destination.path}</small>{component.expected_files.map((file) => <small className="manifest-file-path" key={`${component.id}-${file.path}`}>{file.path}</small>)}</div>)}</div> : <p className="muted">Dependencies appear after the components load.</p>}</details><details><summary>Choose source version</summary><label className="field"><span className="field-label">Version</span><select className="text-input" value={state.sourceMode} onChange={(event) => update({ sourceMode: event.target.value as WizardState["sourceMode"], pinnedRef: "", manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })}><option value="latest">Latest</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option></select></label>{state.sourceMode !== "latest" && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => update({ pinnedRef: value, manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })} mono placeholder={state.sourceMode === "pinned_commit" ? "40-character commit" : "v1.0.0"} />}</details><p className="component-source">From <ExternalLink href="https://github.com/klimPaskov/Agentic-HOI4-Modding">Agentic HOI4 Modding <span aria-hidden="true">↗</span></ExternalLink>. The download size appears before installation.</p></section></div>;
+  return <div className="stack narrow"><section className="panel component-summary"><div className="component-summary-head"><h2 className="panel-title">Recommended setup</h2>{manifest && <Status label={`${selectedVisible.length} of ${visibleRows.length} parts`} tone="info" />}</div><FromAccount settingKey="components" value={state.selectedComponents.filter((id) => componentsOffered.includes(id))} offered={componentsOffered} />{manifest && <p className="component-summary-list">{selectedVisible.map((component) => component.title).join(", ")}</p>}{recommendations.length > 0 && manifest && <section className="component-recommendation-summary" aria-labelledby="component-recommendation-title"><h3 id="component-recommendation-title" className="component-recommendation-title">Setup assistant recommendations</h3><p className="muted">Suggestions only. They do not change the parts above.</p><div className="manifest-details">{recommendations.map((recommendation) => { const component = manifest.components.find((candidate) => candidate.id === recommendation.component_id); return <div className="component-recommendation-row" key={recommendation.component_id}><div className="proposal-heading"><strong>{component?.display_name ?? recommendation.component_id}</strong><Status label={componentRecommendationLabel(recommendation.recommendation)} tone={recommendation.recommendation === "required" ? "review" : "info"} /></div><span>{recommendation.reason}</span></div>; })}</div></section>}{manifest ? <details className="component-customize" open={customizeOpen || undefined}><summary>Customize parts</summary>{visibleRows.map((component) => <button type="button" key={component.id} className="component-row" onClick={() => toggle(component.id)} aria-pressed={component.selected} aria-disabled={component.required || component.state === "blocked" || undefined} disabled={component.required || component.state === "blocked"}><span className={`checkbox ${component.selected ? "checked" : ""}`}>{component.selected ? "✓" : ""}</span><span><strong>{component.title}</strong><small>{component.detail}</small></span><span className="size">{component.size}</span></button>)}</details> : null}{manifestFailed || manifestRetrying ? <div className="callout block" role={manifestRetrying ? "status" : "alert"}><span>{manifestMessage}</span><button type="button" className="button secondary" aria-disabled={manifestRetrying || undefined} aria-busy={manifestRetrying || undefined} onClick={retryManifest}>{manifestRetrying ? "Loading components…" : "Retry loading components"}</button></div> : <p className={manifest ? "visually-hidden" : "muted component-loading"} role="status" tabIndex={-1} ref={manifestStatusRef}>{manifestMessage}</p>}<details><summary>Dependencies and file list</summary>{manifest ? <div className="manifest-details">{manifest.components.map((component) => <div key={component.id}><strong>{component.display_name}</strong><span>{component.dependencies.length ? `Requires ${component.dependencies.join(", ")}` : "No additional components required"}</span><small>Platforms: {component.platforms.join(", ")}</small><small>{component.expected_files.length === 1 ? "1 file" : `${component.expected_files.length} files`} · destination: {component.destination.path}</small>{component.expected_files.map((file) => <small className="manifest-file-path" key={`${component.id}-${file.path}`}>{file.path}</small>)}</div>)}</div> : <p className="muted">Dependencies appear after the components load.</p>}</details><details><summary>Choose source version</summary><label className="field"><span className="field-label">Version</span><select className="text-input" value={state.sourceMode} onChange={(event) => update({ sourceMode: event.target.value as WizardState["sourceMode"], pinnedRef: "", manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })}><option value="latest">Latest</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option></select></label>{state.sourceMode !== "latest" && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => update({ pinnedRef: value, manifestPreview: undefined, components: [], codexAnalysis: undefined, codexAnalysisRecord: undefined, semanticComponentRecommendations: undefined, plan: undefined, transactionError: "Changing the source requires a new analysis before setup can continue." })} mono placeholder={state.sourceMode === "pinned_commit" ? "40-character commit" : "v1.0.0"} />}</details><p className="component-source">From <ExternalLink href="https://github.com/klimPaskov/Agentic-HOI4-Modding">Agentic HOI4 Modding <span aria-hidden="true">↗</span></ExternalLink>. The download size appears before installation.</p></section></div>;
 }
 
 export function Workflows({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
@@ -4595,6 +4632,8 @@ function PortraitProviderSetup({
   genericWorkflowComponents: ManifestComponentPreview[];
   setWorkflow: (id: string, checked: boolean, patch: Partial<WizardState>) => void;
 }) {
+  const manifestParts = state.manifestPreview?.components ?? [];
+  const workflowsOffered = workflowUniverse(manifestParts).filter((id) => manifestParts.some((component) => component.id === id && manifestComponentSupportsPlatform(component)));
   const localStatus = localDiscovery?.status === "ready" ? "Local provider ready" : "Local setup needs review";
   const localTone: StatusTone = localDiscovery?.status === "ready" ? "pass" : "review";
   const runpodInstall = "scripts/install_runpod.sh /workspace/runpod-slim/ComfyUI";
@@ -4608,6 +4647,7 @@ function PortraitProviderSetup({
       : "Unavailable in the selected source version";
   return <div className="stack narrow">
     <section className="panel">
+      <FromAccount settingKey="workflows" value={state.selectedComponents.filter((id) => workflowsOffered.includes(id))} offered={workflowsOffered} also={[{ settingKey: "portraits_route", value: portrait.provider }]} />
       <ToggleRow label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
       {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
@@ -4708,9 +4748,21 @@ export function Mcp({ state }: { state: WizardState }) {
 }
 
 /** The Setup defaults the desktop flow reads (src/accounts/flowDefaults.ts), with the names its screens use. */
+function desktopSetupDefaults(manifest: SourceManifestPreview | null | undefined) {
+  // The clients the loaded setup package offers, or the known five before one is loaded.
+  const clients = manifest ? codingEnvironmentOptions(manifest).map((option) => ({ id: option.id as string, label: option.label })) : CODING_CLIENT_CHOICES;
+  return DESKTOP_SETUP_DEFAULTS.map((field) => field.key === "coding_client" || field.key === "extra_clients" ? { ...field, options: clients } : field);
+}
 const DESKTOP_SETUP_DEFAULTS = [
   { key: "git_mode" as const, options: [{ id: "initialize", label: "Initialize a Git repository" }, { id: "skip", label: "Skip Git setup" }] },
   { key: "models_3d_route" as const, options: TRIPO_ROUTE_OPTIONS.map((option) => ({ id: option.id, label: option.label.replace(/\s*\(recommended\)/i, "") })) },
+  { key: "coding_client" as const, options: CODING_CLIENT_CHOICES },
+  { key: "extra_clients" as const, options: CODING_CLIENT_CHOICES, multiple: true },
+  { key: "agent_permissions" as const, options: PERMISSION_CHOICES },
+  { key: "components" as const, options: COMPONENT_CHOICES, multiple: true },
+  { key: "workflows" as const, options: WORKFLOW_CHOICES, multiple: true },
+  { key: "imagegen_route" as const, options: IMAGEGEN_BACKEND_CHOICES },
+  { key: "portraits_route" as const, options: PORTRAIT_CHOICES },
 ];
 
 export function Git({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
@@ -4925,6 +4977,7 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
   const environment = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options).primary;
   const label = codingEnvironmentLabel(environment, state.manifestPreview);
   const root = state.identity.projectRoot;
+  const account = useAccountDefaults();
   const [permissions, setPermissions] = useState(true);
   const [features, setFeatures] = useState<string[]>([]);
   const [rechecking, setRechecking] = useState(false);
@@ -4934,7 +4987,18 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
   useEffect(() => {
     if (!isTauriRuntime() || !root || !environment) return;
     let active = true;
-    void commandPermissionsStatus(root).then((value) => { if (active && value !== null) setPermissions(value); });
+    void commandPermissionsStatus(root).then(async (value) => {
+      if (!active || value === null) return;
+      // A new mod starts from the account's command permissions, once. A mod that already has its own setting is not asked again.
+      const wanted = account && state.mode === "new" && !state.maintenanceMode && !state.accountDefaultKeys?.includes("agent_permissions")
+        ? readChoice(account.preferences, "agent_permissions", PERMISSION_CHOICES.map((choice) => choice.id)) : null;
+      if (!wanted) { setPermissions(value); return; }
+      update({ accountDefaultKeys: [...(state.accountDefaultKeys ?? []), "agent_permissions"] });
+      const enabled = wanted === "run_without_asking";
+      if (enabled === value) { setPermissions(value); return; }
+      const saved = await setCommandPermissions(root, enabled);
+      if (active) setPermissions(saved ?? value);
+    });
     if (showFeatures) void agentFeatures(root, environment).then((list) => { if (active && list) setFeatures(list); });
     return () => { active = false; };
   }, [root, environment, showFeatures]);
@@ -5003,6 +5067,7 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     checking={rechecking}
     permissions={permissions}
     onPermissionsChange={(enabled) => void toggle(enabled)}
+    permissionsNote={<FromAccount settingKey="agent_permissions" value={permissions ? "run_without_asking" : "ask_each_time"} />}
     features={showFeatures ? features : undefined}
   />;
 }

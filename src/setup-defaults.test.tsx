@@ -5,45 +5,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Git, TripoRouteStep, initialState } from "./App";
-import { AccountsClient } from "./accounts/client";
-import { ServerConfig } from "./accounts/config";
 import { flowDefaultsPatch } from "./accounts/flowDefaults";
-import { MemorySyncStore, SyncEngine } from "./accounts/sync";
+import { server } from "./accounts/sync-fixture";
 import { AccountDefaultsProvider } from "./ui/accounts/FromAccount";
 import type { WizardState } from "./types";
 
 afterEach(cleanup);
-
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-
-/** One account server shared by two devices: GET, PUT and the per-key PATCH of /sync/preferences. */
-function server() {
-  let preferences: Record<string, unknown> = {};
-  let version = 1;
-  const state = { down: false, methods: [] as string[], bodies: [] as unknown[] };
-  const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
-    if (state.down) throw new TypeError("Failed to fetch");
-    if (url.endsWith("/sync/projects")) return json(200, { projects: [] });
-    if (url.endsWith("/sync/preferences")) {
-      if (init.method !== "GET") { state.methods.push(init.method ?? "GET"); state.bodies.push(JSON.parse(init.body as string)); }
-      if (init.method === "PATCH") {
-        const body = JSON.parse(init.body as string) as { set: Record<string, unknown>; remove: string[] };
-        preferences = { ...preferences, ...body.set };
-        for (const key of body.remove) delete preferences[key];
-        version += 1;
-      }
-      return json(200, { preferences, version });
-    }
-    return json(404, {});
-  });
-  const device = () => {
-    const client = new AccountsClient({ config: new ServerConfig("https://accounts.example.test"), getToken: () => "tok", fetchImpl: fetchImpl as never });
-    return new SyncEngine({ client, store: new MemorySyncStore(), isSignedIn: () => true });
-  };
-  /** Another device or the site changes one key directly on the server. */
-  const elsewhere = (key: string, value: unknown) => { preferences = { ...preferences, [key]: value }; version += 1; };
-  return { device, state, elsewhere };
-}
 
 const home = { ...initialState, screen: "welcome", mode: "new" } as WizardState;
 
@@ -51,6 +18,9 @@ describe("Setup defaults across devices", () => {
   it.each([
     ["git_mode", "skip", { gitMode: "skip" }],
     ["models_3d_route", "website", { tripoRoute: "website" }],
+    ["coding_client", "cursor", { primaryCodingEnvironment: "cursor", codingEnvironmentsChosen: true }],
+    ["extra_clients", ["codex", "cursor"], { additionalCodingEnvironments: ["codex", "cursor"], codingEnvironmentsChosen: true }],
+    ["portraits_route", "runpod", { portraitPipeline: expect.objectContaining({ enabled: true, provider: "runpod" }), selectedComponents: expect.arrayContaining(["workflow.portraits.core", "workflow.portraits.runpod"]) }],
   ] as const)("%s set on device A is pre-selected on device B", async (key, value, expected) => {
     const account = server();
     const a = account.device();
@@ -61,6 +31,16 @@ describe("Setup defaults across devices", () => {
     await b.sync();
     const patch = flowDefaultsPatch(b.preferences(), home);
     expect(patch).toMatchObject({ ...expected, accountDefaultKeys: [key] });
+  });
+
+  it("the main client leaves the other clients, and either key alone marks the choice as made so detection leaves it", async () => {
+    const account = server();
+    const a = account.device();
+    const b = account.device();
+    await a.init(); await b.init(); await a.sync();
+    await a.changePreferences({ coding_client: "codex", extra_clients: ["codex", "qoder"] });
+    await b.sync();
+    expect(flowDefaultsPatch(b.preferences(), home)).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["qoder"], codingEnvironmentsChosen: true, accountDefaultKeys: expect.arrayContaining(["coding_client", "extra_clients"]) });
   });
 
   it("keeps every other key: two devices changing different keys never overwrite each other", async () => {
@@ -106,6 +86,12 @@ describe("Setup defaults across devices", () => {
     expect(flowDefaultsPatch({}, home)).toBeNull();
     expect(flowDefaultsPatch({}, { ...home, gitMode: "skip", tripoRoute: "website", accountDefaultKeys: ["git_mode", "models_3d_route"] }))
       .toEqual({ gitMode: "initialize", tripoRoute: undefined, accountDefaultKeys: [] });
+    expect(flowDefaultsPatch({}, { ...home, codingEnvironmentsChosen: true, accountDefaultKeys: ["coding_client"] })).toMatchObject({ codingEnvironmentsChosen: false, accountDefaultKeys: [] });
+    expect(flowDefaultsPatch({}, { ...home, portraitPipeline: { ...home.portraitPipeline, enabled: true, provider: "local" }, accountDefaultKeys: ["portraits_route"] })).toMatchObject({ portraitPipeline: expect.objectContaining({ enabled: false, provider: "disabled" }) });
+  });
+
+  it("leaves the keys a later screen applies alone, and ignores an id this flow does not offer", () => {
+    expect(flowDefaultsPatch({ portraits_route: "cloud" }, { ...home, accountDefaultKeys: ["components", "workflows", "imagegen_route", "agent_permissions"] })).toBeNull();
   });
 });
 

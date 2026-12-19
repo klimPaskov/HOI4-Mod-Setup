@@ -904,7 +904,7 @@ export interface WizardState {
   meshSelected: boolean;
   /** The Tripo route under the 3D toggle. Unset means the MCP route, the default. */
   tripoRoute?: TripoRoute;
-  /** Setup defaults that came from the signed-in account (git_mode, models_3d_route), so their screens can say so. */
+  /** Setup defaults that came from the signed-in account (see src/accounts/flowDefaults.ts), so their screens can say so and a revisit does not apply them again. */
   accountDefaultKeys?: string[];
   /** The project folder whose installed Tripo route was read, so a later read never overrides a choice. */
   tripoRouteReadFor?: string;
