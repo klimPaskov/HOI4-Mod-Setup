@@ -2,7 +2,7 @@
 # Runs the ignored Rust test that starts the built app as the sign-in helper, then reads from the Security log
 # (event 4688, process creation with command lines) which links the CLI's browser opener was given. Only the host
 # and path of a link are printed, never its query. Writes a Markdown result to $RUNNER_TEMP/probe-<RUN_NAME>.md.
-param([switch]$RequireOpener)
+param([switch]$RequireOpener, [string]$ExpectHost = 'accounts.google.com')
 $ErrorActionPreference = 'Stop'
 $name = $env:RUN_NAME
 $scratch = Join-Path $env:RUNNER_TEMP "signin-$name"
@@ -35,7 +35,7 @@ foreach ($record in $events) {
     $openers += [pscustomobject]@{
       Process = Split-Path $data['NewProcessName'] -Leaf
       Link    = "https://$($uri.Host)$($uri.AbsolutePath)"
-      Google  = $match.Value.StartsWith('https://accounts.google.com/')
+      Expected = $match.Value.StartsWith("https://$ExpectHost/")
     }
   }
 }
@@ -56,9 +56,9 @@ $lines | Write-Output
 
 if ($RequireOpener) {
   if ($testExit -ne 0) { throw "the sign-in probe test failed (exit $testExit)" }
-  $google = @($openers | Where-Object { $_.Google -and $_.Process -match '^(powershell|msedge|chrome|firefox)' })
-  if ($google.Count -eq 0) { throw 'no browser opener was started with an https://accounts.google.com/ link' }
-  $other = @($openers | Where-Object { -not $_.Google -and $_.Process -match '^powershell' })
+  $expected = @($openers | Where-Object { $_.Expected -and $_.Process -match '^(powershell|msedge|chrome|firefox)' })
+  if ($expected.Count -eq 0) { throw "no browser opener was started with an https://$ExpectHost/ link" }
+  $other = @($openers | Where-Object { -not $_.Expected -and $_.Process -match '^powershell' })
   if ($other.Count -gt 0) { throw "the browser opener was given another link: $($other.Link -join ', ')" }
 }
 exit 0

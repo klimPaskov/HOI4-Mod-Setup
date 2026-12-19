@@ -2788,7 +2788,10 @@ fn run_interactive(
                 report.update(|progress| progress.observe(&screen));
                 dump_screen_for_probe(&rows);
             }
-            if !logout
+            // Grok asks nothing before its link, and its next prompt takes a
+            // pasted callback URL, so only Gemini's questions are answered.
+            if provider == GEMINI
+                && !logout
                 && screen.url.is_none()
                 && !screen.signed_in
                 && last_enter.elapsed() >= Duration::from_secs(2)
@@ -4452,6 +4455,21 @@ mod sign_in_progress_tests {
     }
 
     #[test]
+    fn grok_prints_its_link_under_a_heading_and_asks_for_a_pasted_url() {
+        let link = "https://auth.x.ai/oauth2/authorize?client_id=c&redirect_uri=http%3A%2F%2F127.0.0.1%3A56121%2Fcallback&state=s";
+        let screen = rows(&[
+            "Signing in with Grok...",
+            "Open this URL to sign in:",
+            &format!("  {link}"),
+            "Paste the URL here if it doesn't connect:",
+        ]);
+        let found = screen_findings(GROK, &screen);
+        assert_eq!(found.url.as_deref(), Some(link));
+        assert!(!found.browser_opened);
+        assert_eq!(extract_sign_in_url(GEMINI, &screen), None);
+    }
+
+    #[test]
     fn the_screen_reports_a_browser_failure_and_the_last_lines() {
         let screen = rows(&[
             "",
@@ -4632,7 +4650,7 @@ mod windows_sign_in_probe {
 
     #[test]
     #[ignore = "downloads the pinned package and starts the built app's sign-in helper; run by the account sign-in probe workflow"]
-    fn gemini_windows_helper_shows_its_console_and_reaches_the_google_page() {
+    fn windows_helper_shows_its_console_and_reaches_the_sign_in_page() {
         let scratch = PathBuf::from(
             std::env::var_os("ACCOUNT_SIGNIN_SCRATCH").expect("ACCOUNT_SIGNIN_SCRATCH is set"),
         );
@@ -4644,7 +4662,12 @@ mod windows_sign_in_probe {
         );
         // The launch of candidate a452fac, kept to show what it did.
         let legacy = std::env::var_os("ACCOUNT_HELPER_LEGACY_NO_WINDOW").is_some();
-        let provider = GEMINI;
+        let grok = std::env::var("ACCOUNT_SIGNIN_PROVIDER").as_deref() == Ok(GROK);
+        let (provider, page) = if grok {
+            (GROK, "https://auth.x.ai/")
+        } else {
+            (GEMINI, "https://accounts.google.com/")
+        };
         let root = provider_root(provider).unwrap();
         assert!(
             root.starts_with(&scratch),
@@ -4714,8 +4737,12 @@ mod windows_sign_in_probe {
             if progress.phase >= LoginPhase::CliStarted && cli_started.is_none() {
                 cli_started = Some(Instant::now());
             }
+            // Grok prints no browser message, so it gets time to start its
+            // own opener after the link.
             if progress.phase >= LoginPhase::BrowserOpened
-                || link_seen.is_some_and(|seen| seen.elapsed() > Duration::from_secs(30))
+                || link_seen.is_some_and(|seen| {
+                    seen.elapsed() > Duration::from_secs(if grok { 15 } else { 30 })
+                })
                 || (legacy && cli_started.is_some_and(|at| at.elapsed() > Duration::from_secs(60)))
                 || started.elapsed() > Duration::from_secs(240)
             {
@@ -4734,6 +4761,7 @@ mod windows_sign_in_probe {
             );
         }
         let summary = json!({
+            "provider": provider,
             "legacy_no_window_launch": legacy,
             "phase": progress.phase,
             "console_window": progress.console_window,
@@ -4741,7 +4769,7 @@ mod windows_sign_in_probe {
             "console_foreground_before_show": progress.console_foreground_before,
             "console_visible": progress.console_visible,
             "link": progress.url.as_deref().map(host_and_path),
-            "link_is_google": progress.url.as_deref().is_some_and(|url| url.starts_with("https://accounts.google.com/")),
+            "link_is_the_provider_page": progress.url.as_deref().is_some_and(|url| url.starts_with(page)),
             "link_after_seconds": link_after,
             "cli_start_to_link_seconds": cli_to_link,
             "message": progress.message,
@@ -4779,9 +4807,11 @@ mod windows_sign_in_probe {
             progress
                 .url
                 .as_deref()
-                .is_some_and(|url| url.starts_with("https://accounts.google.com/")),
+                .is_some_and(|url| url.starts_with(page)),
             "{summary}"
         );
-        assert_eq!(progress.phase, LoginPhase::BrowserOpened, "{summary}");
+        if !grok {
+            assert_eq!(progress.phase, LoginPhase::BrowserOpened, "{summary}");
+        }
     }
 }
