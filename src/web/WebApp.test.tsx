@@ -1070,6 +1070,7 @@ describe("web edition, audit fixes", () => {
     render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={checks} platform="macos" steps={nextSteps("macos", checks)} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />);
     expect(screen.getByRole("heading", { name: "Iron Dawn is ready" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Start Claude Code in the mod" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Install Claude Code/ })).toHaveAttribute("href", "https://code.claude.com/docs/en/setup");
     fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
     // One command enters the mod folder and starts the client, in the shell of the visitor's system.
     await waitFor(() => expect(written).toEqual(['cd "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && claude']));

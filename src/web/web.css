@@ -211,7 +211,8 @@
   .web-shell .button, .web-shell .text-button, .web-shell .web-pick { min-height: 44px; }
   .web-shell .text-button { display: inline-flex; align-items: center; }
   .web-shell .text-input, .web-shell select { min-height: 44px; }
-  .web-shell summary { padding-block: 14px; }
+  /* A value that opens a list in place (the sync conflicts) keeps its line, as on the desktop. */
+  .web-shell :not(.sync-list) > summary { padding-block: 14px; }
   .web-shell .web-tag, .web-shell label.web-inline { min-height: 44px; }
   .web-shell .web-decision label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 }
@@ -377,7 +378,7 @@
   .web-shell .completion-mark svg { width: 22px; height: 22px; }
 }
 /* A command wraps only between words, and on a phone its Copy button sits under it. */
-.web-shell .web-open-client .agent-launch-command code { overflow-wrap: anywhere; word-break: normal; white-space: pre-wrap; }
+.web-shell .web-open-client .agent-launch-command code { overflow-wrap: normal; word-break: normal; white-space: pre-wrap; overflow-x: auto; }
 @media (max-width: 520px) {
   .web-shell .web-open-client .agent-launch-command { flex-wrap: wrap; }
   .web-shell .web-open-client .agent-launch-command code { flex: 1 1 100%; }
@@ -392,3 +393,20 @@
   .web-shell .footer-bar .footer-note { flex: 1 1 auto; min-width: 0; font-size: var(--text-body); line-height: 1.3; }
   .web-shell .footer-bar .footer-actions { flex: 0 0 auto; }
 }
+
+/* Review round 4. The system switch beside "Unpack the ZIP": three choices, the guess preselected. */
+.web-unpack-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+.web-unpack-head .web-step-title { margin: 0; }
+.web-system-switch { display: inline-flex; margin: 0; padding: 2px; border: 1px solid #33445c; border-radius: 10px; background: #0a111c; }
+.web-system-switch label { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 8px; color: var(--muted-strong); font-size: var(--text-body); font-weight: 600; cursor: pointer; }
+.web-system-switch label.chosen { color: white; background: #1d2a44; }
+.web-system-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.web-system-switch label:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
+.web-get-client { margin: 0 0 8px; color: var(--muted-strong); font-size: var(--text-body); }
+@media (max-width: 760px) { .web-system-switch label { min-height: 44px; } }
+/* A long command keeps its words whole: it wraps between them and scrolls sideways if one word is too long. */
+.web-shell .web-open-client .agent-launch-command code { scrollbar-width: thin; }
+/* The open-the-client part never grows wider than the box: a long command scrolls inside its own frame. */
+.web-shell .ready-start, .web-shell .web-open-client, .web-shell .web-open-client .agent-launch,
+.web-shell .web-open-client .agent-launch-main, .web-shell .web-open-client .agent-launch-manual,
+.web-shell .web-open-client .agent-launch-command, .web-shell .web-open-client .agent-launch-command code { min-width: 0; max-width: 100%; }
