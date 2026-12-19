@@ -24,6 +24,8 @@ import { newPassword, newestMessageTo, resetTokenFromMail, serverEnvironment, un
 //                         VITE_HOI4_ACCOUNTS_URL as http://127.0.0.1:ACCOUNTS_PORT)
 //   HOI4_E2E_CANDIDATE_DIR  the desktop candidate build (desktop only)
 //   ACCOUNTS_SINGLE_DEVICE=1  desktop only: one profile (Windows), scenarios 2 to 4 are recorded as not run
+//   Test knobs for trying the harness against stand-ins (never set in the workflow): ACCOUNTS_SERVER_ARGS and MAILPIT_ARGS
+//   (JSON arrays that replace the arguments), ACCOUNTS_WEB_URL (use a web edition that is already served).
 const edition = process.argv[2];
 assert.ok(["web", "desktop"].includes(edition), "Usage: node scripts/run_accounts_acceptance.mjs web|desktop");
 const platform = process.platform === "win32" ? "windows" : "linux";
@@ -44,7 +46,7 @@ const serverUrl = `http://127.0.0.1:${serverPort}`;
 const mailPort = { smtp: 1025, http: 8025 };
 const mailUrl = `http://127.0.0.1:${mailPort.http}`;
 const webOrigin = `http://127.0.0.1:${webPort}`;
-const webUrl = `${webOrigin}/HOI4-Mod-Setup/app/`;
+const webUrl = process.env.ACCOUNTS_WEB_URL ?? `${webOrigin}/HOI4-Mod-Setup/app/`;
 const singleDevice = edition === "desktop" && process.env.ACCOUNTS_SINGLE_DEVICE === "1";
 const output = resolve(repository, "test-results", `accounts-${edition}-${platform}`);
 await mkdir(output, { recursive: true });
@@ -379,7 +381,7 @@ async function scenarios() {
     await shot(b, "conflict");
     await b.session.click("button", "Use the other version");
     await b.session.waitUntil(async () => (await syncKind(b.session)) !== "conflict" && (await projectNames(b.session)).includes("Edited on A"), 30_000, "the conflict to resolve to A's version");
-    assert.ok(!(await b.session.text()).includes("Changed on two devices"), "the conflict list stays after resolving");
+    await b.session.waitUntil(async () => !(await heading(b.session, "Changed on two devices")) && !(await b.session.text()).includes("changed on two devices"), 15_000, "the conflict list and its status line to go after resolving");
     await syncNow(a.session);
     assert.deepEqual(await projectNames(a.session), ["Edited on A"], "A's version was overwritten by the refused write");
     step("4 a stale write is refused and shown", { conflictShown: true, nothingOverwritten: true, resolvedTo: "Edited on A" });
@@ -444,9 +446,12 @@ async function scenarios() {
 // ---------------------------------------------------------------- run
 let failure;
 try {
-  await startService("mailpit", mailpitBin, ["--smtp", `127.0.0.1:${mailPort.smtp}`, "--listen", `127.0.0.1:${mailPort.http}`], baseEnvironment, `${mailUrl}/livez`);
-  await startService("server", serverBin, [], serverEnvironment({ listen: `127.0.0.1:${serverPort}`, databaseUrl, smtpPort: mailPort.smtp, origins: allowedOrigins, base: baseEnvironment }), `${serverUrl}/readyz`);
-  if (edition === "web") {
+  await startService("mailpit", mailpitBin, process.env.MAILPIT_ARGS ? JSON.parse(process.env.MAILPIT_ARGS) : ["--smtp", `127.0.0.1:${mailPort.smtp}`, "--listen", `127.0.0.1:${mailPort.http}`], baseEnvironment, `${mailUrl}/livez`);
+  await startService("server", serverBin, process.env.ACCOUNTS_SERVER_ARGS ? JSON.parse(process.env.ACCOUNTS_SERVER_ARGS) : [], serverEnvironment({ listen: `127.0.0.1:${serverPort}`, databaseUrl, smtpPort: mailPort.smtp, origins: allowedOrigins, base: baseEnvironment }), `${serverUrl}/readyz`);
+  if (edition === "web" && process.env.ACCOUNTS_WEB_URL) {
+    launchDevice = launchWeb;
+    await scenarios();
+  } else if (edition === "web") {
     assert.ok(existsSync(join(repository, "dist-web", "index.html")), "dist-web/ is not built: run pnpm web:build with VITE_HOI4_ACCOUNTS_URL set.");
     const nodeBin = process.execPath;
     await startService("web-preview", nodeBin, ["node_modules/vite/bin/vite.js", "preview", "--config", "vite.web.config.ts", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort"], { ...baseEnvironment, WEB_BASE: "/HOI4-Mod-Setup/app/" }, webUrl);
@@ -460,7 +465,7 @@ try {
 } catch (error) {
   failure = error;
   result.failure = String(error?.stack ?? error).slice(0, 2500);
-  for (const device of devices) { try { await device.session?.screenshot(join(output, `failure-${device.name}.png`)); result.failurePage = result.failurePage ?? { [device.name]: (await device.session.text()).replace(/\s+/g, " ").slice(0, 600) }; } catch { /* best effort */ } }
+  for (const device of devices) { try { await device.session?.screenshot(join(output, `failure-${device.name}.png`)); (result.failurePage ??= {})[device.name] = (await device.session.text()).replace(/\s+/g, " ").slice(0, 600); } catch { /* best effort */ } }
 } finally {
   await closeDevices().catch(() => {});
   await stopServices().catch(() => {});
