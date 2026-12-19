@@ -8470,7 +8470,8 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
 }
 
 /// Start the chosen coding agent in the mod folder with its tools, skills and
-/// instructions, and send it a short first message. Claude Code and Codex start
+/// instructions, and send it a short first message. Claude Code, Codex and
+/// Gemini CLI start
 /// in a terminal window on every platform. Other clients get a clear manual
 /// instruction. The client's own trust and tool questions are never answered.
 #[tauri::command(async)]
@@ -8512,6 +8513,7 @@ fn open_in_coding_environment(
     }
     if environment == crate::coding_environment::CLAUDE_CODE
         || environment == crate::coding_environment::CODEX
+        || environment == crate::coding_environment::GEMINI_CLI
     {
         return start_agent(&root, &environment, label);
     }
@@ -8553,6 +8555,11 @@ fn start_agent(
     let permissions = agent_launch::command_permissions_enabled(&store, root);
     let executable = if environment == crate::coding_environment::CLAUDE_CODE {
         crate::claude_code::verified_executable_path().ok()
+    } else if environment == crate::coding_environment::GEMINI_CLI {
+        agent_launch::find_gemini_executable(
+            std::env::var_os("PATH").as_deref(),
+            std::env::var_os("PATHEXT").as_deref(),
+        )
     } else {
         find_codex_executable()
     };

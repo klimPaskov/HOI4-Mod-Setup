@@ -1,0 +1,90 @@
+name: Account sign-in probe
+
+# The real Gemini and Grok account sign-in flow of the app, run by hand on a disposable Linux runner up to the
+# provider's sign-in page. It needs no account and no secret and opens no browser: the pinned package is downloaded and
+# integrity-checked, the private home and settings are prepared, the sign-in process is started, the sign-in link the
+# CLI prints is captured, the attempt is cancelled and the cleanup is checked. Nobody signs in, so the part after the
+# Google or xAI page (the consent, the token, the first model answer) is not covered. The maintainer's own sign-in
+# covers that.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-signin-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: Gemini
+            test: gemini_sign_in_reaches_the_google_page_and_cancels_cleanly
+            stop_host: accounts.google.com
+          - provider: Grok
+            test: grok_sign_in_prints_its_link_and_cancels_cleanly
+            stop_host: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - name: Install the native build dependencies
+        run: bash scripts/install_linux_dependencies.sh
+      # The app trusts only a dpkg-owned /usr/bin/node for the Gemini runtime, so install Node.js the way Debian
+      # packages it, from NodeSource, as the full acceptance workflow does.
+      - name: Install Node.js 24 from NodeSource
+        run: |
+          curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/nodesource.gpg
+          gpg --show-keys --with-colons /usr/share/keyrings/nodesource.gpg | grep -q '^fpr:::::::::6F71F525282841EEDAF851B42F59B5F99B1BE0B4:' || { echo "NodeSource key fingerprint changed" >&2; exit 1; }
+          echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
+          sudo apt-get update
+          if dpkg -S /usr/bin/node 2>/dev/null; then sudo apt-get remove -y nodejs; fi
+          sudo apt-get install --no-install-recommends -y nodejs
+          dpkg -S /usr/bin/node
+          /usr/bin/node --version
+      - name: Build the test binary
+        shell: bash
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json > "$RUNNER_TEMP/build.json"
+          binary=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .target.name == "hoi4_mod_setup" and .executable != null) | .executable' "$RUNNER_TEMP/build.json" | tail -n 1)
+          test -x "$binary"
+          echo "TEST_BINARY=$binary" >> "$GITHUB_ENV"
+      - name: Run the real ${{ matrix.provider }} sign-in up to the provider page
+        shell: bash
+        env:
+          TEST_NAME: ${{ matrix.test }}
+          STOP_HOST: ${{ matrix.stop_host }}
+        run: |
+          set -o pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/signin-XXXXXX")
+          mkdir -p "$scratch/home" "$scratch/data" "$scratch/config" "$scratch/cache"
+          export HOME="$scratch/home" XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache"
+          export ACCOUNT_SIGNIN_SCRATCH="$scratch" ACCOUNT_SIGNIN_URL_FILE="$scratch/urls.txt"
+          export TERM=xterm-256color
+          stop=()
+          if [ -n "$STOP_HOST" ]; then stop=(--stop-host "$STOP_HOST"); fi
+          python3 scripts/account_signin_pty.py --url-file "$ACCOUNT_SIGNIN_URL_FILE" "${stop[@]}" --timeout 900 -- \
+            "$TEST_BINARY" "$TEST_NAME" --ignored --nocapture --test-threads=1 | tee "$RUNNER_TEMP/probe.log"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.provider }} sign-in probe"
+            echo
+            echo '```'
+            tr -d '\r' < "$RUNNER_TEMP/probe.log" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -E "downloaded and verified|every link the CLI printed|SIGN-IN LINK|test result|panicked" || echo "no result lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
