@@ -851,7 +851,7 @@ small, .muted small { font-size: var(--text-caption); }
 .maintenance-environment-panel > p.muted { margin: 0; padding: 0 16px 12px; }
 
 /* Review screen */
-.metric-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.metric-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .panel.agent-permission-review { display: grid; gap: var(--space-1); padding: var(--space-4) var(--space-5); }
 .panel.agent-permission-review p { margin: 0; }
 .install-note { margin: var(--space-3) 0 0; color: var(--muted-strong); font-size: var(--text-body); }
