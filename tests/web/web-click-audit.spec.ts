@@ -55,7 +55,7 @@ async function go(audit: Audit, state: string, name: string): Promise<void> {
 
 async function finish(audit: Audit, allowFailedRequests = false): Promise<void> {
   writeRows(OUT, audit);
-  const bad = audit.rows.filter((row) => /^(DEAD|BLOCKED|ERROR|DISABLED-NO-REASON|LINK-LEAVES-APP)/.test(row.outcome));
+  const bad = audit.rows.filter((row) => /^(DEAD|BLOCKED|ERROR|DISABLED-NO-REASON|LINK-LEAVES-APP|DIALOG-STUCK)/.test(row.outcome));
   expect(bad.map((row) => `${row.state}: ${row.kind} "${row.label}" ${row.outcome} ${row.detail ?? ""}`), "controls that fail the audit").toEqual([]);
   // WebKit prints a CSP line for the style element Playwright injects into each screenshot: not the page's own.
   const screenshotStyle = /Refused to apply a stylesheet because its hash/;
