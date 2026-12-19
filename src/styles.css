@@ -1009,3 +1009,4 @@ summary.button::-webkit-details-marker { display: none; }
 .image-install-tool { display: block; margin-top: 2px; color: var(--muted); }
 .switch-state { align-self: center; margin-left: auto; color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .switch-state.on { color: var(--green); }
+.panel > .git-details { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
