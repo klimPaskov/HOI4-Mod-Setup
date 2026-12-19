@@ -48,15 +48,15 @@ use crate::service::evidence::{
 #[cfg(test)]
 use crate::service::evidence::{confirmation_values_from_state, scan_evidence_entries};
 use crate::service::inputs::{
-    ai_credential_reference, image_client_config_artifacts_with_launch,
+    agent_settings_artifact, ai_credential_reference, image_client_config_artifacts_with_launch,
     image_client_config_ownership, image_generation_config_artifact,
     image_generation_credential_field_supported, image_generation_guidance_artifact,
     image_generation_selection_from_state, imagegen_project_config_artifact,
     is_image_generation_client_config_path, manifest_external_actions,
     merge_existing_image_client_config, path_file_kind, portrait_component_ids,
     portrait_pipeline_from_state, project_conventions_from_state, project_conventions_from_value,
-    project_identity_from_state, project_root_from_state, source_request_from_state,
-    validate_analysis_source_binding, LauncherPolicy,
+    project_identity_from_state, project_root_from_state, read_project_agent_settings,
+    source_request_from_state, validate_analysis_source_binding, LauncherPolicy,
 };
 #[cfg(test)]
 use crate::service::inputs::{
@@ -1043,6 +1043,9 @@ pub fn run() {
         crate::claude_code::warm_executable();
         let _ = find_codex_executable();
     });
+    // Usage reports the user agreed to send wait in the outbox. Send them on
+    // their own thread; a failure keeps them for the next start.
+    crate::usage_commands::send_in_background();
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut context = tauri::generate_context!();
     // `productName` stays "HOI4 Mod Setup": the installers derive the install
@@ -1166,6 +1169,12 @@ pub fn run() {
             command_permissions_status,
             set_command_permissions,
             agent_features,
+            project_fault_reports_status,
+            crate::usage_commands::usage_data_status,
+            crate::usage_commands::usage_data_consent,
+            crate::usage_commands::usage_data_reset,
+            crate::usage_commands::usage_data_sent,
+            crate::usage_commands::usage_data_record_setup_run,
         ])
         .run(context)
         .expect("error while running HOI4 Agentic Setup");
@@ -5195,6 +5204,88 @@ fn append_maintenance_image_client_config_operations(
     Ok(())
 }
 
+/// The project's agent settings, merged with every key the file holds, so it
+/// is written even when the file changed since the install: nothing in it is
+/// lost. A prior plan operation on the same file is replaced.
+fn append_agent_settings_operation(
+    artifact: &GeneratedArtifact,
+    operations: &mut Vec<PlanOperation>,
+    prepared: &mut Vec<PreparedFile>,
+    lock: &InstallationLock,
+    root: &Path,
+) -> Result<(), AppError> {
+    let path = safe_join(root, &artifact.destination)?;
+    let local_sha = if path.is_file() {
+        Some(sha256_file(&path)?)
+    } else {
+        None
+    };
+    let previous = lock
+        .files
+        .iter()
+        .find(|file| file.path == artifact.destination && !file.external);
+    // The incoming bytes already hold every key of the current file, so a
+    // file changed since the install is no conflict to review: it is read as
+    // the base the merge was made from.
+    let local_state = if local_sha.is_some() {
+        LocalState::Unmodified
+    } else {
+        LocalState::Absent
+    };
+    operations
+        .retain(|operation| operation.external || operation.destination != artifact.destination);
+    prepared.retain(|file| file.destination != artifact.destination);
+    let operation_id = "maintenance-agent-settings".to_string();
+    operations.push(PlanOperation {
+        id: operation_id.clone(),
+        component_id: artifact.component_id.clone(),
+        ownership: Some(Ownership::Generated),
+        location_scope: Some("project".into()),
+        action: OperationAction::Generate,
+        source_path: Some(format!("generated:{}", artifact.destination)),
+        destination: artifact.destination.clone(),
+        source_sha256: Some(artifact.expected_sha256.clone()),
+        source_size: Some(artifact.content.len() as u64),
+        platform: Some(ManifestPlatform::All),
+        executable: false,
+        result_sha256: Some(artifact.expected_sha256.clone()),
+        base_sha256: previous.map(|file| file.source_sha256.clone()),
+        local_sha256: local_sha.clone(),
+        local_state,
+        resolution: None,
+        external: false,
+        rollback: if local_sha.is_some() {
+            RollbackAction::RestoreBackup
+        } else {
+            RollbackAction::RemoveCreated
+        },
+        external_parent_identity: None,
+    });
+    prepared.push(PreparedFile {
+        operation_id,
+        destination: artifact.destination.clone(),
+        bytes: artifact.content.as_bytes().to_vec(),
+        expected_sha256: artifact.expected_sha256.clone(),
+    });
+    Ok(())
+}
+
+/// Whether the mod's agent files issues for tool faults on their own, read
+/// the way the kit reads it: only an exact JSON `false` turns it off.
+#[tauri::command]
+async fn project_fault_reports_status(project_root: String) -> Result<bool, String> {
+    run_blocking_command("Reading the fault report setting", move || {
+        let root = validate_project_root(Path::new(&project_root))
+            .map_err(|_| "Choose an accessible project folder.".to_string())?;
+        let existing = read_project_agent_settings(&root)
+            .map_err(|_| "The project's agent settings could not be read.".to_string())?;
+        Ok(hoi4_setup_core::agent_settings::report_tool_faults(
+            existing.as_deref(),
+        ))
+    })
+    .await
+}
+
 fn adapt_image_generation_client_config(
     bytes: &[u8],
     destination: &str,
@@ -5954,6 +6045,7 @@ async fn build_maintenance_plan(
     update_source: Option<UpdateSourceSelection>,
     mesh_motion_library: Option<bool>,
     tripo_route: Option<String>,
+    report_tool_faults: Option<bool>,
 ) -> Result<InstallationPlan, String> {
     run_maintenance_command(move || {
         build_maintenance_plan_blocking(
@@ -5970,6 +6062,7 @@ async fn build_maintenance_plan(
             update_source,
             mesh_motion_library,
             tripo_route,
+            report_tool_faults,
         )
     })
     .await
@@ -6191,6 +6284,7 @@ fn build_maintenance_plan_blocking(
     update_source: Option<UpdateSourceSelection>,
     motion_library: Option<bool>,
     tripo_route_choice: Option<String>,
+    report_tool_faults: Option<bool>,
 ) -> Result<InstallationPlan, AppError> {
     if update_source.is_some() && mode != "update" {
         return Err(AppError::InvalidInput(
@@ -7777,6 +7871,20 @@ fn build_maintenance_plan_blocking(
                     });
                 }
             }
+        }
+    }
+    // A changed "Report tool faults" choice from Manage (D-395). Without one
+    // the file stays as it is, so an update keeps the user's value.
+    if let (Some(report), true) = (report_tool_faults, mode != "remove") {
+        if let Some(artifact) = agent_settings_artifact(&root, report)? {
+            append_agent_settings_operation(
+                &artifact,
+                &mut operations,
+                &mut prepared,
+                &lock,
+                &root,
+            )?;
+            generated_artifacts.push(artifact);
         }
     }
     if lock.flatten_chat_sources && mode != "remove" {

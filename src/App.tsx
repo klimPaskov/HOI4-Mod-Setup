@@ -23,6 +23,8 @@ import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
 import { ClientCheckboxCard, CompletionLayout, CopyablePath, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
 import { HomeCard, StartCards, TutorialCard } from "./ui/home";
+import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
+import { FaultReportsBox, FaultReportsSetting } from "./ui/fault-reports";
 export { ClientCheckboxCard, CopyablePath, FIRST_MESSAGE, FirstMessage, PathText, displayPath } from "./ui/layout";
 export { TutorialCard } from "./ui/home";
 export { COMMAND_PERMISSIONS_SENTENCE } from "./ui/agent-launch";
@@ -1566,6 +1568,7 @@ export default function App() {
       return;
     }
     const originScreen = state.screen;
+    const runStartedAt = Date.now();
     setInstallationPending(true);
     update({ screen: "install", transaction: undefined, installProgress: 2, installStage: "Starting setup", transactionError: undefined });
     try {
@@ -1577,6 +1580,7 @@ export default function App() {
       const installation = await applyInstallationResult(plan.plan_id, state.identity.projectRoot);
       const journal = installation.value;
       if (!journal) {
+        recordSetupRun(state.maintenanceMode, "failed", state.primaryCodingEnvironment, runStartedAt);
         const interrupted = await findInterruptedTransaction(state.identity.projectRoot);
         if (interrupted) {
           update({
@@ -1604,6 +1608,7 @@ export default function App() {
         acceleratorMessage = accelerator.value ? `HOI4 Engine Accelerator ${accelerator.value} is installed for your user.` : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       const maintenance = state.maintenanceMode !== undefined;
+      recordSetupRun(state.maintenanceMode, "worked", state.primaryCodingEnvironment, runStartedAt);
       const removalSummary = state.maintenanceMode === "remove"
         ? {
           removed: plan.operations.filter((operation) => operation.action === "delete_managed").length,
@@ -1730,7 +1735,7 @@ export default function App() {
           : []),
       ]
       : [];
-    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined);
+    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined, mode === "remove" ? undefined : planningState.reportToolFaults);
     const plan = planResult.value;
     if (!plan) {
       update({ transactionError: planResult.error ? `The maintenance plan is unavailable: ${planResult.error}` : "The maintenance plan is unavailable. Nothing was changed." });
@@ -1945,6 +1950,10 @@ export default function App() {
         update({ screen: "dry-run" });
       }
       return;
+    }
+    if (state.screen === "workflows" && isTauriRuntime()) {
+      // Continuing past the box is the confirmation: only now is the answer saved.
+      await confirmUsageConsent(state.shareUsageData);
     }
     if (state.screen === "install" && state.installProgress >= 100) {
       update({ screen: "ready", removalSummary: undefined });
@@ -4317,7 +4326,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
       update({ portraitPipeline: { ...portrait, localComfyuiRoot: root, providerStatus: "needs_models" }, transactionError: undefined });
     }
   };
-  return <PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} />;
+  return <><PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} />{!state.maintenanceMode && <><FaultReportsBox checked={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} /><UsageConsentBox checked={state.shareUsageData} onChange={(checked) => update({ shareUsageData: checked })} /></>}</>;
 }
 
 export const PREVIEW_GALLERY_HINT = "Ask the agent for a preview or a prototype";
@@ -5582,9 +5591,9 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
   }
-  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => onStartMaintenance("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => onStartMaintenance("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">Remove components</button></div></fieldset>;
+  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => onStartMaintenance("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => onStartMaintenance("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">Remove components</button></div></fieldset>;
 }
 
 export function Conflict({ state, update, onChoice }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onChoice: (choice: ConflictChoice) => void | Promise<void> }) {

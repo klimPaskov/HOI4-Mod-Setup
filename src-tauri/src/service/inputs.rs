@@ -793,6 +793,66 @@ pub(crate) fn imagegen_project_config_artifact(
     )
 }
 
+/// The project's `.hoi4-agent/settings.json` as it is now, read without
+/// following a link. `None` when the file does not exist.
+pub(crate) fn read_project_agent_settings(root: &Path) -> Result<Option<String>, AppError> {
+    use hoi4_setup_core::agent_settings::PROJECT_SETTINGS_PATH;
+    let path = safe_join(root, PROJECT_SETTINGS_PATH)?;
+    match std::fs::symlink_metadata(&path) {
+        Ok(metadata) => {
+            if crate::security::is_link_metadata(&metadata) || !metadata.is_file() {
+                return Err(AppError::PathSecurity(format!(
+                    "{PROJECT_SETTINGS_PATH} is not a regular file"
+                )));
+            }
+            let bytes = crate::flatten::read_regular_file_no_follow_under_root(
+                root,
+                PROJECT_SETTINGS_PATH,
+            )?;
+            Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(AppError::Transaction(format!(
+            "could not inspect {PROJECT_SETTINGS_PATH}: {error}"
+        ))),
+    }
+}
+
+/// The user's "Report tool faults" choice in the box. Ticked by default.
+pub(crate) fn report_tool_faults_from_state(state: &Value) -> bool {
+    state
+        .get("reportToolFaults")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// The project's `.hoi4-agent/settings.json` with
+/// `report_tool_faults_automatically` merged in and every other key kept
+/// (D-395). `None` when the file already holds that value, or when it is not
+/// a JSON object, which Setup leaves alone. The kit's own
+/// `.hoi4-agent/fault-reports.jsonl` is never read or written.
+pub(crate) fn agent_settings_artifact(
+    root: &Path,
+    report_tool_faults: bool,
+) -> Result<Option<GeneratedArtifact>, AppError> {
+    use hoi4_setup_core::agent_settings::{
+        project_settings_content, PROJECT_SETTINGS_COMPONENT_ID, PROJECT_SETTINGS_PATH,
+    };
+    let existing = read_project_agent_settings(root)?;
+    Ok(
+        project_settings_content(existing.as_deref(), report_tool_faults).map(|content| {
+            GeneratedArtifact {
+                component_id: PROJECT_SETTINGS_COMPONENT_ID.into(),
+                destination: PROJECT_SETTINGS_PATH.into(),
+                expected_sha256: sha256_bytes(content.as_bytes()),
+                content,
+                external: false,
+                bytes: None,
+            }
+        }),
+    )
+}
+
 pub(crate) fn image_client_config_path(environment: &str) -> Option<&'static str> {
     coding_environment::image_and_live_config_path(environment)
 }
@@ -1218,6 +1278,54 @@ pub(crate) fn image_generation_credential_field_supported(provider: &str, field:
         "microsoft_foundry" => matches!(field, "resource_url" | "api_key"),
         "aws_bedrock" => matches!(field, "access_key" | "secret_key"),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod agent_settings_tests {
+    use super::*;
+
+    #[test]
+    fn the_fault_report_choice_is_merged_into_the_project_settings() {
+        let root = tempfile::tempdir().unwrap();
+        // A new project gets the file with the ticked default.
+        let artifact = agent_settings_artifact(root.path(), true).unwrap().unwrap();
+        assert_eq!(artifact.destination, ".hoi4-agent/settings.json");
+        assert_eq!(artifact.component_id, "project.agent_settings");
+        assert_eq!(
+            serde_json::from_str::<Value>(&artifact.content).unwrap(),
+            serde_json::json!({ "report_tool_faults_automatically": true })
+        );
+        assert_eq!(
+            artifact.expected_sha256,
+            sha256_bytes(artifact.content.as_bytes())
+        );
+        // Other keys are kept, and the kit's own log is never touched.
+        std::fs::create_dir_all(root.path().join(".hoi4-agent")).unwrap();
+        std::fs::write(
+            root.path().join(".hoi4-agent/settings.json"),
+            "{\"preview_port\": 8123, \"report_tool_faults_automatically\": true}",
+        )
+        .unwrap();
+        std::fs::write(root.path().join(".hoi4-agent/fault-reports.jsonl"), "{}\n").unwrap();
+        let artifact = agent_settings_artifact(root.path(), false)
+            .unwrap()
+            .unwrap();
+        let value: Value = serde_json::from_str(&artifact.content).unwrap();
+        assert_eq!(value["preview_port"], 8123);
+        assert_eq!(value["report_tool_faults_automatically"], false);
+        assert_eq!(
+            std::fs::read_to_string(root.path().join(".hoi4-agent/fault-reports.jsonl")).unwrap(),
+            "{}\n"
+        );
+        // The same value needs no change.
+        assert!(agent_settings_artifact(root.path(), true)
+            .unwrap()
+            .is_none());
+        assert!(report_tool_faults_from_state(&serde_json::json!({})));
+        assert!(!report_tool_faults_from_state(
+            &serde_json::json!({ "reportToolFaults": false })
+        ));
     }
 }
 

@@ -48,6 +48,7 @@ pub mod service;
 pub mod source;
 pub mod transaction;
 pub mod tripo_check;
+pub mod usage_data;
 
 pub use models::*;
 
@@ -62,5 +63,7 @@ pub fn run_desktop() {
 mod account_session;
 #[cfg(feature = "desktop")]
 mod commands;
+#[cfg(feature = "desktop")]
+mod usage_commands;
 
 pub use hoi4_setup_core::live_testing;

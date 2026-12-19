@@ -47,6 +47,7 @@ import MaintenancePanel from "./parts/MaintenancePanel";
 import type { MaintenanceChoice } from "./parts/MaintenancePanel";
 import DoneStep from "./steps/DoneStep";
 import IntegrationsStep from "./steps/IntegrationsStep";
+import { AGENT_SETTINGS_PATH, FaultReportsChoice, UsageNote } from "./parts/ProjectChoices";
 import ReviewStep, { splitConflicts } from "./steps/ReviewStep";
 import type { Analysis, AnalysisRequest, ApprovedEvidence, AssistantProvenance, Comparison, Decision, ExportEntry, ExportRequest, ImageChoice, LiveTestingChoice, Platform, PortraitChoice, ReadinessCheck, ScanSummary, SourcePreview } from "./protocol";
 import { seededOptionalIds } from "./platform-defaults";
@@ -238,6 +239,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [basesReady, setBasesReady] = useState(false);
   const [readiness, setReadiness] = useState<ReadinessCheck[]>([]);
   const [layout, setLayout] = useState<"overlay" | "full_copy">("overlay");
+  // "Report tool faults": ticked by default. Maintenance sends it only once the user changed it.
+  const [reportToolFaults, setReportToolFaults] = useState(true);
+  const [reportToolFaultsChanged, setReportToolFaultsChanged] = useState(false);
   const [network, setNetwork] = useState<NetworkRecord[]>(networkLog);
   const [dragging, setDragging] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -870,7 +874,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setBusy({ label: "Comparing", done: 0, total: 0 });
     const maintaining = plan.mode !== "setup";
     const request: ExportRequest = maintaining
-      ? { maintenance: plan.mode as "update" | "repair" | "change", layout, installedAt: new Date().toISOString() }
+      ? { maintenance: plan.mode as "update" | "repair" | "change", layout, installedAt: new Date().toISOString(), ...(reportToolFaultsChanged ? { reportToolFaults } : {}) }
       : {
         identity: {
           displayName: identity.displayName.trim(),
@@ -897,10 +901,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         ...(byHand ? { filledByHand: true } : {}),
         contextDocuments: documents.filter((entry) => entry.keepCopy).map((entry) => ({ name: entry.document.name, data: entry.data })),
         contextImages: images.filter((image) => image.keep && image.reference).map((image) => ({ name: image.name, data: image.reference as string })),
+        reportToolFaults,
       };
     const result = await client().call("export", { existing: kind === "existing", request });
     setEntries(result);
-    setDecisions(Object.fromEntries(result.filter((entry) => entry.action === "conflict").map((entry) => [entry.path, "keep" as Decision])));
+    // The agent settings file is a merge that keeps every key the folder's file has, so it replaces by default.
+    setDecisions(Object.fromEntries(result.filter((entry) => entry.action === "conflict").map((entry) => [entry.path, (entry.path === AGENT_SETTINGS_PATH ? "replace" : "keep") as Decision])));
     setComparison(null);
     setMerged({});
     setMergeErrors({});
@@ -1344,6 +1350,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {step === "integrations" && preview && (
               <Screen phase={eyebrow} title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
                 <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} />
+                <FaultReportsChoice checked={reportToolFaults} onChange={(checked) => { setReportToolFaults(checked); setReportToolFaultsChanged(true); }} />
+                <UsageNote />
               </Screen>
             )}
 
