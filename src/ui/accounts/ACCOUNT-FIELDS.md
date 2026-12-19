@@ -57,16 +57,17 @@ Each install screen pre-selects the account's value and stays changeable with no
 | Key | Label | Values | Help line | Status |
 |---|---|---|---|---|
 | `assistant` | Setup assistant | An `AiProviderId`: `free`, `claude_account`, `codex`, `gemini_account`, `grok_account`, `claude`, `gemini`, `grok`, `kimi`, `glm`, `deepseek`, `openrouter`, `local`, `custom`. The web edition offers `free`, `openrouter`, `claude`, `gemini`, `grok`, `deepseek`, `glm`, `local` | The AI that reads your mod and suggests the setup. | built (applied on Home when nothing typed would be lost) |
-| `coding_client` | Main coding client | A `CodingEnvironmentId`: `claude_code`, `codex`, `cursor`, `qoder`, `opencode` | The client your agent runs in. | planned |
-| `extra_clients` | Other coding clients | A list of the same ids, without the main one | Setup also writes their files, so you can switch later. | planned |
-| `agent_permissions` | Command permissions | `ask_each_time`, `run_without_asking` | Whether the agent asks before it runs commands in a mod. | planned, proposed value (the flow keeps a true or false switch) |
-| `components` | Components | A list of component ids from the source manifest, the ticked default | The parts ticked when you start a new mod. | planned |
-| `workflows` | Workflows | A list of `workflow.*` component ids, for example `workflow.live_testing`, `workflow.super_events` | The workflows ticked when you start a new mod. | planned |
+| `coding_client` | Main coding client | A `CodingEnvironmentId`: `claude_code`, `codex`, `cursor`, `qoder`, `opencode` | The client your agent runs in. | built, desktop and web: the Coding clients screen pre-selects it and detection leaves it (`src/setup-defaults.test.tsx`) |
+| `extra_clients` | Other coding clients | A list of the same ids. The main client is dropped from it | Setup also writes their files, so you can switch later. | built, desktop and web (`src/setup-defaults.test.tsx`) |
+| `agent_permissions` | Command permissions | `ask_each_time`, `run_without_asking` (the flow keeps a true or false switch per mod: true is `run_without_asking`) | Whether the agent asks before it runs commands in a mod. | built on desktop only, the web edition has no such switch. Applied once, when the last screen of a new mod reads its setting, and shown under Agent settings |
+| `components` | Components | A list of optional component ids the Components screen offers, today `docs.source` | The parts ticked when you start a new mod. | built, desktop and web. Applied when the source manifest is loaded, for the ids it offers on this computer |
+| `workflows` | Workflows | A list of `workflow.*` ids: `workflow.3d`, `workflow.live_tools`, `workflow.super_events`. The web edition offers only the ones it can build (`workflow.super_events`) | The workflows ticked when you start a new mod. | built, desktop and web, applied with `components` |
 | `git_mode` | Git | `initialize`, `preserve`, `skip` (the flow's own ids. `preserve` keeps an existing repository and its remote) | How Setup prepares Git in a new mod. | built on desktop: the flow on another device pre-selects `initialize` or `skip` for a new mod (`src/setup-defaults.test.tsx`) |
-| `imagegen_route` | Image generation | `chatgpt`, `runpod`, `own_comfyui` | Where hoi4-imagegen makes pictures. | planned, `own_comfyui` to confirm against the flow's id |
-| `portraits_route` | Portraits | `disabled`, `local`, `runpod` (the flow's `PortraitProviderId`) | Off, ComfyUI on this computer, or RunPod. | planned |
+| `imagegen_route` | Image generation | A hoi4-imagegen backend id from the setup package: `chatgpt_login`, `openai`, `gemini`, `fal`, `comfyui`. A backend the loaded package does not list is ignored | Where hoi4-imagegen makes pictures. | built, desktop and web (earlier proposal `chatgpt`, `runpod`, `own_comfyui` did not match the package) |
+| `portraits_route` | Portraits | `disabled`, `local`, `runpod` (the flow's `PortraitProviderId`) | Off, ComfyUI on this computer, or RunPod. | built, desktop and web |
 | `models_3d_route` | 3D models | `mcp`, `website` (the flow's `TripoRoute`), `meshy` | Tripo's MCP server, the Tripo website, or Meshy. | built on desktop for `mcp` and `website` (`src/setup-defaults.test.tsx`), `meshy` is a proposed value |
-| `mod_folder` | Mod folder | `auto`, `ask` | Use the suggested folder, or ask each time. | planned, proposed value |
+
+Dropped: `mod_folder` (`auto` or `ask`). Setup always suggests a folder and offers Change location, and has no ask-first behaviour, so the key would change nothing. It returns only together with such a flow.
 
 Legacy key: `aiProvider` is read once as `assistant` and never written (`src/accounts/preferences.ts`).
 

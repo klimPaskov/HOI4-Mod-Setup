@@ -7,6 +7,11 @@ import { BROWSER_PROVIDERS, FREE_PROVIDER } from "./assistant";
 import { createCoreClient } from "./core-client";
 import type { CoreClient } from "./core-client";
 import type { CoreOperations, ExistingSetup, Operation, SourcePreview, WorkerMessage } from "./protocol";
+import { AccountController, MemorySessionStore } from "../accounts/session";
+import { ServerConfig } from "../accounts/config";
+import { MemorySyncStore, SyncEngine } from "../accounts/sync";
+import { server as accountServer, json as accountJson } from "../accounts/sync-fixture";
+import { AccountsProvider } from "../ui/accounts";
 
 const COMMIT = "0b124ad9d3121fda5eb3cc5ff365f74a28db0f8f";
 
@@ -1181,5 +1186,83 @@ describe("web edition wording", () => {
     expect(componentName("image_generation.guidance")).toBe("Image generation guide");
     expect(componentName("core.skills", { "core.skills": "HOI4 workflow skills" })).toBe("HOI4 workflow skills");
     expect(componentName("runtime.new_client.config")).toBe("Runtime new client config");
+  });
+});
+
+describe("web edition: Setup defaults from the account", () => {
+  // Device A sets the keys on the account server, then this page (device B) signs in and syncs them.
+  async function deviceB(changes: Record<string, unknown>) {
+    const account = accountServer();
+    const a = account.device();
+    await a.init(); await a.sync();
+    expect(await a.changePreferences(changes)).toBe("saved");
+    const store = new MemorySessionStore();
+    await store.saveToken("tok");
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => url.endsWith("/auth/me")
+      ? accountJson(200, { account: { id: "a", email: "me@example.test", email_verified: true } })
+      : account.fetchImpl(url, init ?? {}));
+    const controller = new AccountController({ store, config: new ServerConfig("https://accounts.example.test"), fetchImpl: fetchImpl as never });
+    const sync = new SyncEngine({ client: controller.client, store: new MemorySyncStore(), isSignedIn: () => controller.state.status === "signed-in" });
+    await controller.start();
+    await sync.init();
+    await sync.sync();
+    return { controller, sync };
+  }
+  const withoutRecommendation = {
+    assistantReply: () => ({ analysis: { analysis_id: "f2a1c1de-0000-4000-8000-000000000000", project_summary: "A mod.", proposals: [
+      { key: "display_name", value: "Iron Dawn", confidence: 0.9, reason: "", evidence_refs: [] },
+      { key: "project_id", value: "suggested_id", confidence: 0.9, reason: "", evidence_refs: [] },
+      { key: "primary_namespace", value: "suggested_ns", confidence: 0.9, reason: "", evidence_refs: [] },
+    ], component_recommendations: [], warnings: [] } }),
+  } as Partial<Answers>;
+
+  it("pre-selects the coding clients, the workflows, the picture service and the portrait route, each with its one line, and stays changeable", async () => {
+    stubGitHub();
+    const { controller, sync } = await deviceB({ coding_client: "codex", extra_clients: ["claude_code"], workflows: ["workflow.super_events"], imagegen_route: "openai", portraits_route: "runpod" });
+    const { client, calls } = fakeCore({ preview: () => integrationsPreview, ...withoutRecommendation });
+    render(<AccountsProvider controller={controller} sync={sync}><WebApp client={client} /></AccountsProvider>);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Choose what to install" });
+    expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Codex/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
+    expect(screen.getByLabelText("Main client")).toHaveValue("codex");
+    expect(screen.getAllByText(/^Default from your account settings/)).toHaveLength(2);
+    // Another choice here removes the line of what it changed.
+    fireEvent.click(screen.getByRole("checkbox", { name: /Super Events workflow/ }));
+    expect(screen.getAllByText(/^Default from your account settings/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Super Events workflow/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "OpenAI" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /RunPod/ })).toBeChecked();
+    expect(screen.getAllByText(/^Default from your account settings/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("radio", { name: /ChatGPT sign-in/ }));
+    expect(screen.queryByText(/Default from your account settings/)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
+    expect(screen.getByText(/^Default from your account settings/)).toBeInTheDocument();
+    const portraits = screen.getByRole("radiogroup", { name: "Portrait provider" });
+    fireEvent.click(within(portraits).getByRole("radio", { name: "Off" }));
+    expect(screen.queryByText(/Default from your account settings/)).toBeNull();
+    fireEvent.click(within(portraits).getByRole("radio", { name: /RunPod/ }));
+    stubDownloads();
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    await screen.findByRole("heading", { name: "Review changes" });
+    const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
+    expect(select.request).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["claude_code"], portrait: { provider: "runpod" } });
+    expect(select.request.imageGeneration?.route_settings).toEqual({ hoi4_imagegen: { backend: "openai" } });
+  });
+
+  it("signed out, the same flow starts from its own defaults and shows no line", async () => {
+    stubGitHub();
+    const { client } = fakeCore({ preview: () => integrationsPreview, ...withoutRecommendation });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Choose what to install" });
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).not.toBeChecked();
+    expect(screen.queryByText(/Default from your account settings/)).toBeNull();
   });
 });

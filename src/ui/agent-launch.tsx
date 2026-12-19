@@ -44,6 +44,8 @@ export interface AgentLaunchProps {
   /** Command permissions for this mod; the switch shows only with a handler. */
   permissions: boolean;
   onPermissionsChange?: (enabled: boolean) => void;
+  /** A line under the switch, such as where its starting value came from. */
+  permissionsNote?: ReactNode;
   /** What the mod has turned on, listed under the settings. */
   features?: string[];
   /** Copy text to the clipboard; defaults to the browser clipboard. */
@@ -90,7 +92,7 @@ export function ManualCommand({ manual, clientLabel, copyText = browserCopy }: {
 }
 
 export function AgentLaunch(props: AgentLaunchProps) {
-  const { clientLabel, onOpen, pending, opened, disabledReason, statusMessage, manual, followUp, found, getIt, onCheckAgain, checking, permissions, onPermissionsChange, features, copyText } = props;
+  const { clientLabel, onOpen, pending, opened, disabledReason, statusMessage, manual, followUp, found, getIt, onCheckAgain, checking, permissions, onPermissionsChange, permissionsNote, features, copyText } = props;
   const description = props.description ?? `Opens your mod in ${clientLabel} and starts the agent.`;
   return <section className="panel agent-launch" aria-label="Start the agent">
     <div className="agent-launch-main">
@@ -117,6 +119,7 @@ export function AgentLaunch(props: AgentLaunchProps) {
         <div className="agent-launch-settings-body">
           <label className="toggle-inline"><input type="checkbox" checked={permissions} onChange={(event) => onPermissionsChange(event.target.checked)} /> Command permissions</label>
           <small className="muted">{permissions ? "On: the agent works without stopping for each command. This mod only." : "Off: the agent stops and asks before it runs commands. This mod only."}</small>
+          {permissionsNote}
         </div>
       </details>}
     </div>

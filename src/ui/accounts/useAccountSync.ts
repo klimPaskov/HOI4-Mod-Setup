@@ -62,7 +62,12 @@ export function useAccountSync({ draft, preferences, removedProjectId, onRemote,
       remotePreferences.current?.(stored);
     };
     accountId.current = signedInId();
-    if (accountId.current) { offerPreferences(); void sync.sync(); }
+    if (accountId.current) {
+      offerPreferences();
+      // A page that opens after the account synced still gets the copy it holds, without waiting for the next change.
+      if (sync.preferencesSettled()) remote.current?.(sync.projects(), sync.preferences());
+      void sync.sync();
+    }
     const offController = controller.subscribe(() => {
       const next = signedInId();
       // Another account's data never mixes with this one.
@@ -94,7 +99,8 @@ export function useAccountSync({ draft, preferences, removedProjectId, onRemote,
     // A value taken from the account is not a change of the person's.
     if (!sameContent(preferences, services.sync.preferences()) || services.sync.preferencesConflict()) touched.current = true;
     if (services.controller.state.status !== "signed-in") return;
-    void services.sync.setPreferences(preferences);
+    // The host owns only its own keys: every other Setup default on the account stays as this device holds it.
+    void services.sync.setPreferences({ ...services.sync.preferences(), ...preferences });
   }, [services, preferencesKey]);
 
   useEffect(() => {

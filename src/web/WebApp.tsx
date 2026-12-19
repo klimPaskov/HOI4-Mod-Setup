@@ -22,6 +22,9 @@ import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
 import { AccountEntry, useAccountSync, useMaybeAccountServices } from "../ui/accounts";
 import { assistantPreferences, assistantToApply } from "../accounts/preferences";
+import { CODING_CLIENT_CHOICES, COMPONENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, tickedWithAccountList } from "../accounts/flowDefaults";
+import { readChoice, readList } from "../accounts/setupDefaults";
+import { AccountDefaultsProvider, FromAccount } from "../ui/accounts/FromAccount";
 import { takeMailLink } from "./mail-links";
 import type { ProjectDraft } from "../accounts/client";
 import type { BannerAction } from "../ui/Banner";
@@ -138,6 +141,16 @@ function readDataUrl(file: File): Promise<string> {
   });
 }
 
+/** The Setup defaults this page's flow reads (src/accounts/flowDefaults.ts). Parts that only the desktop app can build are left out. */
+const WEB_SETUP_DEFAULTS = [
+  { key: "coding_client" as const, options: CODING_CLIENT_CHOICES },
+  { key: "extra_clients" as const, options: CODING_CLIENT_CHOICES, multiple: true },
+  { key: "components" as const, options: COMPONENT_CHOICES, multiple: true },
+  { key: "workflows" as const, options: WORKFLOW_CHOICES.filter((choice) => !DESKTOP_ONLY_IDS.has(choice.id)), multiple: true },
+  { key: "imagegen_route" as const, options: IMAGEGEN_BACKEND_CHOICES },
+  { key: "portraits_route" as const, options: PORTRAIT_CHOICES },
+];
+
 export default function WebApp({ client: providedClient }: { client?: CoreClient }) {
   const clientRef = useRef<CoreClient | null>(providedClient ?? null);
   const client = useCallback((): CoreClient => {
@@ -188,7 +201,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const accountDraft: ProjectDraft | null = PROJECT_ID.test(identity.projectId) && folder
     ? { id: identity.projectId, name: identity.displayName.trim() || identity.projectId, mod_folder: folder.name, git_remote: null, config: {}, preferences: {} }
     : null;
+  // The account's Setup defaults, and which of them this mod took. They apply once per new mod, and every screen stays changeable.
+  const [accountPrefs, setAccountPrefs] = useState<Record<string, unknown>>({});
+  const [accountKeys, setAccountKeys] = useState<string[]>([]);
+  const noteApplied = (keys: string[]) => setAccountKeys((current) => Array.from(new Set([...current, ...keys])));
   const accountSync = useAccountSync({
+    onRemote: (_projects, preferences) => setAccountPrefs((current) => JSON.stringify(current) === JSON.stringify(preferences) ? current : preferences),
     draft: accountDraft,
     preferences: assistantPreferences(assistantId),
     // The account's assistant applies when this page offers it and the switch loses nothing typed or found.
@@ -461,6 +479,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setAdditional(new Set());
     setImageChoice(null);
     setPortrait(NO_PORTRAITS);
+    setAccountKeys([]);
     setEntries(null);
     setDecisions({});
     setComparison(null);
@@ -789,7 +808,20 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       seededAnalysis.current = seedKey;
       const recommendedIds = new Set((analysis?.component_recommendations ?? []).filter((item) => item.recommendation !== "not_recommended").map((item) => item.component_id));
       const currentProfile = current.profiles.find((item) => item.id === profileId) ?? current.profiles.find((item) => item.default) ?? current.profiles[0];
-      setOptional(seededOptionalIds(optionalComponentsFor(current, currentProfile), recommendedIds, DESKTOP_ONLY_IDS, platform));
+      const listed = optionalComponentsFor(current, currentProfile);
+      let ticked = [...seededOptionalIds(listed, recommendedIds, DESKTOP_ONLY_IDS, platform)];
+      // A new mod starts from the account's components and workflows, for the parts this page can build.
+      if (kind === "new") {
+        const usable = listed.map((component) => component.id).filter((id) => !DESKTOP_ONLY_IDS.has(id));
+        const parts: Array<["components" | "workflows", string[]]> = [["components", usable.filter((id) => !id.startsWith("workflow."))], ["workflows", usable.filter((id) => id.startsWith("workflow."))]];
+        const used: string[] = [];
+        for (const [key, universe] of parts) {
+          const wanted = accountListFor(accountPrefs, key, universe);
+          if (wanted) { ticked = tickedWithAccountList(ticked, universe, wanted) ?? ticked; used.push(key); }
+        }
+        noteApplied(used);
+      }
+      setOptional(new Set(ticked));
     }
     setStep("components");
   });
@@ -832,6 +864,36 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const liveProviders = preview?.live_testing?.providers ?? [];
   // Until the source is read the step list assumes the Integrations step, so the
   // list does not grow by one while the user moves through it.
+  // A new mod starts from the account's coding clients, picture service and portrait route, once each.
+  useEffect(() => {
+    if (!preview || kind !== "new") return;
+    const offered = preview.coding_environments.map((environment) => environment.id);
+    const main = accountKeys.includes("coding_client") ? null : readChoice(accountPrefs, "coding_client", offered);
+    const extra = accountKeys.includes("extra_clients") ? null : readList(accountPrefs, "extra_clients", offered);
+    if (!main && !extra) return;
+    const nextPrimary = main ?? primary;
+    setPrimary(nextPrimary);
+    setAdditional(new Set((extra ?? [...additional]).filter((id) => id !== nextPrimary)));
+    noteApplied([...(main ? ["coding_client"] : []), ...(extra ? ["extra_clients"] : [])]);
+  }, [preview, kind, accountPrefs, accountKeys]);
+  useEffect(() => {
+    if (!preview || kind !== "new" || accountKeys.includes("imagegen_route")) return;
+    const row = preview.image_generation?.providers.find((provider) => provider.route_kind === "release_binary");
+    const wanted = row ? readChoice(accountPrefs, "imagegen_route", (row.backends ?? []).map((backend) => backend.id)) : null;
+    if (!row || !wanted) return;
+    const base = imageChoice ?? defaultImageChoice(preview);
+    setImageChoice({ ...base, route_settings: { ...base.route_settings, [row.id]: { ...base.route_settings[row.id], backend: wanted } } });
+    noteApplied(["imagegen_route"]);
+  }, [preview, kind, accountPrefs, accountKeys]);
+  useEffect(() => {
+    if (!preview || kind !== "new" || accountKeys.includes("portraits_route") || !portraitsAvailable) return;
+    const wanted = readChoice(accountPrefs, "portraits_route", ["disabled", "local", "runpod"]) as PortraitChoice["provider"] | null;
+    if (!wanted) return;
+    setPortrait((current) => ({ ...current, provider: wanted, portraitsKeptFromRetiredCloud: false }));
+    noteApplied(["portraits_route"]);
+  }, [preview, kind, accountPrefs, accountKeys, portraitsAvailable]);
+  const imageRow = imageProviders.find((provider) => provider.route_kind === "release_binary");
+  const imageBackend = imageRow && effectiveImage.primary_provider === imageRow.id ? effectiveImage.route_settings[imageRow.id]?.backend ?? imageRow.backends?.find((backend) => backend.default)?.id : undefined;
   const hasIntegrations = preview ? imageProviders.length > 0 || portraitsAvailable || liveProviders.some((provider) => provider.id === "hoi4_live_tools") : true;
   const integrationsProblem = portraitProblem(portrait) ?? imageChoiceProblem(effectiveImage, imageProviders);
 
@@ -1034,7 +1096,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     : step === "integrations" ? (integrationsProblem === null ? prepare : null)
     : step === "review" ? download : null;
 
+  const usableOptional = optionalComponents.map((component) => component.id).filter((id) => !DESKTOP_ONLY_IDS.has(id));
+  const optionalOffered = usableOptional.filter((id) => !id.startsWith("workflow."));
+  const workflowOffered = usableOptional.filter((id) => id.startsWith("workflow."));
   return (
+    <AccountDefaultsProvider value={{ preferences: accountPrefs, keys: accountKeys, open: () => setAccountOpenRequest((n) => n + 1) }}>
     <div className={`app-shell web-shell${embedded ? " web-embedded" : ""}`}>
       {/* On hoi4factory.app/setup/ the website's top bar replaces Setup's title bar, so the page has one header. */}
       {embedded ? <SiteBar onSignIn={() => setAccountOpenRequest((n) => n + 1)} /> : (
@@ -1058,7 +1124,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           {/* The community links stay in the rail on every step, as on the desktop. */}
           <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
-          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} />
+          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={WEB_SETUP_DEFAULTS} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
           <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
@@ -1294,6 +1360,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 <div className="two-column">
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
+                    <FromAccount settingKey="components" value={[...optional].filter((id) => optionalOffered.includes(id))} offered={optionalOffered} also={[{ settingKey: "workflows", value: [...optional].filter((id) => workflowOffered.includes(id)), offered: workflowOffered }]} />
                     {preview.profiles.map((item) => {
                       // A workflow that includes a desktop-only part cannot be built here.
                       const desktopPart = item.components.find((id) => DESKTOP_ONLY_IDS.has(id));
@@ -1316,6 +1383,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   </section>
                   <section className="panel">
                     <h2 className="panel-title">Coding clients</h2>
+                    <FromAccount settingKey="coding_client" value={primary} also={[{ settingKey: "extra_clients", value: [...additional], offered: preview.coding_environments.map((environment) => environment.id) }]} />
                     {/* One list, as on the desktop: every ticked client gets its project files, and the main client is asked only when more than one is ticked. */}
                     <div className="coding-environment-options web-client-cards" role="group" aria-label="Coding clients">
                       {preview.coding_environments.map((environment) => {
@@ -1361,6 +1429,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
 
             {step === "integrations" && preview && (
               <Screen phase={eyebrow} title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
+                <FromAccount settingKey="imagegen_route" value={imageBackend} also={[{ settingKey: "portraits_route", value: portrait.provider }]} />
                 <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} />
                 <FaultReportsChoice checked={reportToolFaults} onChange={(checked) => { setReportToolFaults(checked); setReportToolFaultsChanged(true); }} />
                 <UsageNote />
@@ -1428,6 +1497,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         </main>
       </div>
     </div>
+    </AccountDefaultsProvider>
   );
 }
 

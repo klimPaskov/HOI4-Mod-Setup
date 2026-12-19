@@ -17,7 +17,6 @@ export const SETUP_DEFAULT_KEYS = [
   "imagegen_route",
   "portraits_route",
   "models_3d_route",
-  "mod_folder",
 ] as const;
 export type SetupDefaultKey = typeof SETUP_DEFAULT_KEYS[number];
 
