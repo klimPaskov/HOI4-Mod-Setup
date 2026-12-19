@@ -187,6 +187,17 @@ export class AccountController {
     await this.forget();
   }
 
+  /**
+   * Ends every session of the account on the server, then signs out here.
+   * Returns the server's problem and stays signed in when it refused or could not be reached.
+   */
+  async signOutEverywhere(): Promise<ApiResult<null>> {
+    const result = await this.client.signOutAll();
+    // 401: the session had already ended, so everything is signed out anyway.
+    if (result.ok || result.error.kind === "unauthenticated") { await this.forget(); return { ok: true, value: null }; }
+    return result;
+  }
+
   /** The token is gone or refused: go back to signed out. */
   async forget(): Promise<void> {
     this.token = null;
@@ -206,6 +217,51 @@ export class AccountController {
     if (result.ok) this.set({ status: "signed-in", account: result.value });
     else await this.noteError(result.error);
     return result;
+  }
+
+  /** Saves the profile picture, or removes it with null, and shows the account with its new picture version. */
+  async setPicture(picture: Blob | null): Promise<ApiResult<number | null>> {
+    let result: ApiResult<number | null> = picture ? await this.client.uploadPicture(picture) : await this.client.removePicture();
+    // DELETE of a picture that is already gone (404) leaves the account without one, which is what was asked.
+    if (!picture && !result.ok && result.error.status === 404) result = { ok: true, value: null };
+    if (result.ok && this.current.status === "signed-in") {
+      // The bytes just sent are the picture at its new version, kept for display and for Undo.
+      if (picture && result.value != null) this.keepPicture(result.value, picture);
+      this.set({ status: "signed-in", account: { ...this.current.account, picture_version: result.value } });
+    }
+    else if (!result.ok) await this.noteError(result.error);
+    return result;
+  }
+
+  private pictures = new Map<string, Promise<string | null>>();
+  private pictureBlobs = new Map<string, Blob>();
+  private pictureKey(version: number) { return `${this.current.status === "signed-in" ? this.current.account.id : ""}:${version}`; }
+  private keepPicture(version: number, blob: Blob) {
+    const key = this.pictureKey(version);
+    this.pictureBlobs.set(key, blob);
+    this.pictures.set(key, Promise.resolve(typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null));
+  }
+  /**
+   * The bytes of the picture at one version, when this app has them in memory.
+   * The server keeps only the current picture, so Undo sends these bytes again
+   * instead of asking the server for an older version.
+   */
+  pictureBytes(version: number): Blob | null { return this.pictureBlobs.get(this.pictureKey(version)) ?? null; }
+  /** An object URL of the account's picture at one version, fetched once and kept with its bytes. */
+  pictureUrl(version: number): Promise<string | null> {
+    const key = this.pictureKey(version);
+    let url = this.pictures.get(key);
+    if (!url) {
+      url = this.client.getPicture(version).then((blob) => {
+        if (!blob) return null;
+        this.pictureBlobs.set(key, blob);
+        return typeof URL.createObjectURL === "function" ? URL.createObjectURL(blob) : null;
+      });
+      this.pictures.set(key, url);
+      // A failed fetch is tried again next time.
+      void url.then((value) => { if (!value) this.pictures.delete(key); });
+    }
+    return url;
   }
 
   /** Call after any request that can return 401 so an ended session shows as signed out. */

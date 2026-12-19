@@ -10,13 +10,16 @@ import { Register } from "./Register";
 import { ForgotPassword } from "./ForgotPassword";
 import { ResetPassword } from "./ResetPassword";
 import { Account } from "./Account";
+import type { AssistantOption } from "./Account";
+import type { ReactNode } from "react";
+import type { SetupDefaultField } from "../../accounts/setupDefaults";
 import { SyncStatusLine } from "./SyncStatusLine";
 import { SyncConflicts } from "./SyncConflicts";
 import { ServerAddress } from "./ServerAddress";
 import { LinkButton } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import type { Edition } from "./device";
-import { Avatar } from "./avatar";
+import { Avatar, displayNameOf } from "./avatar";
 import "./accounts.css";
 
 export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
@@ -32,10 +35,19 @@ export interface AccountAreaProps {
   localData?: () => { drafts: ProjectDraft[]; preferences?: Record<string, unknown> };
   /** The desktop app offers the server address on sign-in and register; the web edition, served by that server, never does. */
   edition?: Edition;
+  /** The setup assistants this edition offers, for the synced Setup assistant setting. */
+  assistantOptions?: AssistantOption[];
+  /** The desktop app opens its Manage area, where usage sharing and fault reports are set. */
+  onOpenManage?: () => void;
+  /** The Setup defaults this edition's install flow reads. */
+  setupDefaults?: SetupDefaultField[];
+  /** Desktop only: this computer's settings and the open mod's settings, as the host renders them. */
+  thisComputer?: ReactNode;
+  thisMod?: ReactNode;
 }
 
 /** Every account screen in one place, switched by the links inside them. Needs an AccountsProvider above it. */
-export function AccountArea({ initialView, resetToken, saveExport, localData, edition = "web" }: AccountAreaProps) {
+export function AccountArea({ initialView, resetToken, saveExport, localData, edition = "web", assistantOptions, onOpenManage, setupDefaults, thisComputer, thisMod }: AccountAreaProps) {
   const services = useAccountServices();
   const auth = useAuthState();
   const signedIn = auth.status === "signed-in";
@@ -63,7 +75,7 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
     {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} onSignInWith={goWithEmail("sign-in")} onForgotPasswordWith={goWithEmail("forgot")} />}
     {view === "forgot" && <ForgotPassword initialEmail={email} onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
     {view === "reset" && <ResetPassword initialToken={resetToken} onDone={() => setView("sign-in")} />}
-    {view === "account" && (signedIn ? <Account saveExport={saveExport} edition={edition} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
+    {view === "account" && (signedIn ? <Account saveExport={saveExport} edition={edition} assistantOptions={assistantOptions} setupDefaults={setupDefaults} thisComputer={thisComputer} thisMod={thisMod} onOpenManage={onOpenManage} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
     {view === "conflicts" && <SyncConflicts edition={edition} footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
     {/* The account server address is a setting few people change, so it folds away, and only where a person signs in or registers. */}
     {edition === "desktop" && (view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.advanced}</summary><ServerAddress /></details>}
@@ -71,8 +83,8 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
 }
 
 /**
- * The rail footer entry: "Account" when signed out, the account's email when
- * signed in, and the sync line's conflict state as a quiet mark. It opens the
+ * The rail footer entry: "Account" when signed out, the avatar and the display
+ * name when signed in, and the sync line's conflict state as a quiet mark. It opens the
  * account dialog; Escape or Close returns to the same screen.
  */
 export function AccountEntry(props: AccountAreaProps & { className?: string; startOpen?: boolean; openRequest?: number }) {
@@ -81,7 +93,7 @@ export function AccountEntry(props: AccountAreaProps & { className?: string; sta
   return <AccountEntryInner {...props} />;
 }
 
-function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean; openRequest?: number }) {
+function AccountEntryInner({ className, startOpen = false, openRequest = 0, onOpenManage, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean; openRequest?: number }) {
   const auth = useAuthState();
   const { sync } = useAccountServices();
   // startOpen: the page was opened from a link (the web edition's password reset or ?signin=1).
@@ -107,12 +119,14 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...a
     if (open) wasOpen.current = true;
     else if (wasOpen.current) { wasOpen.current = false; opener.current?.focus({ preventScroll: true }); }
   }, [open]);
-  const label = auth.status === "signed-in" && auth.account.email ? auth.account.email : "Account";
+  // Signed in, the entry names the account as every other place does: its display name, and the email address on hover.
+  const signedIn = auth.status === "signed-in" && auth.account.email ? auth.account : null;
+  const label = signedIn ? displayNameOf(signedIn) || "Account" : "Account";
   return <>
-    <button ref={opener} type="button" className={["rail-link", "account-entry", className].filter(Boolean).join(" ")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <button ref={opener} type="button" className={["rail-link", "account-entry", className].filter(Boolean).join(" ")} aria-haspopup="dialog" title={signedIn ? signedIn.email : undefined} onClick={() => setOpen(true)}>
       {/* Signed in, the rail shows the same avatar as the account page. */}
-      {auth.status === "signed-in" && auth.account.email
-        ? <Avatar account={auth.account} size="small" />
+      {signedIn
+        ? <Avatar account={signedIn} size="small" />
         : <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></svg>}
       <span>{label}</span>
     </button>
@@ -120,7 +134,7 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, ...a
       <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
         <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="account-dialog-close" aria-label="Close" onClick={() => setOpen(false)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
         {/* The first screen follows the sign-in state, so it waits until that is known (a page opened at ?signin=1 opens before it is). */}
-        {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} />}
+        {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} onOpenManage={onOpenManage ? () => { setOpen(false); onOpenManage(); } : undefined} />}
       </div>
     </div>}
   </>;

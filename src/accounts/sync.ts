@@ -17,6 +17,8 @@ export interface SyncClientLike {
   deleteProject(id: string, version: number): Promise<Result<null>>;
   getPreferences(): Promise<Result<PreferencesRecord>>;
   putPreferences(preferences: Record<string, unknown>, baseVersion: number): Promise<Result<PreferencesRecord>>;
+  /** Per-key change (PATCH /sync/preferences). A client without it falls back to the whole-object PUT. */
+  patchPreferences?(set: Record<string, unknown>, remove?: string[]): Promise<Result<PreferencesRecord>>;
 }
 type Result<T> = { ok: true; value: T } | { ok: false; error: ApiError };
 
@@ -37,6 +39,30 @@ export interface SyncSnapshot {
   preferences: { value: Record<string, unknown>; baseVersion: number; dirty: boolean };
   preferencesConflict: PreferencesConflict | null;
   lastSyncedAt: string | null;
+  /**
+   * Single-key changes made offline, replayed as one PATCH {set, remove} when
+   * the server is back. Never a whole-object PUT, which another device's or
+   * the site's PATCH would turn into a conflict. Absent in older snapshots.
+   */
+  preferencesPatch?: PreferencesPatch | null;
+}
+
+/** Keys to set and keys to remove, the body of PATCH /sync/preferences. */
+export interface PreferencesPatch { set: Record<string, unknown>; remove: string[] }
+
+/** Adds a later change on top of an earlier one: the later one wins per key. */
+export function combinePatch(earlier: PreferencesPatch | null | undefined, set: Record<string, unknown>, remove: string[]): PreferencesPatch {
+  const next: PreferencesPatch = { set: { ...(earlier?.set ?? {}) }, remove: [...(earlier?.remove ?? [])] };
+  for (const [key, value] of Object.entries(set)) { next.set[key] = value; next.remove = next.remove.filter((item) => item !== key); }
+  for (const key of remove) { delete next.set[key]; if (!next.remove.includes(key)) next.remove.push(key); }
+  return next;
+}
+
+function applyPatch(value: Record<string, unknown>, patch: PreferencesPatch | null | undefined): Record<string, unknown> {
+  if (!patch) return value;
+  const next = { ...value, ...patch.set };
+  for (const key of patch.remove) delete next[key];
+  return next;
 }
 
 export interface SyncStore {
@@ -140,7 +166,7 @@ export class SyncEngine {
   /** Changes waiting to go to the server. */
   queued(): number {
     const projects = Object.values(this.snapshot.projects).filter((state) => state.dirty).length;
-    return projects + (this.snapshot.preferences.dirty ? 1 : 0);
+    return projects + (this.snapshot.preferences.dirty || this.snapshot.preferencesPatch ? 1 : 0);
   }
   /** The projects this device holds, not counting ones deleted and waiting to be sent. */
   projects(): ProjectDraft[] {
@@ -154,7 +180,7 @@ export class SyncEngine {
   /** True when the preferences hold the account's stored value: synced once, nothing waiting to go up, no conflict. */
   preferencesSettled(): boolean {
     const prefs = this.snapshot.preferences;
-    return prefs.baseVersion > 0 && !prefs.dirty && !this.snapshot.preferencesConflict;
+    return prefs.baseVersion > 0 && !prefs.dirty && !this.snapshot.preferencesPatch && !this.snapshot.preferencesConflict;
   }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -199,6 +225,58 @@ export class SyncEngine {
     if (this.snapshot.preferencesConflict) this.snapshot.preferencesConflict.local = value;
     await this.persist();
     await this.push();
+  }
+
+  /**
+   * Changes single keys on the server (PATCH), so the desktop app, the web
+   * edition and the site never overwrite each other's keys. Offline the change
+   * is queued per key and goes out as one PATCH {set, remove} when the server
+   * is back. Answers "saved", "queued", or the server's problem.
+   */
+  async changePreferences(set: Record<string, unknown>, remove: string[] = []): Promise<"saved" | "queued" | ApiError> {
+    if (!this.deps.isSignedIn() || !this.loaded) return "queued";
+    if (!this.deps.client.patchPreferences) {
+      // A client without PATCH (an older test double) keeps the whole-object path.
+      const value = applyPatch(this.snapshot.preferences.value, { set, remove });
+      await this.setPreferences(value);
+      return this.offline ? "queued" : "saved";
+    }
+    this.snapshot.preferencesPatch = combinePatch(this.snapshot.preferencesPatch, set, remove);
+    this.snapshot.preferences = { ...this.snapshot.preferences, value: applyPatch(this.snapshot.preferences.value, { set, remove }) };
+    if (this.snapshot.preferencesConflict) this.snapshot.preferencesConflict.local = applyPatch(this.snapshot.preferencesConflict.local, { set, remove });
+    await this.persist();
+    // In the same queue as sync, so a PATCH never overtakes a pull or a push.
+    return this.enqueue(() => this.sendPatch());
+  }
+
+  /** Sends the queued single-key changes as one PATCH. */
+  private async sendPatch(): Promise<"saved" | "queued" | ApiError> {
+    const patch = this.deps.client.patchPreferences;
+    const sent = this.snapshot.preferencesPatch;
+    if (!patch || !sent) return "saved";
+    const result = await patch.call(this.deps.client, sent.set, sent.remove);
+    if (result.ok) {
+      this.offline = false;
+      // The server's merged object is the account's value now. Changes queued while it was on its way stay on top.
+      const now = this.snapshot.preferencesPatch;
+      const later = now === sent ? null : now ?? null;
+      this.snapshot.preferencesPatch = later;
+      const merged = normalizePreferences(result.value.preferences ?? {});
+      // A whole-object change still waiting keeps its own value until its PUT.
+      if (!this.snapshot.preferences.dirty) this.snapshot.preferences = { value: applyPatch(merged, later), baseVersion: result.value.version, dirty: false };
+      await this.persist();
+      return "saved";
+    }
+    if (result.error.kind === "network") {
+      this.offline = true;
+      this.notify();
+      return "queued";
+    }
+    if (result.error.kind === "unauthenticated") this.deps.onUnauthenticated?.();
+    // A refused change is dropped from the queue so it is not sent again and again.
+    if (this.snapshot.preferencesPatch === sent) this.snapshot.preferencesPatch = null;
+    await this.persist();
+    return result.error;
   }
 
   /** After signing in: upload the projects this device already has, as new records. Existing ones are never replaced. */
@@ -292,7 +370,7 @@ export class SyncEngine {
     const remote = { ...prefs.value, preferences: normalizePreferences(prefs.value.preferences ?? {}) };
     const legacy = remote.preferences !== prefs.value.preferences;
     if (!local.dirty) {
-      if (remote.version !== local.baseVersion) this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: legacy };
+      if (remote.version !== local.baseVersion) this.snapshot.preferences = { value: applyPatch(remote.preferences, this.snapshot.preferencesPatch), baseVersion: remote.version, dirty: legacy };
     } else if (remote.version !== local.baseVersion) {
       if (sameContent(local.value, remote.preferences)) {
         this.snapshot.preferences = { value: remote.preferences, baseVersion: remote.version, dirty: legacy };
@@ -344,6 +422,10 @@ export class SyncEngine {
         await this.handle(result.error);
         if (result.error.kind === "network" || result.error.kind === "unauthenticated") return false;
       }
+    }
+    if (this.snapshot.preferencesPatch && this.deps.client.patchPreferences) {
+      const sent = await this.sendPatch();
+      if (sent === "queued") return false;
     }
     this.offline = false;
     return true;
