@@ -3424,6 +3424,28 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("Optional")).toBeInTheDocument();
   });
 
+  it("names why the tools are blocked in Readiness details, so a missing Python points to Repair", () => {
+    const message = "Python is unavailable for the source-declared MCP bootstrap. Install Python from python.org, then choose Repair to finish HOI4 Agent Tools.";
+    render(<Ready state={{
+      ...readyState(),
+      selectedComponents: ["mcp.hoi4_agent_tools"],
+      readiness: {
+        openInCodex: false,
+        coreReady: false,
+        blockingCheckIds: ["mcp.hoi4"],
+        checks: [
+          { id: "mcp.hoi4", label: "HOI4 Agent Tools", status: "block", blocking: true, message },
+          { id: "git.project", label: "Git", status: "pass", blocking: false, message: "Git is reported as selected, preserved, or intentionally skipped." },
+        ],
+      },
+    } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
+
+    expect(screen.getByRole("heading", { name: /needs review/ })).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    // A passing row keeps its description out of the details.
+    expect(screen.queryByText(/intentionally skipped/)).not.toBeInTheDocument();
+  });
+
   it("keeps recovery actions out of the completed readiness screen", () => {
     const state = {
       ...readyState(),
