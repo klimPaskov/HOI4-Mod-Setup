@@ -308,7 +308,7 @@ describe("web edition", () => {
     expect(select.request.selectedComponents).not.toContain("workflow.3d");
 
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    expect(await screen.findByRole("heading", { name: "Your ZIP is ready" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ready", level: 1 })).toBeInTheDocument();
     expect(click).toHaveBeenCalled();
     const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
     expect(zip.decisions).toEqual({ "README.md": "keep" });
@@ -360,7 +360,7 @@ describe("web edition", () => {
 
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: "Ready", level: 1 });
     expect(calls.find((call) => call.op === "export")!.args).toMatchObject({ existing: true, request: { identity: { projectId: "demo_mod" } } });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "README.md": "replace" }, layout: "full_copy" });
     // An existing mod can get its launcher file.
@@ -435,7 +435,7 @@ describe("web edition", () => {
     expect(screen.getByText(/Left alone \(1\)/)).toBeInTheDocument();
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: "Ready", level: 1 });
     expect(calls.some((call) => call.op === "exportRemoval")).toBe(true);
     expect(calls.some((call) => call.op === "select")).toBe(false);
   });
@@ -475,7 +475,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Merge" }));
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: "Ready", level: 1 });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "CLAUDE.md": "merge" } });
     const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
     expect(exported.request.maintenance).toBe("update");
@@ -518,7 +518,7 @@ describe("web edition", () => {
     expect(screen.getAllByRole("radio", { name: "Keep mine" }).every((radio) => (radio as HTMLInputElement).checked)).toBe(true);
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: "Ready", level: 1 });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "descriptor.mod": "keep", "README.md": "keep", "thumbnail.png": "keep" } });
   });
 
@@ -606,7 +606,7 @@ describe("web edition", () => {
     await existingToReview({ export: () => [entry("AGENTS.md", "core.agents", "create")] });
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: "Ready", level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Prepare another mod" }));
     expect(screen.getByRole("heading", { name: "Start a mod project" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Scan result" })).toBeNull();
@@ -822,7 +822,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     expect(await screen.findByText(/AGENTS.md repeats CLAUDE.md/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    expect(await screen.findByRole("heading", { name: "Your ZIP is ready" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ready", level: 1 })).toBeInTheDocument();
 
     const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
     expect(zip.nextSteps).toContain("## Next steps");
@@ -1069,9 +1069,10 @@ describe("web edition, audit fixes", () => {
     const checks = [{ id: "client.claude_code", label: "Claude Code", state: "action" as const, detail: "Open the folder." }];
     render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={checks} platform="macos" steps={nextSteps("macos", checks)} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />);
     expect(screen.getByRole("heading", { name: "Iron Dawn is ready" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Open the mod in Claude Code" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Start Claude Code in the mod" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
-    await waitFor(() => expect(written).toEqual(["claude"]));
+    // One command enters the mod folder and starts the client, in the shell of the visitor's system.
+    await waitFor(() => expect(written).toEqual(['cd "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && claude']));
     fireEvent.click(screen.getByRole("button", { name: "Copy mod folder" }));
     await waitFor(() => expect(written[1]).toBe("~/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn"));
     fireEvent.click(screen.getByRole("button", { name: "Copy the first message" }));

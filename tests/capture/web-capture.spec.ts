@@ -52,27 +52,75 @@ async function mockServices(page: Page, assistant: "ok" | "limited"): Promise<st
   return errors;
 }
 
-async function record(page: Page, number: string, id: string, pair: string, suffix: string, errors: string[]): Promise<void> {
+async function record(page: Page, number: string, id: string, pair: string, suffix: string, errors: string[], variant = ""): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
-  const file = `web-${number}-${id}${suffix}.png`;
+  const file = `web-${number}-${id}${variant}${suffix}.png`;
   const layout = await page.evaluate(auditLayout, { scroller: SCROLLER_SELECTOR, card: CARD_SELECTOR, heading: HEADING_SELECTOR, loose: LOOSE_TEXT_SELECTOR, looseExempt: LOOSE_TEXT_EXEMPT, sizes: ALLOWED_FONT_SIZES, weights: ALLOWED_FONT_WEIGHTS, colors: EXTRA_ALLOWED_COLORS });
   await page.screenshot({ path: join(out, file) });
   const size = page.viewportSize();
-  writeFileSync(join(parts, `web-${number}${suffix}.json`), JSON.stringify({ number: `web-${number}`, id: `web-${id}${suffix}`, scenario: "web", pair, file, skipped: null, edition: "web", width: size?.width, height: size?.height, title: await page.locator("h1, h2").first().innerText(), pageErrors: errors, layout }));
+  writeFileSync(join(parts, `web-${number}${variant}${suffix}.json`), JSON.stringify({ number: `web-${number}${variant}`, id: `web-${id}${variant}${suffix}`, scenario: "web", pair, file, skipped: null, edition: "web", width: size?.width, height: size?.height, title: await page.locator("h1, h2").first().innerText(), pageErrors: errors, layout }));
 }
 
 /** The completion screen's green hero alone at 2x, the web pair of the desktop centrepiece scenes. */
-async function recordHero(page: Page, suffix: string): Promise<void> {
+async function recordHero(page: Page, suffix: string, variant = ""): Promise<void> {
   const hero = page.locator(".completion-hero").first();
+  // The phone's sticky footer is page chrome, not part of the box: the box is shot without it.
+  await page.evaluate(() => document.querySelectorAll<HTMLElement>(".web-bottom").forEach((element) => { element.style.visibility = "hidden"; }));
   await expect(hero).toBeVisible();
   const size = page.viewportSize()!;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 2, mobile: false });
   await page.evaluate(() => document.fonts.ready);
-  const file = `web-08b-done-hero${suffix}.png`;
+  const file = `web-08b-done-hero${variant}${suffix}.png`;
   await hero.screenshot({ path: join(out, file) });
   await cdp.send("Emulation.clearDeviceMetricsOverride");
-  writeFileSync(join(parts, `web-08b${suffix}.json`), JSON.stringify({ number: "web-08b", id: `web-done-hero${suffix}`, scenario: "web", pair: "centrepiece-open-in-normal", file, skipped: null, edition: "web", group: "Centrepiece", scale: 2, element: true, width: size.width, height: size.height, title: await hero.locator("h2").first().innerText(), pageErrors: [], layout: [] }));
+  await page.evaluate(() => document.querySelectorAll<HTMLElement>(".web-bottom").forEach((element) => { element.style.visibility = ""; }));
+  writeFileSync(join(parts, `web-08b${variant}${suffix}.json`), JSON.stringify({ number: `web-08b${variant}`, id: `web-done-hero${variant}${suffix}`, scenario: "web", pair: "centrepiece-open-in-normal", file, skipped: null, edition: "web", group: "Centrepiece", scale: 2, element: true, width: size.width, height: size.height, title: await hero.locator("h2").first().innerText(), pageErrors: [], layout: [] }));
+}
+
+/** The setup steps from the start to the last screen, with nothing recorded on the way. */
+async function toDone(page: Page): Promise<void> {
+  await page.goto("./");
+  await page.getByRole("button", { name: /Create new mod/ }).click();
+  await page.getByText("Use my own AI").click();
+  await page.getByLabel("AI provider").selectOption("claude");
+  await page.getByLabel("API key", { exact: true }).fill("sk-ant-capture");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Mod name").fill("Iron Dawn");
+  await page.getByLabel("What the mod is about").fill("Balkan nations rise in 1936 through events and decisions.");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Project identity" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Download and review" }).click({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible({ timeout: 180_000 });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download ZIP" }).click();
+  await download;
+  await expect(page.getByRole("heading", { name: "Ready", level: 1 })).toBeVisible();
+}
+
+/** The last screen follows the visitor's system, so it is captured as Windows and macOS see it too. */
+const SYSTEMS = [
+  { name: "windows", agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", platform: "Windows" },
+  { name: "macos", agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", platform: "macOS" },
+];
+
+for (const viewport of VIEWPORTS) {
+  for (const system of SYSTEMS) {
+    test.describe(`web edition ${viewport.width}x${viewport.height} on ${system.platform}`, () => {
+      test.use({ viewport: { width: viewport.width, height: viewport.height }, userAgent: system.agent });
+      test(`the last screen on ${system.platform}`, async ({ page }) => {
+        const errors = await mockServices(page, "ok");
+        await page.addInitScript((platform) => { Object.defineProperty(navigator, "userAgentData", { get: () => ({ platform }) }); }, system.platform);
+        await toDone(page);
+        await record(page, "08", "done", "ready", viewport.name, errors, `-${system.name}`);
+        await recordHero(page, viewport.name, `-${system.name}`);
+        expect(errors).toEqual([]);
+      });
+    });
+  }
 }
 
 for (const viewport of VIEWPORTS) {
@@ -109,7 +157,7 @@ for (const viewport of VIEWPORTS) {
       const download = page.waitForEvent("download");
       await page.getByRole("button", { name: "Download ZIP" }).click();
       await download;
-      await expect(page.getByRole("heading", { name: "Your ZIP is ready" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Ready", level: 1 })).toBeVisible();
       await record(page, "08", "done", "ready", viewport.name, errors);
       await recordHero(page, viewport.name);
       expect(errors).toEqual([]);

@@ -94,6 +94,26 @@ export const CLIENT_PROGRAM: Record<string, string> = { claude_code: "claude", c
  * which the desktop sets only when the user leaves its switch on. Null for a
  * client with no terminal program, which the user opens on the folder instead.
  */
+/**
+ * The one command that enters a new mod's folder and starts the client, in the
+ * form of the visitor's system: PowerShell on Windows (its Documents folder may
+ * be moved, so the path comes from Windows itself), a POSIX shell elsewhere.
+ */
+export function enterAndStartCommand(clientId: string, platform: Platform, projectId: string): string | null {
+  const program = CLIENT_PROGRAM[clientId];
+  if (!program || !projectId) return null;
+  if (platform === "windows") return `Set-Location "$([Environment]::GetFolderPath('MyDocuments'))\\Paradox Interactive\\Hearts of Iron IV\\mod\\${projectId}"; ${program}`;
+  const base = platform === "macos" ? "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod" : "$HOME/.local/share/Paradox Interactive/Hearts of Iron IV/mod";
+  return `cd "${base}/${projectId}" && ${program}`;
+}
+
+/** Where a person opens a command line on each system, in plain words. */
+export const TERMINAL_LINE: Record<Platform, string> = {
+  windows: "Open PowerShell (press Start, type PowerShell, press Enter), paste this and press Enter.",
+  macos: "Open Terminal (press Command and Space, type Terminal, press Enter), paste this and press Enter.",
+  linux: "Open a terminal, paste this and press Enter.",
+};
+
 export function startCommand(clientId: string): string | null {
   return CLIENT_PROGRAM[clientId] ?? null;
 }
