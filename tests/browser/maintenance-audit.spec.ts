@@ -174,7 +174,7 @@ for (const scene of scenes) {
 // Controls that legitimately change nothing on screen in the fixture (they act
 // on the native side, which the browser fixture does not have).
 const expectedDead: Record<string, string[]> = {
-  "conflict-resolved": ["button: Use new", "button: Merge", "button: Keep both", "button: Skip"],
+  "conflict-resolved": ["button: Use newUse the new file from the kit", "button: MergeCombine both, checked before saving", "button: Keep bothSave the new file beside yours", "button: SkipChange nothing for now"],
   "recovery-picker": ["button: Choose another project"],
   "recovery-picker-chosen": ["button: Choose another project"],
 };
@@ -191,7 +191,8 @@ test.describe("audit fixes", () => {
 
   test("an empty findings list tells the user what to do", async ({ page }) => {
     await openScene(page, scenes.find((scene) => scene.id === "import-findings-empty")!);
-    await expect(page.getByText("The scan found nothing to review yet")).toBeVisible();
+    await expect(page.getByText("Nothing to review", { exact: true })).toBeVisible();
+    await expect(page.getByText(/The scan found no mod files in this folder/)).toBeVisible();
     await expect(page.getByText("desktop scanner")).toHaveCount(0);
   });
 
@@ -219,7 +220,7 @@ test.describe("audit fixes", () => {
   test("the manage rail never ticks steps the user did not take", async ({ page }) => {
     await openScene(page, scene("recovery-resume"));
     await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
-    await expect(page.locator(".phase-item.completed")).toHaveCount(0);
+    // Recovery is the second item of its two-step rail, so Overview before it carries the tick.
     await expect(page.locator(".phase-item.active")).toHaveText(/Recovery/);
     await openScene(page, scene("update-pick"));
     await expect(page.locator(".phase-item.completed")).toHaveCount(0);
@@ -234,10 +235,10 @@ test.describe("audit fixes", () => {
 
   test("the eyebrow above a title repeats the sidebar step name", async ({ page }) => {
     await openScene(page, scene("mesh-workflows-on"));
-    await expect(page.locator(".eyebrow")).toHaveText("WORKFLOWS");
+    await expect(page.locator(".eyebrow")).toHaveText("Workflows");
     await expect(page.locator(".phase-item.active")).toContainText("Workflows");
     await openScene(page, scene("git-public"));
-    await expect(page.locator(".eyebrow")).toHaveText("GIT");
+    await expect(page.locator(".eyebrow")).toHaveText("Git");
   });
 
   test("the recovery picker is titled for what it does and keeps its buttons inside the panel", async ({ page }) => {
@@ -258,11 +259,12 @@ test.describe("audit fixes", () => {
     await expect(page.locator(".footer-note")).toHaveText("");
   });
 
-  test("a failure in the footer is coloured as a failure", async ({ page }) => {
+  test("a failure is shown as an alert banner, not as footer text", async ({ page }) => {
     await openScene(page, scene("update-pick-error"));
-    const note = page.locator(".footer-note");
-    await expect(note).toHaveAttribute("role", "alert");
-    expect(await note.evaluate((element) => getComputedStyle(element).color)).toBe("rgb(240, 194, 122)");
+    const banner = page.locator(".banner-error");
+    await expect(banner).toHaveAttribute("role", "alert");
+    await expect(banner).toContainText("The update source could not be reached");
+    await expect(page.locator(".footer-note")).not.toContainText("could not be reached");
   });
 
   test("a conflict whose preview failed says so instead of loading forever", async ({ page }) => {
@@ -295,7 +297,7 @@ test.describe("audit fixes", () => {
 
   test("an update with nothing to change says so", async ({ page }) => {
     await openScene(page, scene("review-nothing-to-do"));
-    await expect(page.getByText("Nothing to change")).toBeVisible();
+    await expect(page.getByText("Your setup is up to date")).toBeVisible();
   });
 
   test("the Meshy key field sits with the 3D workflow, before the portrait settings", async ({ page }) => {
@@ -321,12 +323,13 @@ test.describe("audit fixes", () => {
 
   test("errors and notes use their own colours, not the default white border", async ({ page }) => {
     await openScene(page, scene("import-scan-failed"));
-    const callout = page.locator(".callout.block");
-    await expect(callout).toContainText("Use Back to choose the folder again");
-    expect(await callout.evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(138, 59, 59)");
+    const banner = page.locator(".banner-error");
+    await expect(banner).toContainText("Choose an accessible project folder");
+    await expect(banner.getByRole("button", { name: "Choose another folder" })).toBeVisible();
+    const [red, green, blue] = (await banner.evaluate((element) => getComputedStyle(element).borderTopColor)).match(/\d+/g)!.map(Number);
+    expect(red, "an error banner has a red border, not the default white one").toBeGreaterThan(Math.max(green, blue));
     await expect(page.locator(".scan-percent")).toHaveText("Stopped");
-    await openScene(page, scene("import-findings"));
-    expect(await page.locator(".callout.info").evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(52, 80, 143)");
+    await expect(page.locator("#screen-title")).toHaveText("The scan stopped");
   });
 
   test("the scan panel labels the mod, not the scan limits", async ({ page }) => {

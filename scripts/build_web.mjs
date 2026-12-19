@@ -4,15 +4,22 @@
 //
 //   node scripts/build_web.mjs            full build
 //   node scripts/build_web.mjs --core     only the WebAssembly core
+//   node scripts/build_web.mjs --bundle   only the page, on the core already in web/public/core
+//
+// WEB_BASE sets the path the page is served at, WEB_OUT_DIR the output folder
+// (default dist-web), and WEB_EMBEDDED=1 builds the HOI4 Factory website
+// variant (WEB_BASE=/setup/), whose top bar replaces Setup's title bar.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const coreOnly = process.argv.includes("--core");
+const bundleOnly = process.argv.includes("--bundle");
+const coreDir = join(root, "web", "public", "core");
 
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit", shell: false });
@@ -28,29 +35,35 @@ function output(command, args) {
 const lock = readFileSync(join(root, "Cargo.lock"), "utf8");
 const locked = /name = "wasm-bindgen"\r?\nversion = "([^"]+)"/.exec(lock)?.[1];
 if (!locked) throw new Error("Cargo.lock does not record wasm-bindgen.");
-const installed = /wasm-bindgen (\S+)/.exec(output("wasm-bindgen", ["--version"]))?.[1];
-if (installed !== locked) {
-  console.error(`wasm-bindgen CLI ${installed ?? "is not installed"}; the lockfile needs ${locked}.`);
-  console.error(`Install it with: cargo install wasm-bindgen-cli --version ${locked} --locked`);
-  process.exit(1);
-}
+if (bundleOnly) {
+  if (!existsSync(join(coreDir, "hoi4_setup_web_bg.wasm"))) {
+    console.error("--bundle needs a built core in web/public/core. Run the full build first.");
+    process.exit(1);
+  }
+} else {
+  const installed = /wasm-bindgen (\S+)/.exec(output("wasm-bindgen", ["--version"]))?.[1];
+  if (installed !== locked) {
+    console.error(`wasm-bindgen CLI ${installed ?? "is not installed"}; the lockfile needs ${locked}.`);
+    console.error(`Install it with: cargo install wasm-bindgen-cli --version ${locked} --locked`);
+    process.exit(1);
+  }
 
-run("cargo", ["build", "--locked", "--release", "-p", "hoi4-setup-web", "--target", "wasm32-unknown-unknown"]);
-const coreDir = join(root, "web", "public", "core");
-rmSync(coreDir, { recursive: true, force: true });
-mkdirSync(coreDir, { recursive: true });
-run("wasm-bindgen", [
-  "--target", "web",
-  "--no-typescript",
-  "--out-dir", coreDir,
-  join(root, "target", "wasm32-unknown-unknown", "release", "hoi4_setup_web.wasm"),
-]);
-copyFileSync(join(root, "src-tauri", "icons", "128x128.png"), join(root, "web", "public", "icon.png"));
+  run("cargo", ["build", "--locked", "--release", "-p", "hoi4-setup-web", "--target", "wasm32-unknown-unknown"]);
+  rmSync(coreDir, { recursive: true, force: true });
+  mkdirSync(coreDir, { recursive: true });
+  run("wasm-bindgen", [
+    "--target", "web",
+    "--no-typescript",
+    "--out-dir", coreDir,
+    join(root, "target", "wasm32-unknown-unknown", "release", "hoi4_setup_web.wasm"),
+  ]);
+  copyFileSync(join(root, "src-tauri", "icons", "128x128.png"), join(root, "web", "public", "icon.png"));
+}
 
 if (!coreOnly) {
   const vite = join(root, "node_modules", "vite", "bin", "vite.js");
   run(process.execPath, [vite, "build", "--config", "vite.web.config.ts"]);
-  const dist = join(root, "dist-web");
+  const dist = resolve(root, process.env.WEB_OUT_DIR ?? "dist-web");
   addSubresourceIntegrity(dist);
   writeBuildInfo(dist);
 }

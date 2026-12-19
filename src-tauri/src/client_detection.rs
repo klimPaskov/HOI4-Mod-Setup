@@ -5,16 +5,17 @@
 //! running and signature-checking a client stays with the commands that use
 //! it (for example `claude_code::verified_executable_path`).
 
-use crate::coding_environment::{CLAUDE_CODE, CODEX, CURSOR, OPENCODE, QODER};
+use crate::coding_environment::{CLAUDE_CODE, CODEX, CURSOR, GEMINI_CLI, OPENCODE, QODER};
 use std::ffi::OsStr;
 use std::path::Path;
 
 /// Coding environment ids with the command names their installers put on
 /// `PATH`, in the order setup prefers a primary client.
-pub const CLIENT_COMMANDS: [(&str, &[&str]); 5] = [
+pub const CLIENT_COMMANDS: [(&str, &[&str]); 6] = [
     (CLAUDE_CODE, &["claude"]),
     (CODEX, &["codex"]),
     (CURSOR, &["cursor", "cursor-agent"]),
+    (GEMINI_CLI, &["gemini"]),
     (OPENCODE, &["opencode"]),
     (QODER, &["qoder", "qodercli"]),
 ];
@@ -210,6 +211,18 @@ mod tests {
         let path = path_of(&[first.path(), second.path()]);
         let found = detect_on_path(Some(&path), Some(OsStr::new(".EXE;.CMD")));
         assert_eq!(found, vec![CLAUDE_CODE, CODEX, OPENCODE]);
+    }
+
+    #[test]
+    fn gemini_cli_is_found_by_its_command() {
+        let folder = tempfile::tempdir().unwrap();
+        let suffix = if cfg!(windows) { ".cmd" } else { "" };
+        touch(folder.path(), &format!("gemini{suffix}"));
+        let path = path_of(&[folder.path()]);
+        assert_eq!(
+            detect_on_path(Some(&path), Some(OsStr::new(".EXE;.CMD"))),
+            vec![GEMINI_CLI]
+        );
     }
 
     #[test]

@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (relativePath) => readFileSync(resolve(root, relativePath), "utf8");
-const app = read("src/App.tsx");
+// The step rail moved to the shared layout pieces in 1.0, so its hooks are read from both files.
+const app = `${read("src/App.tsx")}\n${read("src/ui/layout.tsx")}`;
 const activeApp = app.replace(/\/\*[\s\S]*?\*\//g, "");
 const css = read("src/styles.css");
 const types = read("src/types.ts");
@@ -16,8 +17,8 @@ const requiredAppTokens = [
   'role="status"',
   'aria-labelledby="screen-title"',
   'aria-describedby="screen-supporting"',
-  'aria-label={maintenance ? "Maintenance phases" : "Setup phases"}',
-  'aria-current={active ? "step" : undefined}',
+  'label={manage ? "Maintenance phases" : "Setup phases"}',
+  'aria-current={isActive ? "step" : undefined}',
   'role="progressbar"',
   'aria-valuetext',
   'role="switch"',
@@ -31,7 +32,7 @@ const requiredAppTokens = [
   'openExternalUrlResult',
 ];
 
-const requiredPhaseLabels = ["Project", "Review", "Components", "Workflows", "Git", "Review and install", "Ready", "Overview", "Update", "Conflicts", "Recovery"];
+const requiredPhaseLabels = ["Project", "Scan", "Components", "Workflows", "Git", "Install", "Ready", "Overview", "Review", "Conflicts", "Recovery"];
 const requiredScreens = ["welcome", "description", "identity", "scan", "findings", "environments", "image-generation", "live-testing", "components", "workflows", "mesh", "mcp", "git", "dry-run", "install", "ready", "update", "conflict", "recovery"];
 const optionalWorkflowTitles = [
   "3D models workflow",

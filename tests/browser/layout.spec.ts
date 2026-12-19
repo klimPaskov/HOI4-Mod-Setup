@@ -46,7 +46,7 @@ for (const size of sizes) {
 
 test("a finished install offers no Back button", async ({ page }) => {
   await page.goto("/?screenshot=ready");
-  await expect(page.getByRole("button", { name: "Finish" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
 });
 

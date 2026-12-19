@@ -1,0 +1,136 @@
+// Layout pieces shared by the desktop app and the web edition: the step rail,
+// paths with Copy, the example first message, the client checkbox card and
+// the completion screen's frame. None of them calls the desktop runtime.
+
+import { Fragment, useState, type ReactNode } from "react";
+
+export interface RailItem { id: string; label: string }
+
+/**
+ * The step list beside every screen. summary sits above the list (the web
+ * shows "Step 3 of 6" there in its phone bar view). One fixed list per task; the active step
+ * is marked, earlier steps carry a tick. footer holds the links below it.
+ */
+export function StepRail({ heading, label, items, active, footer, summary }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode }) {
+  return <nav className="phase-rail" aria-label={label}>
+    <div className="rail-label">{heading}</div>
+    {summary && <div className="rail-summary">{summary}</div>}
+    <ol className="phase-list">
+      {items.map((item, index) => {
+        const isActive = index === active;
+        const completed = index < active;
+        return <li key={item.id} className={`phase-item ${isActive ? "active" : ""} ${completed ? "completed" : ""}`} aria-current={isActive ? "step" : undefined}>
+          <span className="phase-number" aria-hidden="true">{completed ? "✓" : index + 1}</span><span>{item.label}</span>{completed && <span className="visually-hidden"> (done)</span>}
+        </li>;
+      })}
+    </ol>
+    {footer && <div className="rail-footer">{footer}</div>}
+  </nav>;
+}
+
+/** A path as people write it: Windows' verbatim prefix (`\\?\` and `\\?\UNC\`) is left out. */
+export function displayPath(path: string): string {
+  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
+  if (path.startsWith("\\\\?\\")) return path.slice(4);
+  return path;
+}
+
+/** A path that wraps after its folder separators instead of in the middle of a name. */
+export function PathText({ path: raw, className }: { path: string; className?: string }) {
+  const path = displayPath(raw);
+  const parts = path.split(/(?<=[\\/])/);
+  // Text and break hints sit directly in the code element, so it reads (and is found) as one path.
+  return <code className={["path-text", className].filter(Boolean).join(" ")} title={path}>{parts.map((part, index) => <Fragment key={index}>{part}{index < parts.length - 1 && <wbr />}</Fragment>)}</code>;
+}
+
+async function browserCopy(text: string) {
+  await navigator.clipboard.writeText(text);
+}
+
+function useCopy(copyText: (text: string) => Promise<void>) {
+  const [status, setStatus] = useState("");
+  const copy = async (text: string) => {
+    try {
+      await copyText(text);
+      setStatus("Copied.");
+    } catch {
+      setStatus("Copying was blocked. Select the text and copy it.");
+    }
+  };
+  const live = <><span className="visually-hidden" aria-live="polite">{status}</span>{status && <small className="muted copy-status" aria-hidden="true">{status}</small>}</>;
+  return { copy, live };
+}
+
+/** A path with a Copy button, for folders a person opens or pastes elsewhere. */
+export function CopyablePath({ path: raw, label, copyText = browserCopy, action }: { path: string; label: string; copyText?: (text: string) => Promise<void>; action?: ReactNode }) {
+  const path = displayPath(raw);
+  const { copy, live } = useCopy(copyText);
+  return <div className="copyable-path">
+    <span className="copyable-path-label">{label}</span>
+    <div className="copyable-path-row"><PathText path={path} />{action}<button type="button" className="button secondary copy-button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(path)}>Copy</button></div>
+    {live}
+  </div>;
+}
+
+/** One example to type first; plain text, the agent reads the project instructions itself. */
+export const FIRST_MESSAGE = "Read the project instructions, then add a new national focus tree for my country.";
+
+/** The example first message with Copy. */
+export function FirstMessage({ message = FIRST_MESSAGE, copyText = browserCopy }: { message?: string; copyText?: (text: string) => Promise<void> }) {
+  const { copy, live } = useCopy(copyText);
+  return <section className="panel first-message" aria-labelledby="first-message-title">
+    <h2 id="first-message-title" className="section-label">Try this as your first message</h2>
+    <div className="copyable-path-row"><p className="first-message-text">{message}</p><button type="button" className="button secondary copy-button" aria-label="Copy the first message" onClick={() => void copy(message)}>Copy</button></div>
+    {live}
+  </section>;
+}
+
+/**
+ * One coding client as a checkbox card, the same in Setup and Manage: ticked
+ * cards are filled and outlined, the main client carries the one "Main" badge.
+ * getIt is the link to get a missing client; lockedReason explains a box that
+ * cannot be unticked.
+ */
+export function ClientCheckboxCard({ label, detail, checked, disabled, lockedReason, main, found, note, getIt, onChange }: { label: string; detail?: string; checked: boolean; disabled?: boolean; lockedReason?: string; main?: boolean; found?: boolean; note?: string; getIt?: ReactNode; onChange: (checked: boolean) => void }) {
+  return <div className={`client-card coding-environment-option ${checked ? "selected" : ""}`} title={lockedReason}>
+    <label className="client-card-main">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <span className="client-card-copy coding-environment-copy"><strong>{label}</strong>{detail && <small>{detail}</small>}{found !== undefined && <small className={found ? "coding-environment-found" : "coding-environment-missing"}>{found ? "Found on this computer" : "Not found on this computer"}</small>}{note && <small className="coding-environment-note">{note}</small>}{lockedReason && <small className="client-card-locked">{lockedReason}</small>}</span>
+      {main && <span className="status status-info">Main</span>}
+    </label>
+    {getIt && <span className="client-card-get">{getIt}</span>}
+  </div>;
+}
+
+/**
+ * The last screen's frame, in the owner's order: banner, title with the
+ * success mark, the start action (the hero), the folder, the first message,
+ * follow-ups, the tutorial, the community row and the readiness details.
+ */
+export function CompletionLayout({ banner, state, title, line, beforeStart, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; beforeStart?: ReactNode; start: ReactNode; folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode }) {
+  return <div className="stack ready-screen">
+    {banner}
+    {/* One green hero: the result, then how to start the agent, with no box of its own. */}
+    <section className={`completion-hero ready-hero ready-banner ${state}`} aria-labelledby="completion-hero-title">
+      <div className="completion-hero-head" aria-live="polite" aria-busy={state === "checking" || undefined}>
+        <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
+        <div><h2 id="completion-hero-title">{title}</h2><p>{line}</p></div>
+      </div>
+      {beforeStart && <div className="completion-hero-before">{beforeStart}</div>}
+      <div className="ready-start">{start}</div>
+    </section>
+    {folder}
+    {firstMessage}
+    {followUps}
+    {tutorial}
+    {community && <section className="completion-community" aria-labelledby="ready-community-title">
+      <h2 className="section-label" id="ready-community-title">Community</h2>
+      {community}
+    </section>}
+    <details className="panel ready-details">
+      <summary>Readiness details</summary>
+      {details}
+      {detailsActions && <div className="button-row ready-detail-actions">{detailsActions}</div>}
+    </details>
+  </div>;
+}

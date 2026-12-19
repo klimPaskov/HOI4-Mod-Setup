@@ -67,7 +67,7 @@ test("apply controls follow the actual reviewed screen for installation and main
   assert.equal(reviewedApplyLabel("Review the update", false), undefined);
   assert.equal(reviewedApplyLabel("Resolve file conflicts", true), "Apply");
   assert.equal(reviewedApplyLabel("Resolve file conflicts", false), undefined);
-  assert.equal(reviewedApplyLabel("Update and repair", true), "Apply reviewed plan");
+  assert.equal(reviewedApplyLabel("Update and repair", true), undefined);
   assert.equal(reviewedApplyLabel("Update and repair", false), undefined);
 });
 

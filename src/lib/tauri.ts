@@ -116,6 +116,7 @@ interface TauriCommandMap {
   codex_analyze: { args: { request: CodexAnalysisRequest; model: string; reasoningEffort: string }; result: CodexAnalysisResult };
   confirm_codex_analysis: { args: { record: CodexAnalysisRecord; confirmedFields: string[]; confirmedValues: unknown }; result: CodexAnalysisRecord };
   pick_project_folder: { args: Record<string, never>; result: FolderSelection };
+  account_export_save: { args: { fileName: string; json: string }; result: boolean };
   pick_launcher_folder: { args: Record<string, never>; result: FolderSelection };
   suggest_project_paths: { args: { projectId: string }; result: SuggestedProjectPaths };
   check_project_location: { args: { projectRoot: string; launcherDescriptorPath: string }; result: ProjectLocationCheck };
@@ -510,6 +511,11 @@ export async function approveScanEvidence(
 
 export async function confirmCodexAnalysis(record: CodexAnalysisRecord, confirmedFields: string[], confirmedValues: unknown): Promise<CodexAnalysisRecord | null> {
   return invokeCommand("confirm_codex_analysis", { record, confirmedFields, confirmedValues });
+}
+
+/** Saves the account data export through the system save dialog. False when cancelled, null outside the desktop app. */
+export async function saveAccountExport(fileName: string, json: string): Promise<boolean | null> {
+  return invokeCommand("account_export_save", { fileName, json });
 }
 
 export async function pickProjectFolder(): Promise<FolderSelection | null> {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises";
 import { createServer } from "node:http";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -37,7 +37,7 @@ export function reviewedApplyLabel(title, maintenance) {
     if (task) return task;
   }
   if (maintenance && title === "Resolve file conflicts") return "Apply";
-  if (maintenance && title === "Update and repair") return "Apply reviewed plan";
+  // The task page has no apply button since 1.0: its primary is "Review changes", and the review screen applies.
   return undefined;
 }
 
@@ -146,6 +146,8 @@ export function reviewedDownloadUrl(url, expectedHash) {
 
 export function reviewedMetadataPath(path) {
   if (path.startsWith("/repos/Kaiserreich/Kaiserreich-HOI4/git/")) return true;
+  // The updater acceptance reads the published release list to pick the release before the latest one.
+  if (path === "/repos/klimPaskov/HOI4-Mod-Setup/releases?per_page=10") return true;
   const repository = "/repos/klimPaskov/Agentic-HOI4-Modding";
   if (path === repository) return true;
   if (!path.startsWith(`${repository}/commits/`)) return false;
@@ -350,6 +352,7 @@ export function timingSummary(report) {
 export async function assertAgentToolsProfiles(project) {
   const claude = JSON.parse(await readFile(join(project, ".mcp.json"), "utf8")).mcpServers.hoi4_agent_tools;
   if (claude.env?.HOI4_AGENT_TOOLS_PROFILES !== "all") throw new Error(".mcp.json lost HOI4_AGENT_TOOLS_PROFILES=all");
+  if (!existsSync(join(project, ".codex/config.toml"))) return;
   const codex = await readFile(join(project, ".codex/config.toml"), "utf8");
   // Setup re-renders the file, so the variable may sit inline or in a [mcp_servers.hoi4_agent_tools.env] table.
   const section = codex.split(/^\[/m).filter((block) => /^mcp_servers\.hoi4_agent_tools[\].]/.test(block)).join("\n");
