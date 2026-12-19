@@ -168,7 +168,6 @@
 @media (max-width: 760px) {
   .web-shell .web-bottom { display: block; position: sticky; bottom: 0; z-index: 3; background: #0a1019; }
   .web-shell .web-bottom .web-status { position: static; max-height: 40vh; }
-  .web-shell .web-source-line { display: none; }
   .web-shell .footer-bar { min-height: 0; }
 }
 
@@ -203,7 +202,7 @@
   .web-shell .phase-list .phase-item.completed { background: var(--green); }
   .web-shell .phase-list .phase-item.active { background: var(--blue); }
   .web-shell .phase-list .phase-number { display: none; }
-  .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: var(--text-caption); }
+  .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: var(--text-body); }
   /* A smaller error bar: the form stays in view above it. */
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }
   .web-shell .web-status .banner { padding: 10px 12px; }
@@ -250,12 +249,54 @@
 @media (max-width: 760px) {
   .web-shell .home-hero-mark { display: none; }
 }
+/* The short name shows only on a phone. */
+.brand-short { display: none; }
 @media (max-width: 520px) {
-  .web-shell .web-badge { display: none; }
+  /* A phone header holds the mark, the short name, a labelled Help and Account. The website and the
+   * desktop app are under Help at the end of the page. The full name is still read out. */
+  .web-shell .web-badge, .web-shell .titlebar .web-header-link { display: none; }
   .web-shell .titlebar-help { padding: 6px 10px; }
-  /* Help, the website and the desktop app need the room, so the name is read out but the mark alone shows. */
   .web-shell .titlebar .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .web-shell .titlebar-help > span:not(.visually-hidden) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .web-shell .titlebar .brand-short { display: inline; font-size: var(--text-title); font-weight: 700; }
+}
+/* On a phone Account sits in the header row, not on a row of its own above the steps. */
+@media (max-width: 760px) {
+  .web-shell:not(.web-embedded) { position: relative; }
+  .web-shell:not(.web-embedded) .titlebar { height: 56px; flex-basis: 56px; padding-right: 128px; }
+  .web-shell:not(.web-embedded) .rail-link.account-entry { position: absolute; top: 6px; right: 12px; height: 44px; margin: 0; z-index: 4; }
+}
+
+/* Help at the end of every screen: the guide, the source of the files and what the page sent. */
+.web-help-area { display: grid; gap: 8px; margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+.web-help-area .web-step-title { margin: 0; }
+.web-help-line { margin: 0; color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
+.web-help-area .web-network { margin: 0; }
+.web-network > summary { padding: 8px 0; }
+.web-network > p, .web-network ul { margin: 0 0 8px; padding: 0; }
+.web-network li { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 8px; }
+
+/* The done screen's hero: Download ZIP, then how to unpack, then the open command. */
+.web-hero-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
+.web-hero-download .muted { font-size: var(--text-body); }
+.web-hero-unpack .web-step-title, .web-open-client .web-step-title { margin: 0 0 8px; font-size: var(--text-title); font-weight: 700; }
+.web-first-time > summary { font-weight: 600; }
+.web-first-time .web-done { margin-top: 12px; }
+.web-done-screen .web-mail-banner, .content-scroll > .web-mail-banner { margin-bottom: 16px; }
+
+/* Commands: a short one never breaks, a long one scrolls with a shadow at the edge that has more. */
+.web-command { display: inline-block; max-width: 100%; overflow-x: auto; white-space: pre; vertical-align: bottom; }
+.web-command-block code {
+  background:
+    linear-gradient(to right, #0a111c 30%, rgba(10, 17, 28, 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, #0a111c 30%, rgba(10, 17, 28, 0)) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(140, 170, 220, .45), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(140, 170, 220, .45), transparent) right / 12px 100% no-repeat scroll,
+    #0a111c;
+}
+.web-command-block .web-copy { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; }
+@media (max-width: 760px) {
+  /* The sticky footer never covers the end of the page. */
+  .web-shell .content-scroll { padding-bottom: 140px; scroll-padding-bottom: 140px; }
 }
 /* The client cards sit in the narrower right column, one per row. */
 .web-client-cards { grid-template-columns: minmax(0, 1fr); }

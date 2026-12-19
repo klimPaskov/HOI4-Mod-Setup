@@ -1016,6 +1016,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         <header className="titlebar">
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.png`} alt="" />
           <span className="brand-name">HOI4 Agentic Setup</span>
+          <span className="brand-short" aria-hidden="true">Setup</span>
           <span className="web-badge">Web edition</span>
           <a className="external-link titlebar-help" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></a>
           <a className="web-header-link web-site-link external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (the HOI4 Factory website, opens in a new tab)</span></a>
@@ -1026,7 +1027,6 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
           summary={rail.active >= 0 ? <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p> : undefined}
           footer={<div className="web-rail-footer" ref={railRef}>
-          <NetworkPanel records={network} />
           {embedded && <a className="rail-link rail-help external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" />Help<span className="visually-hidden"> (opens in a new tab)</span></a>}
           {embedded && <DesktopOnlyNote className="rail-desktop">Setup is also a desktop app.</DesktopOnlyNote>}
           {/* The last screen has its own community row, so the rail repeats neither link there. */}
@@ -1036,6 +1036,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
+            {mailNotice && <Banner tone={mailNotice.tone} announce={mailNotice.tone === "error" ? "alert" : "status"} className="web-mail-banner" heading={mailNotice.heading} actions={[{ label: "Dismiss", onClick: () => setMailNotice(null) }]}>
+              {mailNotice.body && <p>{mailNotice.body}</p>}
+            </Banner>}
             {step === "start" && (
               <Screen hero phase="HOI4 Agentic Setup" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your files stay on this computer. Nothing is uploaded.`} headingRef={headingRef}>
                 <div className="home-grid web-home">
@@ -1338,16 +1341,20 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "done" && (
-              <Screen phase={eyebrow} title="Your ZIP is ready" headingRef={headingRef}>
+              <Screen phase={eyebrow} title="Your ZIP is ready" sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Unpack it, then start your coding client in the mod."} headingRef={headingRef}>
                 <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
               </Screen>
             )}
+            {/* Help: the guide, where the files come from and every request this page made. */}
+            <section className="web-help-area" aria-labelledby="web-help-title">
+              <h2 id="web-help-title" className="web-step-title">Help</h2>
+              <p className="web-help-line"><a className="external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener">Read the guide<span className="visually-hidden"> (opens in a new tab)</span></a>{" · "}<a className="external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Get the desktop app<span className="visually-hidden"> (opens the download page)</span></a>{" · "}<a className="external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (opens in a new tab)</span></a></p>
+              <p className="web-help-line web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</p>
+              <NetworkPanel records={network} />
+            </section>
           </div>
           <div className="web-bottom">
-          {(busy || error || mailNotice) && <div className="web-status">
-            {mailNotice && <Banner tone={mailNotice.tone} announce={mailNotice.tone === "error" ? "alert" : "status"} className="web-mail-banner" heading={mailNotice.heading} actions={[{ label: "Dismiss", onClick: () => setMailNotice(null) }]}>
-              {mailNotice.body && <p>{mailNotice.body}</p>}
-            </Banner>}
+          {(busy || error) && <div className="web-status">
             {busy && (
               <div className="web-progress" role="status" aria-live="polite">
                 <span>{busy.label}{busy.total > 0 ? ` (${busy.done} of ${busy.total})` : "…"}</span>
@@ -1373,7 +1380,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             <span className="footer-note">
               <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
               {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}
-              <span className="web-source-line">Source: <a className="external-link" href={`https://github.com/${SOURCE_OWNER}/${SOURCE_NAME}`} target="_blank" rel="noreferrer noopener">{SOURCE_OWNER}/{SOURCE_NAME}</a>{source ? <> at <span className="mono">{source.revision.slice(0, 12)}</span></> : null}</span></span>
+              </span>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
               {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
@@ -1527,8 +1534,8 @@ function CopyDetails({ error, step, revision, network }: { error: string; step: 
 function NetworkPanel({ records }: { records: NetworkRecord[] }) {
   return (
     <details className="web-network">
-      <summary className="details">Network requests ({records.length})</summary>
-      <p className="muted">Every request this page made. Your mod files are never sent.</p>
+      <summary className="details">What this page sent ({records.length})</summary>
+      <p className="muted">Every request this page made, with where it went. Your mod files are never sent.</p>
       <ul>
         {records.slice(-200).map((record, index) => {
           const url = new URL(record.url);
