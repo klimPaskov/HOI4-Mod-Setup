@@ -13,6 +13,7 @@
  * and every web panel (folder, scan, context, source, community) across. */
 .web-home > :not(.tutorial-card):not(.home-assistant) { grid-column: 1 / -1; min-width: 0; }
 .web-home > .tutorial-card:not(:has(+ .home-assistant)) { grid-column: 1 / -1; max-width: 560px; }
+.web-home > .home-assistant:not(.tutorial-card + .home-assistant) { grid-column: 1 / -1; }
 /* The drop target adds no box, so the shared start cards sit in the Home grid exactly as on the desktop. */
 .web-start-drop { display: contents; }
 .web-start-drop > .home-start { grid-column: 1 / -1; max-width: none; gap: var(--gutter); }

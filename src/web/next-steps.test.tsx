@@ -45,10 +45,10 @@ describe("next steps after the download", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Windows" }));
     expect(chosen).toEqual(["windows"]);
     rerender(view("windows"));
-    expect(screen.getByText(/right-click the ZIP and choose Extract All/)).toBeInTheDocument();
-    expect(screen.getByText(/Change the folder in the Extract All window so it ends in/)).toBeInTheDocument();
+    expect(screen.getByText(/and choose Extract All/)).toBeInTheDocument();
+    expect(screen.getByText(/click Browse. Open Documents/)).toBeInTheDocument();
     rerender(view("macos"));
-    expect(screen.getByText(/double-click the ZIP/)).toBeInTheDocument();
+    expect(screen.getByText(/Safari unpacked it for you/)).toBeInTheDocument();
   });
 });
 

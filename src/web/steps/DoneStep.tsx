@@ -124,14 +124,17 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
   const unpack = kind === "new" ? (
     <ol>
       {platform === "windows" ? <>
-        <li>In Downloads, right-click the ZIP and choose Extract All.</li>
-        <li>Change the folder in the Extract All window so it ends in <span className="mono">Documents\Paradox Interactive\Hearts of Iron IV\mod</span>, then click Extract.</li>
+        <li>In Downloads, right-click <span className="mono">{projectId}.zip</span> and choose Extract All.</li>
+        <li>In the window that opens, click Browse. Open Documents, then Paradox Interactive, Hearts of Iron IV and mod, and click Select Folder.</li>
+        <li>Click Extract.</li>
       </> : platform === "macos" ? <>
-        <li>In Downloads, double-click the ZIP. It opens into a folder.</li>
-        <li>Drag the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> from that new folder into Documents, then Paradox Interactive, Hearts of Iron IV and mod.</li>
+        <li>In Downloads, double-click <span className="mono">{projectId}.zip</span>. If Downloads already shows a <span className="mono">{projectId}</span> folder, Safari unpacked it for you, so go to the next step.</li>
+        <li>In Finder, press Command+Shift+G, paste <span className="mono">~/Documents/Paradox Interactive/Hearts of Iron IV/mod</span> and press Return. The mod folder opens in its own window.</li>
+        <li>Drag the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> from Downloads into that window.</li>
       </> : <>
-        <li>In Downloads, right-click the ZIP and choose Extract Here. It opens into a folder.</li>
-        <li>Move the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> into the mod folder: your home folder, then .local, share, Paradox Interactive, Hearts of Iron IV and mod. The .local folder is hidden, so press Ctrl+H in the file manager to see it.</li>
+        <li>In Downloads, right-click <span className="mono">{projectId}.zip</span> and choose Extract Here.</li>
+        <li>In the file manager, press Ctrl+H to show hidden folders, then open your home folder, .local, share, Paradox Interactive, Hearts of Iron IV and mod in a second window.</li>
+        <li>Move the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> from Downloads into that window.</li>
       </>}
       <li>The mod folder now holds the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span>. Keep both there.</li>
     </ol>

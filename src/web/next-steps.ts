@@ -111,7 +111,7 @@ export function enterAndStartCommand(clientId: string, platform: Platform, proje
 export const TERMINAL_LINE: Record<Platform, string> = {
   windows: "Open PowerShell (press Start, type PowerShell, press Enter), paste this and press Enter.",
   macos: "Open Terminal (press Command and Space, type Terminal, press Enter), paste this and press Enter.",
-  linux: "Open a terminal, paste this and press Enter.",
+  linux: "Open a terminal (press Ctrl+Alt+T), paste this and press Enter.",
 };
 
 export function startCommand(clientId: string): string | null {
