@@ -11,11 +11,9 @@
 /* The start cards and the paired Home cards, as on the desktop Home. */
 /* The desktop Home grid: start cards across, the video beside the paired cards,
  * and every web panel (folder, scan, context, source, community) across. */
-.web-home > :not(.tutorial-card):not(.home-pair) { grid-column: 1 / -1; min-width: 0; }
-.web-home > .tutorial-card:not(:has(+ .home-pair)) { grid-column: 1 / -1; max-width: 560px; }
+.web-home > :not(.tutorial-card):not(.home-assistant) { grid-column: 1 / -1; min-width: 0; }
+.web-home > .tutorial-card:not(:has(+ .home-assistant)) { grid-column: 1 / -1; max-width: 560px; }
 .web-start-drop .home-start { margin: 0; max-width: none; }
-.web-home-pair { align-items: start; grid-template-rows: auto auto; }
-.web-home-pair > .home-card:only-child { grid-row: 1 / -1; }
 .web-assistant details { border-top: 0; }
 .web-assistant .home-card-more > summary { padding: 0; }
 .web-assistant .home-card-more > p { padding: 0; }
@@ -25,7 +23,7 @@
 .web-provider-choice > summary::-webkit-details-marker { display: none; }
 .web-provider-choice[open] > .web-provider-panel { display: grid; gap: 12px; margin-top: var(--space-3); }
 .web-provider-panel .form-grid { margin: 0; }
-@media (max-width: 900px) { .web-home-pair { grid-template-columns: minmax(0, 1fr); } }
+
 .web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
 .web-fixed-model .field-label { display: block; margin-bottom: 8px; }
 .web-manual-copy { flex-basis: 100%; }
@@ -229,8 +227,8 @@
 
 /* The completion screen: open the mod in the client, then the community, then
  * the readiness checks folded away, as on the desktop. */
-.web-open-client { display: grid; gap: 10px; border-color: #34508f; }
-.web-open-client > .panel-title { margin-bottom: 0; }
+.web-open-client { display: grid; gap: 8px; }
+.web-open-client > .section-label { margin: 0; }
 .web-open-client p { margin: 0; }
 .web-open-client .web-command-block { margin: 0; }
 .web-client-notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted-strong); font-size: 14px; line-height: 1.5; }
@@ -258,7 +256,7 @@
 .web-client-cards { grid-template-columns: minmax(0, 1fr); }
 .web-shell .coding-main-client.web-field { margin-top: 0; }
 
-/* An open assistant makes the pair tall, so the video keeps its own height. */
+/* An open assistant grows tall, so the video keeps its own height. */
 .web-home > .tutorial-card { align-self: start; }
 
 /* A long command or path scrolls inside its own block and never widens a screen. */

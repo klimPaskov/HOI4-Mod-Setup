@@ -1058,7 +1058,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 )}
                 <TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />
                 {usesAssistant && (
-                  <div className="home-pair web-home-pair">
+                  <>
                   <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
                     <details className="home-card-more"><summary>How this works</summary><p>{assistantProvider.free
                       ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit. It is not the AI you build the mod with."
@@ -1120,7 +1120,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     </details>
                   </HomeCard>
                   {kind !== "existing" && <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
-                  </div>
+                  </>
                 )}
                 {kind === "existing" && usesAssistant && scan && (
                   <ContextPanel documents={documents} images={images} refused={refused} onAddDocuments={addDocuments} onAddImages={addImages}

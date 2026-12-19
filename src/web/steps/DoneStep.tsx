@@ -164,8 +164,8 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
           {firstGroups.map((group) => groupSection(group, true))}
         </section>
         {clientGroup && (
-          <section className="panel form-panel web-open-client" aria-labelledby="open-client-title">
-            <h2 id="open-client-title" className="panel-title">{`Open the mod in ${clientLabel}`}</h2>
+          <section className="web-open-client" aria-labelledby="open-client-title">
+            <h2 id="open-client-title" className="section-label">{`Open the mod in ${clientLabel}`}</h2>
             <AgentLaunch
               clientLabel={clientLabel}
               manual={command ? { command } : undefined}
