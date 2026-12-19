@@ -2246,9 +2246,11 @@ fn start_console(provider: &str, id: Uuid, logout: bool) -> Result<AiAccountStat
 
 /// The command that starts the app's own sign-in helper. On Windows the
 /// helper is the GUI-subsystem app executable, so it starts with no console
-/// and allocates a visible one itself. It must not get `CREATE_NO_WINDOW`:
-/// that flag is meant for console programs, and a helper started with it got a
-/// console window that was never shown, so Sign in seemed to do nothing.
+/// and allocates a visible one itself. It gets no `CREATE_NO_WINDOW`: that
+/// flag is meant for console programs and asks for no window, the opposite of
+/// what this helper is for. The helper also shows and fronts its window, and
+/// the card shows the sign-in link, so sign-in never depends on that window
+/// being seen.
 fn console_command(
     executable: &Path,
     provider: &str,
