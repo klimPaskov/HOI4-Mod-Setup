@@ -1043,6 +1043,9 @@ pub fn run() {
         crate::claude_code::warm_executable();
         let _ = find_codex_executable();
     });
+    // Usage reports the user agreed to send wait in the outbox. Send them on
+    // their own thread; a failure keeps them for the next start.
+    crate::usage_commands::send_in_background();
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut context = tauri::generate_context!();
     // `productName` stays "HOI4 Mod Setup": the installers derive the install
@@ -1166,6 +1169,11 @@ pub fn run() {
             command_permissions_status,
             set_command_permissions,
             agent_features,
+            crate::usage_commands::usage_data_status,
+            crate::usage_commands::usage_data_consent,
+            crate::usage_commands::usage_data_reset,
+            crate::usage_commands::usage_data_sent,
+            crate::usage_commands::usage_data_record_setup_run,
         ])
         .run(context)
         .expect("error while running HOI4 Agentic Setup");

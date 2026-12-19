@@ -1,0 +1,79 @@
+{
+  "description": "Shared fixtures for the usage-record/1 validator and the pattern part of the note filter. The Python library and the Worker both run every case. All values are invented.",
+  "valid": [
+    {
+      "schema": "usage-record/1",
+      "record_id": "0b6f1d2e-3c4a-4b5c-8d6e-7f8091a2b3c4",
+      "install_id": "1a2b3c4d-5e6f-4a7b-9c8d-0e1f2a3b4c5d",
+      "client": "kit",
+      "client_version": "2.4.0",
+      "os": "windows",
+      "agent_client": "claude_code",
+      "model_family": "sonnet",
+      "task_category": "focus_tree",
+      "request_shape": "broad_idea",
+      "autonomy": "interactive",
+      "outcome": "worked_after_retry",
+      "tools_used": ["hoi4_focus_rewrite", "hoi4_focus_render"],
+      "failed_checks": ["focus_layout"],
+      "corrections": {"stopped_early": 1},
+      "counts": {"tool_calls": 14, "retries": 2, "turns": 9, "duration_s": 840},
+      "missing_capability": true,
+      "note": "The user wanted rivers drawn from a reference picture."
+    },
+    {
+      "schema": "usage-record/1",
+      "record_id": "2c3d4e5f-6a7b-4c8d-a9e0-f1a2b3c4d5e6",
+      "install_id": "1a2b3c4d-5e6f-4a7b-9c8d-0e1f2a3b4c5d",
+      "client": "agent_tools",
+      "client_version": "4.23.0-beta.1",
+      "os": "linux",
+      "agent_client": "codex",
+      "model_family": "gpt",
+      "task_category": "other",
+      "request_shape": "question",
+      "autonomy": "balanced",
+      "outcome": "failed",
+      "faults": [{"tool": "hoi4_focus_rewrite", "code": "FOCUS_GAMEPLAY_REFERENCE_MISSING"}, {"tool": "hoi4_map_render", "code": "timeout"}]
+    }
+  ],
+  "invalid": [
+    {"why": "unknown field", "patch": {"user_name": "someone"}},
+    {"why": "client outside the list", "patch": {"client": "vscode"}},
+    {"why": "task category outside the taxonomy", "patch": {"task_category": "my_secret_project"}},
+    {"why": "version not semver", "patch": {"client_version": "latest"}},
+    {"why": "install id not a v4 uuid", "patch": {"install_id": "klim-pc"}},
+    {"why": "fault code with a space", "patch": {"faults": [{"tool": "hoi4_event_write", "code": "could not open C:/Users/x"}]}},
+    {"why": "fault with arguments", "patch": {"faults": [{"tool": "hoi4_event_write", "code": "E1", "args": "x"}]}},
+    {"why": "note too long", "patch": {"note": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"why": "count negative", "patch": {"counts": {"retries": -1}}},
+    {"why": "count not whole", "patch": {"counts": {"turns": 1.5}}},
+    {"why": "boolean as text", "patch": {"missing_capability": "yes"}},
+    {"why": "too many tools", "patch": {"tools_used": ["a1","a2","a3","a4","a5","a6","a7","a8","a9","a10","a11","a12","a13","a14","a15","a16","a17","a18","a19","a20","a21","a22","a23","a24","a25","a26","a27","a28","a29","a30","a31"]}},
+    {"why": "wrong schema", "patch": {"schema": "usage-record/2"}},
+    {"why": "missing required field", "remove": "outcome"},
+    {"why": "correction kind outside the list", "patch": {"corrections": {"was_rude": 1}}}
+  ],
+  "notes_ok": [
+    "The user wanted rivers drawn from a reference picture.",
+    "The user asked for a decision category that unlocks after a war.",
+    "The user wanted the focus tree preview to show branch costs.",
+    "No tool could merge two national spirits into one."
+  ],
+  "notes_refused_by_pattern": [
+    {"why": "windows path", "note": "Failed on C:\\Users\\someone\\mods\\x"},
+    {"why": "posix path", "note": "The file /home/someone/mod/events was missing."},
+    {"why": "relative path", "note": "The user edited common/national_focus/example.txt by hand."},
+    {"why": "file name", "note": "The user wanted example_events.txt split in two."},
+    {"why": "url", "note": "See https://example.com/thread for the request."},
+    {"why": "domain", "note": "The user linked a guide on example.com about maps."},
+    {"why": "email", "note": "Contact a.person@example.org about it."},
+    {"why": "handle", "note": "The user said @someone asked for this."},
+    {"why": "discord mention", "note": "Asked by <@123456789> in chat."},
+    {"why": "long digits", "note": "The order number 12345678 failed."},
+    {"why": "openai style key", "note": "The key sk-abcdef1234567890 was rejected."},
+    {"why": "github token", "note": "The token ghp_ABCDEFGHIJ0123456789 expired."},
+    {"why": "jwt", "note": "Session eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0 failed."},
+    {"why": "generic secret shape", "note": "The value Zq81mXv0LpT6rWs3NbY29kQ was wrong."}
+  ]
+}

@@ -70,6 +70,7 @@ export const DESKTOP_ONLY_COMMANDS: Record<string, string[]> = {
   "Updates the installed app. The web edition is always the deployed version.": ["app_info", "app_update_check", "app_update_install"],
   "Opens pages the agent wrote in the mod folder, which a web page cannot read.": ["preview_gallery_page", "open_preview_gallery"],
   "Opens the licence texts installed beside the app.": ["open_third_party_licenses"],
+  "Keeps the usage report setting and its outbox in the home folder and sends the reports, which a web page cannot reach. The web edition says that the desktop app and the tools ask for it.": ["usage_data_status", "usage_data_consent", "usage_data_reset", "usage_data_sent", "usage_data_record_setup_run"],
 };
 
 /** Components the web edition lists but cannot set up, with what it says. */

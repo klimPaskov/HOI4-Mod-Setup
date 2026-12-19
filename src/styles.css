@@ -1072,3 +1072,9 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
 /* The focus ring of the open button keeps clear of the help line under it. */
 .completion-hero .agent-launch-button { margin-bottom: 4px; }
 .completion-hero .agent-launch-more { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* "Help improve these tools" and other per-user choices of the setup flow */
+.usage-consent, .usage-settings { display: grid; gap: 10px; }
+.usage-check { color: var(--text); font-size: inherit; }
+.usage-paragraph { margin: 0; color: var(--text-soft); overflow-wrap: anywhere; }
+.usage-sent { max-height: 240px; margin: 0; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }

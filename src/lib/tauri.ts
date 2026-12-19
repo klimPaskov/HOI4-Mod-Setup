@@ -160,8 +160,51 @@ interface TauriCommandMap {
   command_permissions_status: { args: { projectRoot: string }; result: boolean };
   set_command_permissions: { args: { projectRoot: string; enabled: boolean }; result: boolean };
   agent_features: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: string[] };
+  usage_data_status: { args: Record<string, never>; result: UsageDataStatus };
+  usage_data_consent: { args: { share: boolean }; result: UsageDataStatus };
+  usage_data_reset: { args: Record<string, never>; result: UsageDataReset };
+  usage_data_sent: { args: Record<string, never>; result: string };
+  usage_data_record_setup_run: { args: { run: SetupRunKind; outcome: SetupRunOutcome; primaryEnvironment: string; retries: number; durationS: number }; result: boolean };
   git_online_prepare: { args: { projectRoot: string; action: Exclude<GitOnlineAction, "none">; remoteName: string; repository: string; branch: string }; result: GitOnlinePlan };
   git_online_action: { args: { projectRoot: string; planId: string; confirmed: boolean; transactionId?: string | null }; result: GitOnlineResult };
+}
+
+/** The "Help improve these tools" setting in ~/.hoi4-agent/settings.json. `share_usage_data` is null until the user answered. */
+export interface UsageDataStatus {
+  share_usage_data: boolean | null;
+  install_id: string | null;
+  pending: number;
+  sent: number;
+  sent_file: string;
+}
+
+export interface UsageDataReset {
+  old_deleted: boolean | null;
+  install_id: string;
+}
+
+export type SetupRunKind = "install" | "update" | "repair";
+export type SetupRunOutcome = "worked" | "worked_after_retry" | "failed" | "abandoned";
+
+export async function usageDataStatus(): Promise<CommandResult<UsageDataStatus>> {
+  return invokeCommandResult("usage_data_status", {});
+}
+
+/** Save the answer. Call it only once the user confirmed. */
+export async function usageDataConsent(share: boolean): Promise<CommandResult<UsageDataStatus>> {
+  return invokeCommandResult("usage_data_consent", { share });
+}
+
+export async function usageDataReset(): Promise<CommandResult<UsageDataReset>> {
+  return invokeCommandResult("usage_data_reset", {});
+}
+
+export async function usageDataSent(): Promise<CommandResult<string>> {
+  return invokeCommandResult("usage_data_sent", {});
+}
+
+export async function usageDataRecordSetupRun(args: TauriCommandMap["usage_data_record_setup_run"]["args"]): Promise<CommandResult<boolean>> {
+  return invokeCommandResult("usage_data_record_setup_run", args);
 }
 
 export async function checkForAppUpdate(): Promise<CommandResult<AppUpdateStatus>> {

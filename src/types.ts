@@ -913,6 +913,8 @@ export interface WizardState {
   removalSummary?: { removed: number; kept: number };
   /** Which Manage task the overview opened: the task list, Update, or the parts to add or remove. */
   maintenanceTask?: "pick" | "update" | "parts";
+  /** The "Help improve these tools" box. Undefined until shown or answered, which the box shows ticked. Saved only when the user continues. */
+  shareUsageData?: boolean;
   /** What a finished Manage run changed, so its result stays in the Manage flow. */
   maintenanceResult?: MaintenanceResult;
   maintenanceCodexAnalysisRecord?: CodexAnalysisRecord;

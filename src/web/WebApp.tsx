@@ -47,6 +47,7 @@ import MaintenancePanel from "./parts/MaintenancePanel";
 import type { MaintenanceChoice } from "./parts/MaintenancePanel";
 import DoneStep from "./steps/DoneStep";
 import IntegrationsStep from "./steps/IntegrationsStep";
+import { UsageNote } from "./parts/ProjectChoices";
 import ReviewStep, { splitConflicts } from "./steps/ReviewStep";
 import type { Analysis, AnalysisRequest, ApprovedEvidence, AssistantProvenance, Comparison, Decision, ExportEntry, ExportRequest, ImageChoice, LiveTestingChoice, Platform, PortraitChoice, ReadinessCheck, ScanSummary, SourcePreview } from "./protocol";
 import { seededOptionalIds } from "./platform-defaults";
@@ -1341,6 +1342,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {step === "integrations" && preview && (
               <Screen phase={eyebrow} title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
                 <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} />
+                <UsageNote />
               </Screen>
             )}
 
