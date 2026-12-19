@@ -1837,8 +1837,7 @@ async fn provider_account_progress(
 #[tauri::command(async)]
 async fn provider_account_open_link(provider: String, attempt_id: String) -> Result<(), String> {
     run_blocking_command("provider-account-open-link", move || {
-        let url =
-            crate::account_cli::login_link(&provider, &attempt_id).map_err(command_error)?;
+        let url = crate::account_cli::login_link(&provider, &attempt_id).map_err(command_error)?;
         open_url_in_system_browser(url)
     })
     .await

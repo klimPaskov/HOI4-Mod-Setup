@@ -2502,8 +2502,7 @@ fn open_interactive_console() -> Result<(ConsoleHandles, ConsoleReport), AppErro
 fn read_console_rows(max_rows: usize) -> Option<Vec<String>> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::System::Console::{
-        GetConsoleScreenBufferInfo, ReadConsoleOutputCharacterW, CONSOLE_SCREEN_BUFFER_INFO,
-        COORD,
+        GetConsoleScreenBufferInfo, ReadConsoleOutputCharacterW, CONSOLE_SCREEN_BUFFER_INFO, COORD,
     };
     let output = fs::OpenOptions::new()
         .read(true)
@@ -2515,7 +2514,9 @@ fn read_console_rows(max_rows: usize) -> Option<Vec<String>> {
     if unsafe { GetConsoleScreenBufferInfo(handle, &mut info) } == 0 {
         return None;
     }
-    let width = usize::try_from(info.dwSize.X).ok().filter(|width| *width > 0)?;
+    let width = usize::try_from(info.dwSize.X)
+        .ok()
+        .filter(|width| *width > 0)?;
     let last = usize::try_from(info.dwCursorPosition.Y.max(info.srWindow.Bottom)).ok()?;
     let first = (last + 1).saturating_sub(max_rows);
     let count = (last + 1 - first) * width;
@@ -2556,11 +2557,7 @@ fn press_console_enter() -> bool {
     use windows_sys::Win32::System::Console::{
         WriteConsoleInputW, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT_RECORD, KEY_EVENT_RECORD_0,
     };
-    let Ok(input) = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("CONIN$")
-    else {
+    let Ok(input) = fs::OpenOptions::new().read(true).write(true).open("CONIN$") else {
         return false;
     };
     let key = |down: bool| INPUT_RECORD {
@@ -2751,7 +2748,10 @@ fn run_interactive(
                 Ok(())
             } else {
                 Err(AppError::Credential(with_last_output(
-                    format!("provider sign-in did not finish (exit code {:?})", code.code()),
+                    format!(
+                        "provider sign-in did not finish (exit code {:?})",
+                        code.code()
+                    ),
                     &screen,
                 )))
             };
@@ -2986,8 +2986,7 @@ fn sign_in_url_allowed(provider: &str, url: &str) -> bool {
     let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;
     };
-    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some()
-    {
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
         return false;
     }
     let Some(host) = parsed.host_str() else {
@@ -4376,9 +4375,18 @@ mod sign_in_progress_tests {
         let foreign = rows(&["https://accounts.google.com.evil.test/o/oauth2/v2/auth?x=1"]);
         assert_eq!(extract_sign_in_url(GEMINI, &foreign), None);
         assert_eq!(extract_sign_in_url(GROK, &rows(&[LINK])), None);
-        assert!(sign_in_url_allowed(GROK, "https://accounts.x.ai/sign-in?x=1"));
-        assert!(!sign_in_url_allowed(GEMINI, "http://accounts.google.com/o/oauth2/v2/auth"));
-        assert!(!sign_in_url_allowed(GEMINI, "https://user@accounts.google.com/"));
+        assert!(sign_in_url_allowed(
+            GROK,
+            "https://accounts.x.ai/sign-in?x=1"
+        ));
+        assert!(!sign_in_url_allowed(
+            GEMINI,
+            "http://accounts.google.com/o/oauth2/v2/auth"
+        ));
+        assert!(!sign_in_url_allowed(
+            GEMINI,
+            "https://user@accounts.google.com/"
+        ));
     }
 
     #[test]
@@ -4504,7 +4512,10 @@ mod sign_in_progress_tests {
             url: Some(LINK.into()),
             ..LoginProgress::default()
         };
-        assert_eq!(sanitize_progress(GEMINI, progress).url.as_deref(), Some(LINK));
+        assert_eq!(
+            sanitize_progress(GEMINI, progress).url.as_deref(),
+            Some(LINK)
+        );
     }
 
     #[test]
@@ -4668,7 +4679,10 @@ mod windows_sign_in_probe {
             if ended {
                 break;
             }
-            assert!(Instant::now() < deadline, "the helper did not stop after cancel");
+            assert!(
+                Instant::now() < deadline,
+                "the helper did not stop after cancel"
+            );
             std::thread::sleep(Duration::from_millis(200));
         }
         drop(reservation);
