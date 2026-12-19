@@ -131,6 +131,10 @@ export class AccountsClient {
   confirmPasswordReset(token: string, password: string): Promise<ApiResult<null>> {
     return this.call("POST", "/auth/password-reset/confirm", { token, password }, () => null, false);
   }
+  /** Confirms the email address from the token in the confirmation mail. Needs no sign-in. */
+  verifyEmail(token: string): Promise<ApiResult<null>> {
+    return this.call("POST", "/auth/verify-email", { token }, () => null, false);
+  }
   changePassword(currentPassword: string, newPassword: string): Promise<ApiResult<null>> {
     return this.call("POST", "/account/password", { current_password: currentPassword, new_password: newPassword }, () => null);
   }

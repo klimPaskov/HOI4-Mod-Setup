@@ -1,6 +1,8 @@
 // An existing setup found in the dropped folder: what it is, and the
 // desktop's maintenance choices, each producing a reviewed ZIP.
 
+import { Banner } from "../../ui/Banner";
+import { DesktopOnlyNote } from "./DesktopOnly";
 import type { ExistingSetup } from "../protocol";
 
 export type MaintenanceChoice = "update" | "repair" | "change" | "remove";
@@ -22,7 +24,7 @@ export default function MaintenancePanel({ setup, choice, onChoose }: Props) {
   if (!setup.valid) {
     return (
       <section className="panel form-panel" aria-label="Existing setup">
-        <p className="status-review"><span className="status-symbol" aria-hidden="true">!</span> {setup.reason ?? "The existing setup could not be read."} The folder is treated as a mod without a setup.</p>
+        <Banner tone="warning" announce="status" heading="The existing setup could not be read"><p>{setup.reason ? `${setup.reason} ` : ""}The folder is treated as a mod without a setup.</p></Banner>
       </section>
     );
   }
@@ -49,7 +51,7 @@ export default function MaintenancePanel({ setup, choice, onChoose }: Props) {
           );
         })}
       </div>
-      {setup.desktop_only && <p className="status-review"><span className="status-symbol" aria-hidden="true">!</span> {setup.desktop_only}</p>}
+      {setup.desktop_only && <DesktopOnlyNote>{setup.desktop_only}</DesktopOnlyNote>}
     </section>
   );
 }

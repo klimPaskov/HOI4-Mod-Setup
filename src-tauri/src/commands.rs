@@ -1068,6 +1068,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            crate::account_session::account_secret_store,
+            crate::account_session::account_secret_read,
+            crate::account_session::account_secret_clear,
+            account_export_save,
             detect_coding_environments,
             app_update_check,
             app_update_install,
@@ -2023,6 +2027,7 @@ fn is_allowed_external_url(url: &str) -> bool {
     ];
     ALLOWED_URLS.contains(&url)
         || url == tripo_signup_url()
+        || community_link_urls().iter().any(|link| link == url)
         || coding_environment::NATIVE_CLIENTS
             .iter()
             .filter_map(|client| client.documentation_url)
@@ -2031,6 +2036,26 @@ fn is_allowed_external_url(url: &str) -> bool {
             .iter()
             .filter_map(|profile| profile.account_url.as_deref())
             .any(|account_url| account_url == url)
+}
+
+/// The community, help and referral links, read from the renderer's one copy
+/// (src/community-links.json), so a link added there opens without a second list.
+fn community_link_urls() -> &'static [String] {
+    static URLS: OnceLock<Vec<String>> = OnceLock::new();
+    URLS.get_or_init(|| {
+        serde_json::from_str::<Value>(include_str!("../../src/community-links.json"))
+            .ok()
+            .and_then(|value| value.as_object().cloned())
+            .map(|links| {
+                links
+                    .values()
+                    .filter_map(Value::as_str)
+                    .filter(|url| url.starts_with("https://"))
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
 }
 
 /// The one copy of the Tripo invite link, shared with the renderer.
@@ -2451,6 +2476,44 @@ fn confirm_codex_analysis(
         .lock()
         .map_err(|_| "Codex analysis store is unavailable".to_string())?;
     confirm_analysis(&mut analyses, &record, &confirmed_fields, &confirmed_values)
+}
+
+/// Saves the account data export where the person chooses, through the system save dialog.
+/// Returns false when the dialog is cancelled.
+#[tauri::command(async)]
+async fn account_export_save(
+    app: tauri::AppHandle,
+    file_name: String,
+    json: String,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    const MAX_EXPORT_BYTES: usize = 32 * 1024 * 1024;
+    if json.len() > MAX_EXPORT_BYTES {
+        return Err("The export is too large to save.".into());
+    }
+    let name = std::path::Path::new(&file_name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| name.ends_with(".json"))
+        .unwrap_or("hoi4-account-export.json")
+        .to_string();
+    let Some(selected) = app
+        .dialog()
+        .file()
+        .set_title("Save your account data")
+        .set_file_name(&name)
+        .add_filter("JSON", &["json"])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = selected
+        .into_path()
+        .map_err(|_| "That location cannot be used.".to_string())?;
+    std::fs::write(&path, json.as_bytes())
+        .map_err(|error| format!("The export could not be saved: {error}"))?;
+    Ok(true)
 }
 
 #[tauri::command(async)]
@@ -11958,6 +12021,15 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
         assert!(is_allowed_external_url(tripo_signup_url()));
         assert!(!is_allowed_external_url("https://studio.tripo3d.ai/"));
+        for url in [
+            "https://discord.gg/rAXesGcT2t",
+            "https://www.youtube.com/@ChaosRedux",
+            "https://ko-fi.com/klimpaskov",
+            "https://www.meshy.ai/?utm_source=meshy&utm_medium=referral-program&utm_content=PDYWQV&share_type=invite-friends",
+        ] {
+            assert!(is_allowed_external_url(url), "{url}");
+        }
+        assert!(!is_allowed_external_url("https://www.meshy.ai/"));
     }
 
     #[test]

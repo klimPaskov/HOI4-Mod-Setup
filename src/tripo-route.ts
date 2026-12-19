@@ -39,7 +39,8 @@ export const TRIPO_ROUTE_OPTIONS: Array<{ id: TripoRoute; label: string; detail:
 
 /** The honest cost note shown under the choice: the tripo-mcp lane's
  * measurement of 5 December 2026, merged with the website's free steps. */
-export const TRIPO_COST_NOTE = "Measured on 5 December 2026, the Tripo MCP charged about two thirds of Tripo's listed prices. The website stays cheaper for animated units, because preset clips, free trials and free retries are free only there, while each preset clip is a paid retarget on the MCP.";
+/** How the two routes compare on cost, without a dated measurement (that lives in the docs). */
+export const TRIPO_COST_NOTE = "The website is cheaper for animated units: preset clips, free trials and free retries are free only there, while the MCP charges for each preset clip.";
 
 /** Shown in every client's Details. */
 export const TRIPO_ACCOUNT_NOTE = "Personal Tripo accounts only. Team accounts are not supported yet.";

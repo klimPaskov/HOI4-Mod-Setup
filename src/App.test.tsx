@@ -2,7 +2,7 @@ import { backendSettingsProblem } from "./lib/imageSettings";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -282,7 +282,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(install).toBeChecked();
     expect(screen.queryByRole("radio", { name: /^None, I make art myself/ })).toBeNull();
     // Nothing else needs choosing: the default backend is the ChatGPT sign-in and the rest sit in a disclosure.
-    const disclosure = screen.getByText("Use another backend").closest("details")!;
+    const disclosure = screen.getByText("Use another picture service").closest("details")!;
     expect(disclosure).not.toHaveAttribute("open");
     const backends = within(disclosure).getAllByRole("radio");
     expect(backends.map((radio) => radio.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "gemini", "fal", "comfyui"]);
@@ -294,7 +294,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByLabelText("Gemini API key")).toBeNull();
     fireEvent.click(install);
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
-    expect(screen.queryByText("Use another backend")).toBeNull();
+    expect(screen.queryByText("Use another picture service")).toBeNull();
   });
 
   it("selects the hoi4-imagegen component with the checkbox and leaves no image component behind for none", () => {
@@ -310,7 +310,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
     expect(screen.getByLabelText("selected image components")).not.toHaveTextContent("imagegen");
-    expect(screen.queryByText("Use another backend")).toBeNull();
+    expect(screen.queryByText("Use another picture service")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("selected image components")).toHaveTextContent("imagegen.hoi4_imagegen");
   });
@@ -605,9 +605,19 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
     expect(screen.getByRole("combobox", { name: "Target version" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
-    expect(onStartMaintenance).toHaveBeenCalledWith("update");
-    fireEvent.click(screen.getByRole("button", { name: /All tasks/ }));
+    // The task page has no button of its own: the footer primary starts it, and Back returns to the task list.
+    expect(screen.queryByRole("button", { name: "Check for updates" })).not.toBeInTheDocument();
+    expect(maintenanceTaskStart({ maintenanceTask: "update" })).toBe("update");
+    cleanup();
+    render(<Update
+      state={{ ...readyState(), aiProvider: "codex", existingInstallationDetected: true, maintenanceEvidenceReady: false, findings: [], maintenanceTask: "pick" } as unknown as WizardState}
+      update={vi.fn()}
+      findings={[]}
+      setFindings={vi.fn()}
+      onMaintenance={onMaintenance}
+      onStartMaintenance={onStartMaintenance}
+      onReanalyze={vi.fn().mockResolvedValue(true)}
+    />);
     expect(screen.queryByRole("combobox", { name: "Target version" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove components" }));
@@ -795,12 +805,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     render(<App />);
     const rail = () => within(screen.getByRole("navigation", { name: "Setup phases" }));
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
-    expect(rail().queryByText("Review")).not.toBeInTheDocument();
-    for (const label of ["Project", "Components", "Workflows", "Git", "Review and install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
+    expect(rail().queryByText("Scan")).not.toBeInTheDocument();
+    for (const label of ["Project", "Components", "Workflows", "Git", "Install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
     expect(rail().getByText("6")).toBeInTheDocument();
     expect(rail().queryByText("7")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
-    expect(rail().getByText("Review")).toBeInTheDocument();
+    expect(rail().getByText("Scan")).toBeInTheDocument();
     expect(rail().getByText("7")).toBeInTheDocument();
   });
 
@@ -1177,7 +1187,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Project identity" });
-    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Coding environments" });
     expect(screen.getByRole("region", { name: "Image generation" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -1593,7 +1603,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       maintenanceCodexAnalysisRecord: record,
     };
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /Check for updates/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Review changes/ }));
     await waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
     expect(scanProject).not.toHaveBeenCalled();
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][2]).toBe(record);
@@ -1657,8 +1667,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("3D models workflow")).toBeInTheDocument();
     expect(screen.getAllByText("Super Events workflow")).toHaveLength(1);
     expect(screen.getAllByText("Add it during the next update or repair")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "Review these changes" }));
-    expect(onStartMaintenance).toHaveBeenCalledWith("repair");
+    expect(maintenanceTaskStart({ maintenanceTask: "parts" })).toBe("repair");
 
     cleanup();
     render(<Update
@@ -1716,7 +1725,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       onReanalyze={vi.fn().mockResolvedValue(true)}
     />);
     fireEvent.click(screen.getByRole("button", { name: /Add or remove parts/ }));
-    expect(screen.getByText(/Installed but not in this source version: gemini_cli\..*will not remove its files implicitly/)).toBeInTheDocument();
+    expect(screen.getByText(/Installed but not in this source version: gemini_cli\..*never deletes them on its own/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: /^Cursor/, hidden: true }));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: ["codex", "cursor", "gemini_cli"] }));
   });
@@ -2126,9 +2135,9 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     render(<Conflict state={state} update={vi.fn()} onChoice={vi.fn()} />);
 
-    expect(screen.getByText(/All conflicts are resolved\. You can review or change an earlier choice below\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Keep current" })).toHaveClass("primary");
-    expect(screen.getByRole("button", { name: "Use new" })).toHaveClass("secondary");
+    expect(screen.getByText(/All conflicts are resolved\. Choose another option below to change this file\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep current" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Use new" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("shows correlated scan stage, path, counters, and cancellation", () => {
@@ -2402,13 +2411,13 @@ describe("HOI4 Agentic Setup wizard", () => {
     // The installer creates the folder under the project ID, so another name would only fail at install time.
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/Paths Mod \u00fc" } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/iron_dawn.mod" } });
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     expect(screen.getAllByText(/The project folder must be named iron_dawn/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Use C:/mods/iron_dawn" }));
     expect(screen.getByLabelText("Project folder")).toHaveValue("C:/mods/iron_dawn");
     expect(screen.queryByText(/The project folder must be named/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
   it("keeps edited suggestions and paths confirmable without rerunning analysis", async () => {
@@ -2443,7 +2452,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(within(review).getByDisplayValue("Alternative History, Military")).toBeInTheDocument();
     expect(within(summary).getByRole("heading", { name: "Iron Dawn Reforged" })).toBeInTheDocument();
     // No mod folder was found in this test, so the user picks a location first.
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     const modId = within(summary).getByText("Project ID").parentElement!.querySelector("code")!.textContent;
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: `C:/mods/${modId}` } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
@@ -2452,7 +2461,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: true, launcher_descriptor_exists: false, parent_exists: true, parent: "C:/mods" } });
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:/mods/taken" } });
     expect((await screen.findAllByText(/A folder already exists there/)).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
     // A folder whose parent is missing says which folder is missing.
     vi.mocked(checkProjectLocation).mockResolvedValueOnce({ value: { project_exists: false, launcher_descriptor_exists: false, parent_exists: false, parent: "C:/missing" } });
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/missing/${modId}.mod` } });
@@ -2463,10 +2472,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: "C:/mods/other.mod" } });
     expect((await screen.findAllByText(/The launcher file must be named/)).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Launcher descriptor path"), { target: { value: `C:/mods/${modId}.mod` } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next" })).toBeEnabled());
     // One click confirms the edited suggestions and moves on.
-    expect(screen.getByRole("button", { name: "Looks good" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(1));
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][0]).toMatchObject({ analysis_id: "analysis-edit" });
@@ -2483,7 +2492,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       if (edit.disclosure) fireEvent.click(screen.getByText(edit.disclosure));
       fireEvent.change(screen.getByLabelText(edit.label), { target: { value: edit.value } });
       for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview, `edit ${index} ${edit.label}`).toBeDisabled();
-      fireEvent.click(screen.getByRole("button", { name: "Looks good" }));
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
       await screen.findByRole("heading", { name: "Coding environments" });
       await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(index + 2));
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][0]).toMatchObject({ analysis_id: "analysis-edit" });
@@ -2942,12 +2951,13 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("Step 8 of 12")).toBeInTheDocument();
     expect(screen.getByText(/Backup checked.*Project changes had not started.*3 files prepared/)).toBeInTheDocument();
     expect(screen.getByText("Check the prepared files", { selector: ".recovery-checkpoint-name" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /continue setup/i }).find((button) => button.classList.contains("recovery-card"))).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /discard prepared files/i })).toBeInTheDocument();
+    // Continuing after a path mismatch stops at the same point, so only Discard is offered, and it is preselected.
+    expect(screen.queryAllByRole("button", { name: /continue setup/i }).find((button) => button.classList.contains("recovery-card"))).toBeUndefined();
+    expect(screen.getAllByRole("button", { name: /discard prepared files/i }).find((button) => button.classList.contains("recovery-card"))).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("button", { name: /undo changes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /manage installed components/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Details", { selector: "summary" }));
+    fireEvent.click(screen.getByText("Show details", { selector: "summary" }));
     expect(screen.getByText("Check the prepared files", { selector: "strong" })).toBeInTheDocument();
     // The cause is also shown outside Details, with a next step, so a person
     // who never opens Details still learns why setup stopped.
@@ -3135,7 +3145,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByText(/Python 3.9 or newer was not found/)).toBeInTheDocument();
     expect(screen.getByText("Missing")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled();
-    expect(screen.getByText("Python for HOI4 Agent Tools is missing. You can install now and finish it later with Repair.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Python for HOI4 Agent Tools is missing/ })).toBeInTheDocument();
+    expect(screen.getByText("You can install now and add the missing tool later with Repair.")).toBeInTheDocument();
 
     vi.mocked(checkInstallationRequirements).mockResolvedValue([
       { id: "python.agent_tools_bootstrap", label: "Python for HOI4 Agent Tools", status: "ready", detail: "Python from python.org was found." },
@@ -3175,7 +3186,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
     const { unmount } = render(<App />);
     expect(await screen.findByText(/not installed at \/usr\/bin\/node/)).toBeInTheDocument();
-    expect(screen.getByText("Node.js for HOI4 Agent Tools is missing. Install it and choose Check again, or go Back and turn off HOI4 Agent Tools.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Node.js for HOI4 Agent Tools is missing/ })).toBeInTheDocument();
+    expect(screen.getByText("Install Node.js for HOI4 Agent Tools to continue, or go Back and turn off HOI4 Agent Tools.")).toBeInTheDocument();
     unmount();
 
     vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
@@ -3268,10 +3280,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByText("2 of 4 files")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Installation progress" }).getAttribute("aria-valuetext")).toContain("2 of 4 files");
     const prepareRow = screen.getByText("Prepare the setup").closest(".timeline-row") as HTMLElement;
-    expect(within(prepareRow).getByText("50%")).toBeInTheDocument();
+    // The active step counts its files; finished and waiting steps carry no percentages.
+    expect(within(prepareRow).getByText("2 of 4")).toBeInTheDocument();
     expect(within(prepareRow).getByRole("progressbar", { name: "Prepare the setup progress" })).toHaveAttribute("aria-valuenow", "50");
-    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).getByText("100%")).toBeInTheDocument();
-    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).getByText("0%")).toBeInTheDocument();
+    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).queryByText("100%")).not.toBeInTheDocument();
+    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).queryByText("0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("Calculating time remaining")).not.toBeInTheDocument();
 
     await act(async () => finishInstallation?.({
       value: {
@@ -3392,7 +3406,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByText("Install the Codex configuration component to enable this action.")).not.toBeInTheDocument();
   });
 
-  it("opens a completion page in the existing Ready phase when Finish is pressed", () => {
+  it("ends on one Ready screen with Close and no Finish page", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = {
       ...initialState,
       ...readyState(),
@@ -3400,12 +3414,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     };
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-
-    expect(screen.getByRole("heading", { name: "Congratulations, you are all set!" })).toBeInTheDocument();
-    expect(screen.getByText("Setup complete")).toBeInTheDocument();
-    expect(screen.getByLabelText("Setup phases").querySelector('[aria-current="step"]')).toHaveTextContent("Ready");
+    expect(screen.getByRole("heading", { name: "Project ready" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Finish" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveClass("secondary");
+    expect(screen.getByLabelText("Setup phases").querySelector('[aria-current="step"]')).toHaveTextContent("Ready");
   });
 
   it("does not offer an MCP health action when the verified route is unavailable", () => {
@@ -3488,22 +3500,17 @@ describe("live testing selection", () => {
     expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    // The only checkbox is the experimental accelerator, which cannot be chosen yet.
-    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-    expect(screen.getByRole("checkbox", { name: /Engine Accelerator/ })).toBeDisabled();
+    // The accelerator stays hidden until a verified release is pinned.
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
-  it("shows the engine accelerator as Experimental, off and not available yet", () => {
-    for (const [agent, name] of [["Windows NT 10.0", "Windows"], ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "macOS"], ["Mozilla/5.0 (X11; Linux x86_64)", "Linux"]]) {
+  it("hides the engine accelerator and every experimental label while no release is pinned", () => {
+    for (const agent of ["Windows NT 10.0", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "Mozilla/5.0 (X11; Linux x86_64)"]) {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
       window.history.replaceState({}, "", "/?screenshot=live-testing");
       const state = documentationFixture(initialState)!;
       const { unmount } = render(<LiveTestingSetup state={state} update={vi.fn()} />);
-      const box = screen.getByRole("checkbox", { name: /Engine Accelerator.*Experimental/ });
-      expect(box).not.toBeChecked();
-      expect(box).toBeDisabled();
-      expect(screen.getByText(`Not available yet for ${name}`)).toBeInTheDocument();
-      expect(screen.getByText(/changes the running game in memory/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /Source/ })).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: /Engine Accelerator/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/experimental|not (?:fully|thoroughly) tested/i)).not.toBeInTheDocument();
       unmount();
     }
   });
@@ -3788,7 +3795,7 @@ describe("3D workflow sub-steps", () => {
 
   it("recommends Tripo with the shared invite link and keeps Meshy fully supported", () => {
     render(<Workflows state={wizardState} update={vi.fn()} />);
-    expect(screen.getByRole("link", { name: /maintainer's invite link/i })).toHaveAttribute("href", expect.stringContaining("invite_code=WZ7AIS"));
+    expect(screen.getByRole("link", { name: /Tripo \(referral link\)/i })).toHaveAttribute("href", expect.stringContaining("invite_code=WZ7AIS"));
     expect(screen.getByText(/Meshy is fully supported for every kind of model/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/old Meshy|deprecated/i);
   });
@@ -3959,7 +3966,7 @@ describe("one-click agent start", () => {
     vi.mocked(commandPermissionsStatus).mockResolvedValue(true);
     vi.mocked(openInCodingEnvironment).mockResolvedValue({ opened: true, message: "Codex started in a new terminal window in the mod folder." });
     render(<Update state={readyState()} update={vi.fn()} findings={[]} setFindings={vi.fn()} onMaintenance={vi.fn()} onStartMaintenance={vi.fn()} onReanalyze={vi.fn().mockResolvedValue(true)} />);
-    fireEvent.click(screen.getByRole("button", { name: /start codex/i }));
+    fireEvent.click(screen.getByRole("button", { name: /open in codex/i }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Codex started"));
     expect(openInCodingEnvironment).toHaveBeenCalledWith("C:\\mods\\cold-war-curtain", "codex");
     expect(screen.getByText("The agent runs commands on this computer without asking each time.")).toBeInTheDocument();

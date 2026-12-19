@@ -37,7 +37,7 @@ export function reviewedApplyLabel(title, maintenance) {
     if (task) return task;
   }
   if (maintenance && title === "Resolve file conflicts") return "Apply";
-  if (maintenance && title === "Update and repair") return "Apply reviewed plan";
+  // The task page has no apply button since 1.0: its primary is "Review changes", and the review screen applies.
   return undefined;
 }
 

@@ -1,7 +1,7 @@
-// Small pieces the account screens share. The message markup matches the
-// shared Banner (same class names), so it looks the same once that is mounted.
+// Small pieces the account screens share. Messages use the shared Banner.
 
 import { useId, useState } from "react";
+import { Banner } from "../Banner";
 import type { FormEvent, ReactNode } from "react";
 import type { ApiError } from "../../accounts/client";
 import { ACCOUNT_COPY } from "./copy";
@@ -9,15 +9,9 @@ import "./accounts.css";
 
 export type MessageTone = "info" | "success" | "warning" | "error";
 
+/** An account message, as the shared Banner every screen uses. */
 export function AccountMessage({ tone, heading, children }: { tone: MessageTone; heading: string; children?: ReactNode }) {
-  const id = useId();
-  const role = tone === "error" || tone === "warning" ? "alert" : "status";
-  return <section className={`banner banner-${tone}`} role={role} aria-labelledby={id}>
-    <div className="banner-copy">
-      <h2 className="banner-heading" id={id}>{heading}</h2>
-      {children && <div className="banner-body">{children}</div>}
-    </div>
-  </section>;
+  return <Banner tone={tone} heading={heading}>{children}</Banner>;
 }
 
 export function describeError(error: ApiError): string {
@@ -41,14 +35,14 @@ export function TextField({ label, value, onChange, type = "text", autoComplete,
 }
 
 /** A password field with its own "Show password" checkbox. */
-export function PasswordField({ label, value, onChange, autoComplete, error }: {
-  label: string; value: string; onChange: (value: string) => void; autoComplete: "current-password" | "new-password"; error?: string | null;
+export function PasswordField({ label, value, onChange, autoComplete, error, hint }: {
+  label: string; value: string; onChange: (value: string) => void; autoComplete: "current-password" | "new-password"; error?: string | null; hint?: string;
 }) {
   const [shown, setShown] = useState(false);
   const checkId = useId();
   return <>
-    <TextField label={label} value={value} onChange={onChange} type={shown ? "text" : "password"} autoComplete={autoComplete} error={error} />
-    <label className="muted" htmlFor={checkId}><input id={checkId} type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} /> {ACCOUNT_COPY.showPassword}</label>
+    <TextField label={label} value={value} onChange={onChange} type={shown ? "text" : "password"} autoComplete={autoComplete} error={error} hint={hint} />
+    <label className="account-check" htmlFor={checkId}><input id={checkId} type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} /> {ACCOUNT_COPY.showPassword}</label>
   </>;
 }
 

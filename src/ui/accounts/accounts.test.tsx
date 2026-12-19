@@ -88,17 +88,17 @@ describe("ForgotPassword", () => {
   it("says a mail is on its way when the server accepted", async () => {
     await mount(() => json(202, {}), <ForgotPassword />);
     type("Email address", "me@example.test");
-    fireEvent.click(screen.getByRole("button", { name: "Send reset mail" }));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
     expect(await screen.findByText(/on its way/)).toBeInTheDocument();
   });
 
   it("never pretends a mail was sent when the server has no mail service", async () => {
     await mount(() => json(503, { error: { code: "mail_unavailable", message: "no mail" } }), <ForgotPassword onHaveCode={() => undefined} />);
     type("Email address", "me@example.test");
-    fireEvent.click(screen.getByRole("button", { name: "Send reset mail" }));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
     expect(await screen.findByText("Password reset is not available yet.")).toBeInTheDocument();
     expect(screen.queryByText(/on its way/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "I have a code" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "I already have a reset code from the email" })).toBeNull();
   });
 });
 
@@ -217,7 +217,7 @@ describe("SyncStatusLine and SyncConflicts", () => {
     expect(await screen.findByText("1 item was changed on two devices.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
     expect(screen.getByText("mine 2")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Use the other version" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the settings from your other device" }));
     await waitFor(() => expect(screen.queryByText("Changed on two devices")).toBeNull());
   });
 });

@@ -25,6 +25,22 @@ describe("accounts client", () => {
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
+  it("confirms an email address with the mail's token and no bearer header", async () => {
+    const { calls, fetchImpl } = fake(204, null);
+    const result = await new AccountsClient({ config, getToken: () => "tok", fetchImpl }).verifyEmail("a-b_c");
+    expect(result).toEqual({ ok: true, value: null });
+    expect(calls[0].url).toBe("https://accounts.example.test/api/v1/auth/verify-email");
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ token: "a-b_c" });
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it("passes on the server's message when the confirmation link is spent", async () => {
+    const { fetchImpl } = fake(400, { error: { code: "invalid_token", message: "This link has expired." } });
+    const result = await new AccountsClient({ config, getToken: () => null, fetchImpl }).verifyEmail("old");
+    expect(result).toMatchObject({ ok: false, error: { message: "This link has expired." } });
+  });
+
   it("reports whether the sign-up mail went out", async () => {
     const { fetchImpl } = fake(201, { account: { id: "a", email: "a@b.c", email_verified: false }, session_token: "t", verification_email_sent: false });
     const result = await new AccountsClient({ config, getToken: () => null, fetchImpl }).signUp("a@b.c", "pw");

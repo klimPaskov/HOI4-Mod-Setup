@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
+import type { ReactNode } from "react";
 import type { SessionInfo } from "../../accounts/client";
 import { useAccountServices, useAuthState } from "./AccountsContext";
 import { AccountMessage, PasswordField, TextField, describeError, useSubmit } from "./parts";
@@ -6,7 +7,9 @@ import { ACCOUNT_COPY } from "./copy";
 
 export interface AccountProps {
   /** Saves the exported data. The default downloads a JSON file in a browser. */
-  saveExport?: (fileName: string, json: string) => void;
+  saveExport?: (fileName: string, json: string) => unknown;
+  /** A line under the heading, such as the sync status. */
+  status?: ReactNode;
   /** Called after sign out or account deletion. */
   onSignedOut?: () => void;
 }
@@ -22,13 +25,13 @@ export function downloadJson(fileName: string, json: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Account({ saveExport = downloadJson, onSignedOut }: AccountProps) {
+export function Account({ saveExport = downloadJson, status, onSignedOut }: AccountProps) {
   const auth = useAuthState();
   if (auth.status !== "signed-in") return null;
-  return <AccountBody email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} onSignedOut={onSignedOut} />;
+  return <AccountBody email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} status={status} onSignedOut={onSignedOut} />;
 }
 
-function AccountBody({ email, verified, saveExport, onSignedOut }: { email: string; verified: boolean; saveExport: (name: string, json: string) => void; onSignedOut?: () => void }) {
+function AccountBody({ email, verified, saveExport, status, onSignedOut }: { email: string; verified: boolean; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void }) {
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
@@ -56,6 +59,7 @@ function AccountBody({ email, verified, saveExport, onSignedOut }: { email: stri
 
   return <div className="account-screen wide">
     <h1>{copy.title}</h1>
+    {status}
     {offline && <AccountMessage tone="warning" heading={copy.offline} />}
 
     <section className="panel form-panel" aria-labelledby="account-details">
@@ -101,9 +105,14 @@ function ChangePassword({ onChanged }: { onChanged: () => Promise<void> }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
+  // One Show password box for the three fields.
+  const [shown, setShown] = useState(false);
+  const showId = useId();
+  const kind = shown ? "text" : "password";
   const [note, setNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const { busy, submit } = useSubmit(async () => {
     setNote(null);
+    if (!current || !next || !again) { setNote({ tone: "error", text: copy.passwordMissing }); return; }
     if (next !== again) { setNote({ tone: "error", text: copy.passwordMismatch }); return; }
     const result = await controller.client.changePassword(current, next);
     if (result.ok) {
@@ -118,16 +127,17 @@ function ChangePassword({ onChanged }: { onChanged: () => Promise<void> }) {
   return <section className="panel form-panel" aria-labelledby="account-password">
     <h2 className="panel-title" id="account-password">{copy.password}</h2>
     <form className="account-form" onSubmit={submit} noValidate>
-      <PasswordField label={ACCOUNT_COPY.currentPassword} autoComplete="current-password" value={current} onChange={setCurrent} />
-      <PasswordField label={ACCOUNT_COPY.newPassword} autoComplete="new-password" value={next} onChange={setNext} />
-      <TextField label={ACCOUNT_COPY.confirmPassword} type="password" autoComplete="new-password" value={again} onChange={setAgain} />
+      <TextField label={ACCOUNT_COPY.currentPassword} type={kind} autoComplete="current-password" value={current} onChange={setCurrent} />
+      <TextField label={ACCOUNT_COPY.newPassword} type={kind} autoComplete="new-password" value={next} onChange={setNext} />
+      <TextField label={ACCOUNT_COPY.confirmPassword} type={kind} autoComplete="new-password" value={again} onChange={setAgain} />
+      <label className="account-check" htmlFor={showId}><input id={showId} type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} /> {ACCOUNT_COPY.showPassword}</label>
       {note && <AccountMessage tone={note.tone} heading={note.text} />}
-      <div className="button-row"><button type="submit" className="button secondary" disabled={busy || !current || !next}>{copy.passwordButton}</button></div>
+      <div className="button-row"><button type="submit" className="button secondary" disabled={busy}>{copy.passwordButton}</button></div>
     </form>
   </section>;
 }
 
-function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; saveExport: (name: string, json: string) => void; onDeleted: () => Promise<void> }) {
+function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; saveExport: (name: string, json: string) => unknown; onDeleted: () => Promise<void> }) {
   const { controller } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [exportNote, setExportNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -139,7 +149,13 @@ function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; save
     setExportNote(null);
     const result = await controller.client.exportAccount();
     if (!result.ok) { setExportNote({ tone: "error", text: describeError(result.error) }); return; }
-    saveExport("hoi4-account-export.json", JSON.stringify(result.value, null, 2));
+    // A save dialog that was cancelled answers false: nothing was saved, so no note.
+    try {
+      if (await saveExport("hoi4-account-export.json", JSON.stringify(result.value, null, 2)) === false) return;
+    } catch (error) {
+      setExportNote({ tone: "error", text: error instanceof Error ? error.message : String(error) });
+      return;
+    }
     setExportNote({ tone: "success", text: copy.exported });
   });
 

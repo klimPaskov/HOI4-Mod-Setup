@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MOD_FOLDER, nextSteps, nextStepsMarkdown } from "./next-steps";
+import { MOD_FOLDER, nextSteps, nextStepsMarkdown, startCommand } from "./next-steps";
 import DoneStep from "./steps/DoneStep";
 import type { Platform, ReadinessCheck } from "./protocol";
 
@@ -36,8 +36,19 @@ describe("next steps after the download", () => {
 
   it("names the mod folder of the chosen system", () => {
     expect(MOD_FOLDER.linux).toBe("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/");
-    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[]} platform="linux" steps={[]} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} />);
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[]} platform="linux" steps={[]} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />);
     expect(screen.getByText(MOD_FOLDER.linux)).toBeInTheDocument();
     expect(screen.queryByText(MOD_FOLDER.windows)).toBeNull();
+  });
+});
+
+describe("the command that opens the mod in the coding client", () => {
+  it("is the client's own program, without the desktop's permission flag", () => {
+    expect(startCommand("claude_code")).toBe("claude");
+    expect(startCommand("codex")).toBe("codex");
+  });
+
+  it("is nothing for a client with no terminal program", () => {
+    expect(startCommand("cursor")).toBeNull();
   });
 });

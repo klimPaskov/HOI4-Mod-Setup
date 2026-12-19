@@ -17,3 +17,54 @@
 .sync-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
 .sync-status-line.is-conflict { color: var(--amber, #e9b54e); }
 .sync-status-line.is-error { color: var(--red, #e77987); }
+/* The rail's Account entry and the dialog it opens. */
+.account-entry { border: 0; background: none; cursor: pointer; font-family: inherit; text-align: left; }
+.account-entry span { overflow: hidden; max-width: 180px; text-overflow: ellipsis; white-space: nowrap; }
+/* A narrow web page hides the rail's links, but the account stays reachable. */
+@media (max-width: 760px) { .web-shell .rail-link.account-entry { display: inline-flex; margin-left: auto; } }
+/* A solid backdrop: the page behind never shows through, so nothing reads as text over text. */
+.account-dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: 56px var(--space-4, 16px) var(--space-4, 16px); overflow: hidden; background: var(--canvas, #080c14); }
+/* One card style and one top edge on every account screen: about 480 px, and about 720 px for the account. */
+.account-dialog { display: grid; align-content: start; gap: var(--space-4, 16px); width: min(480px, 100%); max-height: calc(100vh - 72px); overflow: auto; padding: var(--space-4, 16px) var(--space-5, 24px) 0; border: 1px solid var(--line, #26344a); border-radius: 12px; background: var(--surface-strong, #131d2d); }
+.account-dialog:has(.account-screen.wide) { width: min(720px, 100%); }
+/* A fade at the bottom edge shows that more follows when the card scrolls. */
+.account-dialog::after { content: ""; position: sticky; bottom: 0; display: block; height: 28px; margin: 0 calc(-1 * var(--space-5, 24px)); background: linear-gradient(to bottom, rgba(19, 29, 45, 0), var(--surface-strong, #131d2d)); pointer-events: none; }
+/* Focus starts on the first field; the ring belongs to the controls inside, never the frame. */
+.account-dialog:focus, .account-dialog:focus-visible { outline: none; }
+.account-dialog .account-screen { max-width: none; }
+.account-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); }
+.account-dialog-head .section-label { margin: 0; color: var(--link, #a9bdff); }
+.account-area { display: grid; gap: var(--space-4, 16px); }
+/* Fields: a border with at least 3:1 against the card. */
+.account-dialog .text-input { border-color: var(--field-line, #6b7d98); }
+.account-dialog .text-input:focus { border-color: var(--focus, #9bb4ff); }
+/* The primary action spans the form, with the links under it. */
+.account-form > .button-row { justify-content: stretch; margin-top: var(--space-2, 8px); }
+.account-form > .button-row > .button.primary { flex: 1 1 100%; }
+.account-form > .button-row > .button.secondary { margin-right: auto; }
+.account-check { display: inline-flex; align-items: center; gap: var(--space-2, 8px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
+.account-screen .button:disabled { opacity: 1; color: var(--muted-strong, #aab5c7); border-color: var(--line, #26344a); background: transparent; }
+/* The server address folds away under a caption-size line, no wider than the form. */
+.account-advanced { padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, #26344a); }
+.account-advanced summary { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 600; cursor: pointer; }
+.account-advanced[open] summary { margin-bottom: var(--space-3, 12px); }
+.account-advanced .panel { padding: 0; border: 0; background: none; box-shadow: none; }
+.account-screen .sync-status-line { margin-top: calc(-1 * var(--space-2, 8px)); }
+/* Changed on two devices: what differs, then one line under each choice. */
+.sync-conflict { display: grid; gap: var(--space-3, 12px); }
+.sync-diff { width: 100%; border-collapse: collapse; font-size: var(--text-body, 14px); }
+.sync-diff th, .sync-diff td { padding: var(--space-2, 8px); border-bottom: 1px solid var(--line, #26344a); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.sync-diff thead th { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 600; }
+.sync-diff tbody th { color: var(--muted-strong, #aab5c7); font-weight: 600; }
+.sync-choices { display: grid; gap: var(--space-3, 12px); }
+.sync-choice { display: grid; grid-template-columns: minmax(220px, max-content) 1fr; align-items: center; gap: var(--space-3, 12px); }
+.sync-choice-hint { color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); }
+@media (max-width: 560px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } }
+.account-screen > p { margin: 0; }
+.account-screen > h1 + p { margin-top: calc(-1 * var(--space-2, 8px)); }
+.sync-diff { table-layout: fixed; }
+.sync-diff th:first-child { width: 120px; }
+.sync-choice { grid-template-columns: 280px 1fr; }
+.sync-choice > .button { width: 100%; }
+@media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } }
+.account-advanced summary { padding: 0; }

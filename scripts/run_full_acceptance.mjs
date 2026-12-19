@@ -86,12 +86,11 @@ async function record(name) {
   const file = `${String(result.stages.length).padStart(2, "0")}-${name.replace(/[^a-z0-9-]/gi, "-")}.png`;
   if (await session.screenshot(join(output, file))) result.screenshots.push(file);
 }
-// Since 1.0 the identity step is a summary card whose primary action is "Looks good" instead of "Next".
+// The identity step is a summary card; its primary action reads "Next" like every other step.
 async function next(name = "Next") {
-  if (name === "Next" && await heading() === "Project identity" && await session.has("button", "Looks good")) name = "Looks good";
   await session.click("button", name, { timeout: 180_000 });
 }
-async function at(title, timeout = 180_000) { await session.waitUntil(async () => (await heading()) === title, timeout, `screen "${title}" (now "${await heading()}")`); }
+async function at(title, timeout = 180_000) { await session.waitUntil(async () => title instanceof RegExp ? title.test(await heading() ?? "") : (await heading()) === title, timeout, `screen "${title}" (now "${await heading()}")`); }
 async function errorsShown() { return (await session.alerts()).filter((text) => /could not|unavailable|failed|error|stopped|already has|go back to/i.test(text)); }
 async function footerText() { return session.run("return document.querySelector('.footer-note, footer')?.innerText ?? '';"); }
 
@@ -266,8 +265,8 @@ async function createNew({ name, project, launcher }) {
   await session.fill("Mod name", name);
   await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
   await clock.measure("planning with the loopback model", async () => { await next(); await at("Project identity"); });
-  // Since 1.0 the identity fields sit behind "Edit details" and "Looks good" confirms the suggestions in one click.
-  const oneClick = await session.has("button", "Looks good");
+  // Since 1.0 the identity fields sit behind "Edit details", and "Next" confirms the suggestions in one click.
+  const oneClick = /Edit details/.test(await session.text());
   if (oneClick) await session.clickText("Edit details");
   await session.fill("Project folder", project);
   await session.clickText("Launcher file location");
@@ -410,8 +409,10 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
-  await at("Project ready");
-  await session.waitUntil(async () => (needsReview ? /\bneeds review\b/ : /\bis ready\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
+  // A first run ends on "Project ready"; a Manage run ends on its result ("Updated to X", "Repair complete").
+  if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
+  else await at("Project ready");
+  await session.waitUntil(async () => maintenance ? true : (needsReview ? /\bneeds review\b/ : /\bis ready\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
     .catch(async (error) => {
       // An unexpected "needs review": open Readiness details and keep what they say, so the failure names its cause.
       const details = await readinessDetails().catch((detailError) => `HARNESS: Readiness details could not be read: ${detailError.message}`);
@@ -594,7 +595,7 @@ async function scenarioRepeat() {
   await session.selectOption("Target version", "pinned_commit");
   await session.fill("Commit", installedRevision);
   await reanalyse();
-  await session.click("button", /^Check for updates/);
+  await session.click("button", /^Review changes/);
   assert.equal(await waitForReview(true), undefined);
   const lockBeforeUpdate = await lockOf(project);
   await applyAndReady(true);
@@ -683,7 +684,7 @@ async function scenarioUpgrade() {
   await session.click("button", "Repair or add workflows"); await at("Update and repair");
   await maintenanceTask("Update everything");
   await reanalyse();
-  await session.click("button", /^Check for updates/);
+  await session.click("button", /^Review changes/);
   assert.equal(await waitForReview(true), undefined);
   await applyAndReady(true);
   const after = await projectState(project);
@@ -756,7 +757,7 @@ async function scenarioKeyboard() {
   await keyTo("Launcher file location", `el.tagName === 'SUMMARY' && /Launcher file location/.test(el.innerText)`); await session.pressKeys("Enter");
   await keyTo("Launcher descriptor path", isName("input", "^Launcher descriptor path$")); await typeReplacing(launcher);
   await record("keyboard-identity");
-  await keyTo("Looks good", isButton("^Looks good$")); await session.pressKeys("Enter");
+  await keyTo("Next", isButton("^Next$")); await session.pressKeys("Enter");
   await at("Coding environments");
   await keyTo("Codex", `el.matches('input[type=checkbox]') && /^Codex(\\s|$)/.test(E.nameOf(el))`); await session.pressKeys("Space");
   assert.ok(await session.isChecked("checkbox", /^Codex(\s|$)/), "Space ticked Codex");
@@ -842,7 +843,7 @@ async function scenarioGitNew() {
   await openMaintenance();
   await maintenanceTask("Update everything");
   await reanalyse();
-  await session.click("button", /^Check for updates/);
+  await session.click("button", /^Review changes/);
   assert.equal(await waitForReview(true), undefined);
   await applyAndReady(true);
   assert.ok((await readJson(join(project, ".mcp.json"))).mcpServers.hoi4_imagegen, "update kept hoi4_imagegen in .mcp.json");
@@ -858,10 +859,10 @@ async function scenarioGitNew() {
   await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
   await next(); await at("Project identity");
   // The fixture has no standard HOI4 mod folder, so type the installed project folder, as a user who chose it would.
-  if (await session.has("button", "Looks good")) await session.clickText("Edit details");
+  if (/Edit details/.test(await session.text())) await session.clickText("Edit details");
   await session.fill("Project folder", project);
   await session.waitUntil(async () => /A mod already uses this project ID|A folder already exists there/.test(await session.run("return document.body.innerText;")), 60_000, "taken folder message");
-  const confirm = await session.has("button", "Looks good") ? "Looks good" : "Next";
+  const confirm = "Next";
   assert.equal(await session.isEnabled("button", confirm), false, "the identity step stays blocked for a taken project folder");
   await record("same-id-refused");
   step("Create new mod with a project ID already in use shows its message and keeps Next disabled");
@@ -896,7 +897,7 @@ async function scenarioGitNew() {
       const page = await session.text();
       const file = page.includes(edited.path) ? edited.path : (page.match(/Choose what to do with (.+?)\. Any merged/)?.[1] ?? `question ${round + 1}`);
       asked.push({ file, binary: /Binary\/non-text content/.test(page) });
-      await session.click("button", "Keep current");
+      await session.click("button", /^Keep current/);
       await pause(500);
     }
     result.removalQuestions = asked;
@@ -1395,7 +1396,7 @@ async function resolveConflictsKeepingCurrent() {
     if (await session.isEnabled("button", "Apply")) break;
     const text = await session.text();
     seen.push(text.split("\n").find((line) => /\.(md|toml|json)$/.test(line.trim()))?.trim() ?? `conflict ${round + 1}`);
-    await session.click("button", "Keep current");
+    await session.click("button", /^Keep current/);
     await pause(500);
   }
   return seen;
@@ -1436,7 +1437,7 @@ async function updateTo(project, target, custom, label) {
     await session.fill("Commit", target);
   }
   await reanalyse();
-  await session.click("button", /^Check for updates/);
+  await session.click("button", /^Review changes/);
   const refusal = await waitForReview(true, { conflicts: "keep" });
   assert.equal(refusal, undefined, `${label}: the update was refused: ${refusal}`);
   const conflicts = (await heading()) === "Resolve file conflicts" ? await resolveConflictsKeepingCurrent() : [];
