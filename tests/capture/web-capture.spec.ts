@@ -85,7 +85,7 @@ for (const viewport of VIEWPORTS) {
       await record(page, "05", "components", "step-components", viewport.name, errors);
       await page.getByRole("button", { name: "Continue" }).click();
       await expect(page.getByRole("heading", { name: "Choose integrations" })).toBeVisible();
-      await record(page, "06", "integrations", "step-image-provider", viewport.name, errors);
+      await record(page, "06", "integrations", "step-image-generation-section", viewport.name, errors);
       await page.getByRole("button", { name: "Download and review" }).click({ timeout: 60_000 });
       await expect(page.getByRole("heading", { name: "Review changes" })).toBeVisible({ timeout: 180_000 });
       await record(page, "07", "review", "step-dry-run", viewport.name, errors);

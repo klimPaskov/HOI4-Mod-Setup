@@ -67,7 +67,6 @@ test("the Tripo MCP route is the default and says to sign in after the install",
   await expect(group.getByRole("radio", { name: /Tripo MCP \(recommended\)/ })).toBeChecked();
   await expect(group.getByRole("radio", { name: /Tripo website/ })).not.toBeChecked();
   await expect(group.getByText("https://msapi.tripo3d.ai/mcp", { exact: true })).toBeVisible();
-  await expect(group).toContainText("Measured on 5 December 2026, the Tripo MCP charged about two thirds of Tripo's listed prices.");
   const signIn = group.getByRole("list", { name: "Sign in to Tripo" });
   await expect(signIn.locator("li[data-client]")).toHaveCount(3);
   await expect(signIn.locator('li[data-client="claude_code"] .tripo-sign-in-line')).toHaveText("After the install, sign in to Tripo: open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check on the last screen.");

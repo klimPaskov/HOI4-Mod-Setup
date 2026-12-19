@@ -195,17 +195,18 @@ try {
     await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
     await clock.measure("planning with the loopback model", async () => { await next(); await at("Project identity"); });
     // Since 1.0 the identity step is a summary card with its fields behind "Edit details".
-    if (await session.has("button", "Looks good")) await session.clickText("Edit details");
+    // The summary card is recognised by its "Edit details" disclosure; its primary reads "Next".
+    const oneClickIdentity = /Edit details/.test(await session.text());
+    if (oneClickIdentity) await session.clickText("Edit details");
     await session.fill("Project folder", project);
     await session.clickText("Launcher file location");
     await session.fill("Launcher descriptor path", launcherPath);
-    // Since 1.0 the identity summary's "Looks good" confirms and moves on in one click.
-    const oneClickIdentity = await session.has("button", "Looks good");
+    // Since 1.0 the identity summary's "Next" confirms the suggestions and moves on in one click.
     if (!oneClickIdentity) await approveSuggestions();
     assert.ok(!existsSync(project) && !existsSync(launcherPath), "Nothing may be written before the reviewed install.");
     assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
     assert.equal(planner.requests[1].correction, true);
-    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
+    await record("confirmed-identity"); await next("Next");
 
     await at("Coding environments");
     if (await session.has("radiogroup", "Primary coding environment")) {

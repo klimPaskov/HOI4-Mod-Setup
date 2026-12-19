@@ -531,8 +531,8 @@ try {
     await page.getByLabel("Mod description", { exact: true }).fill("An alternative-history mod focused on diplomacy in Europe.");
     await next(); await at("Project identity");
     // Since 1.0 the identity step is a summary card: the fields sit behind "Edit details",
-    // and "Looks good" confirms the suggestions and moves on in one click.
-    const oneClickIdentity = await page.getByRole("button", { name: "Looks good", exact: true }).count() > 0;
+    // and its primary, "Next", confirms the suggestions and moves on in one click.
+    const oneClickIdentity = await page.getByText("Edit details", { exact: true }).count() > 0;
     if (oneClickIdentity) await page.getByText("Edit details", { exact: true }).click();
     await page.getByLabel("Project folder", { exact: true }).fill(project);
     await page.getByText("Launcher file location", { exact: true }).click();
@@ -544,7 +544,7 @@ try {
       assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
       assert.equal(planner.requests[1].correction, true);
     }
-    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
+    await record("confirmed-identity"); await next("Next");
   } else {
     await at(/^(Project identity|Choose the mod folder)$/); await page.getByLabel("Project folder", { exact: true }).fill(project);
     await next(); await at("Scanning project"); await next(); await at("Confirm scan findings");

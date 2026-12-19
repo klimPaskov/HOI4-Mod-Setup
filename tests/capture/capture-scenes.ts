@@ -99,7 +99,9 @@ export const captureScenes: CaptureScene[] = [
   { id: "step-identity", scenario: "identity" },
   { id: "step-components", scenario: "components" },
   { id: "step-coding-environments", scenario: "environments" },
-  { id: "step-image-provider", scenario: "image-generation" },
+  // Image generation is a section of the Coding environments step since 1.0; the flow never reaches the standalone screen.
+  { id: "step-image-generation-section", scenario: "environments", element: [".environments-image-generation"] },
+  { id: "step-image-provider-screen", scenario: "image-generation", skip: "The flow no longer reaches the standalone Image generation screen: its choice is a section of Coding environments (step-image-generation-section)." },
   { id: "step-live-testing", scenario: "live-testing" },
   { id: "step-workflows", scenario: "workflows" },
   { id: "step-mcp", scenario: "mcp" },

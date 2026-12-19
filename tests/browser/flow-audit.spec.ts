@@ -41,7 +41,7 @@ test("API keys stay hidden until Show is chosen, and the field says what to past
 
 test("the image backend key field offers Show beside Store", async ({ page }) => {
   await openScene(page, "environments");
-  await page.getByText("Use another backend").click();
+  await page.getByText("Use another picture service").click();
   await page.getByRole("radio", { name: /^OpenAI/ }).check();
   const key = page.getByLabel("OpenAI API key");
   await expect(key).toHaveAttribute("type", "password");
@@ -57,10 +57,14 @@ test("Resolve file conflicts: the disabled Review changes button says what to do
 });
 
 test("the heading label above each title is the sidebar step it belongs to", async ({ page }) => {
-  for (const [scene, label] of [["welcome", "PROJECT"], ["workflows", "WORKFLOWS"], ["dry-run", "REVIEW AND INSTALL"], ["ready", "READY"], ["git", "GIT"], ["components", "COMPONENTS"]]) {
+  // Home is the start, not a step: its eyebrow names the app and no step is active.
+  await openScene(page, "welcome");
+  await expect(page.locator(".screen-heading .eyebrow")).toHaveText("HOI4 Agentic Setup");
+  await expect(page.locator(".phase-item.active")).toHaveCount(0);
+  for (const [scene, label] of [["workflows", "Workflows"], ["dry-run", "Install"], ["ready", "Ready"], ["git", "Git"], ["components", "Components"]]) {
     await openScene(page, scene);
     await expect(page.locator(".screen-heading .eyebrow")).toHaveText(label);
-    await expect(page.locator(".phase-item.active")).toContainText(new RegExp(label, "i"));
+    await expect(page.locator(".phase-item.active")).toContainText(label);
   }
 });
 
@@ -74,7 +78,8 @@ test("the sidebar link names the project, not the app a second time", async ({ p
 test("the free assistant is ready, so Continue and the first Next are not blocked", async ({ page }) => {
   await openScene(page, "welcome");
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
-  await expect(page.locator(".footer-note")).toContainText("Choose Continue to begin");
+  // Home says what to do in its cards, so the footer note is empty.
+  await expect(page.locator(".footer-note")).toHaveText("");
   await expect(page.getByRole("button", { name: "Manage an existing project" })).toHaveClass(/button/);
   await openScene(page, "components");
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
@@ -167,9 +172,11 @@ test("Installing: the running step is scrolled into view above the footer", asyn
   }).toBe(true);
 });
 
-test("Ready: the finished screen tells the user they can close the window and says it once", async ({ page }) => {
+test("Ready: the finished screen says it is ready once and offers Close, not Finish", async ({ page }) => {
   await openScene(page, "ready");
-  await expect(page.locator(".screen-heading .status")).toHaveCount(0);
-  await openScene(page, "ready", `(f) => ({ finished: true })`);
-  await expect(page.getByText("You can close this window now.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Project ready" })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: / is ready$/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish" })).toHaveCount(0);
+  await expect(page.getByText("Congratulations")).toHaveCount(0);
 });
