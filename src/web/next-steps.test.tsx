@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MOD_FOLDER, enterAndStartCommand, nextSteps, nextStepsMarkdown, startCommand } from "./next-steps";
 import DoneStep from "./steps/DoneStep";
@@ -34,11 +34,21 @@ describe("next steps after the download", () => {
     expect(plain).not.toContain("MCP");
   });
 
-  it("names the mod folder of the chosen system", () => {
+  it("writes the unpack steps for the chosen system, and the switch changes them", () => {
     expect(MOD_FOLDER.linux).toBe("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/");
-    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[]} platform="linux" steps={[]} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />);
-    expect(screen.getByText(MOD_FOLDER.linux)).toBeInTheDocument();
-    expect(screen.queryByText(MOD_FOLDER.windows)).toBeNull();
+    const chosen: Platform[] = [];
+    const view = (platform: Platform) => <DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[]} platform={platform} onPlatform={(next) => chosen.push(next)} steps={[]} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />;
+    const { rerender } = render(view("linux"));
+    expect(screen.getByRole("heading", { name: "Unpack the ZIP on Linux" })).toBeInTheDocument();
+    expect(screen.getByText(/press Ctrl\+H/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Linux" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Windows" }));
+    expect(chosen).toEqual(["windows"]);
+    rerender(view("windows"));
+    expect(screen.getByText(/right-click the ZIP and choose Extract All/)).toBeInTheDocument();
+    expect(screen.getByText(/delete that part/)).toBeInTheDocument();
+    rerender(view("macos"));
+    expect(screen.getByText(/double-click the ZIP/)).toBeInTheDocument();
   });
 });
 

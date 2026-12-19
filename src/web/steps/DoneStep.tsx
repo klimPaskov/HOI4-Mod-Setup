@@ -8,6 +8,7 @@ import { AgentLaunch } from "../../ui/agent-launch";
 import { TutorialCard } from "../../ui/home";
 import { CompletionLayout, CopyablePath, FirstMessage } from "../../ui/layout";
 import { DesktopOnlyNote } from "../parts/DesktopOnly";
+import { OFFICIAL_INSTALL_PAGES } from "../../ui/clients";
 import { MOD_FOLDER, TERMINAL_LINE, enterAndStartCommand, startCommand } from "../next-steps";
 import type { NextStepGroup } from "../next-steps";
 import type { Platform, ReadinessCheck } from "../protocol";
@@ -25,6 +26,8 @@ interface Props {
   onBack: () => void;
   onDownloadAgain: () => void;
   onLauncher: (() => void) | null;
+  /** Changes the system the steps and the command are written for. */
+  onPlatform?: (platform: Platform) => void;
   /** The mod's name, for the heading. */
   modName: string;
   /** The main coding client, and its name. */
@@ -80,20 +83,30 @@ function StepText({ text }: { text: string }) {
   );
 }
 
-/** How many items the unpack list above the groups holds. */
-function unpackCount(kind: "new" | "existing", removal: boolean, layout: "overlay" | "full_copy"): number {
-  if (kind === "new") return 2;
-  if (removal) return 2;
-  return layout === "overlay" ? 2 : 1;
+/** The visitor's system, guessed from the browser and changeable here, since a guess can be wrong. */
+function SystemSwitch({ platform, onChange }: { platform: Platform; onChange: (platform: Platform) => void }) {
+  return (
+    <fieldset className="web-system-switch">
+      <legend className="visually-hidden">Your system</legend>
+      {(["windows", "macos", "linux"] as const).map((option) => (
+        <label key={option} className={option === platform ? "chosen" : undefined}>
+          <input type="radio" name="web-done-system" value={option} checked={option === platform} onChange={() => onChange(option)} />
+          {SYSTEM[option]}
+        </label>
+      ))}
+    </fieldset>
+  );
 }
 
-export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, steps, onBack, onDownloadAgain, onLauncher, modName, clientId, clientLabel }: Props) {
-  let next = unpackCount(kind, removal, layout) + 1;
+export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, onPlatform, steps, onBack, onDownloadAgain, onLauncher, modName, clientId, clientLabel }: Props) {
+  // The install steps sit in their own fold, so they count from 1.
+  let next = 1;
   // The client group becomes the open-the-client panel, and "Good to know" goes last.
   const clientGroup = steps.find((group) => group.id === "client");
   const laterGroups = steps.filter((group) => group.id === "later");
   const firstGroups = steps.filter((group) => group !== clientGroup && !laterGroups.includes(group));
   const command = (kind === "new" ? enterAndStartCommand(clientId, platform, projectId) : null) ?? startCommand(clientId);
+  const installPage = OFFICIAL_INSTALL_PAGES[clientId as keyof typeof OFFICIAL_INSTALL_PAGES];
   const entersFolder = kind === "new" && enterAndStartCommand(clientId, platform, projectId) !== null;
   // Claude Code's own question about the project's tools, in plain words. Other clients keep their notes.
   const clientNotes = clientGroup ? (clientId === "claude_code" ? ["Claude Code asks once whether to use the HOI4 tools. Choose Yes."] : clientGroup.steps.slice(1)) : [];
@@ -110,8 +123,17 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
   };
   const unpack = kind === "new" ? (
     <ol>
-      <li>{platform === "windows" ? <>Right-click the ZIP, choose Extract All, and extract it into <span className="mono">{MOD_FOLDER.windows.replace(/\//g, "\\")}</span>.</> : <>Unpack the ZIP into <span className="mono">{MOD_FOLDER[platform]}</span>.{platform === "linux" && " The .local folder is hidden: press Ctrl+H in your file manager to see it."}</>}</li>
-      <li>It contains the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span>. Keep both there.</li>
+      {platform === "windows" ? <>
+        <li>In Downloads, right-click the ZIP and choose Extract All.</li>
+        <li>Click Browse and open Documents, then Paradox Interactive, Hearts of Iron IV and mod. Choose Select Folder. Extract All then adds the ZIP's name to the end of the path: delete that part, so the path ends in <span className="mono">Hearts of Iron IV\mod</span>. Click Extract.</li>
+      </> : platform === "macos" ? <>
+        <li>In Downloads, double-click the ZIP. It opens into a folder.</li>
+        <li>Open Documents, then Paradox Interactive, Hearts of Iron IV and mod, and drag the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> from that folder into it.</li>
+      </> : <>
+        <li>In Downloads, right-click the ZIP and choose Extract Here. It opens into a folder.</li>
+        <li>Move the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span> into the mod folder: your home folder, then .local, share, Paradox Interactive, Hearts of Iron IV and mod. The .local folder is hidden, so press Ctrl+H in the file manager to see it.</li>
+      </>}
+      <li>The mod folder now holds the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span>. Keep both there.</li>
     </ol>
   ) : removal ? (
     <ol>
@@ -167,13 +189,17 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
             <button type="button" className="button primary" onClick={onDownloadAgain}>Download ZIP</button>
             <span className="muted">Your browser saved it already. Download it again here if you need to.</span>
           </div>
-          <h3 id="web-unpack-title" className="web-step-title">{`Unpack the ZIP (${SYSTEM[platform]})`}</h3>
+          <div className="web-unpack-head">
+            <h3 id="web-unpack-title" className="web-step-title">{`Unpack the ZIP on ${SYSTEM[platform]}`}</h3>
+            {onPlatform && <SystemSwitch platform={platform} onChange={onPlatform} />}
+          </div>
           {unpack}
         </section>}
       start={<>
         {clientGroup && (
           <section className="web-open-client" aria-labelledby="open-client-title">
             <h3 id="open-client-title" className="web-step-title">{`Start ${clientLabel} in the mod`}</h3>
+            {installPage && <p className="web-get-client">{`Don't have ${clientLabel} yet? `}<a className="external-link" href={installPage} target="_blank" rel="noreferrer noopener">{`Install ${clientLabel}`}<span className="visually-hidden"> (opens its install page in a new tab)</span></a></p>}
             <AgentLaunch
               clientLabel={clientLabel}
               manual={command ? { command, line: entersFolder ? `${TERMINAL_LINE[platform]} It enters the mod folder and starts ${clientLabel}.` : `${TERMINAL_LINE[platform].replace(", paste this", " in your mod folder, paste this")} It starts ${clientLabel}.` } : undefined}
@@ -192,7 +218,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
           <details className="panel web-first-time">
             <summary>{`First time? Install the tools (for ${SYSTEM[platform]})`}</summary>
             <div className="web-done">
-              <p className="muted">{`These steps are for ${SYSTEM[platform]}, the system this browser runs on. Choose another under Your computer on the Components step.`}</p>
+              <p className="muted">{`These steps are for ${SYSTEM[platform]}. Choose another system next to Unpack the ZIP.`}</p>
               {firstGroups.map((group) => groupSection(group, true))}
             </div>
           </details>

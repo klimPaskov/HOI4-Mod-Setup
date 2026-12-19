@@ -28,6 +28,7 @@ import { describeStateMessage } from "../state-messages";
 import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, helpUrl, tutorialVideoUrl } from "../ui/community";
+import packageInfo from "../../package.json";
 import { DesktopAppLink, DesktopOnlyNote, DESKTOP_APP_URL } from "./parts/DesktopOnly";
 import { SiteBar, webEmbedded } from "./parts/SiteBar";
 
@@ -1023,7 +1024,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <span className="brand-name">HOI4 Agentic Setup</span>
           <span className="brand-short" aria-hidden="true">Setup</span>
           <span className="web-badge-short" aria-hidden="true">Web</span>
-          <span className="web-badge">Web edition</span>
+          <span className="web-badge">{`Web edition ${packageInfo.version}`}</span>
           <a className="external-link titlebar-help" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></a>
           <a className="web-header-link web-site-link external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (the HOI4 Factory website, opens in a new tab)</span></a>
           <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
@@ -1046,7 +1047,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               {mailNotice.body && <p>{mailNotice.body}</p>}
             </Banner>}
             {step === "start" && (
-              <Screen hero phase="HOI4 Agentic Setup" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your files stay on this computer. Nothing is uploaded.`} headingRef={headingRef}>
+              <Screen hero phase="HOI4 Agentic Setup" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your mod files stay on this computer. Only what you type about the mod is sent: to the setup assistant you choose, and to your account if you sign in.`} headingRef={headingRef}>
                 <div className="home-grid web-home">
                 {/* A folder dropped on the start cards imports it, as on the folder card below. */}
                 <div className="web-start-drop" onDragOver={canDropFolder ? (event) => { event.preventDefault(); setDragging(true); } : undefined} onDragLeave={() => setDragging(false)} onDrop={canDropFolder ? onDrop : undefined}>
@@ -1059,7 +1060,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     onDrop={onDrop}
                   >
                     <h2 id="web-folder-title" className="panel-title">Choose the mod folder</h2>
-                    <p className="muted">The folder is read in this tab. Nothing is uploaded. An existing setup is found automatically, so you can update, repair or remove it.</p>
+                    <p className="muted">The folder is read in this tab. Its files are never uploaded. An existing setup is found automatically, so you can update, repair or remove it.</p>
                     {canPickFolder ? (
                       <div className="web-pick-row">
                         <label className="button primary web-pick">
@@ -1349,8 +1350,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "done" && (
-              <Screen phase={eyebrow} title="Ready" sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Three steps and the agent can start."} headingRef={headingRef}>
-                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
+              <Screen phase={eyebrow} title="Ready" sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Unpack it, then start the agent in the mod."} headingRef={headingRef}>
+                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} onPlatform={setPlatform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
               </Screen>
             )}
             {/* Help: the guide, where the files come from and every request this page made. */}
