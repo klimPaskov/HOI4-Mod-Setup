@@ -75,7 +75,7 @@ export function AccountEntry(props: AccountAreaProps & { className?: string; sta
 
 function AccountEntryInner({ className, startOpen = false, ...area }: AccountAreaProps & { className?: string; startOpen?: boolean }) {
   const auth = useAuthState();
-  // startOpen: the page was opened from a mail link (the web edition's password reset).
+  // startOpen: the page was opened from a link (the web edition's password reset or ?signin=1).
   const [open, setOpen] = useState(startOpen);
   const dialog = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -103,7 +103,8 @@ function AccountEntryInner({ className, startOpen = false, ...area }: AccountAre
     {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
       <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
         <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="button secondary" onClick={() => setOpen(false)}>Close</button></div>
-        <AccountArea {...area} />
+        {/* The first screen follows the sign-in state, so it waits until that is known (a page opened at ?signin=1 opens before it is). */}
+        {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} />}
       </div>
     </div>}
   </>;

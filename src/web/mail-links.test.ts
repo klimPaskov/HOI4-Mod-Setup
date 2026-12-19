@@ -7,6 +7,8 @@ describe("account mail links", () => {
   it("reads a reset or a verify token, decoded", () => {
     expect(readMailLink("?reset_token=ab-c_d%3D")).toEqual({ kind: "reset", token: "ab-c_d=" });
     expect(readMailLink("?verify_token=x1")).toEqual({ kind: "verify", token: "x1" });
+    expect(readMailLink("?signin=1")).toEqual({ kind: "signin" });
+    expect(readMailLink("?signin=0")).toBeNull();
     expect(readMailLink("?other=1")).toBeNull();
     expect(readMailLink("?reset_token=")).toBeNull();
   });

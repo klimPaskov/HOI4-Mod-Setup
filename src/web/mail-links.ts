@@ -1,10 +1,11 @@
 // The two account mails link back to this page with a token in the query:
 // https://hoi4factory.app/setup/?reset_token=<token> opens Reset password, and
-// ?verify_token=<token> confirms the email address. The page reads the token
+// ?verify_token=<token> confirms the email address. The website's Sign in link
+// is ?signin=1, which opens the account dialog. The page reads the query
 // once on load and removes the query, so a reload or a shared address does not
 // repeat it and the token does not stay in the address bar.
 
-export type MailLink = { kind: "reset"; token: string } | { kind: "verify"; token: string };
+export type MailLink = { kind: "reset"; token: string } | { kind: "verify"; token: string } | { kind: "signin" };
 
 /** The mail link in a query string, or null. URLSearchParams decodes percent-encoded tokens. */
 export function readMailLink(search: string): MailLink | null {
@@ -13,6 +14,7 @@ export function readMailLink(search: string): MailLink | null {
   if (reset) return { kind: "reset", token: reset };
   const verify = query.get("verify_token")?.trim();
   if (verify) return { kind: "verify", token: verify };
+  if (query.get("signin") === "1") return { kind: "signin" };
   return null;
 }
 

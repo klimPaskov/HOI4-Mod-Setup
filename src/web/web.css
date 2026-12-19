@@ -271,26 +271,37 @@
 .web-open-client { grid-template-columns: minmax(0, 1fr); }
 .web-open-client > *, .web-open-client .agent-launch > * { min-width: 0; }
 
-/* The HOI4 Factory website's top bar (WEB_EMBEDDED=1), in the look of the site header. */
-.site-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 16px 28px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--canvas); }
-.site-bar-brand { display: flex; align-items: center; gap: 12px; color: var(--text-strong); font-size: var(--text-title); font-weight: 700; text-decoration: none; }
+/* The HOI4 Factory website's top bar (WEB_EMBEDDED=1), in the look of the site header.
+ * Its colours and font: change only this block to follow the site. Defaults
+ * are Setup's tokens. Text and accent keep 4.5:1 or more on the background:
+ * #f0f4fc is 17.8:1, #cfd8e6 is 13.6:1 and #5d89ff is 6.0:1 on #080c14. */
+.site-bar {
+  --site-bar-bg: var(--canvas);
+  --site-bar-fg: var(--text-strong);
+  --site-bar-muted: var(--text-soft);
+  --site-bar-accent: var(--blue);
+  --site-bar-border: var(--line);
+  --site-bar-font: inherit;
+}
+.site-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 16px 28px; padding: 12px 24px; border-bottom: 1px solid var(--site-bar-border); color: var(--site-bar-fg); background: var(--site-bar-bg); font-family: var(--site-bar-font); }
+.site-bar-brand { display: flex; align-items: center; gap: 12px; color: var(--site-bar-fg); font-size: var(--text-title); font-weight: 700; text-decoration: none; }
 .site-bar-brand img { width: 30px; height: 30px; border-radius: 8px; display: block; }
 .site-bar-nav { margin-left: auto; position: relative; }
 .site-bar-links { display: flex; gap: 4px 22px; margin: 0; padding: 0; list-style: none; font-size: var(--text-body); }
 .site-bar a { text-underline-offset: 3px; }
-.site-bar-links a, .site-bar-menu a { color: var(--text-soft); text-decoration: none; white-space: nowrap; }
+.site-bar-links a, .site-bar-menu a { color: var(--site-bar-muted); text-decoration: none; white-space: nowrap; }
 .site-bar-links a { display: inline-block; padding: 6px 0; }
-.site-bar-links a:hover, .site-bar-links a[aria-current], .site-bar-menu a[aria-current] { color: #ffffff; }
-.site-bar-links a[aria-current] { box-shadow: inset 0 -2px 0 var(--blue); }
-.site-bar a:focus-visible, .site-bar-menu summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+.site-bar-links a:hover, .site-bar-links a[aria-current], .site-bar-menu a[aria-current] { color: var(--site-bar-fg); }
+.site-bar-links a[aria-current] { box-shadow: inset 0 -2px 0 var(--site-bar-accent); }
+.site-bar a:focus-visible, .site-bar-menu summary:focus-visible { outline: 2px solid var(--site-bar-accent); outline-offset: 3px; border-radius: 6px; }
 .site-bar-menu { display: none; }
-.site-bar-menu summary { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 10px; color: var(--text-soft); list-style: none; cursor: pointer; }
+.site-bar-menu summary { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--site-bar-border); border-radius: 10px; color: var(--site-bar-muted); list-style: none; cursor: pointer; }
 .site-bar-menu summary::-webkit-details-marker { display: none; }
 .site-bar-menu summary svg { width: 20px; height: 20px; }
-.site-bar-menu[open] summary { color: #ffffff; border-color: #3c4f6c; }
-.site-bar-menu ul { position: absolute; right: 0; top: 48px; z-index: 20; width: 220px; margin: 0; padding: 8px; list-style: none; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-strong); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+.site-bar-menu[open] summary { color: var(--site-bar-fg); border-color: var(--site-bar-accent); }
+.site-bar-menu ul { position: absolute; right: 0; top: 48px; z-index: 20; width: 220px; margin: 0; padding: 8px; list-style: none; border: 1px solid var(--site-bar-border); border-radius: 10px; background: var(--site-bar-bg); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
 .site-bar-menu li a { display: block; padding: 10px 12px; border-radius: 6px; font-size: var(--text-body); }
-.site-bar-menu li a:hover { color: #ffffff; background: #1a2538; }
+.site-bar-menu li a:hover { color: var(--site-bar-fg); background: color-mix(in srgb, var(--site-bar-fg) 8%, var(--site-bar-bg)); }
 .rail-desktop { margin: 0; padding: 4px 10px; font-size: var(--text-caption); }
 @media (max-width: 760px) {
   .site-bar { padding: 10px 16px; }
