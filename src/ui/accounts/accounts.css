@@ -1,0 +1,19 @@
+/* Account screens. Colors and spacing come from the shared tokens. */
+.account-screen { display: grid; gap: var(--space-4, 16px); max-width: 480px; }
+.account-screen.wide { max-width: 720px; }
+.account-screen h1, .account-screen h2 { margin: 0; color: var(--text-strong, #f0f4fc); }
+.account-screen h1 { font-size: var(--text-display, 24px); }
+.account-screen h2 { font-size: var(--text-title, 16px); }
+.account-form { display: grid; gap: var(--space-2, 8px); }
+.account-links { display: flex; flex-wrap: wrap; gap: var(--space-3, 12px); }
+.account-link { padding: 0; border: 0; color: var(--link, #a9bdff); background: none; text-decoration: underline; cursor: pointer; font: inherit; }
+.account-link:hover { color: var(--link-hover, #e6edff); }
+.account-field-error { color: var(--red, #e77987); font-size: var(--text-caption, 12px); }
+.account-list { display: grid; gap: var(--space-2, 8px); margin: 0; padding: 0; list-style: none; }
+.account-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2, 8px); padding: var(--space-3, 12px); border: 1px solid var(--line, #26344a); border-radius: 10px; }
+.account-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2, 8px) var(--space-4, 16px); margin: 0; }
+.account-facts dt { color: var(--muted, #8a98ad); }
+.account-facts dd { margin: 0; overflow-wrap: anywhere; }
+.sync-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
+.sync-status-line.is-conflict { color: var(--amber, #e9b54e); }
+.sync-status-line.is-error { color: var(--red, #e77987); }
