@@ -1010,3 +1010,18 @@ summary.button::-webkit-details-marker { display: none; }
 .switch-state { align-self: center; margin-left: auto; color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .switch-state.on { color: var(--green); }
 .panel > .git-details { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+
+/* The completion hero keeps the banner padding inside its border at every width. */
+.completion-hero.ready-banner { padding: var(--space-5) var(--space-6); }
+@media (max-width: 640px) { .completion-hero.ready-banner { padding: var(--space-4); } }
+.rail-summary { padding: 0 10px 10px; color: var(--muted-strong); font-size: var(--text-caption); }
+/* The permission note as its own calm card on the review screens. */
+.permission-card { padding: 0; }
+.permission-card > .permission-note { border: 0; background: transparent; }
+.identity-summary-source { display: block; color: var(--muted); font-size: var(--text-caption); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+/* Choice cards fill the row whatever their number (live testing has two). */
+.workflow-provider-panel .radio-row { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+/* Manage screens wrap their content in fieldsets: no browser margin, padding or border, so every screen shares one left edge. */
+fieldset.stack, fieldset.maintenance-content, fieldset.update-source-options { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space-2); color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.field-hint { display: block; margin-top: var(--space-1); color: var(--muted-strong); font-size: var(--text-caption); }
