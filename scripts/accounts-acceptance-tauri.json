@@ -1,0 +1,7 @@
+{
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://localhost:1420 https://api.hoi4factory.app http://127.0.0.1:8787; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    }
+  }
+}

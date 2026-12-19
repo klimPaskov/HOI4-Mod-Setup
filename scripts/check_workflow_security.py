@@ -141,6 +141,25 @@ def assert_full_acceptance(workflow: dict) -> None:
         raise SystemExit("full acceptance must not build fork pull requests")
 
 
+def assert_accounts_acceptance(workflow: dict) -> None:
+    if workflow.get("permissions") != {"contents": "read"}:
+        raise SystemExit("accounts acceptance must run with read-only repository permissions")
+    events = workflow.get("on", workflow.get(True, {}))
+    if set(events) != {"workflow_dispatch", "push"} or events["push"].get("branches") != ["release/**"]:
+        raise SystemExit("accounts acceptance runs only by hand and on release branches, never on pull requests")
+    for job_name, job in workflow["jobs"].items():
+        if job.get("environment") or job.get("permissions"):
+            raise SystemExit(f"accounts-acceptance.yml:{job_name} must not receive an environment or extra permissions")
+        for step in job.get("steps", []):
+            uses = str(step.get("uses", ""))
+            if uses and re.fullmatch(r"[^@]+@[0-9a-f]{40}", uses) is None:
+                raise SystemExit(f"accounts-acceptance.yml:{job_name} uses an unpinned action: {uses}")
+            if uses.startswith("actions/checkout@") and step.get("with", {}).get("persist-credentials") is not False:
+                raise SystemExit(f"accounts-acceptance.yml:{job_name} checkout must not persist credentials")
+            if "secrets." in str(step.get("run", "")):
+                raise SystemExit(f"accounts-acceptance.yml:{job_name} must pass secrets through env, never inline in a script")
+
+
 def main() -> None:
     preview = load_workflow("development-preview.yml")
     release = load_workflow("release.yml")
@@ -148,6 +167,7 @@ def main() -> None:
     assert_candidate_acceptance(ci, load_workflow("released-app-e2e.yml"))
     assert_linux_fuzz_dependencies(ci)
     assert_full_acceptance(load_workflow("full-acceptance.yml"))
+    assert_accounts_acceptance(load_workflow("accounts-acceptance.yml"))
     assert_linux_native_gate("ci.yml", ci, "desktop-e2e")
     assert_linux_native_gate("development-preview.yml", preview, "build")
     assert_linux_native_gate("release.yml", release, "build-unsigned")

@@ -1,0 +1,304 @@
+name: Accounts acceptance
+
+# The account system (D-403: sign-in and sync) end to end, before the 1.0.0 tag: register, sign in on a second profile,
+# a project that syncs across, a stale write that is refused, a password reset through a mail sink, the export and the
+# account deletion, in the web edition and in the desktop edition, against the real setup-accounts server, a real
+# PostgreSQL and a real Mailpit. Signed-out use is checked first in each run, and on desktop the whole signed-out install
+# flow (full acceptance "git-new") runs again on the same build.
+#
+# The server binary comes from the hoi4-factory release setup-accounts-v0.1.0 (checked against its .sha256). Until that
+# release exists, start the workflow by hand with `server_run_id` set to a run of the hoi4-factory "Accounts tests"
+# workflow: its artifacts are then downloaded across repositories, which the workflow's own GITHUB_TOKEN cannot do, so
+# add a repository secret ACCOUNTS_SERVER_TOKEN (a token that may read Actions of klimPaskov/hoi4-factory) first.
+#
+# Windows desktop runs one profile: Windows keeps the account sign-in in the per-user Credential Manager, so a second app
+# profile on the same runner would share the first one's sign-in. Scenarios 2 to 4 are recorded as not run there, and the
+# web edition and Linux desktop cover them.
+on:
+  workflow_dispatch:
+    inputs:
+      server_run_id:
+        description: "Run number of a hoi4-factory Accounts tests run to take the server from. Leave empty for the setup-accounts-v0.1.0 release."
+        required: false
+        default: ""
+  push:
+    branches:
+      - "release/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: accounts-acceptance-${{ github.sha }}
+  cancel-in-progress: true
+
+env:
+  ACCOUNTS_PORT: "8787"
+  VITE_HOI4_ACCOUNTS_URL: http://127.0.0.1:8787
+  VITE_HOI4_ACCOUNTS_ACCEPTANCE: "1"
+
+jobs:
+  web:
+    name: Web edition
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: accounts
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Install frontend dependencies
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Configure Rust
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+          rustup target add wasm32-unknown-unknown --toolchain 1.90.0
+      - name: Install the wasm-bindgen CLI that matches Cargo.lock
+        run: |
+          version="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: Build the web edition against the local account server
+        run: pnpm web:build
+      - name: Install the browser engine
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Fetch the account server and Mailpit
+        env:
+          GH_TOKEN: ${{ github.event.inputs.server_run_id != '' && secrets.ACCOUNTS_SERVER_TOKEN || github.token }}
+          ACCOUNTS_SERVER_RUN_ID: ${{ github.event.inputs.server_run_id }}
+        run: node scripts/fetch_accounts_acceptance_inputs.mjs "$RUNNER_TEMP/accounts-inputs"
+      - name: Run the accounts scenarios in the web edition
+        env:
+          DATABASE_URL: postgres://postgres@127.0.0.1:5432/accounts
+        run: node scripts/run_accounts_acceptance.mjs web
+      - name: Keep screenshots, logs and the sanitized result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accounts-acceptance-web
+          path: |
+            test-results/accounts-web-linux/*.png
+            test-results/accounts-web-linux/*.log
+            test-results/accounts-web-linux/result.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  build:
+    name: Build desktop candidate (${{ matrix.platform }})
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-22.04
+            bundle: appimage,deb
+          - platform: windows-x64
+            os: windows-latest
+            bundle: nsis
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/install_linux_dependencies.sh
+      - name: Install frontend dependencies
+        shell: bash
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      # The desktop page may only talk to the app's own origin, so the candidate's content security policy also allows the
+      # local test server. Nothing else about the build differs from a release build.
+      - name: Allow the local account server in the candidate's content security policy
+        shell: bash
+        run: echo "HOI4_MOD_SETUP_TAURI_CONFIG=$GITHUB_WORKSPACE/scripts/accounts-acceptance-tauri.json" >> "$GITHUB_ENV"
+      - name: Build native package
+        shell: bash
+        env:
+          HOI4_MOD_SETUP_TAURI: "1"
+          HOI4_MOD_SETUP_BUNDLE: ${{ matrix.bundle }}
+        run: pnpm release:build
+      - name: Verify native package
+        shell: bash
+        env:
+          HOI4_MOD_SETUP_REQUIRE_TAURI: "1"
+        run: pnpm release:verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accounts-acceptance-candidate-${{ matrix.platform }}
+          path: dist/release/**
+          if-no-files-found: error
+          retention-days: 3
+
+  linux:
+    name: Linux desktop
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: accounts
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: accounts-acceptance-candidate-linux-x64
+          path: dist/release
+      - name: Install frontend dependencies
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Install the runtime the app and its key store need on a fresh Linux machine
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y xvfb xauth dbus dbus-x11 webkit2gtk-driver libwebkit2gtk-4.1-0 xdg-utils git xterm gnome-keyring libsecret-1-0 libsecret-tools
+      # The app trusts only a dpkg-owned /usr/bin/node, as in full acceptance.
+      - name: Add the NodeSource Node.js 24 repository
+        run: |
+          curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/nodesource.gpg
+          gpg --show-keys --with-colons /usr/share/keyrings/nodesource.gpg | grep -q '^fpr:::::::::6F71F525282841EEDAF851B42F59B5F99B1BE0B4:' || { echo "NodeSource key fingerprint changed" >&2; exit 1; }
+          echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
+          sudo apt-get update
+          if dpkg -S /usr/bin/node 2>/dev/null; then sudo apt-get remove -y nodejs; fi
+      - name: Install Node.js 24 from NodeSource
+        run: |
+          sudo apt-get install --no-install-recommends -y nodejs
+          dpkg -S /usr/bin/node
+      - name: Fetch the account server and Mailpit
+        env:
+          GH_TOKEN: ${{ github.event.inputs.server_run_id != '' && secrets.ACCOUNTS_SERVER_TOKEN || github.token }}
+          ACCOUNTS_SERVER_RUN_ID: ${{ github.event.inputs.server_run_id }}
+        run: node scripts/fetch_accounts_acceptance_inputs.mjs "$RUNNER_TEMP/accounts-inputs"
+      - name: Run the accounts scenarios on the installed candidate
+        env:
+          DATABASE_URL: postgres://postgres@127.0.0.1:5432/accounts
+          HOI4_E2E_CANDIDATE_DIR: ${{ github.workspace }}/dist/release
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+        run: xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/run_accounts_acceptance.mjs desktop
+      - name: Signed-out install flow on the same build (full acceptance git-new)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOI4_E2E_CANDIDATE_DIR: ${{ github.workspace }}/dist/release
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+        run: xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/run_full_acceptance.mjs git-new
+      - name: Keep screenshots, logs and the sanitized results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accounts-acceptance-linux
+          path: |
+            test-results/accounts-desktop-linux/*.png
+            test-results/accounts-desktop-linux/*.log
+            test-results/accounts-desktop-linux/result.json
+            test-results/full-linux-git-new/*.png
+            test-results/full-linux-git-new/result.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  windows:
+    name: Windows desktop (one profile)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: accounts-acceptance-candidate-windows-x64
+          path: dist/release
+      - name: Install frontend dependencies
+        shell: bash
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      # Service containers do not run on Windows, so the PostgreSQL the runner image carries is initialised and started here.
+      - name: Start PostgreSQL
+        shell: pwsh
+        run: |
+          $bin = $env:PGBIN
+          if (-not $bin) { $bin = Join-Path (Get-ChildItem 'C:\Program Files\PostgreSQL' | Sort-Object Name -Descending | Select-Object -First 1).FullName 'bin' }
+          $data = Join-Path $env:RUNNER_TEMP 'accounts-pgdata'
+          & "$bin\initdb.exe" -D $data -U postgres -A trust -E UTF8
+          if ($LASTEXITCODE -ne 0) { throw 'initdb failed' }
+          & "$bin\pg_ctl.exe" start -w -D $data -l (Join-Path $env:RUNNER_TEMP 'accounts-pg.log') -o '-c listen_addresses=127.0.0.1 -p 5432'
+          if ($LASTEXITCODE -ne 0) { throw 'pg_ctl start failed' }
+          & "$bin\createdb.exe" -h 127.0.0.1 -U postgres accounts
+          if ($LASTEXITCODE -ne 0) { throw 'createdb failed' }
+      - name: Fetch the account server and Mailpit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.event.inputs.server_run_id != '' && secrets.ACCOUNTS_SERVER_TOKEN || github.token }}
+          ACCOUNTS_SERVER_RUN_ID: ${{ github.event.inputs.server_run_id }}
+        run: node scripts/fetch_accounts_acceptance_inputs.mjs "$RUNNER_TEMP/accounts-inputs"
+      - name: Run the accounts scenarios on the installed candidate
+        env:
+          DATABASE_URL: postgres://postgres@127.0.0.1:5432/accounts
+          HOI4_E2E_CANDIDATE_DIR: ${{ github.workspace }}/dist/release
+          ACCOUNTS_SINGLE_DEVICE: "1"
+        run: node scripts/run_accounts_acceptance.mjs desktop
+      - name: Signed-out install flow on the same build (full acceptance git-new)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOI4_E2E_CANDIDATE_DIR: ${{ github.workspace }}/dist/release
+        run: node scripts/run_full_acceptance.mjs git-new
+      - name: Keep screenshots, logs and the sanitized results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accounts-acceptance-windows
+          path: |
+            test-results/accounts-desktop-windows/*.png
+            test-results/accounts-desktop-windows/*.log
+            test-results/accounts-desktop-windows/result.json
+            test-results/full-windows-git-new/*.png
+            test-results/full-windows-git-new/result.json
+          if-no-files-found: warn
+          retention-days: 14
