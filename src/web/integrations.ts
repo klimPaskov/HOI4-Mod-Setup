@@ -51,6 +51,9 @@ export const NO_LIVE_TESTING: LiveTestingChoice = { provider: "none" };
 
 export const NO_PORTRAITS: PortraitChoice = { provider: "disabled" };
 
+/** Shown while a project that used the retired Comfy Cloud route keeps its portrait files. */
+export const RETIRED_CLOUD_PORTRAIT_NOTICE = "Comfy Cloud is no longer supported. Your portrait files are kept. Choose Local ComfyUI or RunPod to make portraits, or Off to remove them.";
+
 export function portraitProblem(choice: PortraitChoice): string | null {
   if (choice.provider === "local" && choice.localServerUrl && !isLoopbackUrl(choice.localServerUrl)) return "A local ComfyUI server must use a loopback address such as http://127.0.0.1:8188.";
   if (choice.provider === "runpod" && choice.runpodUrl) {

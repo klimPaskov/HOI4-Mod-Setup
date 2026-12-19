@@ -620,7 +620,7 @@ describe("web edition", () => {
     expect(screen.queryByText(/More image providers/)).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
     expect(screen.getByText(/A browser cannot save it there/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "Comfy Cloud" }));
+    fireEvent.click(screen.getByRole("radio", { name: "ComfyUI on this computer" }));
     // The browser cannot install a server, so live testing offers HOI4 Live Tools as a desktop-only choice.
     expect(screen.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
     expect(within(screen.getByRole("radiogroup", { name: /live testing/i })).getByRole("radio", { name: "Off" })).toBeChecked();
@@ -629,7 +629,7 @@ describe("web edition", () => {
     await screen.findByRole("heading", { name: "Review changes" });
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
     expect(select.request.imageGeneration).toEqual({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "openai" } } });
-    expect(select.request.portrait).toMatchObject({ provider: "cloud" });
+    expect(select.request.portrait).toMatchObject({ provider: "local" });
     expect(select.request.liveTesting).toEqual({ provider: "none" });
   });
 

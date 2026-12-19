@@ -70,11 +70,119 @@ fn command_exists(folder: &Path, command: &str, extensions: &[String]) -> bool {
 }
 
 /// The clients found on this computer's `PATH`.
-pub fn detect_installed() -> Vec<&'static str> {
+pub fn path_clients() -> Vec<&'static str> {
     detect_on_path(
         std::env::var_os("PATH").as_deref(),
         std::env::var_os("PATHEXT").as_deref(),
     )
+}
+
+/// Where a client was found. A client found nowhere is not reported at all:
+/// "not found" means only that these lookups came up empty (a portable copy or
+/// another folder stays invisible), never that it is not installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClientPresence {
+    pub id: &'static str,
+    /// A command on `PATH`, which can be started in a terminal.
+    pub terminal: bool,
+    /// The client's desktop application in a standard location.
+    pub desktop_app: bool,
+}
+
+/// Folders a desktop application can be installed in. Injected so tests never
+/// read the real computer.
+#[derive(Debug, Clone, Default)]
+pub struct DesktopRoots {
+    pub local_app_data: Option<std::path::PathBuf>,
+    pub home: Option<std::path::PathBuf>,
+    /// `/Applications` on macOS.
+    pub applications: Vec<std::path::PathBuf>,
+}
+
+impl DesktopRoots {
+    pub fn current() -> Self {
+        let absolute = |name: &str| {
+            std::env::var_os(name)
+                .map(std::path::PathBuf::from)
+                .filter(|path| path.is_absolute())
+        };
+        let home = if cfg!(windows) {
+            absolute("USERPROFILE")
+        } else {
+            absolute("HOME")
+        };
+        let mut applications = Vec::new();
+        if cfg!(target_os = "macos") {
+            applications.push(std::path::PathBuf::from("/Applications"));
+            if let Some(home) = &home {
+                applications.push(home.join("Applications"));
+            }
+        }
+        Self {
+            local_app_data: absolute("LOCALAPPDATA"),
+            home,
+            applications,
+        }
+    }
+}
+
+/// Whether the client's desktop application exists in a standard location.
+pub fn desktop_app_exists(id: &str, roots: &DesktopRoots) -> bool {
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    match id {
+        CLAUDE_CODE => {
+            // Claude Code is a tab of the Claude desktop app.
+            for applications in &roots.applications {
+                candidates.push(applications.join("Claude.app"));
+            }
+            if let Some(local) = &roots.local_app_data {
+                candidates.push(local.join("AnthropicClaude"));
+                candidates.push(local.join("Programs").join("Claude"));
+            }
+        }
+        CODEX => {
+            for applications in &roots.applications {
+                candidates.push(applications.join("Codex.app"));
+            }
+            if let Some(local) = &roots.local_app_data {
+                candidates.push(local.join("OpenAI").join("Codex").join("bin"));
+                candidates.push(local.join("Programs").join("OpenAI").join("Codex"));
+            }
+        }
+        _ => {}
+    }
+    candidates.iter().any(|candidate| candidate.exists())
+}
+
+/// Every known client and where it was found, in `CLIENT_COMMANDS` order. Only
+/// clients found somewhere are listed.
+pub fn detect_presence(
+    path: Option<&OsStr>,
+    pathext: Option<&OsStr>,
+    roots: &DesktopRoots,
+) -> Vec<ClientPresence> {
+    let on_path = detect_on_path(path, pathext);
+    CLIENT_COMMANDS
+        .iter()
+        .map(|(id, _)| ClientPresence {
+            id,
+            terminal: on_path.contains(id),
+            desktop_app: desktop_app_exists(id, roots),
+        })
+        .filter(|presence| presence.terminal || presence.desktop_app)
+        .collect()
+}
+
+/// The clients found on this computer, either in a terminal or as an app.
+pub fn detect_installed() -> Vec<&'static str> {
+    detect_presence(
+        std::env::var_os("PATH").as_deref(),
+        std::env::var_os("PATHEXT").as_deref(),
+        &DesktopRoots::current(),
+    )
+    .into_iter()
+    .map(|presence| presence.id)
+    .collect()
 }
 
 #[cfg(test)]
@@ -122,6 +230,81 @@ mod tests {
         touch(folder.path(), "claude-helper");
         let path = path_of(&[folder.path()]);
         assert!(detect_on_path(Some(&path), Some(OsStr::new(".EXE"))).is_empty());
+    }
+
+    #[test]
+    fn a_claude_code_that_exists_only_in_the_terminal_is_found_as_a_terminal() {
+        let folder = tempfile::tempdir().unwrap();
+        let suffix = if cfg!(windows) { ".exe" } else { "" };
+        touch(folder.path(), &format!("claude{suffix}"));
+        let path = path_of(&[folder.path()]);
+        let empty = tempfile::tempdir().unwrap();
+        let roots = DesktopRoots {
+            local_app_data: Some(empty.path().to_path_buf()),
+            home: None,
+            applications: vec![empty.path().to_path_buf()],
+        };
+        let found = detect_presence(Some(&path), None, &roots);
+        assert_eq!(
+            found,
+            vec![ClientPresence {
+                id: CLAUDE_CODE,
+                terminal: true,
+                desktop_app: false
+            }]
+        );
+    }
+
+    #[test]
+    fn a_claude_code_that_exists_only_as_the_desktop_app_is_found_as_an_app() {
+        let applications = tempfile::tempdir().unwrap();
+        fs::create_dir(applications.path().join("Claude.app")).unwrap();
+        let local = tempfile::tempdir().unwrap();
+        fs::create_dir_all(local.path().join("AnthropicClaude")).unwrap();
+        let roots = DesktopRoots {
+            local_app_data: Some(local.path().to_path_buf()),
+            home: None,
+            applications: vec![applications.path().to_path_buf()],
+        };
+        let found = detect_presence(None, None, &roots);
+        assert_eq!(
+            found,
+            vec![ClientPresence {
+                id: CLAUDE_CODE,
+                terminal: false,
+                desktop_app: true
+            }]
+        );
+    }
+
+    #[test]
+    fn nothing_found_anywhere_lists_no_client() {
+        let empty = tempfile::tempdir().unwrap();
+        let roots = DesktopRoots {
+            local_app_data: Some(empty.path().to_path_buf()),
+            home: Some(empty.path().to_path_buf()),
+            applications: vec![empty.path().to_path_buf()],
+        };
+        assert!(detect_presence(None, None, &roots).is_empty());
+    }
+
+    #[test]
+    fn a_client_in_both_places_reports_both() {
+        let folder = tempfile::tempdir().unwrap();
+        let suffix = if cfg!(windows) { ".exe" } else { "" };
+        touch(folder.path(), &format!("codex{suffix}"));
+        let applications = tempfile::tempdir().unwrap();
+        fs::create_dir(applications.path().join("Codex.app")).unwrap();
+        let roots = DesktopRoots {
+            local_app_data: None,
+            home: None,
+            applications: vec![applications.path().to_path_buf()],
+        };
+        let path = path_of(&[folder.path()]);
+        let found = detect_presence(Some(&path), None, &roots);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].terminal && found[0].desktop_app);
+        assert_eq!(found[0].id, CODEX);
     }
 
     #[test]

@@ -200,7 +200,7 @@ project files for a ChatGPT project.
   usable.
 - **Super Events workflow** adds the popup, templates, example, assets, and
   guidance for building Super Events with your mod's script prefix.
-- **ComfyUI portrait production** supports Comfy Cloud, Local ComfyUI, or RunPod.
+- **ComfyUI portrait production** supports Local ComfyUI or RunPod.
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is

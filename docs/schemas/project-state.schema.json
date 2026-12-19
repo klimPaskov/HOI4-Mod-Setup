@@ -330,6 +330,9 @@
         },
         "mcp_registered": {
           "type": "boolean"
+        },
+        "portraits_kept_from_retired_cloud": {
+          "type": "boolean"
         }
       }
     },

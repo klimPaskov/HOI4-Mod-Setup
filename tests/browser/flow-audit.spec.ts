@@ -133,7 +133,8 @@ test("Image generation: the backend list has a disclosure arrow and no meaningle
 
 test("Optional workflows: portrait providers are described in plain words", async ({ page }) => {
   await openScene(page, "workflows");
-  await expect(page.getByText("Runs in Comfy's cloud. You sign in with Comfy yourself.")).toBeVisible();
+  await expect(page.getByText("Runs on this computer with your own ComfyUI and models")).toBeVisible();
+  await expect(page.getByText(/Comfy Cloud|Comfy's cloud/)).toHaveCount(0);
   await expect(page.getByText(/provider-owned|loopback/)).toHaveCount(0);
 });
 

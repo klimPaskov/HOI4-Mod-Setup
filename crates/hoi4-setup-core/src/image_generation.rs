@@ -749,6 +749,7 @@ pub fn image_client_config_update(
         .any(|window| window == b"hoi4_image");
     let has_live_route = crate::live_testing::route(live_selection, platform)?.is_some();
     let has_managed_live_route = crate::live_testing::retired_server_ids()
+        .chain(crate::release_binary::RETIRED_SERVER_IDS.iter().copied())
         .any(|id| source_bytes.windows(id.len()).any(|w| w == id.as_bytes()))
         || source_bytes
             .windows(b"hoi4-live".len())

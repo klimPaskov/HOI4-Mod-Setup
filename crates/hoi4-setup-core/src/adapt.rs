@@ -442,11 +442,10 @@ pub fn adapt_portrait_config_source(
             "portrait provider configuration is not valid TOML: {error}"
         ))
     })?;
-    let keep_cloud_mcp = portrait.enabled && portrait.provider == "cloud";
-    if !keep_cloud_mcp {
-        if let Some(root) = config.as_table_mut() {
-            root.remove("mcp_servers");
-        }
+    // The retired Comfy Cloud route registered an MCP server here. No
+    // provider registers one now, so the block goes.
+    if let Some(root) = config.as_table_mut() {
+        root.remove("mcp_servers");
     }
     let table = config
         .get_mut("portrait_pipeline")
@@ -491,14 +490,7 @@ pub fn adapt_portrait_config_source(
     table.remove("local_server_url");
     table.remove("runpod_url");
     table.remove("runpod_workspace");
-    if keep_cloud_mcp {
-        table.insert(
-            "mcp_server".into(),
-            toml::Value::String("comfy_cloud_portraits".into()),
-        );
-    } else {
-        table.remove("mcp_server");
-    }
+    table.remove("mcp_server");
     match portrait.provider.as_str() {
         "local" => {
             table.insert(
@@ -727,12 +719,12 @@ pub fn adapt_codex_config(
         if empty {
             table.remove("mcp_servers");
         }
-        if portrait.provider != "cloud" {
+        {
             let empty = table
                 .get_mut("mcp_servers")
                 .and_then(toml::Value::as_table_mut)
                 .map(|mcp| {
-                    mcp.remove("comfy_cloud_portraits");
+                    mcp.remove(crate::portrait::RETIRED_SERVER_ID);
                     mcp.is_empty()
                 })
                 .unwrap_or(false);
@@ -865,6 +857,7 @@ config_file = \"agents/hoi4_portrait_creator.toml\"
                 runpod_url: String::new(),
                 runpod_workspace: String::new(),
                 mcp_registered: false,
+                portraits_kept_from_retired_cloud: false,
             };
             let adapted =
                 adapt_codex_config(source, true, None, Platform::Windows, false, &portrait)

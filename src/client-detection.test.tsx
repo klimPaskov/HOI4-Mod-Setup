@@ -42,7 +42,7 @@ describe("coding clients found on this computer", () => {
     render(<Step />);
     await waitFor(() => expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeChecked());
     expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).not.toBeChecked();
-    expect(screen.getAllByText("On this computer")).toHaveLength(1);
+    expect(screen.getAllByText("Found on this computer")).toHaveLength(1);
     expect(detectCodingEnvironments).toHaveBeenCalledTimes(1);
   });
 });
