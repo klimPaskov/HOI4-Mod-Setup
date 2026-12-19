@@ -198,3 +198,6 @@
 .account-crop-controls { display: grid; gap: var(--space-2, 8px); flex: 1 1 200px; min-width: 0; }
 .account-crop-controls input[type="range"] { width: 100%; accent-color: var(--focus, #9bb4ff); }
 .account-crop-controls input[type="range"]:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+/* "Default from your account settings" on an install screen: one small line with its link. */
+.from-account { margin: 0 0 var(--space-2, 8px); font-size: var(--text-caption, 12px); }
+.from-account .account-link { font-size: inherit; }

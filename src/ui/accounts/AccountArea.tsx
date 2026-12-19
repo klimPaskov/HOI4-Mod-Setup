@@ -11,6 +11,8 @@ import { ForgotPassword } from "./ForgotPassword";
 import { ResetPassword } from "./ResetPassword";
 import { Account } from "./Account";
 import type { AssistantOption } from "./Account";
+import type { ReactNode } from "react";
+import type { SetupDefaultField } from "../../accounts/setupDefaults";
 import { SyncStatusLine } from "./SyncStatusLine";
 import { SyncConflicts } from "./SyncConflicts";
 import { ServerAddress } from "./ServerAddress";
@@ -37,10 +39,15 @@ export interface AccountAreaProps {
   assistantOptions?: AssistantOption[];
   /** The desktop app opens its Manage area, where usage sharing and fault reports are set. */
   onOpenManage?: () => void;
+  /** The Setup defaults this edition's install flow reads. */
+  setupDefaults?: SetupDefaultField[];
+  /** Desktop only: this computer's settings and the open mod's settings, as the host renders them. */
+  thisComputer?: ReactNode;
+  thisMod?: ReactNode;
 }
 
 /** Every account screen in one place, switched by the links inside them. Needs an AccountsProvider above it. */
-export function AccountArea({ initialView, resetToken, saveExport, localData, edition = "web", assistantOptions, onOpenManage }: AccountAreaProps) {
+export function AccountArea({ initialView, resetToken, saveExport, localData, edition = "web", assistantOptions, onOpenManage, setupDefaults, thisComputer, thisMod }: AccountAreaProps) {
   const services = useAccountServices();
   const auth = useAuthState();
   const signedIn = auth.status === "signed-in";
@@ -68,7 +75,7 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
     {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} onSignInWith={goWithEmail("sign-in")} onForgotPasswordWith={goWithEmail("forgot")} />}
     {view === "forgot" && <ForgotPassword initialEmail={email} onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
     {view === "reset" && <ResetPassword initialToken={resetToken} onDone={() => setView("sign-in")} />}
-    {view === "account" && (signedIn ? <Account saveExport={saveExport} edition={edition} assistantOptions={assistantOptions} onOpenManage={onOpenManage} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
+    {view === "account" && (signedIn ? <Account saveExport={saveExport} edition={edition} assistantOptions={assistantOptions} setupDefaults={setupDefaults} thisComputer={thisComputer} thisMod={thisMod} onOpenManage={onOpenManage} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
     {view === "conflicts" && <SyncConflicts edition={edition} footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
     {/* The account server address is a setting few people change, so it folds away, and only where a person signs in or registers. */}
     {edition === "desktop" && (view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.advanced}</summary><ServerAddress /></details>}

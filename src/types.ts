@@ -888,6 +888,8 @@ export interface WizardState {
   meshSelected: boolean;
   /** The Tripo route under the 3D toggle. Unset means the MCP route, the default. */
   tripoRoute?: TripoRoute;
+  /** Setup defaults that came from the signed-in account (git_mode, models_3d_route), so their screens can say so. */
+  accountDefaultKeys?: string[];
   /** The project folder whose installed Tripo route was read, so a later read never overrides a choice. */
   tripoRouteReadFor?: string;
   /** The 3D workflow's humanoid motion library sub-step; unset means ticked. */
