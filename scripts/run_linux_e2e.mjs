@@ -47,7 +47,7 @@ async function record(name) {
   console.log(`E2E linux ${scenario}: ${name}`);
 }
 async function next(name = "Next") { await session.click("button", name, { timeout: 180_000 }); }
-async function at(title) { await session.waitUntil(async () => (await heading()) === title, 180_000, `screen "${title}"`); }
+async function at(title) { await session.waitUntil(async () => title instanceof RegExp ? title.test(await heading() ?? "") : (await heading()) === title, 180_000, `screen "${title}"`); }
 
 // The app's data folder follows XDG_DATA_HOME, so find the journal folder instead of hard-coding the product name.
 async function journalRoot() {
@@ -109,8 +109,12 @@ async function applyAndReady(maintenance = false) {
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
     if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
-    await at("Project ready");
-    await session.waitUntil(async () => /\bis ready\b/.test(await session.text()), 90_000, "ready heading");
+    // A first run ends on "Project ready" with "<name> is ready". A Manage run ends on its result: "Updated to X" or "Repair complete".
+    if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
+    else {
+      await at("Project ready");
+      await session.waitUntil(async () => /\bis ready\b/.test(await session.text()), 90_000, "ready heading");
+    }
   });
   const readiness = JSON.parse(await readFile(join(await journalRoot(), journal.transaction_id, "readiness-report.json"), "utf8"));
   result.transactions ??= [];
@@ -279,7 +283,8 @@ try {
     await waitForReview(true);
     await applyAndReady(true);
     assert.equal(await fileHash(repairPath), repairFile.installed_sha256);
-    await next("Finish"); await at("Congratulations, you are all set!"); await record("finished");
+    // There is no Finish step: a Manage run ends on its result ("Updated to X" or "Repair complete").
+    await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete)$/); await record("finished");
     assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
     } catch (error) {
       await diagnose(error);

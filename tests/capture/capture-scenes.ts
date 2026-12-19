@@ -81,8 +81,8 @@ const conflictContent = {
 const notAMod = [{ id: "descriptor.project.missing", label: "Project descriptor", value: "false", displayValue: "Project descriptor was not found.", confidence: 1, status: "needs_review" as const, evidence: "Project descriptor was not found.", evidencePath: "descriptor.mod" }];
 
 /** The completion screen's "Open in <client>" block: the shared component's test id, then its known wrappers. */
-const OPEN_IN_BLOCK = ['[data-testid="open-in-client"]', ".open-in-client", ".ready-action", ".agent-start-panel"];
-const OPEN_IN_PRIMARY = '[data-testid="open-in-client"] .button.primary, .open-in-client .button.primary, .ready-action .button.primary, .ready-action button';
+const OPEN_IN_BLOCK = ['[data-testid="open-in-client"]', ".agent-launch", ".open-in-client", ".ready-action", ".agent-start-panel"];
+const OPEN_IN_PRIMARY = '.agent-launch .button.primary, [data-testid="open-in-client"] .button.primary, .open-in-client .button.primary, .ready-action .button.primary, .ready-action button';
 const centrepiece = { group: "Centrepiece", scale: 2, element: OPEN_IN_BLOCK, scenario: "ready" as const };
 
 export const captureScenes: CaptureScene[] = [
@@ -93,7 +93,7 @@ export const captureScenes: CaptureScene[] = [
   // Start
   { id: "home-welcome", scenario: "welcome" },
   { id: "provider-choice-own", scenario: "provider", steps: [{ open: "Claude API key" }] },
-  { id: "provider-choice-free", scenario: "welcome", steps: [{ open: "Free model" }] },
+  { id: "provider-choice-free", scenario: "welcome", steps: [{ open: "Use my own AI" }] },
   // Setup steps
   { id: "step-description", scenario: "description" },
   { id: "step-identity", scenario: "identity" },

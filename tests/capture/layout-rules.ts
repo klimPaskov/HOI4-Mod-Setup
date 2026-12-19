@@ -142,6 +142,9 @@ export function auditLayout(config: LayoutConfig): LayoutFinding[] {
     if (!parent || !node.textContent?.trim() || !visible(parent) || parent.closest("script, style, .visually-hidden")) continue;
     const style = getComputedStyle(parent);
     const size = Math.round(parseFloat(style.fontSize) * 10) / 10;
+    // Hidden labels are not text a person reads: font-size 0, or a box no bigger than a pixel (visually hidden).
+    const box = parent.getBoundingClientRect();
+    if (size === 0 || box.width <= 1 || box.height <= 1) continue;
     const weight = Number(style.fontWeight);
     const bad: string[] = [];
     if (!config.sizes.includes(size)) bad.push(`${size}px`);
