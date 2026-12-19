@@ -6,7 +6,7 @@ import { ACCOUNT_COPY } from "./copy";
 
 export interface AccountProps {
   /** Saves the exported data. The default downloads a JSON file in a browser. */
-  saveExport?: (fileName: string, json: string) => void;
+  saveExport?: (fileName: string, json: string) => unknown;
   /** Called after sign out or account deletion. */
   onSignedOut?: () => void;
 }
@@ -28,7 +28,7 @@ export function Account({ saveExport = downloadJson, onSignedOut }: AccountProps
   return <AccountBody email={auth.account.email} verified={auth.account.email_verified} saveExport={saveExport} onSignedOut={onSignedOut} />;
 }
 
-function AccountBody({ email, verified, saveExport, onSignedOut }: { email: string; verified: boolean; saveExport: (name: string, json: string) => void; onSignedOut?: () => void }) {
+function AccountBody({ email, verified, saveExport, onSignedOut }: { email: string; verified: boolean; saveExport: (name: string, json: string) => unknown; onSignedOut?: () => void }) {
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
@@ -127,7 +127,7 @@ function ChangePassword({ onChanged }: { onChanged: () => Promise<void> }) {
   </section>;
 }
 
-function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; saveExport: (name: string, json: string) => void; onDeleted: () => Promise<void> }) {
+function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; saveExport: (name: string, json: string) => unknown; onDeleted: () => Promise<void> }) {
   const { controller } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [exportNote, setExportNote] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -139,7 +139,13 @@ function ExportAndDelete({ email, saveExport, onDeleted }: { email: string; save
     setExportNote(null);
     const result = await controller.client.exportAccount();
     if (!result.ok) { setExportNote({ tone: "error", text: describeError(result.error) }); return; }
-    saveExport("hoi4-account-export.json", JSON.stringify(result.value, null, 2));
+    // A save dialog that was cancelled answers false: nothing was saved, so no note.
+    try {
+      if (await saveExport("hoi4-account-export.json", JSON.stringify(result.value, null, 2)) === false) return;
+    } catch (error) {
+      setExportNote({ tone: "error", text: error instanceof Error ? error.message : String(error) });
+      return;
+    }
     setExportNote({ tone: "success", text: copy.exported });
   });
 

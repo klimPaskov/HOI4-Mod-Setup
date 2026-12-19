@@ -20,6 +20,8 @@ import type { CodingEnvironmentId } from "../types";
 import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
+import { AccountEntry, useAccountSync } from "../ui/accounts";
+import type { ProjectDraft } from "../accounts/client";
 import type { BannerAction } from "../ui/Banner";
 import { describeStateMessage } from "../state-messages";
 import type { StateMessage } from "../state-messages";
@@ -154,6 +156,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   // The added image the thumbnail was made from, so its row can say so.
   const [thumbnailId, setThumbnailId] = useState<string | null>(null);
   const [assistantId, setAssistantId] = useState(BROWSER_PROVIDERS[0].id);
+  // Accounts (D-403): only while signed in, the project being set up and the assistant choice follow the account.
+  const accountDraft: ProjectDraft | null = PROJECT_ID.test(identity.projectId) && folder
+    ? { id: identity.projectId, name: identity.displayName.trim() || identity.projectId, mod_folder: folder.name, git_remote: null, config: {}, preferences: {} }
+    : null;
+  useAccountSync({ draft: accountDraft, preferences: { assistant: assistantId } });
   const assistantProvider = BROWSER_PROVIDERS.find((item) => item.id === assistantId) ?? BROWSER_PROVIDERS[0];
   const [assistantModel, setAssistantModel] = useState(BROWSER_PROVIDERS[0].defaultModel);
   const [assistantEffort, setAssistantEffort] = useState(BROWSER_PROVIDERS[0].defaultEffort);
@@ -998,6 +1005,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           summary={rail.active >= 0 ? <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p> : undefined}
           footer={<div className="web-rail-footer" ref={railRef}>
           <NetworkPanel records={network} />
+          <AccountEntry localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: { assistant: assistantId } })} />
           {/* The last screen has its own community row, so the rail repeats neither link there. */}
           {step !== "done" && <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>}
           {step !== "done" && <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>}

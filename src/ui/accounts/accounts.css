@@ -17,3 +17,15 @@
 .sync-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
 .sync-status-line.is-conflict { color: var(--amber, #e9b54e); }
 .sync-status-line.is-error { color: var(--red, #e77987); }
+/* The rail's Account entry and the dialog it opens. */
+.account-entry { border: 0; background: none; cursor: pointer; font-family: inherit; text-align: left; }
+.account-entry span { overflow: hidden; max-width: 180px; text-overflow: ellipsis; white-space: nowrap; }
+.account-dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--space-4, 16px); background: rgba(4, 8, 15, 0.72); }
+.account-dialog { display: grid; gap: var(--space-3, 12px); width: min(640px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: var(--space-4, 16px) var(--space-5, 24px) var(--space-5, 24px); border: 1px solid var(--line, #26344a); border-radius: 12px; background: var(--surface-strong, #131d2d); }
+.account-dialog:focus { outline: none; }
+.account-dialog:focus-visible { outline: 2px solid var(--blue, #6f8cff); outline-offset: 2px; }
+.account-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); }
+.account-dialog-head .section-label { margin: 0; }
+.account-area { display: grid; gap: var(--space-4, 16px); }
+.account-advanced summary { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); cursor: pointer; }
+.account-advanced[open] summary { margin-bottom: var(--space-2, 8px); }

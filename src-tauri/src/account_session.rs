@@ -52,7 +52,9 @@ pub fn account_secret_read(name: String) -> Result<Option<String>, String> {
 pub fn account_secret_clear(name: String) -> Result<bool, String> {
     match entry(&name)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(true),
-        Err(error) => Err(format!("The system key store could not be cleared: {error}")),
+        Err(error) => Err(format!(
+            "The system key store could not be cleared: {error}"
+        )),
     }
 }
 

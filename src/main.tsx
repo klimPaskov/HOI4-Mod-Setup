@@ -1,5 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createAccountServices } from "./accounts";
+import { AccountsHost } from "./ui/accounts";
 import App, { initialState } from "./App";
 import type { WizardState } from "./types";
 import "./styles.css";
@@ -39,7 +41,9 @@ async function start() {
 
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <App />
+      <AccountsHost create={createAccountServices}>
+        <App />
+      </AccountsHost>
     </StrictMode>,
   );
 }

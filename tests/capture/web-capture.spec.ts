@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { SCREEN_PARITY } from "../../src/ui/parity";
 import type { ScreenId } from "../../src/types";
 import { captureScenes } from "./capture-scenes";
+import { accountScenes, openAccount, seedAccount, stubAccountServer } from "./account-scenes";
 import { ALLOWED_FONT_SIZES, ALLOWED_FONT_WEIGHTS, CARD_SELECTOR, EXTRA_ALLOWED_COLORS, HEADING_SELECTOR, LOOSE_TEXT_EXEMPT, LOOSE_TEXT_SELECTOR, SCROLLER_SELECTOR, auditLayout } from "./layout-rules";
 
 // The web edition (src/web), built into dist-web/, driven through its real
@@ -113,6 +114,20 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole("button", { name: "Continue" }).click();
       await expect(page.getByRole("button", { name: "Fill in myself" })).toBeVisible({ timeout: 60_000 });
       await record(page, "09", "assistant-limited", "error-free-model-daily-limit", viewport.name, errors);
+    });
+
+    // The account dialog (D-403) over the start screen, paired with the same desktop scene.
+    accountScenes.forEach((scene, index) => {
+      test(scene.id, async ({ page }) => {
+        const errors = await mockServices(page, "ok");
+        await stubAccountServer(page, scene.kind);
+        await page.goto("./");
+        await seedAccount(page, scene.kind);
+        await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
+        await openAccount(page, scene);
+        await record(page, `a${String(index + 1).padStart(2, "0")}`, scene.id, scene.id, viewport.name, errors);
+        expect(errors).toEqual([]);
+      });
     });
   });
 }

@@ -1068,6 +1068,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            crate::account_session::account_secret_store,
+            crate::account_session::account_secret_read,
+            crate::account_session::account_secret_clear,
+            account_export_save,
             detect_coding_environments,
             app_update_check,
             app_update_install,
@@ -2472,6 +2476,44 @@ fn confirm_codex_analysis(
         .lock()
         .map_err(|_| "Codex analysis store is unavailable".to_string())?;
     confirm_analysis(&mut analyses, &record, &confirmed_fields, &confirmed_values)
+}
+
+/// Saves the account data export where the person chooses, through the system save dialog.
+/// Returns false when the dialog is cancelled.
+#[tauri::command(async)]
+async fn account_export_save(
+    app: tauri::AppHandle,
+    file_name: String,
+    json: String,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    const MAX_EXPORT_BYTES: usize = 32 * 1024 * 1024;
+    if json.len() > MAX_EXPORT_BYTES {
+        return Err("The export is too large to save.".into());
+    }
+    let name = std::path::Path::new(&file_name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| name.ends_with(".json"))
+        .unwrap_or("hoi4-account-export.json")
+        .to_string();
+    let Some(selected) = app
+        .dialog()
+        .file()
+        .set_title("Save your account data")
+        .set_file_name(&name)
+        .add_filter("JSON", &["json"])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = selected
+        .into_path()
+        .map_err(|_| "That location cannot be used.".to_string())?;
+    std::fs::write(&path, json.as_bytes())
+        .map_err(|error| format!("The export could not be saved: {error}"))?;
+    Ok(true)
 }
 
 #[tauri::command(async)]

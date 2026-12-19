@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { captureScenes } from "./capture-scenes";
+import { accountScenes, openAccount, seedAccount, stubAccountServer } from "./account-scenes";
 import { ALLOWED_FONT_SIZES, ALLOWED_FONT_WEIGHTS, CARD_SELECTOR, EXTRA_ALLOWED_COLORS, HEADING_SELECTOR, LOOSE_TEXT_EXEMPT, LOOSE_TEXT_SELECTOR, SCROLLER_SELECTOR, auditLayout } from "./layout-rules";
 import type { Step } from "./capture-scenes";
 
@@ -71,6 +72,30 @@ captureScenes.forEach((scene, index) => {
     else await page.screenshot({ path: join(out, file), fullPage: false });
     const size = page.viewportSize();
     writeFileSync(join(parts, `${number}.json`), JSON.stringify({ ...base, file, skipped: null, group: scene.group ?? null, scale: scene.scale ?? 1, element: Boolean(scene.element), width: size?.width, height: size?.height, title: await page.locator("#screen-title").innerText(), pageErrors: errors, layout }));
+    await context.close();
+    expect(errors).toEqual([]);
+  });
+});
+
+// The account dialog (D-403) over the Home screen, with the account server stood in.
+accountScenes.forEach((scene, index) => {
+  const number = `a${String(index + 1).padStart(2, "0")}`;
+  const file = `${number}-${scene.id}.png`;
+  test(`${number} ${scene.id}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await stubAccountServer(page, scene.kind);
+    await page.goto("/?screenshot=description", { waitUntil: "domcontentloaded" });
+    await seedAccount(page, scene.kind);
+    await expect(page.locator("#screen-title")).toBeVisible();
+    await openAccount(page, scene);
+    await page.evaluate(() => document.fonts.ready);
+    const layout = await page.evaluate(auditLayout, { scroller: SCROLLER_SELECTOR, card: CARD_SELECTOR, heading: HEADING_SELECTOR, loose: LOOSE_TEXT_SELECTOR, looseExempt: LOOSE_TEXT_EXEMPT, sizes: ALLOWED_FONT_SIZES, weights: ALLOWED_FONT_WEIGHTS, colors: EXTRA_ALLOWED_COLORS });
+    await page.screenshot({ path: join(out, file), fullPage: false });
+    const size = page.viewportSize();
+    writeFileSync(join(parts, `${number}.json`), JSON.stringify({ number, id: scene.id, scenario: "description", file, skipped: null, group: "Account", scale: 1, element: false, width: size?.width, height: size?.height, title: scene.expect, pageErrors: errors, layout }));
     await context.close();
     expect(errors).toEqual([]);
   });

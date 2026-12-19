@@ -1,0 +1,91 @@
+// The quiet way into accounts: an "Account" entry in the rail footer that
+// opens one dialog holding every account screen. Signed-out use of the app
+// is unchanged, and nothing asks anyone to sign in.
+
+import { useEffect, useRef, useState } from "react";
+import type { ProjectDraft } from "../../accounts/client";
+import { useAccountServices, useAuthState, useMaybeAccountServices } from "./AccountsContext";
+import { SignIn } from "./SignIn";
+import { Register } from "./Register";
+import { ForgotPassword } from "./ForgotPassword";
+import { ResetPassword } from "./ResetPassword";
+import { Account } from "./Account";
+import { SyncStatusLine } from "./SyncStatusLine";
+import { SyncConflicts } from "./SyncConflicts";
+import { ServerAddress } from "./ServerAddress";
+import "./accounts.css";
+
+export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
+
+export interface AccountAreaProps {
+  /** The first screen; the default follows the sign-in state. */
+  initialView?: AccountView;
+  /** Saves the data export. The desktop app passes its save dialog; the web downloads. */
+  saveExport?: (fileName: string, json: string) => unknown;
+  /** The drafts and preferences on this device, adopted into the account right after sign-in. */
+  localData?: () => { drafts: ProjectDraft[]; preferences?: Record<string, unknown> };
+}
+
+/** Every account screen in one place, switched by the links inside them. Needs an AccountsProvider above it. */
+export function AccountArea({ initialView, saveExport, localData }: AccountAreaProps) {
+  const services = useAccountServices();
+  const auth = useAuthState();
+  const signedIn = auth.status === "signed-in";
+  const [view, setView] = useState<AccountView>(initialView ?? (signedIn ? "account" : "sign-in"));
+  const afterSignIn = async () => {
+    const local = localData?.();
+    if (local) await services.sync.adoptLocal(local.drafts, local.preferences);
+    void services.sync.sync();
+    setView("account");
+  };
+  return <div className="account-area">
+    {signedIn && view !== "conflicts" && <SyncStatusLine onReview={() => setView("conflicts")} />}
+    {view === "sign-in" && <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />}
+    {view === "register" && <Register onDone={() => void afterSignIn()} onSignIn={() => setView("sign-in")} />}
+    {view === "forgot" && <ForgotPassword onHaveCode={() => setView("reset")} onBack={() => setView("sign-in")} />}
+    {view === "reset" && <ResetPassword onDone={() => setView("sign-in")} />}
+    {view === "account" && (signedIn ? <Account saveExport={saveExport} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
+    {view === "conflicts" && <><SyncConflicts /><button type="button" className="button secondary" onClick={() => setView("account")}>Back to your account</button></>}
+    {/* The account server address is a setting few people change, so it folds away. */}
+    <details className="account-advanced"><summary>Advanced</summary><ServerAddress /></details>
+  </div>;
+}
+
+/**
+ * The rail footer entry: "Account" when signed out, the account's email when
+ * signed in, and the sync line's conflict state as a quiet mark. It opens the
+ * account dialog; Escape or Close returns to the same screen.
+ */
+export function AccountEntry(props: AccountAreaProps & { className?: string }) {
+  const services = useMaybeAccountServices();
+  if (!services) return null;
+  return <AccountEntryInner {...props} />;
+}
+
+function AccountEntryInner({ className, ...area }: AccountAreaProps & { className?: string }) {
+  const auth = useAuthState();
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    dialog.current?.focus();
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  useEffect(() => { if (!open) opener.current?.focus({ preventScroll: true }); }, [open]);
+  const label = auth.status === "signed-in" && auth.account.email ? auth.account.email : "Account";
+  return <>
+    <button ref={opener} type="button" className={["rail-link", "account-entry", className].filter(Boolean).join(" ")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></svg>
+      <span>{label}</span>
+    </button>
+    {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+      <div ref={dialog} className="account-dialog panel" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
+        <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="button secondary" onClick={() => setOpen(false)}>Close</button></div>
+        <AccountArea {...area} />
+      </div>
+    </div>}
+  </>;
+}
