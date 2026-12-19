@@ -110,21 +110,42 @@ async function windows() {
   const clearPolicy = await configureHostedWebView(env);
   cleanups.unshift(async () => clearPolicy());
   const app = spawn(executable, [], { cwd: workRoot, env, stdio: "ignore", windowsHide: true });
+  const startedAt = Date.now();
   const seen = new Set();
   let browser;
   let profileBefore;
+  let leftEarly = false;
+  // The previous release checks for updates as it starts, and on a fast runner it downloads, verifies and starts
+  // the installer within about ten seconds (9 to 11 s in the passing runs of 19 Dec). The failures of 19 Dec
+  // found no page within 60 s, which fits an app that had already left. So the page wait ends as soon as the app
+  // exits, and a miss with the app still running keeps CDP's own target list and a desktop picture.
+  const targets = async () => {
+    try { return (await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1000) })).json()).map((target) => `${target.type} ${target.url}`); }
+    catch (error) { return [`/json/list unavailable: ${error.message}`]; }
+  };
   try {
-    await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 90_000, "CDP");
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    await waitUntil(async () => app.exitCode !== null || (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 90_000, "CDP");
+    if (app.exitCode === null) browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch((error) => {
+      if (app.exitCode !== null) return undefined;
+      throw error;
+    });
     // A miss names the pages that were open, so a run that finds none says what the window showed.
-    const page = await waitUntil(async () => {
+    const page = browser && await waitUntil(async () => {
+      if (app.exitCode !== null) return "left";
       const pages = browser.contexts().flatMap((context) => context.pages());
       const found = pages.find((candidate) => /tauri\.localhost/.test(candidate.url()));
-      if (!found) throw new Error(`open pages: ${pages.map((candidate) => candidate.url()).join(", ") || "none"}`);
+      if (!found) {
+        result.cdpTargets = [new Date().toISOString(), ...await targets()].slice(0, 20);
+        throw new Error(`open pages: ${pages.map((candidate) => candidate.url()).join(", ") || "none"}; CDP targets: ${result.cdpTargets.slice(1).join(", ") || "none"}`);
+      }
       return found;
-    }, 60_000, "page");
+    }, 60_000, "page").catch(async (error) => { await desktopScreenshot(join(output, "page-miss-desktop.png")); throw error; });
+    if (!browser || page === "left") {
+      leftEarly = true;
+      step("the app left to install the update before its window could be read", { secondsAfterStart: Math.round((Date.now() - startedAt) / 1000), exitCode: app.exitCode });
+    }
     // Watch the titlebar status until the app exits for the install.
-    await waitUntil(async () => {
+    if (!leftEarly) await waitUntil(async () => {
       if (!profileBefore && await page.locator("#screen-title").count().catch(() => 0)) profileBefore = await profileInventory();
       try { const text = await page.locator(".app-update").innerText({ timeout: 1000 }); if (text.trim()) seen.add(text.trim()); } catch { /* the page is closing */ }
       if (app.exitCode !== null) return true;
@@ -132,8 +153,10 @@ async function windows() {
       return false;
     }, 10 * 60_000, "the app leaves to install the update");
   } finally { await browser?.close().catch(() => {}); }
-  step("the running app showed the update and left to install it", { titlebar: [...seen] });
-  assert.ok([...seen].some((text) => text.includes(latestVersion)), "the titlebar named the new version");
+  if (!leftEarly) {
+    step("the running app showed the update and left to install it", { titlebar: [...seen], secondsAfterStart: Math.round((Date.now() - startedAt) / 1000) });
+    assert.ok([...seen].some((text) => text.includes(latestVersion)), "the titlebar named the new version");
+  }
   const after = await waitUntil(async () => { const version = await fileVersion(executable); return version.startsWith(latestVersion) && version; }, 10 * 60_000, "the installed version changes");
   // The release signs the installer package only (release.yml), so the installed executable carries no signature.
   step("the installed app is now the latest release", { productVersion: after });
@@ -157,6 +180,13 @@ async function windows() {
     await waitUntil(async () => (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1000) })).ok, 90_000, "updated app");
     again.kill();
   }
+}
+
+// The whole desktop, for a window that CDP does not list (Windows only).
+async function desktopScreenshot(path) {
+  const script = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Left,$b.Top,0,0,$i.Size); $i.Save($env:TARGET,[System.Drawing.Imaging.ImageFormat]::Png)";
+  await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, TARGET: path }, windowsHide: true, timeout: 60_000 })
+    .then(() => { result.desktopScreenshot = "page-miss-desktop.png"; }, (error) => { result.desktopScreenshot = `not taken: ${String(error.message).slice(0, 200)}`; });
 }
 
 async function linux() {
