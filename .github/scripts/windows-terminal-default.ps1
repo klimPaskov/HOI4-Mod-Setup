@@ -34,15 +34,13 @@ if (-not $package) { throw 'Windows Terminal could not be installed on this runn
 "Windows Terminal $($package.Version) at $($package.InstallLocation)"
 
 $manifest = Get-Content -Raw (Join-Path $package.InstallLocation 'AppxManifest.xml')
-# The package registers its two handoff COM classes: OpenConsole's (the console) and Windows Terminal's (the terminal).
-$classes = [regex]::Matches($manifest, '<com:Class\s+Id="([0-9A-Fa-f-]+)"[^>]*DisplayName="([^"]+)"') |
-  ForEach-Object { [pscustomobject]@{ Id = "{$($_.Groups[1].Value.ToUpper())}"; Name = $_.Groups[2].Value } }
-$classes | ForEach-Object { "COM class $($_.Id): $($_.Name)" }
-$console = ($classes | Where-Object { $_.Name -match 'OpenConsole' -and $_.Name -match 'Handoff' } | Select-Object -First 1).Id
-$terminal = ($classes | Where-Object { $_.Name -match 'Terminal' -and $_.Name -match 'Handoff' -and $_.Name -notmatch 'OpenConsole' } | Select-Object -First 1).Id
-if (-not $console -or -not $terminal) {
-  [regex]::Matches($manifest, '[^\n]*(Handoff|handoff)[^\n]*') | ForEach-Object { $_.Value.Trim() }
-  throw 'the Windows Terminal manifest names no console or terminal handoff class'
+# The handoff classes of stable Windows Terminal, as its source names them (DelegationConfig): OpenConsole's console
+# handoff and Windows Terminal's terminal handoff. The script checks that the installed package registers both.
+$console = '{2EACA947-7F5F-4CFA-BA87-8F7FBEEFBE69}'
+$terminal = '{E12CFF52-A866-4C77-9A90-F570A7AA2C6B}'
+[regex]::Matches($manifest, '<com:Class\b[^>]*>') | ForEach-Object { "manifest: $($_.Value)" }
+foreach ($id in $console, $terminal) {
+  if ($manifest -notmatch [regex]::Escape($id.Trim('{}'))) { throw "the Windows Terminal manifest does not register $id" }
 }
 "DelegationConsole = $console"
 "DelegationTerminal = $terminal"
