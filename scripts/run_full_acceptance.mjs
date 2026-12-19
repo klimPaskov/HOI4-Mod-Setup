@@ -34,6 +34,7 @@ const SCENARIOS = {
   "customized-update": "A new mod the user made their own (learned notes, own skill, edited skills, own instructions), updated to an older kit and back, compared before and after",
   "customized-import": "The same on an imported mod with its own repository",
   "one-click": "Start action on the Ready and Update and repair screens with stand-in clients on PATH: detected as found, refused as unverified, nothing run or committed, command permissions switch kept per mod",
+  gemini: "Gemini CLI as the main client: the official npm package stand-in on PATH is started in a terminal with the Gemini flags and the mod as its working folder, the switch changes the flags, and a gemini of another origin gets the command to run by hand",
   python: "No Python, a Python 3.8 and a supported Python: the review row, the non-blocking development tools warning and the MCP check",
   "stale-tools": "An older hoi4-agent-tools under the user prefix before the install: Setup leaves the pinned version and the MCP server answers",
 };
@@ -316,7 +317,7 @@ async function chooseEnvironments(primary, additional = []) {
   // Image generation sits on the same page since 1.0, so there is no separate step to move to.
   if (!await session.has("checkbox", /Install hoi4-imagegen/)) await next();
 }
-const CLIENT_IDS = { "Claude Code": "claude_code", Codex: "codex", Cursor: "cursor", OpenCode: "opencode", Qoder: "qoder" };
+const CLIENT_IDS = { "Gemini CLI": "gemini_cli", "Claude Code": "claude_code", Codex: "codex", Cursor: "cursor", OpenCode: "opencode", Qoder: "qoder" };
 async function chooseImage(install = true) {
   if (await heading() !== "Coding environments") await at("Image generation");
   await session.check("checkbox", /Install hoi4-imagegen/, install, { timeout: 180_000 });
@@ -1532,6 +1533,7 @@ async function pressStart(pattern, which) {
 const MANUAL_START = {
   "Claude Code": { on: "claude --permission-mode bypassPermissions", off: "claude" },
   Codex: { on: "codex", off: "codex --ask-for-approval on-request --sandbox workspace-write" },
+  "Gemini CLI": { on: "gemini --approval-mode yolo", off: "gemini" },
 };
 function notVerifiedPattern(label) {
   return new RegExp(`^${label} was found on this computer, but Setup can start only the build from the official installer, because it can check who published it\\. To use the copy you have, open a terminal in the mod folder and run the command below\\.$`);
@@ -1633,6 +1635,98 @@ async function scenarioOneClick() {
   await oneClickMod({ name: "One Click Mod", project: join(mods, "one_click_mod"), launcher: join(mods, "one_click_mod.mod"), primary: "Claude Code", additional: ["Codex"], label: "Claude Code" });
   await launch();
   await oneClickMod({ name: "One Click Codex Mod", project: join(mods, "one_click_codex_mod"), launcher: join(mods, "one_click_codex_mod.mod"), primary: "Codex", additional: ["Claude Code"], label: "Codex" });
+}
+
+// ---------------------------------------------------------------- gemini
+// Gemini CLI is an npm package with no publisher signature, so Setup starts a `gemini` on PATH only when it is the
+// official @google/gemini-cli package: the command sits inside the package, or the npm shim sits beside its
+// node_modules/@google/gemini-cli folder. The stand-in below is built that way and records argv and the working
+// folder; a second stand-in without the package folder is a gemini of another origin and must be refused.
+async function writeGeminiStandin(directory, logPath, { official }) {
+  await mkdir(directory, { recursive: true });
+  if (official) {
+    const packageDirectory = join(directory, "node_modules", "@google", "gemini-cli");
+    await mkdir(packageDirectory, { recursive: true });
+    await writeFile(join(packageDirectory, "package.json"), JSON.stringify({ name: "@google/gemini-cli", version: "0.0.0-standin" }));
+  }
+  const script = join(directory, "standin-log.mjs");
+  await writeFile(script, [
+    'import { appendFileSync } from "node:fs";',
+    "const [, , client, ...argv] = process.argv;",
+    `appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ client, argv, cwd: process.cwd() }) + "\\n");`,
+    "process.exit(0);", ""].join("\n"));
+  if (platform === "windows") await writeFile(join(directory, "gemini.cmd"), `@echo off\r\n"${process.execPath}" "${script}" gemini %*\r\n`);
+  else await writeFile(join(directory, "gemini"), `#!/bin/sh\nexec "${process.execPath}" "${script}" gemini "$@"\n`, { mode: 0o755 });
+}
+const GEMINI_FIRST_MESSAGE = "Read the project instructions, then say in a few lines what this mod is, which tools answer and what I could do first. Change nothing yet and tell me when you are ready.";
+async function waitForStandinRuns(logPath, count, what) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const runs = await standinRuns(logPath);
+    if (runs.length >= count) return runs;
+    await new Promise((done) => setTimeout(done, 500));
+  }
+  assert.fail(`${what}: the stand-in was started ${(await standinRuns(logPath)).length} times, expected ${count}`);
+}
+const samePath = (a, b) => (platform === "windows" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
+async function geminiMod({ name, project, launcher, official }) {
+  const label = "Gemini CLI";
+  const logPath = join(workRoot, "standin-runs.jsonl");
+  await createNew({ name, project, launcher });
+  await next();
+  await at("Coding environments");
+  await session.waitUntil(async () => /Found on this computer/.test(await session.text()), 60_000, "Found on this computer for the Gemini CLI stand-in");
+  await chooseEnvironments(label, []);
+  assert.deepEqual(result.missingClientQuestions ?? [], [], "Setup asked about Gemini CLI although a gemini command is on PATH");
+  await chooseImage(false);
+  await chooseWorkflows();
+  await chooseGit("initialize");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  assert.match(await session.text(), /Gemini CLI: Found on this computer/, "Gemini CLI is not reported as found on the Ready screen");
+  assert.ok(await session.has("button", /^Open in Gemini CLI/), "the Ready screen has no Open in Gemini CLI button");
+  step("the Ready screen offers Open in Gemini CLI and reports it found");
+  if (!official) {
+    const message = await pressStart(/^Open in Gemini CLI/, "ready");
+    assert.match(message, notVerifiedPattern(label), `unexpected start result for a gemini of another origin: ${message}`);
+    await assertManualStart("ready", label, true, project, "Ready screen");
+    assert.deepEqual(await standinRuns(logPath), [], "a gemini of another origin was run by the app");
+    step("a gemini that is not the official package was refused with the command to run by hand");
+    return;
+  }
+  const before = (await standinRuns(logPath)).length;
+  const message = await pressStart(/^Open in Gemini CLI/, "ready");
+  assert.equal(message, "Gemini CLI opened successfully.", `unexpected start result: ${message}`);
+  const first = (await waitForStandinRuns(logPath, before + 1, "Open with command permissions on"))[before];
+  assert.deepEqual(first.argv, ["--approval-mode", "yolo", "-i", GEMINI_FIRST_MESSAGE], "Gemini start arguments with command permissions on");
+  assert.ok(samePath(first.cwd, project), `Gemini started in ${first.cwd}, not in the mod folder ${project}`);
+  step("Open started the Gemini CLI stand-in with --approval-mode yolo and the first message, in the mod folder", { argv: first.argv.slice(0, 3), cwd: first.cwd });
+  await session.clickText("Agent settings");
+  await setCommandPermissions(false);
+  const offMessage = await pressStart(/^Open in Gemini CLI|^Gemini CLI opened/, "ready");
+  assert.equal(offMessage, "Gemini CLI opened successfully.", `unexpected start result with command permissions off: ${offMessage}`);
+  const second = (await waitForStandinRuns(logPath, before + 2, "Open with command permissions off"))[before + 1];
+  assert.deepEqual(second.argv, ["-i", GEMINI_FIRST_MESSAGE], "Gemini start arguments with command permissions off");
+  assert.ok(samePath(second.cwd, project), "the second Gemini start used another folder");
+  assert.equal(Object.values(await agentLaunchRecords()).filter((record) => record.committed_before_start).length, 1, "the save commit before the first start was not recorded once");
+  step("with command permissions off Gemini was started without an approval flag", { argv: second.argv.slice(0, 1) });
+  await setCommandPermissions(true);
+}
+async function scenarioGemini() {
+  planner = await startPlannerFixture({ projectName: "Gemini Mod" });
+  const logPath = join(workRoot, "standin-runs.jsonl");
+  const official = join(workRoot, "gemini-official");
+  const other = join(workRoot, "gemini-other");
+  await writeGeminiStandin(official, logPath, { official: true });
+  await writeGeminiStandin(other, logPath, { official: false });
+  const rest = pathWithout(["gemini", "gemini.cmd", "gemini.exe"]);
+  appOverrides = { PATH: platform === "windows" ? `${official}${delimiter}${rest}` : `${official}${delimiter}/usr/bin${delimiter}${rest}` };
+  await launch();
+  await geminiMod({ name: "Gemini Mod", project: join(mods, "gemini_mod"), launcher: join(mods, "gemini_mod.mod"), official: true });
+  appOverrides = { PATH: platform === "windows" ? `${other}${delimiter}${rest}` : `${other}${delimiter}/usr/bin${delimiter}${rest}` };
+  await launch();
+  await geminiMod({ name: "Gemini Other Mod", project: join(mods, "gemini_other_mod"), launcher: join(mods, "gemini_other_mod.mod"), official: false });
+  (result.notRun ??= []).push({ step: "a real Gemini CLI start and its Google sign-in", reason: "the stand-in records the start only. The real CLI needs a Google account, which the disposable runner does not have" });
 }
 
 const PYTHON_NAMES = ["python.exe", "python3.exe", "python3", "python"];
@@ -1798,7 +1892,7 @@ try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
         offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
-        "one-click": scenarioOneClick, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
+        "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);
       assert.equal(result.faults?.length ?? 0, 0, `Faults recorded during the run: ${(result.faults ?? []).join(" | ")}`);
       assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
