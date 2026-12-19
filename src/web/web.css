@@ -2,11 +2,20 @@
 .web-shell .titlebar { gap: 12px; }
 .web-badge { padding: 2px 8px; border: 1px solid #3a4f73; border-radius: 999px; color: #a9bdff; font-size: 12px; font-weight: 700; }
 .web-header-link { margin-left: auto; font-size: 13px; }
-.web-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
 .web-title { outline: none; }
-.web-dropzone { display: flex; flex-direction: column; align-items: flex-start; border-style: dashed; }
-.web-dropzone.dragging { border-color: var(--blue); background: #132443; }
-.web-pick { margin-top: 10px; }
+.web-dropzone { display: grid; gap: 10px; border-style: dashed; }
+.web-dropzone > .panel-title { margin: 0; }
+.web-dropzone p { margin: 0; }
+.web-dropzone.dragging, .web-start-drop:has(+ .web-dropzone.dragging) .choice-card { border-color: var(--blue); background: #132443; }
+.web-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+/* The start cards and the paired Home cards, as on the desktop Home. */
+.web-start-drop { max-width: var(--content-max); }
+.web-start-drop .home-start { margin: 0; }
+.web-home-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; max-width: var(--content-max); }
+.web-home-pair > .home-card:only-child { grid-column: 1 / -1; }
+.web-assistant .form-grid { margin-top: 4px; }
+.web-assistant-privacy { margin: 0; font-size: 13px; line-height: 1.5; }
+@media (max-width: 900px) { .web-home-pair { grid-template-columns: minmax(0, 1fr); } }
 .web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
 .web-fixed-model .field-label { display: block; margin-bottom: 8px; }
 .web-manual-copy { flex-basis: 100%; }
@@ -123,7 +132,7 @@
   .web-shell .workspace { grid-template-columns: minmax(0, 1fr); }
   .web-shell .phase-rail, .web-shell .main-viewport { min-width: 0; }
   .web-shell .phase-rail { flex-direction: column; align-items: stretch; gap: 6px; overflow: visible; }
-  .web-shell .web-steps { max-width: 100%; grid-auto-flow: column; justify-content: start; overflow-x: auto; }
+  .web-shell .phase-list { max-width: 100%; grid-auto-flow: column; justify-content: start; overflow-x: auto; }
   .web-shell .rail-label { display: none; }
   .web-shell .phase-item { white-space: nowrap; }
   .web-shell .web-network { margin-top: 0; padding: 6px 0 0; border-top: 0; }
@@ -174,11 +183,15 @@
 @media (max-width: 760px) {
   /* The steps become a short bar and one line, so no step is ever cut off. */
   .web-shell .web-step-summary { display: block; margin: 0 0 8px; color: var(--muted-strong); font-size: 13px; font-weight: 650; }
-  .web-shell .web-steps { display: flex; gap: 4px; overflow: visible; }
-  .web-shell .web-steps .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
-  .web-shell .web-steps .phase-item.completed { background: var(--green); }
-  .web-shell .web-steps .phase-item.active { background: var(--blue); }
-  .web-shell .web-steps .phase-number { display: none; }
+  /* The rail's footer opens into the rail, so the step line sits above the bars. */
+  .web-shell .rail-footer, .web-shell .web-rail-footer { display: contents; }
+  .web-shell .web-step-summary { order: -1; }
+  .web-shell .rail-link { display: none; }
+  .web-shell .phase-list { display: flex; gap: 4px; overflow: visible; }
+  .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
+  .web-shell .phase-list .phase-item.completed { background: var(--green); }
+  .web-shell .phase-list .phase-item.active { background: var(--blue); }
+  .web-shell .phase-list .phase-number { display: none; }
   .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: 12px; }
   /* A smaller error bar: the form stays in view above it. */
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }
@@ -197,12 +210,11 @@
 .web-desktop-only { margin: 0; color: var(--muted-strong); font-size: 13px; line-height: 1.5; }
 .web-desktop-only .web-desktop-link { white-space: nowrap; }
 .web-panel-text > .banner { margin-top: 4px; }
-.web-shell .rail-footer { margin-top: 12px; }
-@media (max-width: 900px) {
-  .web-shell .rail-footer { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 0; padding-top: 6px; border-top: 0; }
-}
-@media (max-width: 760px) {
-  .web-shell .rail-footer { display: none; }
+.web-rail-footer { display: grid; gap: 2px; }
+.web-rail-footer .web-network { margin-top: 0; padding: 0 10px 8px; border-top: 0; }
+@media (max-width: 900px) and (min-width: 761px) {
+  .web-shell .rail-footer { margin-top: 0; padding-top: 6px; border-top: 0; }
+  .web-shell .web-rail-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 }
 
 /* The completion screen: open the mod in the client, then the community, then

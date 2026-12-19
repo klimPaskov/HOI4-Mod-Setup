@@ -3,7 +3,10 @@
 
 import { useState } from "react";
 import type { MouseEvent } from "react";
-import { CommunityIcon, CommunityRow, tutorialVideoUrl } from "../../ui/community";
+import { CommunityRow, tutorialVideoUrl } from "../../ui/community";
+import { AgentLaunch } from "../../ui/agent-launch";
+import { TutorialCard } from "../../ui/home";
+import { CompletionLayout, CopyablePath, FirstMessage } from "../../ui/layout";
 import { DesktopOnlyNote } from "../parts/DesktopOnly";
 import { MOD_FOLDER, startCommand } from "../next-steps";
 import type { NextStepGroup } from "../next-steps";
@@ -22,6 +25,8 @@ interface Props {
   onBack: () => void;
   onDownloadAgain: () => void;
   onLauncher: (() => void) | null;
+  /** The mod's name, for the heading. */
+  modName: string;
   /** The main coding client, and its name. */
   clientId: string;
   clientLabel: string;
@@ -81,15 +86,13 @@ function unpackCount(kind: "new" | "existing", removal: boolean, layout: "overla
   return layout === "overlay" ? 2 : 1;
 }
 
-export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, steps, onBack, onDownloadAgain, onLauncher, clientId, clientLabel }: Props) {
+export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, steps, onBack, onDownloadAgain, onLauncher, modName, clientId, clientLabel }: Props) {
   let next = unpackCount(kind, removal, layout) + 1;
   // The client group becomes the open-the-client panel, and "Good to know" goes last.
   const clientGroup = steps.find((group) => group.id === "client");
   const laterGroups = steps.filter((group) => group.id === "later");
   const firstGroups = steps.filter((group) => group !== clientGroup && !laterGroups.includes(group));
-  const command = startCommand(platform, clientId, kind === "new" ? projectId : null);
-  const toDo = checks.filter((check) => check.state === "action").length;
-  const tutorial = tutorialVideoUrl();
+  const command = startCommand(clientId);
   const groupSection = (group: NextStepGroup, numbered: boolean) => {
     const start = next;
     if (numbered) next += group.steps.length;
@@ -101,71 +104,91 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
       </section>
     );
   };
-  return (
-    <div className="stack web-done-screen">
-      <section className="panel form-panel web-done">
-        {kind === "new" ? (
-          <ol>
-            <li>Unpack the ZIP into <span className="mono">{MOD_FOLDER[platform]}</span>.{platform === "linux" && " The .local folder is hidden: press Ctrl+H in your file manager to see it."}</li>
-            <li>It contains the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span>; keep both there.</li>
-          </ol>
-        ) : removal ? (
-          <ol>
-            <li>Back up your mod folder.</li>
-            {layout === "overlay" ? <li>Delete the files listed in <span className="mono">HOI4_MOD_SETUP_CHANGES.md</span>, including <span className="mono">.hoi4-mod-setup/install.lock.json</span>.</li> : <li>Replace your mod folder with the folder in the ZIP after comparing them.</li>}
-          </ol>
-        ) : layout === "overlay" ? (
-          <ol>
-            <li>Back up your mod folder.</li>
-            <li>Unpack the ZIP over it. <span className="mono">HOI4_MOD_SETUP_CHANGES.md</span> lists every file, including any to delete, and repeats the steps below.</li>
-          </ol>
-        ) : (
-          <ol>
-            <li>Unpack the ZIP next to your mod folder and compare before replacing it.</li>
-          </ol>
-        )}
-        {firstGroups.map((group) => groupSection(group, true))}
-        {!removal && <p className="muted">The installation lock in <span className="mono">.hoi4-mod-setup/</span> records the exact source commit and every file hash, so the web edition or the desktop app can update or repair this setup later.</p>}
-        <div className="button-row">
-          <button type="button" className="button" onClick={onBack}>Back to review</button>
-          {onLauncher && folderName && <button type="button" className="button" onClick={onLauncher}>Download launcher file</button>}
-          <button type="button" className="button" onClick={onDownloadAgain}>Download again</button>
-        </div>
-      </section>
-      {clientGroup && (
-        <section className="panel form-panel web-open-client" aria-labelledby="open-client-title">
-          <h2 id="open-client-title" className="panel-title">{`Open the mod in ${clientLabel}`}</h2>
-          {command
-            ? <>
-              <p>{kind === "new" ? "Run this in a terminal. It goes to the mod folder and starts the agent there." : `Open a terminal in the mod folder and run this to start ${clientLabel} there.`}</p>
-              <CommandBlock text={command} label={`Copy the command that starts ${clientLabel}`} />
-            </>
-            : <p>{`Open the mod folder in ${clientLabel}.`}</p>}
-          {clientGroup.steps.length > 1 && <ul className="web-client-notes">{clientGroup.steps.slice(1).map((step) => <li key={step}><StepText text={step} /></li>)}</ul>}
-          <DesktopOnlyNote>{`The desktop app can open ${clientLabel} in the mod for you and check its tools.`}</DesktopOnlyNote>
-        </section>
-      )}
-      {laterGroups.length > 0 && <section className="panel form-panel web-done">{laterGroups.map((group) => groupSection(group, false))}</section>}
-      {!removal && (
-        <section className="completion-community" aria-labelledby="completion-community-title">
-          <h2 className="section-label" id="completion-community-title">Community</h2>
-          <CommunityRow />
-        </section>
-      )}
-      {!removal && tutorial && <p className="completion-tutorial"><a className="external-link" href={tutorial} target="_blank" rel="noreferrer noopener"><CommunityIcon id="play" />Watch the video tutorial<span className="visually-hidden"> (opens in a new tab)</span></a></p>}
-      {checks.length > 0 && (
-        <details className="panel web-readiness">
-          <summary className="details">{toDo > 0 ? `Readiness details (${toDo} to do)` : "Readiness details"}</summary>
-          <ul className="web-checks">
-            {checks.map((check) => (
-              <li key={check.id} className="check-row web-check">
-                <span className={`status ${STATUS[check.state]} web-check-state`}><span className="status-symbol" aria-hidden="true">{SYMBOL[check.state]}</span> {WORD[check.state]}</span>
-                <span><strong>{check.label}</strong><span className="muted web-check-detail"> {check.detail}</span></span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+  const unpack = kind === "new" ? (
+    <ol>
+      <li>Unpack the ZIP into <span className="mono">{MOD_FOLDER[platform]}</span>.{platform === "linux" && " The .local folder is hidden: press Ctrl+H in your file manager to see it."}</li>
+      <li>It contains the <span className="mono">{projectId}</span> folder and <span className="mono">{projectId}.mod</span>. Keep both there.</li>
+    </ol>
+  ) : removal ? (
+    <ol>
+      <li>Back up your mod folder.</li>
+      {layout === "overlay" ? <li>Delete the files listed in <span className="mono">HOI4_MOD_SETUP_CHANGES.md</span>, including <span className="mono">.hoi4-mod-setup/install.lock.json</span>.</li> : <li>Replace your mod folder with the folder in the ZIP after comparing them.</li>}
+    </ol>
+  ) : layout === "overlay" ? (
+    <ol>
+      <li>Back up your mod folder.</li>
+      <li>Unpack the ZIP over it. <span className="mono">HOI4_MOD_SETUP_CHANGES.md</span> lists every file, including any to delete, and repeats the steps below.</li>
+    </ol>
+  ) : (
+    <ol>
+      <li>Unpack the ZIP next to your mod folder and compare before replacing it.</li>
+    </ol>
+  );
+  const downloads = (
+    <div className="button-row">
+      <button type="button" className="button secondary" onClick={onBack}>Back to review</button>
+      {onLauncher && folderName && <button type="button" className="button secondary" onClick={onLauncher}>Download launcher file</button>}
+      <button type="button" className="button secondary" onClick={onDownloadAgain}>Download again</button>
     </div>
+  );
+  const checkList = checks.length > 0 ? (
+    <ul className="web-checks">
+      {checks.map((check) => (
+        <li key={check.id} className="check-row web-check">
+          <span className={`status ${STATUS[check.state]} web-check-state`}><span className="status-symbol" aria-hidden="true">{SYMBOL[check.state]}</span> {WORD[check.state]}</span>
+          <span><strong>{check.label}</strong><span className="muted web-check-detail"> {check.detail}</span></span>
+        </li>
+      ))}
+    </ul>
+  ) : <p className="muted web-panel-text">No checks for this ZIP.</p>;
+
+  // A removal has nothing to open: the steps, the downloads and the checks.
+  if (removal) {
+    return (
+      <div className="stack web-done-screen">
+        <section className="panel form-panel web-done">{unpack}{downloads}</section>
+        {checks.length > 0 && <details className="panel ready-details"><summary>Readiness details</summary>{checkList}</details>}
+      </div>
+    );
+  }
+  const toDo = checks.filter((check) => check.state === "action").length;
+  return (
+    <CompletionLayout
+      state="pass"
+      title={`${modName || "Your mod"} is ready`}
+      line={`Unpack the ZIP, then open the mod in ${clientLabel} and tell the agent what to build.`}
+      start={<>
+        <section className="panel form-panel web-done" aria-labelledby="web-unpack-title">
+          <h2 id="web-unpack-title" className="web-step-title">Unpack the ZIP</h2>
+          {unpack}
+          {firstGroups.map((group) => groupSection(group, true))}
+        </section>
+        {clientGroup && (
+          <section className="panel form-panel web-open-client" aria-labelledby="open-client-title">
+            <h2 id="open-client-title" className="panel-title">{`Open the mod in ${clientLabel}`}</h2>
+            <AgentLaunch
+              clientLabel={clientLabel}
+              manual={command ? { command } : undefined}
+              permissions={clientId === "codex"}
+              followUp={<>
+                {!command && <p className="agent-launch-line">{`Open the mod folder in ${clientLabel}.`}</p>}
+                {clientGroup.steps.length > 1 && <ul className="web-client-notes">{clientGroup.steps.slice(1).map((step) => <li key={step}><StepText text={step} /></li>)}</ul>}
+                <DesktopOnlyNote>{`The desktop app can open ${clientLabel} in the mod for you and check its tools.`}</DesktopOnlyNote>
+              </>}
+            />
+          </section>
+        )}
+      </>}
+      folder={kind === "new" && projectId ? <section className="panel completion-folder"><CopyablePath path={`${MOD_FOLDER[platform]}${projectId}`} label="Mod folder" /></section> : undefined}
+      firstMessage={<FirstMessage />}
+      followUps={<section className="panel form-panel web-done">
+        {laterGroups.map((group) => groupSection(group, false))}
+        <p className="muted">The installation lock in <span className="mono">.hoi4-mod-setup/</span> records the exact source commit and every file hash, so the web edition or the desktop app can update or repair this setup later.</p>
+        {downloads}
+      </section>}
+      tutorial={<TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />}
+      community={<CommunityRow />}
+      details={<>{toDo > 0 && <p className="web-panel-text">{`${toDo} ${toDo === 1 ? "item is" : "items are"} still to do.`}</p>}{checkList}</>}
+    />
   );
 }

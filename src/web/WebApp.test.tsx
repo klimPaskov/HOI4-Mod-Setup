@@ -171,10 +171,16 @@ async function describeNewMod() {
   expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
 }
 
+/** The folder input, which the Import card opens. */
+function folderInput(container: HTMLElement): HTMLInputElement {
+  if (!container.querySelector("input[type=file]")) fireEvent.click(within(container).getByRole("button", { name: /Import existing mod/ }));
+  return container.querySelector<HTMLInputElement>("input[type=file]")!;
+}
+
 function pickFolder(container: HTMLElement) {
   const file = new File(["name=\"Demo Mod\""], "descriptor.mod");
   Object.defineProperty(file, "webkitRelativePath", { value: "demo_mod/descriptor.mod" });
-  fireEvent.change(container.querySelector<HTMLInputElement>("input[type=file]")!, { target: { files: [file] } });
+  fireEvent.change(folderInput(container), { target: { files: [file] } });
 }
 
 function scanWithSetup(): CoreOperations["scan"]["result"] {
@@ -557,7 +563,7 @@ describe("web edition", () => {
     const file = new File(["x"], "locked.txt");
     Object.defineProperty(file, "webkitRelativePath", { value: "demo_mod/common/locked.txt" });
     Object.defineProperty(file, "arrayBuffer", { value: () => Promise.reject(new Error("The requested file could not be read.")) });
-    fireEvent.change(container.querySelector<HTMLInputElement>("input[type=file]")!, { target: { files: [file] } });
+    fireEvent.change(folderInput(container), { target: { files: [file] } });
     expect(await screen.findByRole("alert")).toHaveTextContent("common/locked.txt could not be read");
   });
 
@@ -572,7 +578,7 @@ describe("web edition", () => {
     const other = render(<WebApp client={fakeCore({ scan: () => ({ findings: [], detected: [], descriptor: null, stats: null, issues: [] }) }).client} />);
     const file = new File(["x"], "events.txt");
     Object.defineProperty(file, "webkitRelativePath", { value: "mods/events/events.txt" });
-    fireEvent.change(other.container.querySelector<HTMLInputElement>("input[type=file]")!, { target: { files: [file] } });
+    fireEvent.change(folderInput(other.container), { target: { files: [file] } });
     expect(await screen.findByText(/no descriptor.mod at its top level/)).toBeInTheDocument();
   });
 
@@ -866,6 +872,7 @@ describe("web edition", () => {
     try {
       const { client } = fakeCore();
       render(<WebApp client={client} />);
+      fireEvent.click(screen.getByRole("button", { name: /Import existing mod/ }));
       expect(screen.queryByText("Choose folder")).toBeNull();
       expect(screen.getByText(/This browser cannot open a folder/)).toBeInTheDocument();
     } finally {
@@ -938,20 +945,35 @@ describe("web edition, audit fixes", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
-  it("keeps the step list at seven steps from the first screen to the Integrations step", async () => {
+  it("names the steps as the desktop does, keeps their number fixed, and marks the current one", async () => {
     stubGitHub();
     const { client } = fakeCore({ preview: () => integrationsPreview });
     render(<WebApp client={client} />);
-    expect(steps()).toHaveLength(7);
+    const names = () => steps().map((item) => item.textContent?.replace(/^[0-9✓]+/, "").replace(" (done)", ""));
+    expect(names()).toEqual(["Project", "Components", "Workflows", "Install", "Ready"]);
+    // Home is the start, not a step.
+    expect(steps().some((item) => item.getAttribute("aria-current") === "step")).toBe(false);
     await describeNewMod();
-    expect(steps()).toHaveLength(7);
+    expect(steps()).toHaveLength(5);
+    expect(screen.getByText("Step 1 of 5: Project")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
-    expect(steps()).toHaveLength(7);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
-    expect(steps()).toHaveLength(7);
-    expect(screen.getByText("Step 5 of 7: Integrations")).toBeInTheDocument();
+    expect(steps()).toHaveLength(5);
+    expect(screen.getByText("Step 3 of 5: Workflows")).toBeInTheDocument();
+    // The eyebrow above the title is the rail's current step.
+    expect(document.querySelector(".eyebrow")).toHaveTextContent("WORKFLOWS");
+  });
+
+  it("lists an import's Scan step, and the Manage steps for an existing setup", async () => {
+    const { webRail } = await import("./rail");
+    expect(webRail({ step: "start", kind: "existing", maintenance: null, hasIntegrations: true }).items.map((item) => item.label)).toEqual(["Project", "Scan", "Components", "Workflows", "Install", "Ready"]);
+    expect(webRail({ step: "details", kind: "existing", maintenance: null, hasIntegrations: true }).active).toBe(1);
+    const update = webRail({ step: "components", kind: "existing", maintenance: "update", hasIntegrations: true });
+    expect(update).toMatchObject({ manage: true, active: 1 });
+    expect(update.items.map((item) => item.label)).toEqual(["Overview", "Update", "Review", "Result"]);
+    expect(webRail({ step: "review", kind: "existing", maintenance: "remove", hasIntegrations: true }).items.map((item) => item.label)).toEqual(["Overview", "Review", "Result"]);
   });
 
   it("summarises the ZIP of a new mod and leaves out counters that mean nothing for it", async () => {
@@ -1001,7 +1023,7 @@ describe("web edition, audit fixes", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
     const { default: DoneStep } = await import("./steps/DoneStep");
     const { nextSteps } = await import("./next-steps");
-    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} clientId="cursor" clientLabel="Cursor" />);
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="cursor" clientLabel="Cursor" />);
     const copyButtons = screen.getAllByRole("button", { name: "Copy" });
     expect(copyButtons.length).toBeGreaterThan(0);
     const block = copyButtons[copyButtons.length - 1].parentElement!;
@@ -1012,21 +1034,28 @@ describe("web edition, audit fixes", () => {
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
-  it("ends on opening the mod in the coding client, with the command, the community and the checks folded away", async () => {
+  it("ends on the shared completion screen: the client command, the folder, the first message, the community and the checks", async () => {
     const written: string[] = [];
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
     const { default: DoneStep } = await import("./steps/DoneStep");
     const { nextSteps } = await import("./next-steps");
     const checks = [{ id: "client.claude_code", label: "Claude Code", state: "action" as const, detail: "Open the folder." }];
-    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={checks} platform="macos" steps={nextSteps("macos", checks)} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} clientId="claude_code" clientLabel="Claude Code" />);
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={checks} platform="macos" steps={nextSteps("macos", checks)} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />);
+    expect(screen.getByRole("heading", { name: "Iron Dawn is ready" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Open the mod in Claude Code" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Copy the command that starts Claude Code" }));
-    await waitFor(() => expect(written).toEqual([`cd "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && claude`]));
+    fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
+    await waitFor(() => expect(written).toEqual(["claude"]));
+    fireEvent.click(screen.getByRole("button", { name: "Copy mod folder" }));
+    await waitFor(() => expect(written[1]).toBe("~/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the first message" }));
+    await waitFor(() => expect(written).toHaveLength(3));
     expect(screen.getByText(/The desktop app can open Claude Code/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Get the desktop app/ })).toHaveAttribute("href", expect.stringContaining("/releases/latest"));
     expect(within(screen.getByRole("list", { name: "Community" })).getByRole("link", { name: /Discord/ })).toBeInTheDocument();
-    // The checks are there, folded under one line that counts what is left.
-    expect(screen.getByText("Readiness details (1 to do)")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /Video tutorial/ })).toBeInTheDocument();
+    // The checks are there, folded under Readiness details.
+    expect(screen.getByText("Readiness details")).toBeInTheDocument();
+    expect(screen.getByText("1 item is still to do.")).toBeInTheDocument();
   });
 
   it("keeps Continue off, and says why, when a source version is chosen without its commit or release", () => {

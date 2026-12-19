@@ -13,7 +13,10 @@ import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN,
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
-import { ChoiceIcon } from "../ui/shared";
+import { StartCards, TutorialCard, HomeCard } from "../ui/home";
+import { StepRail } from "../ui/layout";
+import { webRail } from "./rail";
+import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
 import type { BannerAction } from "../ui/Banner";
 import { describeStateMessage } from "../state-messages";
@@ -38,16 +41,7 @@ import ReviewStep, { splitConflicts } from "./steps/ReviewStep";
 import type { Analysis, AnalysisRequest, ApprovedEvidence, AssistantProvenance, Comparison, Decision, ExportEntry, ExportRequest, ImageChoice, LiveTestingChoice, Platform, PortraitChoice, ReadinessCheck, ScanSummary, SourcePreview } from "./protocol";
 import { seededOptionalIds } from "./platform-defaults";
 
-type Step = "start" | "describe" | "details" | "components" | "integrations" | "review" | "done";
-const STEP_LABELS: Record<Step, string> = {
-  start: "Project",
-  describe: "Describe",
-  details: "Details",
-  components: "Components",
-  integrations: "Integrations",
-  review: "Review",
-  done: "Download",
-};
+type Step = WebStep;
 /** Need a desktop installer or launcher: the 3D workflow runs Meshy through
  * the app, and Live Tools installs its MCP server. */
 const DESKTOP_ONLY_IDS = new Set(Object.keys(DESKTOP_ONLY_COMPONENTS));
@@ -211,11 +205,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [network, setNetwork] = useState<NetworkRecord[]>(networkLog);
   const [dragging, setDragging] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const stepList = useRef<HTMLOListElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
 
   // On narrow screens the steps are one scrolling row; keep the current one in it.
   useEffect(() => {
-    const list = stepList.current;
+    const list = railRef.current?.parentElement?.querySelector<HTMLElement>(".phase-list");
     const current = list?.querySelector<HTMLElement>("[aria-current=step]");
     if (list && current) list.scrollLeft = current.offsetLeft - list.offsetLeft - 8;
   }, [step]);
@@ -375,9 +369,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     event.target.value = "";
   }, [importFolder, showError]);
 
-  const chooseNew = () => {
-    if (kind === "new") return;
-    setKind("new");
+  const chooseKind = (mode: "new" | "existing") => {
+    if (kind === mode) return;
+    setKind(mode);
     setFolder(null);
     setScan(null);
     setMaintenance(null);
@@ -928,6 +922,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       ? ["start", "details", "components", ...(hasIntegrations ? ["integrations" as Step] : []), "review", "done"]
       : ["start", ...(byHand ? [] : ["describe" as Step]), "details", "components", ...(hasIntegrations ? ["integrations" as Step] : []), "review", "done"];
   const stepIndex = steps.indexOf(step);
+  const rail = webRail({ step, kind, maintenance: maintaining ? maintenance : null, hasIntegrations });
+  const eyebrow = rail.items[rail.active]?.label ?? "";
   const previous = stepIndex > 0 ? steps[stepIndex - 1] : null;
 
   const problem = step === "start" ? startProblem : step === "describe" ? briefProblem : step === "details" ? identityProblem : step === "integrations" ? integrationsProblem : null;
@@ -974,56 +970,43 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
       </header>
       <div className="workspace">
-        <nav className="phase-rail" aria-label="Setup steps">
-          <div className="rail-label">Setup</div>
-          {stepIndex >= 0 && <p className="web-step-summary" aria-hidden="true">Step {stepIndex + 1} of {steps.length}: {STEP_LABELS[step]}</p>}
-          <ol className="web-steps" ref={stepList}>
-            {steps.map((item, index) => (
-              <li key={item} className={`phase-item${index === stepIndex ? " active" : ""}${index < stepIndex ? " completed" : ""}`} aria-current={index === stepIndex ? "step" : undefined}>
-                <span className="phase-number" aria-hidden="true">{index < stepIndex ? "✓" : index + 1}</span>
-                {STEP_LABELS[item]}
-              </li>
-            ))}
-          </ol>
+        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active} footer={<div className="web-rail-footer" ref={railRef}>
+          {rail.active >= 0 && <p className="web-step-summary" aria-hidden="true">{`Step ${rail.active + 1} of ${rail.items.length}: ${eyebrow}`}</p>}
           <NetworkPanel records={network} />
-          <div className="rail-footer">
-            <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
-            <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
-          </div>
-        </nav>
+          {/* The last screen has its own community row, so the rail repeats neither link there. */}
+          {step !== "done" && <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>}
+          {step !== "done" && <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>}
+        </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
             {step === "start" && (
               <Screen hero phase="HOI4 Agentic Setup" title={SCREEN_COPY.welcome.title} sentence={`${SCREEN_COPY.welcome.supporting} Your files stay on this computer. Nothing is uploaded.`} headingRef={headingRef}>
-                <div className="choice-grid">
-                  <button type="button" className={`choice-card${kind === "new" ? " selected" : ""}`} aria-pressed={kind === "new"} onClick={chooseNew} disabled={busy !== null}>
-                    <ChoiceIcon kind="plus" /><span className="choice-radio" aria-hidden="true" />
-                    <h2>{WELCOME_CHOICES.new.title}</h2>
-                    <p>{WELCOME_CHOICES.new.detail}</p>
-                  </button>
-                  <div
-                    className={`choice-card web-dropzone${dragging ? " dragging" : ""}${kind === "existing" ? " selected" : ""}`}
+                {/* A folder dropped on the start cards imports it, as on the folder card below. */}
+                <div className="web-start-drop" onDragOver={canDropFolder ? (event) => { event.preventDefault(); setDragging(true); } : undefined} onDragLeave={() => setDragging(false)} onDrop={canDropFolder ? onDrop : undefined}>
+                  <StartCards mode={kind ?? undefined} choices={WELCOME_CHOICES} onChoose={(mode) => { if (busy === null) chooseKind(mode); }} />
+                </div>
+                {kind === "existing" && (
+                  <section className={`panel form-panel web-dropzone${dragging ? " dragging" : ""}`} aria-labelledby="web-folder-title"
                     onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
                     onDragLeave={() => setDragging(false)}
                     onDrop={onDrop}
                   >
-                    <ChoiceIcon kind="search" /><span className="choice-radio" aria-hidden="true" />
-                    <h2>{WELCOME_CHOICES.existing.title}</h2>
-                    <p>{WELCOME_CHOICES.existing.detail}</p>
+                    <h2 id="web-folder-title" className="panel-title">Choose the mod folder</h2>
+                    <p className="muted">The folder is read in this tab. Nothing is uploaded. An existing setup is found automatically, so you can update, repair or remove it.</p>
                     {canPickFolder ? (
-                      <>
-                        {canDropFolder && <p>Drop the mod folder here, or</p>}
-                        <label className="button web-pick">
-                          Choose folder
+                      <div className="web-pick-row">
+                        <label className="button primary web-pick">
+                          {folder ? "Choose another folder" : "Choose folder"}
                           <input type="file" className="visually-hidden" onChange={onPick} disabled={busy !== null} {...{ webkitdirectory: "", directory: "" }} />
                         </label>
-                        {touch && <p>Phones and tablets often cannot choose a whole folder. A computer works best.</p>}
-                      </>
+                        {canDropFolder && <span className="muted">or drop the mod folder here</span>}
+                      </div>
                     ) : (
-                      <Banner tone="warning" announce="status" heading={canDropFolder ? "Drop the mod folder here" : "This browser cannot open a folder"}><p>{canDropFolder ? "This browser cannot open a folder chooser." : <>Use a computer's browser, or <a className="external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">get the desktop app</a>.</>}</p></Banner>
+                      <Banner tone="warning" announce="status" heading={canDropFolder ? "Drop the mod folder here" : "This browser cannot open a folder"}><p>{canDropFolder ? "This browser cannot open a folder chooser." : <>Use a computer's browser, or <DesktopAppLink>get the desktop app</DesktopAppLink>.</>}</p></Banner>
                     )}
-                  </div>
-                </div>
+                    {canPickFolder && touch && <p className="muted">Phones and tablets often cannot choose a whole folder. A computer works best.</p>}
+                  </section>
+                )}
                 {/* An existing setup is decided first, above the scan details, so Continue is never pressed past it. */}
                 {scan?.existing_setup && <MaintenancePanel setup={scan.existing_setup} choice={existingSetup ? maintenance : null} onChoose={(choice) => { setMaintenance(choice); resetAnalysis(); }} />}
                 {maintaining && maintenance === "update" && <UpdateSource mode={sourceMode} reference={sourceRef} onMode={(mode) => { setSourceMode(mode); setPreview(null); }} onReference={(value) => { setSourceRef(value); setPreview(null); }} />}
@@ -1051,9 +1034,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   </section>
                 )}
                 {usesAssistant && (
-                  <section className="panel form-panel web-assistant" aria-labelledby="assistant-title">
-                    <h2 id="assistant-title" className="panel-title">Setup assistant</h2>
-                    <p className="muted">{assistantProvider.free
+                  <div className="web-home-pair">
+                  <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you. It is not the AI you build the mod with.">
+                    <p className="muted web-assistant-privacy">{assistantProvider.free
                       ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit."
                       : assistantProvider.local
                       ? "It fills in the mod's details and recommends components; you review everything before the ZIP is made. Requests go only to the model server on this computer."
@@ -1106,8 +1089,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     {signedIn && <Banner tone="success" heading={`Signed in with ${assistantLabel}`}><p>The key stays in this tab's memory.</p></Banner>}
                     {signInError && (() => { const message = webErrorMessage(signInError); return <Banner tone={message.tone} announce="alert" heading={message.heading} details={message.details ? <code className="path-text">{message.details}</code> : undefined}>{message.body && <p>{message.body}</p>}</Banner>; })()}
                     {assistantProvider.keyUrl && <a className="external-link" href={assistantProvider.keyUrl} target="_blank" rel="noreferrer noopener">{assistantProvider.local ? "Local model setup" : `Get ${withArticle(assistantLabel)} API key`}</a>}
-                  </section>
+                  </HomeCard>
+                  {kind !== "existing" && <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
+                  </div>
                 )}
+                <TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />
                 {kind === "existing" && usesAssistant && scan && (
                   <ContextPanel documents={documents} images={images} refused={refused} onAddDocuments={addDocuments} onAddImages={addImages}
                     onDocument={(id, change) => { setDocuments((current) => current.map((entry) => entry.document.id === id ? { ...entry, ...change } : entry)); if ("include" in change) resetAnalysis(); }}
@@ -1130,7 +1116,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "describe" && (
-              <Screen phase="Project" title={SCREEN_COPY.description.title} sentence={`${assistantLabel} fills in the ID, namespace, prefix, tags, and starter folders from this.`} headingRef={headingRef}>
+              <Screen phase={eyebrow} title={SCREEN_COPY.description.title} sentence={`${assistantLabel} fills in the ID, namespace, prefix, tags, and starter folders from this.`} headingRef={headingRef}>
                 <div className="panel form-panel">
                   <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} />
                   <label className="field">
@@ -1149,7 +1135,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "details" && (analysis || byHand) && (
-              <Screen phase="Project" title={analysis ? SCREEN_COPY.identity.title : "Fill in the details"} sentence={!analysis
+              <Screen phase={eyebrow} title={analysis ? SCREEN_COPY.identity.title : "Fill in the details"} sentence={!analysis
                 ? kind === "existing" ? "Values found in the folder are filled in. Add or change the rest." : "The mod ID, namespace, prefix, and tags follow from the name. Check them and change anything you like."
                 : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${assistantName} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
                 {analysis && <section className="panel web-assistant-result" aria-label={`${assistantName} summary`}>
@@ -1206,7 +1192,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "components" && preview && (
-              <Screen phase="Components" title={SCREEN_COPY.components.title} sentence={`Agentic HOI4 Modding at ${preview.revision.slice(0, 12)}.`} headingRef={headingRef}>
+              <Screen phase={eyebrow} title={SCREEN_COPY.components.title} sentence={`Agentic HOI4 Modding at ${preview.revision.slice(0, 12)}.`} headingRef={headingRef}>
                 <div className="two-column">
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
@@ -1266,20 +1252,20 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "integrations" && preview && (
-              <Screen phase="Integrations" title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
+              <Screen phase={eyebrow} title="Choose integrations" sentence="Image generation, portraits, and live testing. Each one is optional." headingRef={headingRef}>
                 <IntegrationsStep providers={imageProviders} image={effectiveImage} onImage={setImageChoice} portraitsAvailable={portraitsAvailable} portrait={portrait} onPortrait={setPortrait} liveProviders={liveProviders} />
               </Screen>
             )}
 
             {step === "review" && entries && (
-              <Screen phase="Review" title={SCREEN_COPY.dryRun.title} sentence={splitConflicts(entries, keepOwnFiles, descriptorValid).decide.length > 0 ? "Your folder already has different versions of some of these files. Choose which to keep; your choice goes into the ZIP." : undefined} headingRef={headingRef}>
+              <Screen phase={eyebrow} title={SCREEN_COPY.dryRun.title} sentence={splitConflicts(entries, keepOwnFiles, descriptorValid).decide.length > 0 ? "Your folder already has different versions of some of these files. Choose which to keep; your choice goes into the ZIP." : undefined} headingRef={headingRef}>
                 <ReviewStep summary={kind === "new" ? { name: identity.displayName.trim(), id: identity.projectId, componentNames: Object.fromEntries((preview?.components ?? []).map((component) => [component.id, component.display_name])) } : undefined} keepOwnFiles={keepOwnFiles} descriptorValid={descriptorValid} entries={entries} decisions={decisions} onDecision={(path, decision) => setDecisions((current) => ({ ...current, [path]: decision }))} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} onMerge={previewMerge} onCompare={compare} comparison={comparison} onCloseComparison={() => setComparison(null)} existing={kind === "existing"} removal={removal} layout={layout} onLayout={setLayout} busy={busy !== null} />
               </Screen>
             )}
 
             {step === "done" && (
-              <Screen phase="Ready" title="Your ZIP is ready" headingRef={headingRef}>
-                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
+              <Screen phase={eyebrow} title="Your ZIP is ready" headingRef={headingRef}>
+                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
               </Screen>
             )}
           </div>
@@ -1302,7 +1288,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               return <Banner tone={message.tone} announce="alert" className="web-error-banner" heading={message.heading} actions={actions}
                 details={message.details ? <code className="path-text">{message.details}</code> : undefined}>
                 {message.body && <p>{message.body}</p>}
-                <p><CopyDetails error={error} step={STEP_LABELS[step]} revision={source?.revision ?? null} network={network} /></p>
+                <p><CopyDetails error={error} step={eyebrow || "Home"} revision={source?.revision ?? null} network={network} /></p>
               </Banner>;
             })()}
           </div>}
