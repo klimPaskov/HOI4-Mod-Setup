@@ -73,12 +73,6 @@ describe("Home screen", () => {
     expect(screen.getByRole("heading", { name: "Videos" })).toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Help/ })).toHaveAttribute("href", COMMUNITY_LINKS.readmeUrl);
-    // The Discord invite sits in the top bar beside Help, as well as in the sidebar.
-    const topBar = screen.getByRole("banner");
-    const discord = within(topBar).getByRole("link", { name: /^Discord/ });
-    expect(discord).toHaveAttribute("href", COMMUNITY_LINKS.discord);
-    expect(discord).toHaveClass("external-link", "titlebar-help");
-    expect(discord.nextElementSibling).toBe(within(topBar).getByRole("link", { name: /^Help/ }));
     expect(screen.getByText(/^Version \d/)).toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: "Setup phases" });
     expect(within(rail).getByRole("link", { name: /Join the Discord/ })).toHaveAttribute("href", COMMUNITY_LINKS.discord);

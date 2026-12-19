@@ -749,7 +749,6 @@ small, .muted small { font-size: var(--text-caption); }
 .titlebar-help:hover { border-color: #5b79ad; background: #162238; color: white; }
 .titlebar-help svg { width: 16px; height: 16px; }
 .app-update + .titlebar-help { margin-left: var(--space-3); }
-.titlebar-discord + .titlebar-help { margin-left: var(--space-2); }
 
 /* Sidebar */
 .phase-home .phase-number { font-size: var(--text-body); }
