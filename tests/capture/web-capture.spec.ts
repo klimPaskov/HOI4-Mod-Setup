@@ -129,6 +129,36 @@ for (const viewport of VIEWPORTS) {
         expect(errors).toEqual([]);
       });
     });
+
+    // The two account mails link back to the page with a token: the password reset opens with it filled in,
+    // and the confirmation link confirms the address and says so. The page then drops the query.
+    test("account-reset-from-link", async ({ page }) => {
+      const errors = await mockServices(page, "ok");
+      await stubAccountServer(page, "signed-out");
+      await page.goto("./?reset_token=capture-reset-token");
+      const dialog = page.getByRole("dialog", { name: "Account" });
+      await expect(dialog.getByRole("heading", { name: "Choose a new password" })).toBeVisible({ timeout: 15_000 });
+      expect(new URL(page.url()).search).toBe("");
+      await record(page, "a20", "account-reset-from-link", "account-forgot-password", viewport.name, errors);
+      expect(errors).toEqual([]);
+    });
+
+    test("account-email-confirmed", async ({ page }) => {
+      const errors = await mockServices(page, "ok");
+      await stubAccountServer(page, "signed-out");
+      let token = "";
+      await page.route("https://api.hoi4factory.app/api/v1/auth/verify-email", async (route) => {
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST" } });
+        token = (route.request().postDataJSON() as { token: string }).token;
+        return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+      });
+      await page.goto("./?verify_token=capture-verify-token");
+      await expect(page.getByText("Email confirmed")).toBeVisible({ timeout: 15_000 });
+      expect(token).toBe("capture-verify-token");
+      expect(new URL(page.url()).search).toBe("");
+      await record(page, "a21", "account-email-confirmed", "account-sign-in", viewport.name, errors);
+      expect(errors).toEqual([]);
+    });
   });
 }
 
