@@ -32,7 +32,7 @@ describe("the website header (generated from the site source)", () => {
   it("has the phone menu with the same links plus Sign in and Download, and no relative or inline-styled markup", () => {
     const { container } = render(<SiteBar onSignIn={() => undefined} />);
     const menu = [...container.querySelectorAll("details.menu li a")].map((a) => a.textContent);
-    expect(menu).toEqual(["Tools", "Get started", "Docs", "Tutorials", "Community", "Sign in", "Download"]);
+    expect(menu).toEqual(["Join the Discord", "Tools", "Get started", "Docs", "Tutorials", "Community", "Sign in", "Download"]);
     for (const a of container.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^https:\/\//);
     expect(container.querySelector("[style]")).toBeNull();
     expect(container.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/png/);

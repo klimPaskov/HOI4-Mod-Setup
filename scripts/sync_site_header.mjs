@@ -34,12 +34,15 @@ const read = (f) => norm(readFileSync(join(src, f), "utf8"));
 // ---- markup ----
 const icons = read("_icons.html");
 const symbol = (id) => { const m = new RegExp(`<symbol id="${id}"[\\s\\S]*?</symbol>`).exec(icons); if (!m) fail(`site icon ${id} missing`); return m[0]; };
-const sprite = `<svg class="hf-sprite" width="0" height="0" aria-hidden="true" focusable="false">${symbol("i-download")}${symbol("i-menu")}</svg>`;
+const sprite = `<svg class="hf-sprite" width="0" height="0" aria-hidden="true" focusable="false">${symbol("i-download")}${symbol("i-menu")}${symbol("i-discord")}</svg>`;
 const mark = `data:image/png;base64,${readFileSync(join(src, "brand-mark.png")).toString("base64")}`;
 const header = read("_header.html");
 const inner = /<header class="site">\s*([\s\S]*)\s*<\/header>/.exec(header);
 if (!inner) fail("the site header markup has no <header class=\"site\"> element");
 let html = inner[1]
+  // The site's signed-in account menu needs its own script, which the web edition does not take: it has its own Account dialog.
+  .replace(/\s*<details class="acct"[\s\S]*?<\/details>/, "")
+  .replace(/\s*<li class="m-acct"[^\n]*<\/li>/, "")
   // Setup is reached from Get started, so that link is the current place.
   .replace(/\{\{cur:get-started\}\}/g, ' aria-current="page"')
   .replace(/\{\{cur:[\w-]+\}\}/g, "")
@@ -47,8 +50,10 @@ let html = inner[1]
   .replace(/src="\/brand-mark\.png"/, `src="${mark}"`)
   // Sign in opens the web edition's own Account dialog; the link still works without script.
   .replace(/<a class="signin" /, '<a class="signin" data-signin ')
-  .replace(/<li><a href="\/signin">/, '<li><a data-signin href="/signin">')
+  .replace(/<li( class="m-signin")?><a href="\/signin">/, '<li$1><a data-signin href="/signin">')
   .replace(/href="\/(?!\/)([^"]*)"/g, `href="${SITE}/$1"`)
+  // Discord opens in a new tab, so a person in the middle of a setup keeps this page.
+  .replace(/href="(https:\/\/discord\.gg\/[^"]+)"/g, 'href="$1" target="_blank"')
   .replace(/\s+$/, "");
 if (/\{\{|href="\/[^/]/.test(html)) fail("the site header has markup the generator does not handle");
 html = `${html}\n${sprite}`;
@@ -74,7 +79,7 @@ const KEEP = [
   /^header\.site( \.wrap)?$/, /^\.brand(:hover| img)?$/, /^nav\.main( ul| a|)(:hover|\[aria-current\])*$/, /^nav\.main a(:hover|\[aria-current\])(, nav\.main a\[aria-current\])?$/,
   /^\.hactions$/, /^\.signin(:hover)?$/, /^\.menu( summary| ul| li a)?(:hover|\[open\] summary|::-webkit-details-marker)?$/, /^\.menu summary(:hover|::-webkit-details-marker)$/,
   /^\.menu\[open\] summary$/, /^\.menu li a(:hover|\[aria-current\])$/, /^\.wrap$/, /^\.icon$/, /^\.btn(\.(primary|small|hdl))*(:hover)?$/, /^\.hdl \.btxt$/,
-  /^a:focus-visible$/, /^button:focus-visible$/, /^summary:focus-visible$/,
+  /^\.hdiscord(:hover|:focus-visible| \.icon)?$/, /^\.m-discord$/, /^a:focus-visible$/, /^button:focus-visible$/, /^summary:focus-visible$/,
 ];
 const keepSel = (s) => KEEP.some((re) => re.test(s));
 const scope = (s) => (s.startsWith("header.site") ? s.replace("header.site", SCOPE) : `${SCOPE} ${s}`);
