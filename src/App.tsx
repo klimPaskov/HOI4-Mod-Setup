@@ -4532,11 +4532,32 @@ export function AgentStartNotes({ state, update, environment, label, showFeature
   </div>;
 }
 
-/** The fix that goes with a start problem: the official install page, or the repair. */
+/** The command a person runs by hand when Setup cannot start the client itself. */
+function ManualStartCommand({ command, folder }: { command: string; folder?: string }) {
+  const [status, setStatus] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setStatus("Command copied.");
+    } catch {
+      setStatus("Copying was blocked. Select the command and copy it.");
+    }
+  };
+  return <div className="agent-start-manual">
+    {folder && <p className="muted">Mod folder: <code>{folder}</code></p>}
+    <p><code>{command}</code></p>
+    <button type="button" className="button secondary" onClick={() => void copy()}>Copy command</button>
+    {status && <span className="visually-hidden" role="status">{status}</span>}
+    {status && <span aria-hidden="true" className="muted"> {status}</span>}
+  </div>;
+}
+
+/** The fix that goes with a start problem: the official install page, a command to run by hand, or the repair. */
 function AgentStartFollowUp({ result, onRepair }: { result?: AgentStartResult; onRepair: () => void }) {
   if (!result?.problem) return null;
   return <div className="agent-start-followup">
     {result.fix === "install" && result.install_url && <ExternalLink href={result.install_url}>Open the official install page <span aria-hidden="true">↗</span></ExternalLink>}
+    {result.fix === "manual" && result.command && <ManualStartCommand command={result.command} folder={result.folder} />}
     {result.fix === "repair" && <button type="button" className="button secondary" onClick={onRepair}>Repair</button>}
   </div>;
 }

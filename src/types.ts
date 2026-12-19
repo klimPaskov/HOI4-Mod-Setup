@@ -461,9 +461,13 @@ export interface OpenInCodexResult {
 
 /** What the one-click agent start reports. A problem names what is wrong and a fix the screen offers. */
 export interface AgentStartResult extends OpenInCodexResult {
-  problem?: "not_found" | "not_signed_in" | "misconfigured" | "needs_update";
-  fix?: "install" | "sign_in" | "repair";
+  problem?: "not_found" | "not_verified" | "no_terminal" | "not_signed_in" | "misconfigured" | "needs_update";
+  fix?: "install" | "sign_in" | "repair" | "manual";
   install_url?: string;
+  /** The command to type by hand when the fix is "manual". */
+  command?: string;
+  /** The mod folder to run it in when the fix is "manual". */
+  folder?: string;
 }
 
 /** How the agent reaches Tripo: its MCP server (default) or the website. */
