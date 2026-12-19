@@ -846,6 +846,8 @@ export interface WizardState {
   finished?: boolean;
   mode: "new" | "existing";
   recoveryEntry?: boolean;
+  /** True when Recovery was opened from the Manage overview, so the rail shows Overview as a step already passed. */
+  recoveryFromOverview?: boolean;
   identity: ProjectIdentity;
   /** Fields the user explicitly changed; generated conventions stay live elsewhere. */
   identityOverrides?: IdentityGeneratedField[];
@@ -909,6 +911,10 @@ export interface WizardState {
   maintenanceMode?: "update" | "repair" | "reinstall" | "remove";
   /** Set after a managed removal commits, in place of a readiness report. */
   removalSummary?: { removed: number; kept: number };
+  /** Which Manage task the overview opened: the task list, Update, or the parts to add or remove. */
+  maintenanceTask?: "pick" | "update" | "parts";
+  /** What a finished Manage run changed, so its result stays in the Manage flow. */
+  maintenanceResult?: MaintenanceResult;
   maintenanceCodexAnalysisRecord?: CodexAnalysisRecord;
   maintenanceEvidenceReady?: boolean;
   existingInstallationDetected?: boolean;
@@ -951,4 +957,15 @@ export interface AcceleratorStatus {
   reason: string;
   version: string | null;
   installed_version: string | null;
+}
+
+/** The outcome of an applied Update, Repair, Reinstall or Remove, shown in the Manage flow. */
+export interface MaintenanceResult {
+  mode: "update" | "repair" | "reinstall" | "remove";
+  /** The release, tag or short commit the setup now matches, when known. */
+  version?: string;
+  added: number;
+  updated: number;
+  removed: number;
+  kept: number;
 }

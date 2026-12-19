@@ -83,3 +83,17 @@ export function nextStepsMarkdown(groups: NextStepGroup[]): string {
   const sections = groups.map((group) => `### ${group.title}\n\n${group.steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}\n`);
   return `## Next steps\n\n${sections.join("\n")}`;
 }
+
+/** The program that starts a client from a terminal, for the clients the desktop app also starts. */
+export const CLIENT_PROGRAM: Record<string, string> = { claude_code: "claude", codex: "codex" };
+
+/**
+ * What the web edition offers where the desktop app has "Open in <client>": the
+ * command that starts the client, to run in a terminal opened in the mod
+ * folder. It is the desktop's hand-typed command without the permission flag,
+ * which the desktop sets only when the user leaves its switch on. Null for a
+ * client with no terminal program, which the user opens on the folder instead.
+ */
+export function startCommand(clientId: string): string | null {
+  return CLIENT_PROGRAM[clientId] ?? null;
+}

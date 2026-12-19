@@ -1,12 +1,31 @@
 /* Web edition additions to the shared desktop styles. */
 .web-shell .titlebar { gap: 12px; }
-.web-badge { padding: 2px 8px; border: 1px solid #3a4f73; border-radius: 999px; color: #a9bdff; font-size: 12px; font-weight: 700; }
-.web-header-link { margin-left: auto; font-size: 13px; }
-.web-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.web-badge { padding: 2px 8px; border: 1px solid #3a4f73; border-radius: 999px; color: #a9bdff; font-size: var(--text-caption); font-weight: 700; }
+.web-header-link { margin-left: 4px; font-size: var(--text-body); white-space: nowrap; }
 .web-title { outline: none; }
-.web-dropzone { display: flex; flex-direction: column; align-items: flex-start; border-style: dashed; }
-.web-dropzone.dragging { border-color: var(--blue); background: #132443; }
-.web-pick { margin-top: 10px; }
+.web-dropzone { display: grid; gap: 10px; border-style: dashed; }
+.web-dropzone > .panel-title { margin: 0; }
+.web-dropzone p { margin: 0; }
+.web-dropzone.dragging, .web-start-drop:has(+ .web-dropzone.dragging) .choice-card { border-color: var(--blue); background: #132443; }
+.web-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+/* The start cards and the paired Home cards, as on the desktop Home. */
+/* The desktop Home grid: start cards across, the video beside the paired cards,
+ * and every web panel (folder, scan, context, source, community) across. */
+.web-home > :not(.tutorial-card):not(.home-assistant) { grid-column: 1 / -1; min-width: 0; }
+.web-home > .tutorial-card:not(:has(+ .home-assistant)) { grid-column: 1 / -1; max-width: 560px; }
+/* The drop target adds no box, so the shared start cards sit in the Home grid exactly as on the desktop. */
+.web-start-drop { display: contents; }
+.web-start-drop > .home-start { grid-column: 1 / -1; max-width: none; gap: var(--gutter); }
+.web-assistant details { border-top: 0; }
+.web-assistant .home-card-more > summary { padding: 0; }
+.web-assistant .home-card-more > p { padding: 0; }
+.web-shell .web-provider-choice > summary.button { display: inline-flex; padding: 8px 14px; border: 1px solid #3a4a63; border-radius: 10px; }
+.web-provider-choice { margin-top: var(--space-2); }
+.web-provider-choice > summary { width: fit-content; list-style: none; justify-content: center; }
+.web-provider-choice > summary::-webkit-details-marker { display: none; }
+.web-provider-choice[open] > .web-provider-panel { display: grid; gap: 12px; margin-top: var(--space-3); }
+.web-provider-panel .form-grid { margin: 0; }
+
 .web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
 .web-fixed-model .field-label { display: block; margin-bottom: 8px; }
 .web-manual-copy { flex-basis: 100%; }
@@ -14,7 +33,7 @@
 .web-shell .stack > .stack { width: 100%; }
 .web-metrics { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .web-panel-text { margin: 0; padding: 0 18px 12px; }
-.web-detected { margin: 0; padding: 0 18px 14px; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.web-detected { margin: 0; padding: 0 18px 14px; list-style: none; display: grid; gap: 6px; font-size: var(--text-body); }
 .web-detected .status { display: inline-flex; justify-content: flex-start; }
 .web-detected-label { display: inline; }
 .web-source { max-width: 920px; }
@@ -27,23 +46,24 @@
 .web-counts { margin: 0; padding: 18px; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 24px; border-bottom: 1px solid var(--line); }
 .web-conflict { justify-content: space-between; }
 .web-path { min-width: 0; overflow-wrap: anywhere; }
-.web-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; border: 0; font-size: 14px; }
+.web-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; border: 0; font-size: var(--text-body); }
 .web-compare { padding: 16px; border-bottom: 1px solid var(--line); }
 .web-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
-.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+.web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-body); }
 .web-done ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
-.web-step-title { margin: 6px 0 8px; font-size: 15px; }
-.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: 13px; }
+.web-step-title { margin: 6px 0 8px; font-size: var(--text-title); }
+.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: var(--text-body); }
 /* Progress and errors stay between the content and the footer, never over the
  * form: a rejected folder shows even after a long scroll. */
 .web-status { max-height: 45vh; overflow: auto; padding: 10px clamp(16px, 5vw, 80px); border-top: 1px solid var(--line); background: var(--canvas); }
-.web-progress { max-width: 920px; margin: 0 auto; display: grid; gap: 8px; color: var(--muted-strong); font-size: 14px; }
+.web-progress { max-width: 920px; margin: 0 auto; display: grid; gap: 8px; color: var(--muted-strong); font-size: var(--text-body); }
 .web-progress progress { width: 100%; height: 8px; accent-color: var(--blue); }
-.web-error { max-width: 920px; margin: 0 auto; justify-content: flex-start; text-align: left; font-size: 14px; }
-.web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: 12px; }
+.web-status .banner { max-width: 920px; margin: 0 auto; }
+.web-status .banner + .banner { margin-top: 8px; }
+.web-network { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #1e2b3d; font-size: var(--text-caption); }
 .web-network p { margin: 8px 0; }
-.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: 11px; overflow-wrap: anywhere; }
+.web-network ul { max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-caption); overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -60,9 +80,9 @@
 }
 
 @media (max-width: 420px) {
-  .web-shell .brand-name { font-size: 14px; }
-  .web-badge { padding: 1px 6px; font-size: 11px; }
-  .web-header-link { font-size: 12px; }
+  .web-shell .brand-name { font-size: var(--text-body); }
+  .web-badge { padding: 1px 6px; font-size: var(--text-caption); }
+  .web-header-link { font-size: var(--text-caption); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -70,7 +90,7 @@
 }
 .web-assistant { display: grid; gap: 12px; }
 .web-assistant p { margin: 0; }
-.web-assistant-result { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #2f4a7a; border-radius: 10px; background: #0f1a2e; font-size: 14px; }
+.web-assistant-result { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #2f4a7a; border-radius: 10px; background: #0f1a2e; font-size: var(--text-body); }
 .web-conventions { display: grid; gap: 6px; margin: 0; }
 .web-conventions div { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: 8px; }
 .web-conventions dd { margin: 0; overflow-wrap: anywhere; }
@@ -81,38 +101,36 @@
 .web-disabled-choice { opacity: .7; }
 .web-provider-detail { display: grid; gap: 8px; margin: 4px 0 12px; }
 .web-provider-detail p { margin: 0; }
-.web-requirements { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--muted-strong); font-size: 14px; }
-.web-needs { margin: 0; font-size: 14px; }
+.web-requirements { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--muted-strong); font-size: var(--text-body); }
+.web-needs { margin: 0; font-size: var(--text-body); }
 .web-provider-settings { margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
 .web-context { padding: 0; }
 .web-context-summary { display: block; padding: 14px 18px; }
 .web-context-body { display: grid; gap: 12px; padding: 0 18px 16px; }
 .web-context-body p { margin: 0; }
 .web-context-actions { justify-content: flex-start; }
-.web-refused { margin: 0; padding-left: 20px; font-size: 14px; }
+.web-refused { margin: 0; padding-left: 20px; font-size: var(--text-body); }
 .web-attachments { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.web-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.web-attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--text-body); }
 .web-attachment-preview { border-radius: 6px; object-fit: cover; }
 .web-inline { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0; }
 .web-findings { margin-top: 4px; }
 .web-findings p { margin: 8px 0; }
 .web-finding-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; max-height: 320px; overflow: auto; }
-.web-finding { min-height: 0; padding: 6px 0; gap: 4px 12px; font-size: 14px; }
-.web-finding-value, .web-finding-path { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.web-finding { min-height: 0; padding: 6px 0; gap: 4px 12px; font-size: var(--text-body); }
+.web-finding-value, .web-finding-path { min-width: 0; overflow-wrap: anywhere; font-size: var(--text-caption); }
 .web-compare-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.web-merge-error { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; }
-.web-group-note { margin: 6px 0; font-size: 13px; }
-.web-unavailable { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.web-merge-error { flex-basis: 100%; margin: 4px 0 0; font-size: var(--text-body); }
+.web-group-note { margin: 6px 0; font-size: var(--text-body); }
+.web-unavailable { margin: 8px 0 0; padding-left: 18px; font-size: var(--text-body); }
 .web-checks { margin: 0; padding: 0 18px 12px; list-style: none; display: grid; }
 .web-check { align-items: flex-start; flex-wrap: nowrap; min-height: 0; padding: 10px 0; }
 .web-check > span:last-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .web-check-state { flex: 0 0 auto; min-width: 5.5rem; justify-content: flex-start; }
-.web-check-detail { display: block; margin-top: 2px; font-size: 13px; }
+.web-check-detail { display: block; margin-top: 2px; font-size: var(--text-body); }
 @media (max-width: 760px) {
   .web-compare-grid.three { grid-template-columns: 1fr; }
 }
-.web-error-row { max-width: 920px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.web-error-row .web-error { margin: 0; }
 .web-problem { display: block; color: var(--muted-strong); }
 .web-problem:empty { display: none; }
 
@@ -124,7 +142,7 @@
   .web-shell .workspace { grid-template-columns: minmax(0, 1fr); }
   .web-shell .phase-rail, .web-shell .main-viewport { min-width: 0; }
   .web-shell .phase-rail { flex-direction: column; align-items: stretch; gap: 6px; overflow: visible; }
-  .web-shell .web-steps { max-width: 100%; grid-auto-flow: column; justify-content: start; overflow-x: auto; }
+  .web-shell .phase-list { max-width: 100%; grid-auto-flow: column; justify-content: start; overflow-x: auto; }
   .web-shell .rail-label { display: none; }
   .web-shell .phase-item { white-space: nowrap; }
   .web-shell .web-network { margin-top: 0; padding: 6px 0 0; border-top: 0; }
@@ -150,21 +168,20 @@
 @media (max-width: 760px) {
   .web-shell .web-bottom { display: block; position: sticky; bottom: 0; z-index: 3; background: #0a1019; }
   .web-shell .web-bottom .web-status { position: static; max-height: 40vh; }
-  .web-shell .web-source-line { display: none; }
   .web-shell .footer-bar { min-height: 0; }
 }
 
 /* Audit round: small controls, the phone step bar, the phone error bar, long
  * commands, and the choice card's icon. */
-.web-shell .text-button, .web-shell summary.details, .web-network { font-size: 13px; }
-.web-network ul { font-size: 12px; }
-.web-desktop-only { color: var(--muted-strong); font-size: 13px; }
-.web-shell .web-row-note { display: block; margin-top: 2px; font-size: 13px; }
+.web-shell .text-button, .web-shell summary.details, .web-network { font-size: var(--text-body); }
+.web-network ul { font-size: var(--text-caption); }
+.web-desktop-only { color: var(--muted-strong); font-size: var(--text-body); }
+.web-shell .web-row-note { display: block; margin-top: 2px; font-size: var(--text-body); }
 .web-shell .choice-card.selected .choice-icon { background: #243a63; box-shadow: inset 0 0 0 1px #4a6fb8; }
 .web-command-block { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; margin: 6px 0; }
-.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: 13px; line-height: 1.5; }
+.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: var(--text-body); line-height: 1.5; }
 .web-command-block .text-button { flex: 0 0 auto; }
-.web-step-summary, .web-footer-privacy { display: none; }
+.web-step-summary, .web-footer-privacy, .web-shell .rail-summary { display: none; }
 .web-review-summary { padding-bottom: 8px; }
 .web-key-row { display: flex; align-items: center; gap: 8px; }
 .web-key-row .text-input { flex: 1 1 auto; min-width: 0; }
@@ -174,18 +191,22 @@
 
 @media (max-width: 760px) {
   /* The steps become a short bar and one line, so no step is ever cut off. */
-  .web-shell .web-step-summary { display: block; margin: 0 0 8px; color: var(--muted-strong); font-size: 13px; font-weight: 650; }
-  .web-shell .web-steps { display: flex; gap: 4px; overflow: visible; }
-  .web-shell .web-steps .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
-  .web-shell .web-steps .phase-item.completed { background: var(--green); }
-  .web-shell .web-steps .phase-item.active { background: var(--blue); }
-  .web-shell .web-steps .phase-number { display: none; }
-  .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: 12px; }
+  .web-shell .rail-summary { display: block; order: -1; padding: 0; }
+  .web-shell .web-step-summary { display: block; margin: 0 0 8px; color: var(--muted-strong); font-size: var(--text-body); font-weight: 600; }
+  /* The rail's footer opens into the rail, so the step line sits above the bars. */
+  .web-shell .rail-footer, .web-shell .web-rail-footer { display: contents; }
+
+  .web-shell .rail-link:not(.account-entry):not(.rail-help) { display: none; }
+  .web-shell .phase-list { display: flex; gap: 4px; overflow: visible; }
+  .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
+  .web-shell .phase-list .phase-item.completed { background: var(--green); }
+  .web-shell .phase-list .phase-item.active { background: var(--blue); }
+  .web-shell .phase-list .phase-number { display: none; }
+  .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: var(--text-body); }
   /* A smaller error bar: the form stays in view above it. */
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }
-  .web-shell .web-error { font-size: 13px; }
-  .web-shell .web-error-row { gap: 6px 8px; }
-  .web-shell .web-error-row .button { padding: 4px 12px; font-size: 13px; }
+  .web-shell .web-status .banner { padding: 10px 12px; }
+  .web-shell .web-status .banner-actions .button { padding: 4px 12px; font-size: var(--text-body); }
   /* A finger needs 44 px: buttons, text buttons, fields and every disclosure line. */
   .web-shell .button, .web-shell .text-button, .web-shell .web-pick { min-height: 44px; }
   .web-shell .text-button { display: inline-flex; align-items: center; }
@@ -193,4 +214,139 @@
   .web-shell summary { padding-block: 14px; }
   .web-shell .web-tag, .web-shell label.web-inline { min-height: 44px; }
   .web-shell .web-decision label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+}
+
+/* Desktop-only lines: one calm sentence and the link, in the muted text colour. */
+.web-desktop-only { margin: 0; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
+.web-desktop-only .web-desktop-link { white-space: nowrap; }
+.web-panel-text > .banner { margin-top: 4px; }
+.web-rail-footer { display: grid; gap: 2px; }
+.web-rail-footer .web-network { margin-top: 0; padding: 0 10px 8px; border-top: 0; }
+@media (max-width: 900px) and (min-width: 761px) {
+  .web-shell .rail-footer { margin-top: 0; padding-top: 6px; border-top: 0; }
+  .web-shell .web-rail-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+}
+
+/* The completion screen: open the mod in the client, then the community, then
+ * the readiness checks folded away, as on the desktop. */
+.web-open-client { display: grid; gap: 8px; }
+.web-open-client > .section-label { margin: 0; }
+.web-open-client p { margin: 0; }
+.web-open-client .web-command-block { margin: 0; }
+.web-client-notes { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
+.web-done ul { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
+.web-done-screen .completion-community .section-label { margin: 0 0 8px; }
+.web-readiness > summary { display: flex; align-items: center; min-height: 44px; padding: 0 18px; }
+.web-readiness[open] > summary { border-bottom: 1px solid var(--line); }
+.web-readiness .web-checks { padding-top: 4px; }
+@media (max-width: 420px) {
+  .web-shell .community-row { grid-template-columns: minmax(0, 1fr); }
+}
+.web-shell .home-hero { flex-wrap: nowrap; }
+.web-home-community { max-width: var(--content-max); }
+/* On a phone the header keeps the brand, an icon-only Help and the desktop link,
+ * and the heading drops the second brand mark the header already shows. */
+@media (max-width: 760px) {
+  .web-shell .home-hero-mark { display: none; }
+}
+/* The short name shows only on a phone. */
+.brand-short { display: none; }
+@media (max-width: 520px) {
+  /* A phone header holds the mark, the short name, a labelled Help and Account. The website and the
+   * desktop app are under Help at the end of the page. The full name is still read out. */
+  .web-shell .web-badge, .web-shell .titlebar .web-header-link { display: none; }
+  .web-shell .titlebar-help { padding: 6px 10px; }
+  .web-shell .titlebar .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .web-shell .titlebar .brand-short { display: inline; font-size: var(--text-title); font-weight: 700; }
+}
+/* On a phone Account sits in the header row, not on a row of its own above the steps. */
+@media (max-width: 760px) {
+  .web-shell:not(.web-embedded) { position: relative; }
+  .web-shell:not(.web-embedded) .titlebar { height: 56px; flex-basis: 56px; padding-right: 128px; }
+  .web-shell:not(.web-embedded) .rail-link.account-entry { position: absolute; top: 6px; right: 12px; height: 44px; margin: 0; z-index: 4; }
+}
+
+/* Help at the end of every screen: the guide, the source of the files and what the page sent. */
+.web-help-area { display: grid; gap: 8px; margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+.web-help-area .web-step-title { margin: 0; }
+.web-help-line { margin: 0; color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
+.web-help-area .web-network { margin: 0; }
+.web-network > summary { padding: 8px 0; }
+.web-network > p, .web-network ul { margin: 0 0 8px; padding: 0; }
+.web-network li { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: 8px; }
+
+/* The done screen's hero: Download ZIP, then how to unpack, then the open command. */
+.web-hero-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
+.web-hero-download .muted { font-size: var(--text-body); }
+.web-hero-unpack .web-step-title, .web-open-client .web-step-title { margin: 0 0 8px; font-size: var(--text-title); font-weight: 700; }
+.web-first-time > summary { font-weight: 600; }
+.web-first-time .web-done { margin-top: 12px; }
+.web-done-screen .web-mail-banner, .content-scroll > .web-mail-banner { margin-bottom: 16px; }
+
+/* Commands: a short one never breaks, a long one scrolls with a shadow at the edge that has more. */
+.web-command { display: inline-block; max-width: 100%; overflow-x: auto; white-space: pre; vertical-align: bottom; }
+.web-command-block code {
+  background:
+    linear-gradient(to right, #0a111c 30%, rgba(10, 17, 28, 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, #0a111c 30%, rgba(10, 17, 28, 0)) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(140, 170, 220, .45), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(140, 170, 220, .45), transparent) right / 12px 100% no-repeat scroll,
+    #0a111c;
+}
+.web-command-block .web-copy { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; }
+@media (max-width: 760px) {
+  /* The sticky footer never covers the end of the page. */
+  .web-shell .content-scroll { padding-bottom: 140px; scroll-padding-bottom: 140px; }
+}
+/* The client cards sit in the narrower right column, one per row. */
+.web-client-cards { grid-template-columns: minmax(0, 1fr); }
+.web-shell .coding-main-client.web-field { margin-top: 0; }
+
+/* The video keeps the assistant card's height, as on the desktop, with its poster and caption at the top. */
+.web-home > .tutorial-card { align-content: start; }
+
+/* A long command or path scrolls inside its own block and never widens a screen. */
+.web-shell .stack { grid-template-columns: minmax(0, 1fr); }
+.web-shell .stack > * { min-width: 0; }
+.web-shell pre, .web-shell .command-block { max-width: 100%; overflow-x: auto; }
+.web-open-client { grid-template-columns: minmax(0, 1fr); }
+.web-open-client > *, .web-open-client .agent-launch > * { min-width: 0; }
+
+/* The HOI4 Factory website's top bar (WEB_EMBEDDED=1), in the look of the site header.
+ * Its colours and font: change only this block to follow the site. Defaults
+ * are Setup's tokens. Text and accent keep 4.5:1 or more on the background:
+ * #f0f4fc is 17.8:1, #cfd8e6 is 13.6:1 and #5d89ff is 6.0:1 on #080c14. */
+.site-bar {
+  --site-bar-bg: var(--canvas);
+  --site-bar-fg: var(--text-strong);
+  --site-bar-muted: var(--text-soft);
+  --site-bar-accent: var(--blue);
+  --site-bar-border: var(--line);
+  --site-bar-font: inherit;
+}
+.site-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 16px 28px; padding: 12px 24px; border-bottom: 1px solid var(--site-bar-border); color: var(--site-bar-fg); background: var(--site-bar-bg); font-family: var(--site-bar-font); }
+.site-bar-brand { display: flex; align-items: center; gap: 12px; color: var(--site-bar-fg); font-size: var(--text-title); font-weight: 700; text-decoration: none; }
+.site-bar-brand img { width: 30px; height: 30px; border-radius: 8px; display: block; }
+.site-bar-nav { margin-left: auto; position: relative; }
+.site-bar-links { display: flex; gap: 4px 22px; margin: 0; padding: 0; list-style: none; font-size: var(--text-body); }
+.site-bar a { text-underline-offset: 3px; }
+.site-bar-links a, .site-bar-menu a { color: var(--site-bar-muted); text-decoration: none; white-space: nowrap; }
+.site-bar-links a { display: inline-block; padding: 6px 0; }
+.site-bar-links a:hover, .site-bar-links a[aria-current], .site-bar-menu a[aria-current] { color: var(--site-bar-fg); }
+.site-bar-links a[aria-current] { box-shadow: inset 0 -2px 0 var(--site-bar-accent); }
+.site-bar a:focus-visible, .site-bar-menu summary:focus-visible { outline: 2px solid var(--site-bar-accent); outline-offset: 3px; border-radius: 6px; }
+.site-bar-menu { display: none; }
+.site-bar-menu summary { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--site-bar-border); border-radius: 10px; color: var(--site-bar-muted); list-style: none; cursor: pointer; }
+.site-bar-menu summary::-webkit-details-marker { display: none; }
+.site-bar-menu summary svg { width: 20px; height: 20px; }
+.site-bar-menu[open] summary { color: var(--site-bar-fg); border-color: var(--site-bar-accent); }
+.site-bar-menu ul { position: absolute; right: 0; top: 48px; z-index: 20; width: 220px; margin: 0; padding: 8px; list-style: none; border: 1px solid var(--site-bar-border); border-radius: 10px; background: var(--site-bar-bg); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+.site-bar-menu li a { display: block; padding: 10px 12px; border-radius: 6px; font-size: var(--text-body); }
+.site-bar-menu li a:hover { color: var(--site-bar-fg); background: color-mix(in srgb, var(--site-bar-fg) 8%, var(--site-bar-bg)); }
+.rail-desktop { margin: 0; padding: 4px 10px; font-size: var(--text-caption); }
+@media (max-width: 760px) {
+  .site-bar { padding: 10px 16px; }
+  .site-bar-links { display: none; }
+  .site-bar-menu { display: block; }
+  .web-shell .rail-desktop { display: none; }
 }

@@ -278,6 +278,25 @@ jobs:
           name: web-edition
           path: dist-web
           retention-days: 7
+      # The same page for the HOI4 Factory website at hoi4factory.app/setup/, on the
+      # core built above, with the site's top bar in place of Setup's title bar.
+      - name: Build the web edition for hoi4factory.app/setup/
+        run: node scripts/build_web.mjs --bundle
+        env:
+          WEB_BASE: /setup/
+          WEB_EMBEDDED: "1"
+          WEB_OUT_DIR: dist-web-site
+      - name: Check the hoi4factory.app/setup/ build
+        run: node scripts/check_web_build.mjs
+        env:
+          WEB_OUT_DIR: dist-web-site
+      - name: Zip the hoi4factory.app/setup/ build
+        run: cd dist-web-site && zip -qr ../web-edition-site.zip .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-edition-site
+          path: web-edition-site.zip
+          retention-days: 7
       # Pull requests test Chromium. Main runs all three engines.
       - name: Install browser engines
         run: pnpm exec playwright install --with-deps ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium firefox webkit' }}

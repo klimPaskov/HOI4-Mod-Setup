@@ -21,6 +21,10 @@ import type { TreeFile } from "./audit-kit";
 // markup does it in Playwright 1.65.1 with Firefox 1572 on Windows and in the Linux image.
 // The provider select is therefore found by role, which does not crash.
 const providerSelect = (page: Page) => page.getByRole("combobox", { name: "AI provider" });
+/** The assistant's settings fold away on Home until Use my own AI is pressed. */
+async function openAssistant(page: Page): Promise<void> {
+  if (!(await providerSelect(page).isVisible())) await page.locator(".web-provider-choice > summary").click();
+}
 
 const GOLDEN_MOD = fileURLToPath(new URL("../../crates/hoi4-setup-core/tests/golden/event-chain-mod", import.meta.url));
 const OUT = process.env.AUDIT_OUT;
@@ -51,7 +55,7 @@ async function go(audit: Audit, state: string, name: string): Promise<void> {
 
 async function finish(audit: Audit, allowFailedRequests = false): Promise<void> {
   writeRows(OUT, audit);
-  const bad = audit.rows.filter((row) => /^(DEAD|BLOCKED|ERROR|DISABLED-NO-REASON|LINK-LEAVES-APP)/.test(row.outcome));
+  const bad = audit.rows.filter((row) => /^(DEAD|BLOCKED|ERROR|DISABLED-NO-REASON|LINK-LEAVES-APP|DIALOG-STUCK)/.test(row.outcome));
   expect(bad.map((row) => `${row.state}: ${row.kind} "${row.label}" ${row.outcome} ${row.detail ?? ""}`), "controls that fail the audit").toEqual([]);
   // WebKit prints a CSP line for the style element Playwright injects into each screenshot: not the page's own.
   const screenshotStyle = /Refused to apply a stylesheet because its hash/;
@@ -60,8 +64,10 @@ async function finish(audit: Audit, allowFailedRequests = false): Promise<void> 
 
 /** The step list: how many steps there are, and which one is current. */
 async function stepper(page: Page): Promise<{ count: number; current: string }> {
-  const items = page.locator(".web-steps li");
-  return { count: await items.count(), current: (await page.locator(".web-steps li[aria-current=step]").innerText()).replace(/^\S+\s+/, "").trim() };
+  const items = page.locator(".phase-rail .phase-list li");
+  // Home is the start, not a step, so nothing is current there.
+  const current = page.locator(".phase-rail .phase-list li[aria-current=step]");
+  return { count: await items.count(), current: await current.count() ? (await current.textContent() ?? "").replace(/^[0-9✓]+/, "").replace(" (done)", "").trim() : "" };
 }
 
 async function expectDisabledWithReason(page: Page, name: string, reason: RegExp): Promise<void> {
@@ -71,6 +77,7 @@ async function expectDisabledWithReason(page: Page, name: string, reason: RegExp
 }
 
 async function chooseClaude(page: Page): Promise<void> {
+  await openAssistant(page);
   await providerSelect(page).selectOption("claude");
   await page.getByLabel("API key", { exact: true }).fill("sk-ant-test");
 }
@@ -132,24 +139,28 @@ for (const width of WIDTHS) {
       const a = await begin(page, context, testInfo, "new-mod");
       await a.shot("start-empty");
       await expectDisabledWithReason(page, "Continue", /Choose a new mod or an existing mod folder/);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Project" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "" });
       await page.getByRole("button", { name: /Create new mod/ }).click();
       await expect(page.getByRole("button", { name: /Create new mod/ })).toHaveAttribute("aria-pressed", "true");
       await a.shot("start-new-free");
       await a.controls("start");
       // Every assistant has its own fields; each is driven in turn.
+      await openAssistant(page);
       const providers = await providerSelect(page).locator("option").evaluateAll((items) => items.map((item) => (item as HTMLOptionElement).value));
       for (const provider of providers.slice(1)) {
+        // The audit pass folds the assistant settings again, so each assistant opens them first.
+        await openAssistant(page);
         await providerSelect(page).selectOption(provider);
         await a.shot(`start-${provider}`);
         await a.controls(`start-${provider}`);
       }
+      await openAssistant(page);
       await providerSelect(page).selectOption(providers[0]);
 
       await go(a, "start", "Continue");
       await expect(heading(page, "Describe the mod")).toBeVisible();
       await expectDisabledWithReason(page, "Continue", /Enter the mod name/);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Describe" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Project" });
       await a.shot("describe-empty");
       await a.controls("describe-empty");
       await page.getByLabel("Mod name").fill("Iron Dawn");
@@ -160,7 +171,7 @@ for (const width of WIDTHS) {
 
       await go(a, "describe", "Continue");
       await expect(heading(page, "Project identity")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Details" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Project" });
       await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
       await a.shot("details");
       await a.controls("details");
@@ -174,13 +185,13 @@ for (const width of WIDTHS) {
       await expect(heading(page, "Project identity")).toBeVisible(SLOW);
       await go(a, "details", "Continue");
       await expect(heading(page, "Choose what to install")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Components" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Components" });
       await a.shot("components");
       await a.controls("components");
 
       await go(a, "components", "Continue");
       await expect(heading(page, "Choose integrations")).toBeVisible();
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Integrations" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Workflows" });
       await a.shot("integrations");
       await a.controls("integrations");
 
@@ -195,7 +206,7 @@ for (const width of WIDTHS) {
       a.net.hold = null;
       release();
       await expect(heading(page, "Review changes")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Review" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Install" });
       await a.shot("review");
       await a.controls("review");
 
@@ -203,7 +214,7 @@ for (const width of WIDTHS) {
       await go(a, "review", "Download ZIP");
       await download;
       await expect(heading(page, "Your ZIP is ready")).toBeVisible(SLOW);
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 7, current: "Download" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Ready" });
       await a.shot("done");
       await a.controls("done");
       await go(a, "done", "Back to review");
@@ -288,7 +299,7 @@ for (const width of WIDTHS) {
       await expect(heading(page, "Fill in the details")).toBeVisible();
       await expect(page.getByLabel(/Mod ID/)).toHaveValue("iron_dawn");
       await a.shot("fill-in-myself");
-      expect.soft(await stepper(page), "the step list").toEqual({ count: 6, current: "Details" });
+      expect.soft(await stepper(page), "the step list").toEqual({ count: 5, current: "Project" });
       await a.controls("fill-in-myself");
       await finish(a, true);
     });
@@ -417,7 +428,7 @@ for (const width of WIDTHS) {
       await open();
       await a.shot("setup-found");
       await a.controls("setup-found");
-      for (const [label, expected, count] of [["Update", "Choose what to install", 5], ["Repair", "Review changes", 3], ["Change clients or workflows", "Choose what to install", 5], ["Remove the setup", "Review changes", 3]] as const) {
+      for (const [label, expected, count] of [["Update", "Choose what to install", 4], ["Repair", "Review changes", 3], ["Change clients or workflows", "Choose what to install", 4], ["Remove the setup", "Review changes", 3]] as const) {
         await open();
         await page.getByRole("radio", { name: new RegExp(`^${label}`) }).check();
         await a.shot(`choice-${label.split(" ")[0].toLowerCase()}`);
