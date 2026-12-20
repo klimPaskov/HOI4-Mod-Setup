@@ -192,7 +192,10 @@ export function installChaosXChat(): void {
       focusInput();
     });
   }
-  function focusInput() { if (root.classList.contains('open') && chatsView.hidden) input.focus(); }
+  // quiet: the chat reopened by itself on a new page; it takes the focus only once the user acts in it.
+  var quiet = false;
+  function focusInput() { if (quiet) return; if (root.classList.contains('open') && chatsView.hidden) input.focus({ preventScroll: true }); }
+  function wake() { quiet = false; }
 
   // The day's allowance is always in view. At zero the note says where questions stay unlimited.
   function setLimits(lim) {
@@ -322,7 +325,7 @@ export function installChaosXChat(): void {
       else if (r.code === 'message_invalid') setNote('A message needs some text, up to ' + MAX + ' characters.', true);
       else if (r.code === 'model_unavailable' || r.status >= 500) setNote('ChaosX Bot could not answer just now. Your message was not counted. Try again in a moment.', true);
       else setNote('The message was not sent. Try again.', true);
-      input.focus();
+      input.focus({ preventScroll: true });
     });
   }
 
@@ -345,13 +348,13 @@ export function installChaosXChat(): void {
     chatsView.hidden = !on;
     chatsBtn.setAttribute('aria-expanded', on ? 'true' : 'false');
     show(state);
-    if (!on) { if (focusBack) chatsBtn.focus(); else focusInput(); return; }
+    if (!on) { if (focusBack) chatsBtn.focus({ preventScroll: true }); else focusInput(); return; }
     drawChats();
     call('GET', '/assistant/chats').then(function (r) {
       if (r.ok && r.data) { chats = r.data.chats || []; setLimits(r.data.limits); if (!chatsView.hidden) drawChats(); }
     });
     var first = chatsView.querySelector('[aria-current="true"]') || chatsView.querySelector('button');
-    if (first) first.focus();
+    if (first) first.focus({ preventScroll: true });
   }
   function drawChats() {
     chatsList.textContent = '';
@@ -409,7 +412,7 @@ export function installChaosXChat(): void {
       chats = chats.filter(function (c) { return String(c.id) !== id; });
       if (id === chatId) { setChat(chats.length ? chats[0].id : null); list.textContent = ''; loadChat(chatId); }
       drawChats();
-      var next = chatsView.querySelector('button'); if (next) next.focus();
+      var next = chatsView.querySelector('button'); if (next) next.focus({ preventScroll: true });
     });
   }
   var XICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
@@ -429,16 +432,19 @@ export function installChaosXChat(): void {
 
   function grow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 140) + 'px'; }
 
-  function open(on, focusBack) {
+  // restoring: the chat was open on the last page. It opens again without taking the focus,
+  // so the new page keeps its own focus and scroll position.
+  function open(on, focusBack, restoring) {
     root.classList.toggle('open', on);
     panel.hidden = !on;
     launcher.setAttribute('aria-expanded', on ? 'true' : 'false');
     launcher.setAttribute('aria-label', on ? 'Close the chat' : 'Chat with ChaosX Bot');
     stored(on);
     if (on) {
+      quiet = !!restoring;
       if (!loaded) load(); else if (state === 'ready') focusInput();
-      if (state !== 'ready') { var f = panel.querySelector('.cx-msg a, .cx-msg button, .cx-close'); if (f) f.focus(); }
-    } else if (focusBack) launcher.focus();
+      if (state !== 'ready' && !restoring) { var f = panel.querySelector('.cx-msg a, .cx-msg button, .cx-close'); if (f) f.focus({ preventScroll: true }); }
+    } else if (focusBack) launcher.focus({ preventScroll: true });
     lift();
   }
 
@@ -538,7 +544,8 @@ export function installChaosXChat(): void {
     show('loading');
     // ?chat=open or #chat opens it, so the apps can link straight to the chat.
     var ask = /[?&]chat=open\b/.test(location.search) || location.hash === '#chat';
-    if (ask || stored()) open(true, false); else lift();
+    if (ask) open(true, false); else if (stored()) open(true, false, true); else lift();
+    panel.addEventListener('pointerdown', wake); panel.addEventListener('keydown', wake);
   }
 
   function init(o) {
