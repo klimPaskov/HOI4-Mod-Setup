@@ -3775,7 +3775,7 @@ function clientGetLink(environment: CodingEnvironmentId, label: string, manifest
 
 export function CodingEnvironments({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const options = codingEnvironmentOptions(state.manifestPreview);
-  const unavailable = state.manifestPreview?.unavailable_coding_environments ?? [];
+  const unavailable = (state.manifestPreview?.unavailable_coding_environments ?? []).filter((environment) => !/not supported on|only on (windows|macos|linux)/i.test(environment.reason));
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
   // A client from the account that this manifest does not offer is dropped, so the state holds only offered clients.
   useEffect(() => {
@@ -3863,10 +3863,8 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
         </div>
       </section>}
       {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
-      {unavailable.length > 0 && <details className="coding-environment-unavailable">
-        <summary>{`Not available (${unavailable.length})`}</summary>
-        <ul>{unavailable.map((environment) => <li key={environment.id}><strong>{environment.display_name}</strong> <span className="muted">{environment.reason}</span></li>)}</ul>
-      </details>}
+      {/* A client that cannot run on this computer's system is simply not offered; only clients a newer Setup or setup package would add are mentioned, in one line. */}
+      {unavailable.length > 0 && <p className="muted coding-environment-unavailable">{`${unavailable.map((environment) => environment.display_name).join(", ")} ${unavailable.length === 1 ? "needs" : "need"} a newer version of HOI4 Agentic Setup.`}</p>}
     </section>
   </div>;
 }
