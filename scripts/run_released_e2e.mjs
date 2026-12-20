@@ -495,7 +495,8 @@ async function clientPackagesFlow() {
   assert.deepEqual(await readLock(), before);
   result.clientsRefusedOnOlderSource = true;
   await next("Back");
-  await at(READY_TITLE);
+  // Since 1.0 Back from a Manage task returns to the Manage overview, "Update and repair".
+  await at(/^(Setup complete|Project ready|Update and repair)$/);
 }
 
 try {
