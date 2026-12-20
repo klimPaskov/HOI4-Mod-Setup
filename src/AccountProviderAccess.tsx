@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cancelProviderAccountLogin, logoutProviderAccount, openProviderAccountLink, readAiAccountResult, readPendingProviderAccount, readProviderAccountProgress, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
+import { cancelProviderAccountLogin, logoutProviderAccount, openExternalUrlResult, openProviderAccountLink, readAiAccountResult, readPendingProviderAccount, readProviderAccountProgress, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
 import { CopyDiagnosticsButton } from "./CopyDiagnosticsButton";
 import type { AiAccountStatus, ProviderLoginProgress, WizardState } from "./types";
 
@@ -22,6 +22,7 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
 }) {
   const provider = state.aiProvider;
   const label = provider === "gemini_account" ? "Gemini" : "Grok";
+  const setupUrl = state.aiProfiles?.find((profile) => profile.id === provider)?.account_url ?? undefined;
   const [action, setAction] = useState<"login" | "check" | "logout" | null>(null);
   const [windowAction, setWindowAction] = useState<"login" | "logout" | null>(null);
   const [progress, setProgress] = useState<ProviderLoginProgress | null>(null);
@@ -182,6 +183,8 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
     {desktop && <>
       <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>
+      {/* The client was not found (or is not ready here): a warning that says so, with where to get it and Check again below. The choice stays open either way. */}
+      {state.aiAccount && !state.aiAccount.available && setupUrl && <p className="muted provider-access-get"><a className="external-link" href={setupUrl} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); void openExternalUrlResult(setupUrl); }}>{`Get ${label}`}<span className="visually-hidden"> (opens the official setup page)</span></a></p>}
       {error && <div className="callout review" role="alert">
         <p>{error}</p>
         <div className="button-row">

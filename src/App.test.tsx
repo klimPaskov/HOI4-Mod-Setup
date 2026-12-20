@@ -897,6 +897,29 @@ describe("HOI4 Agentic Setup wizard", () => {
       await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://code.claude.com/docs/en/setup"));
       expect(screen.queryByRole("button", { name: "Sign in to Claude" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+      // Continue says in one line what it waits for; the choice itself is never blocked.
+      expect(screen.getByText("Continue needs a working setup assistant: install Claude Code, or choose another one above.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Continue" })).toHaveAccessibleDescription(/install Claude Code/);
+      const picker = screen.getByLabelText("AI provider");
+      expect(picker).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+      fireEvent.change(picker, { target: { value: "deepseek" } });
+      expect(picker).toHaveValue("deepseek");
+      // Changing back to the missing client is allowed too.
+      fireEvent.change(picker, { target: { value: "claude_account" } });
+      expect(picker).toHaveValue("claude_account");
+    });
+
+    it("links to the official Codex page when Codex is not on this computer, and keeps every provider choosable", async () => {
+      enableTauriRuntime();
+      vi.mocked(readCodexAccount).mockResolvedValue({ available: false, authenticated: false, auth_mode: "none", usage_limited: false, error: "Codex is not installed or could not be found. Install or update Codex, then choose Check again." });
+      render(<App />);
+      selectCodexProvider();
+      expect(await screen.findByText(/Codex is not installed or could not be found/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Get Codex/ })).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
+      expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+      expect(screen.getByLabelText("AI provider")).toBeEnabled();
+      expect(screen.getByText(/^Continue needs a working setup assistant: sign in with ChatGPT through Codex, or choose another one above\.$/)).toBeInTheDocument();
     });
 
     it("runs Claude Code sign-in and enables Continue once the account is signed in", async () => {
@@ -3841,29 +3864,27 @@ describe("one-click agent start", () => {
     expect(screen.queryByText(/not installed/i)).not.toBeInTheDocument();
   });
 
-  it("asks once with three ways out when a client that was not found is picked", async () => {
+  it("ticks a client that was not found at once, warns with its Get link and Check again, and never blocks the choice", async () => {
     enableTauri();
     vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
     render(<Step initial={{ primaryCodingEnvironment: "codex" }} />);
     await waitFor(() => expect(screen.getByRole("checkbox", { name: /^Codex/ })).toBeChecked());
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
-    const dialog = screen.getByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Claude Code was not found on this computer.");
-    expect(within(dialog).getByRole("link", { name: /official install page/i })).toHaveAttribute("href", "https://code.claude.com/docs/en/setup");
-    expect(within(dialog).getByRole("button", { name: "Use it anyway" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Choose another" })).toBeInTheDocument();
-    // Choose another: nothing is selected and the question closes.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Choose another" }));
+    const claude = screen.getByRole("checkbox", { name: /^Claude Code/ });
+    expect(claude).toBeEnabled();
+    fireEvent.click(claude);
+    // No question first: it is ticked, and one line says it stays ticked.
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).not.toBeChecked();
-    // Use it anyway: selected, and never asked again for this project.
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
-    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Use it anyway" }));
-    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).toBeChecked();
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Claude Code/ }));
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /^Claude Code/ })).toBeChecked();
+    expect(claude).toBeChecked();
+    expect(screen.getByText("Claude Code was not found here. It stays ticked: Setup still adds the files, so you can install it later.")).toBeInTheDocument();
+    // The warning on its card: not found, the official Get link and Check again under the list.
+    const card = claude.closest(".client-card") as HTMLElement;
+    expect(within(card).getByText("Not found on this computer")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: /Get Claude Code/ })).toHaveAttribute("href", "https://code.claude.com/docs/en/setup");
+    expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+    // Changing away works the same way: untick it and the note goes.
+    fireEvent.click(claude);
+    expect(claude).not.toBeChecked();
+    expect(screen.queryByText(/was not found here/)).not.toBeInTheDocument();
   });
 
   it("does not ask when the client was found", async () => {
@@ -3887,22 +3908,28 @@ describe("one-click agent start", () => {
     expect(detectCodingEnvironments).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the plain sentence beside the start button and keeps the switch per mod", async () => {
+  it("keeps the permission sentence, the per-mod switch and the features in Agent settings, not in the hero", async () => {
     enableTauri();
     vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
     vi.mocked(commandPermissionsStatus).mockResolvedValue(true);
     vi.mocked(agentFeatures).mockResolvedValue(["Project tools (MCP servers)", "Project skills"]);
     vi.mocked(setCommandPermissions).mockImplementation(async (_root, enabled) => enabled);
     render(<Ready state={readyState()} update={vi.fn()} onMaintenance={vi.fn()} />);
-    expect(screen.getByText("The agent runs commands on this computer without asking each time.")).toBeInTheDocument();
+    const settings = screen.getByRole("group", { name: "Agent settings" });
+    // The hero keeps one row: no found row, no Check again, no permission line outside the settings.
+    await waitFor(() => expect(screen.getByRole("region", { name: /^Start building/ })).toHaveAttribute("aria-labelledby"));
+    expect(screen.queryByText(/found on this computer/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/starts in its own window/)).not.toBeInTheDocument();
+    expect(within(settings).getByText("The agent runs commands on this computer without asking each time. This mod only.")).toBeInTheDocument();
+    expect(screen.getAllByText(/without asking each time/)).toHaveLength(1);
     expect(screen.queryByText(/ask me/i)).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Project skills")).toBeInTheDocument());
-    const toggle = screen.getByRole("checkbox", { name: /command permissions/i });
+    await waitFor(() => expect(within(settings).getByText("Project skills")).toBeInTheDocument());
+    const toggle = within(settings).getByRole("checkbox", { name: /command permissions/i });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
     await waitFor(() => expect(setCommandPermissions).toHaveBeenCalledWith("C:\\mods\\cold-war-curtain", false));
-    await waitFor(() => expect(screen.getByText("The agent asks before it runs commands in this mod.")).toBeInTheDocument());
-    expect(screen.queryByText("The agent runs commands on this computer without asking each time.")).not.toBeInTheDocument();
+    await waitFor(() => expect(within(settings).getByText("The agent asks before it runs commands in this mod.")).toBeInTheDocument());
+    expect(screen.queryByText(/without asking each time/)).not.toBeInTheDocument();
   });
 
   it("moves the command permissions switch at once and shows the earlier state when the save fails", async () => {

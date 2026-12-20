@@ -22,7 +22,7 @@ import { CopyDiagnosticsButton } from "./ui/CopyDiagnostics";
 import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
-import { AccountEntry, GetHelp, useAccountSync, useSupportState } from "./ui/accounts";
+import { AccountEntry, GetHelp, LinkDiscordCard, useAccountSync, useSupportState } from "./ui/accounts";
 import { accountConfig, appendHistory, chooseContinueFolder, continueProjectState, historyEventFor } from "./accounts/continueProject";
 import { recordError } from "./accounts/supportState";
 import type { SupportError } from "./accounts/supportState";
@@ -35,7 +35,8 @@ import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/a
 import { UsageDataSettings as UsageDataSwitch } from "./ui/usage-data";
 import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
-import { ClientCheckboxCard, CompletionLayout, CopyablePath, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
+import { ClientCheckboxCard, CompletionLayout, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
+import { Confetti } from "./ui/Confetti";
 import { HomeCard, StartCards, TutorialCard } from "./ui/home";
 import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
 import { FaultReportsBox, FaultReportsSetting } from "./ui/fault-reports";
@@ -2342,6 +2343,9 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
   const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${assistant}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "identity" && state.mode === "new" && !state.recoveryEntry && state.codexAnalysis ? "Next" : screen === "findings" && !state.codexAnalysis ? `Review with ${assistant}` : screen === "dry-run" ? nothingToApply ? "Back to overview" : (state.maintenanceMode ? MAINTENANCE_REVIEW[state.maintenanceMode].action : "Start installation") : screen === "install" ? (installDone ? "Continue" : "") : screen === "ready" ? manageResult ? "Back to overview" : "" : screen === "recovery" ? (state.transaction ? recoveryLabel : "") : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (manageReviewReady(state) ? "Apply reviewed plan" : updateTaskLabel) : "Next";
   // After an install there is nothing to go back to: Ready offers Update and repair instead.
   const showBack = !["welcome", "install", "ready"].includes(screen);
+  // The assistant runs on the next step, so Continue waits for a working one. Choosing or changing the
+  // assistant never waits: the line says what Continue needs and that another assistant works too.
+  const continueNote = screen === "welcome" && !manageResult && !state.recoveryEntry && isTauriRuntime() && !providerReady(state) ? providerContinueNote(state) : undefined;
   // The Ready screen's own Open button leads only when its client is here and the checks passed.
   const banner = screenBanner(state);
   const bannerActions: BannerAction[] = [];
@@ -2373,7 +2377,8 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
       {/* The home screen's one way forward: a large Continue under the videos, centred, instead of a small button in the corner. */}
-      {screen === "welcome" && primaryLabel && <div className="home-continue"><button className="button primary home-continue-button" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button></div>}
+      {screen === "welcome" && primaryLabel && <div className="home-continue"><button className="button primary home-continue-button" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined} aria-describedby={continueNote ? "home-continue-note" : undefined}>{primaryLabel}</button></div>}
+      {screen === "welcome" && primaryLabel && continueNote && <p className="muted home-continue-note" id="home-continue-note" role="status">{continueNote}</p>}
     </div>
     <footer className="footer-bar" data-chaosx-avoid>
       <span className={`footer-note ${noteIsProblem ? "footer-note-problem" : ""}`} role={noteIsProblem ? "alert" : "status"}>{note}</span>
@@ -2568,6 +2573,11 @@ function preferredRecoveryChoice(transaction: NonNullable<WizardState["transacti
   if (transaction.recovery.rollback_allowed) return "rollback";
   if (transaction.recovery.resume_allowed) return "resume";
   return "discard";
+}
+
+/** Why Continue on Home waits for the assistant, in one line. */
+export function providerContinueNote(state: WizardState): string {
+  return `Continue needs a working setup assistant: ${providerConnectAction(state).replace(/^./, (first) => first.toLowerCase())}, or choose another one above.`;
 }
 
 function providerConnectAction(state: WizardState): string {
@@ -3065,7 +3075,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in with ChatGPT.</p>}
     {desktopRuntime && !account && <p className="muted" role="status">Checking Codex…</p>}
     {desktopRuntime && account && account.available && account.authenticated && account.auth_mode === "chatgpt" && <><p><strong>Signed in with ChatGPT</strong>{account.email ? ` · ${account.email}` : ""}</p>{account.usage_limited && <p className="callout review" role="status">Codex usage is currently limited. Planning is paused until usage is available again; recovery remains available.</p>}<button type="button" className="text-button" onClick={() => void refresh()}>Refresh account status</button><button type="button" className="text-button" onClick={() => void signOut()}>Sign out</button></>}
-    {desktopRuntime && account && (!account.available || !account.authenticated || account.auth_mode !== "chatgpt") && <><p className="muted">Create, Import, Update, and Repair use your ChatGPT Codex access. No API key is requested.</p>{account.error && <p className="callout review" role="status">{account.error}</p>}<div className="button-row"><button type="button" className="button secondary" onClick={() => void signIn("browser")} disabled={state.codexLoginPending}>{state.codexLoginPending ? "Opening sign-in…" : "Sign in with ChatGPT"}</button><button type="button" className="text-button" onClick={() => void signIn("device")} disabled={state.codexLoginPending}>Use device code</button>{state.codexLoginPending && <button type="button" className="text-button" onClick={() => void cancel()}>Cancel sign-in</button>}</div>{state.codexLogin?.auth_url && <p><button type="button" className="text-button" onClick={() => void openLoginUrl(state.codexLogin?.auth_url ?? "")}>Open the ChatGPT sign-in page</button></p>}{state.codexLogin?.verification_url && <p className="muted"><button type="button" className="text-button" onClick={() => void openLoginUrl(state.codexLogin?.verification_url ?? "")}>Open the device-code page</button> and enter <strong>{state.codexLogin.user_code}</strong>.</p>}<button type="button" className="text-button" onClick={() => void refresh()}>Check again</button></>}
+    {desktopRuntime && account && (!account.available || !account.authenticated || account.auth_mode !== "chatgpt") && <><p className="muted">Create, Import, Update, and Repair use your ChatGPT Codex access. No API key is requested.</p>{account.error && <p className="callout review" role="status">{account.error}</p>}{!account.available && OFFICIAL_INSTALL_PAGES.codex && <p className="muted"><ExternalLink href={OFFICIAL_INSTALL_PAGES.codex}>Get Codex<span className="visually-hidden"> (opens the official install page)</span></ExternalLink></p>}<div className="button-row"><button type="button" className="button secondary" onClick={() => void signIn("browser")} disabled={state.codexLoginPending}>{state.codexLoginPending ? "Opening sign-in…" : "Sign in with ChatGPT"}</button><button type="button" className="text-button" onClick={() => void signIn("device")} disabled={state.codexLoginPending}>Use device code</button>{state.codexLoginPending && <button type="button" className="text-button" onClick={() => void cancel()}>Cancel sign-in</button>}</div>{state.codexLogin?.auth_url && <p><button type="button" className="text-button" onClick={() => void openLoginUrl(state.codexLogin?.auth_url ?? "")}>Open the ChatGPT sign-in page</button></p>}{state.codexLogin?.verification_url && <p className="muted"><button type="button" className="text-button" onClick={() => void openLoginUrl(state.codexLogin?.verification_url ?? "")}>Open the device-code page</button> and enter <strong>{state.codexLogin.user_code}</strong>.</p>}<button type="button" className="text-button" onClick={() => void refresh()}>Check again</button></>}
   </div>}<p className="muted provider-help">Used only to analyze and prepare the mod. It does not choose the AI you use for later development.</p><ProviderModelDisclosure collapsed={selectedProvider === "free"}><div className="provider-manual-details"><label className="field"><span className="field-label">Model</span>{providerNeedsManualDetails ? <><input aria-label="Model" className="text-input mono" list="provider-model-options" value={state.aiModel} onChange={(event) => selectModel(event.target.value)} placeholder={modelListStatus === "loading" ? "Loading models…" : "Model name"} /><datalist id="provider-model-options">{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</datalist></> : <select className="text-input" value={state.aiModel} onChange={(event) => selectModel(event.target.value)}>{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</select>}</label>{showReasoningEffort && <label className="field"><span className="field-label">Reasoning effort</span><select className="text-input" value={state.aiReasoningEffort} onChange={(event) => update({ aiReasoningEffort: event.target.value as WizardState["aiReasoningEffort"], aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })}>{reasoningEfforts.map((effort) => <option key={effort} value={effort}>{effortLabel(effort)}</option>)}</select></label>}</div></ProviderModelDisclosure>{(selectedProvider === "claude_account" || isAccountCli(selectedProvider)) && <details><summary>Advanced</summary><div className="provider-advanced"><label className="field"><span className="field-label">{selectedProvider === "claude_account" ? "Claude model ID" : "Model ID"}</span><input aria-label={selectedProvider === "claude_account" ? "Claude model ID" : "Model ID"} className="text-input mono" list="provider-model-options" value={state.aiModel} onChange={(event) => selectModel(event.target.value)} placeholder={selectedProvider === "claude_account" ? "claude-…" : "Model ID"} maxLength={128} /><span className="muted">Enter another model ID supported by your provider.</span></label></div></details>}{selectedProvider === "claude_account" && <p className="muted provider-help" role="status">Built-in Claude model choices are available; Claude Code does not provide a live model catalog.</p>}{modelListStatus === "fallback-empty" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "No live model suggestions were returned. Enter the model name used by this provider." : "No live models were returned. The built-in model remains available."}</p>}{modelListStatus === "fallback-error" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "Live model suggestions could not be refreshed. Enter the model name used by this provider." : "Using the built-in model while live choices refresh."}</p>}{modelListStatus === "live-missing" && selectedProvider !== "claude_account" && !isAccountCli(selectedProvider) && <p className="callout review" role="alert">The selected model is not in the live catalog. Choose a listed model before continuing.</p>}{state.aiProvider !== "codex" && state.aiProvider !== "claude_account" && state.aiProvider !== "free" && !isAccountCli(state.aiProvider) && <>
     {selectedProvider === "openrouter" && desktopRuntime && <div className="button-row"><button type="button" className="button secondary" onClick={() => void signInWithOpenRouter()} disabled={openRouterPending}>{openRouterPending ? "Waiting for OpenRouter…" : "Sign in with OpenRouter"}</button>{openRouterPending && <button type="button" className="text-button" onClick={() => void cancelOpenRouterSignIn()}>Cancel</button>}</div>}
     {profile?.account_url && <div className="provider-connect-intro"><span>Use an API key from your {keyOwnerLabel} account.</span>{desktopRuntime ? <button type="button" className="text-button" onClick={() => void openProviderAccount()}>Get {keyOwnerLabel} API key</button> : <a href={profile.account_url} target="_blank" rel="noreferrer">Get {keyOwnerLabel} API key</a>}</div>}
@@ -3788,7 +3798,6 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   // Detection ran in the desktop app: a client missing from its result reads "not found",
   // never "not installed", because a portable copy or another folder is invisible to it.
   const detectionKnown = state.clientsOnComputer !== undefined;
-  const [askMissing, setAskMissing] = useState<CodingEnvironmentId>();
   const [rechecking, setRechecking] = useState(false);
   const checkAgain = async () => {
     setRechecking(true);
@@ -3815,6 +3824,7 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   // which Ready opens, is asked only when more than one is ticked.
   const ticked = [selection.primary, ...selection.additional].filter((id): id is CodingEnvironmentId => Boolean(id));
   const tickedSet = new Set<CodingEnvironmentId>(ticked);
+  const tickedMissing = detectionKnown ? ticked.filter((id) => !onComputer.has(id)) : [];
   const detailCounts = new Map<string, number>();
   for (const environment of options) detailCounts.set(environment.detail, (detailCounts.get(environment.detail) ?? 0) + 1);
   const commonDetail = [...detailCounts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0];
@@ -3825,11 +3835,8 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
   };
   const toggleClient = (environment: CodingEnvironmentId, checked: boolean) => {
     if (checked) {
-      // Asked once: a client that was not found, and not confirmed for this project yet.
-      if (detectionKnown && !onComputer.has(environment) && !(state.confirmedMissingClients ?? []).includes(environment)) {
-        setAskMissing(environment);
-        return;
-      }
+      // A client that was not found is ticked at once like any other: it may be a portable copy Setup cannot
+      // see, or the user installs it later. Its card and the note under the list say so; nothing asks first.
       choose(selection.primary || environment, [...selection.additional, environment]);
       return;
     }
@@ -3849,20 +3856,7 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
         {[...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary))).map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
       </div>
       {detectionKnown && <div className="coding-clients-check"><span className="muted">Installed a client just now? Setup can look again without restarting.</span><button type="button" className="button secondary small" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button></div>}
-      {askMissing && <section className="panel coding-client-missing" role="alertdialog" aria-labelledby="coding-client-missing-title">
-        <p id="coding-client-missing-title"><strong>{codingEnvironmentLabel(askMissing, state.manifestPreview)}</strong> was not found on this computer.</p>
-        <p className="muted">It may still be there, for example as a portable copy, in another folder or only in a terminal, which Setup cannot see.</p>
-        <div className="button-row">
-          {OFFICIAL_INSTALL_PAGES[askMissing] && <ExternalLink className="button secondary" href={OFFICIAL_INSTALL_PAGES[askMissing] as string}>Open the official install page <span aria-hidden="true">↗</span></ExternalLink>}
-          <button type="button" className="button secondary" onClick={() => {
-            const environment = askMissing;
-            setAskMissing(undefined);
-            update({ confirmedMissingClients: [...(state.confirmedMissingClients ?? []), environment] });
-            choose(selection.primary || environment, [...selection.additional, environment]);
-          }}>Use it anyway</button>
-          <button type="button" className="button secondary" onClick={() => setAskMissing(undefined)}>Choose another</button>
-        </div>
-      </section>}
+      {tickedMissing.length > 0 && <p className="muted coding-clients-note coding-client-missing" role="status">{`${tickedMissing.map((id) => codingEnvironmentLabel(id, state.manifestPreview)).join(", ")} ${tickedMissing.length === 1 ? "was" : "were"} not found here. ${tickedMissing.length === 1 ? "It stays" : "They stay"} ticked: Setup still adds the files, so you can install ${tickedMissing.length === 1 ? "it" : "them"} later.`}</p>}
       {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
       {/* A client that cannot run on this computer's system is simply not offered; only clients a newer Setup or setup package would add are mentioned, in one line. */}
       {unavailable.length > 0 && <p className="muted coding-environment-unavailable">{`${unavailable.map((environment) => environment.display_name).join(", ")} ${unavailable.length === 1 ? "needs" : "need"} a newer version of HOI4 Agentic Setup.`}</p>}
@@ -4485,10 +4479,11 @@ export function PreviewGalleryAction({ projectRoot }: { projectRoot: string }) {
     const result = await openPreviewGalleryResult(projectRoot);
     setMessage(result.error === undefined ? undefined : result.error || "The preview gallery could not be opened.");
   };
-  return <div className="preview-gallery-action">
-    <button type="button" className="button secondary ready-panel-action" disabled={!page} aria-describedby="preview-gallery-help" onClick={() => void open()}>Open preview gallery ↗</button>
-    <p id="preview-gallery-help" className="ready-action-message">{page ? "Previews, prototype pages and image batches the agent made, in your browser." : `${PREVIEW_GALLERY_HINT}.`}</p>
-    {message && <p className="ready-action-message" role="alert">{message}</p>}
+  // One row like the checks above it: what it is on the left, the button on the right.
+  return <div className="check-row preview-gallery-action">
+    <span className="preview-gallery-copy"><strong>Preview gallery</strong><small id="preview-gallery-help" className="muted">{page ? "Previews, prototype pages and image batches the agent made, in your browser." : `${PREVIEW_GALLERY_HINT}.`}</small></span>
+    <button type="button" className="button secondary small" disabled={!page} aria-describedby="preview-gallery-help" onClick={() => void open()}>Open preview gallery ↗</button>
+    {message && <p className="preview-gallery-message" role="alert">{message}</p>}
   </div>;
 }
 
@@ -5009,7 +5004,7 @@ function useClientsOnComputer(state: WizardState, update: (patch: Partial<Wizard
  * The desktop side of the shared AgentLaunch: it finds the client, reads and
  * sets the command permissions, starts the client and passes the result in.
  */
-export function AgentStart({ state, update, onRepair, disabledReason, showFeatures = false, announce = "opened", onManualChange }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onRepair: () => void; disabledReason?: string; showFeatures?: boolean; announce?: "opened" | "message"; onManualChange?: (manual: boolean) => void }) {
+export function AgentStart({ state, update, onRepair, disabledReason, showFeatures = false, announce = "opened", onManualChange, lead }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onRepair: () => void; disabledReason?: string; showFeatures?: boolean; announce?: "opened" | "message"; onManualChange?: (manual: boolean) => void; lead?: ReactNode }) {
   useClientsOnComputer(state, update);
   const options = codingEnvironmentOptions(state.manifestPreview);
   const environment = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options).primary;
@@ -5089,12 +5084,12 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
   useEffect(() => { onManualChange?.(isManual); }, [isManual, onManualChange]);
   return <AgentLaunch
     clientLabel={label}
+    // On the last screen the title block shares the row with Open; the hero line already says what Open does.
+    lead={lead}
     onOpen={() => void open()}
     pending={pending}
     opened={Boolean(result?.opened && !result.problem)}
     disabledReason={disabledReason}
-    // On the last screen the hero line already says to open the mod, so the help line says what happens next.
-    description={announce === "opened" ? `${label} starts in its own window, already in your mod folder.` : undefined}
     // With a manual command, the reason sits above it, since it tells the person to run the command.
     statusMessage={manual ? undefined : message}
     manual={manual}
@@ -5138,6 +5133,62 @@ function AgentStartPanel({ state, update, onRepair }: { state: WizardState; upda
 
 
 
+
+/** The setups that already had their confetti in this run of the app, so coming back to Ready does not replay it. */
+const celebratedSetups = new Set<string>();
+
+/** True once, for the first render where `eligible` holds for this setup; false on every later visit. */
+export function useCelebrateOnce(key: string, eligible: boolean): boolean {
+  const [play, setPlay] = useState(false);
+  useEffect(() => {
+    if (!eligible || play || celebratedSetups.has(key)) return;
+    celebratedSetups.add(key);
+    setPlay(true);
+  }, [key, eligible, play]);
+  return play;
+}
+
+/** Test hook: forget which setups celebrated. */
+export function resetCelebrations() { celebratedSetups.clear(); }
+
+/** What a readiness check's status reads as in the list. */
+function readinessCheckWord(check: ReadinessReport["checks"][number]): { status: string; tone: StatusTone } {
+  if (check.status === "configured" || check.status === "pass") return { status: "Ready", tone: "pass" };
+  if (check.status === "unsupported_platform") return { status: "Not available on this computer", tone: "muted" };
+  if (check.status === "planned_unavailable") return { status: "Optional tool not installed", tone: "muted" };
+  if (check.status === "not_selected") return { status: "Not selected", tone: "muted" };
+  return check.blocking ? { status: "Action needed", tone: "block" } : { status: "Optional setup incomplete", tone: "review" };
+}
+
+/**
+ * Every readiness check as one row each (label left, status right, on one
+ * line), the ones that need something first. It opens on five rows with
+ * "Show all N checks", and says in one line when they all passed.
+ */
+export function ReadinessCheckList({ checks, title, titleId }: { checks: ReadinessReport["checks"]; title: string; titleId: string }) {
+  const rows = checks.map((check) => ({ check, ...readinessCheckWord(check) }));
+  const rank = (tone: StatusTone) => tone === "block" ? 0 : tone === "review" ? 1 : 2;
+  const sorted = [...rows].sort((left, right) => rank(left.tone) - rank(right.tone));
+  const ready = rows.filter((row) => row.tone === "pass").length;
+  const problems = rows.filter((row) => row.tone === "block" || row.tone === "review").length;
+  const other = rows.length - ready - problems;
+  const summary = problems > 0
+    ? `${problems} of ${rows.length} ${rows.length === 1 ? "check needs" : "checks need"} attention`
+    : other === 0 ? `All ${rows.length} ${rows.length === 1 ? "check" : "checks"} passed` : `${ready} ${ready === 1 ? "check" : "checks"} passed, ${other} optional not set up`;
+  const head = (status?: ReactNode) => <div className="ready-column-head"><h3 className="ready-column-title" id={titleId}>{title}</h3>{status}</div>;
+  if (!rows.length) return <>{head()}<p className="muted ready-panel-note">No checks reported.</p></>;
+  return <div className="ready-all-checks">
+    {head(<span className="ready-checks-summary"><Status label={summary} tone={problems ? "review" : "pass"} /></span>)}
+    <ExpandableList className="ready-check-list" noun="checks" label="Readiness checks" items={sorted.map(({ check, status, tone }) => ({
+      key: check.id,
+      node: <div className="check-row ready-check-row" data-check-id={check.id} data-check-label={check.label} data-check-status={status}>
+        <strong>{check.label}</strong>
+        <Status label={status} tone={tone} />
+        {check.status === "block" && check.message && <small className="muted ready-check-message">{check.message}</small>}
+      </div>,
+    }))} />
+  </div>;
+}
 
 export function Ready({ state, update, onMaintenance }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onMaintenance: (screen: "update" | "conflict" | "recovery") => void }) {
   const [mcpCheck, setMcpCheck] = useState<WorkflowHealthResult>();
@@ -5195,20 +5246,24 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   // When Setup cannot start the client itself, the line says how to start it by hand.
   const [manualStart, setManualStart] = useState(false);
   const projectName = state.identity.displayName || "your mod";
+  // A finished first run celebrates once: not a Manage result, not while the checks run, never again for the same setup.
+  const celebrate = useCelebrateOnce(state.transaction?.transaction_id ?? state.identity.projectRoot ?? projectName, !readinessPending && coreReady && !manageFinish);
   // The first-run hero names the next action. A Manage result keeps its own status words.
   const title = readinessPending ? "Checking readiness" : !coreReady ? `${state.identity.displayName || "Project"} needs review` : manageFinish ? `${state.identity.displayName || "Project"} is ready` : `Start building ${projectName}`;
   return (
     <CompletionLayout
+      celebration={<Confetti play={celebrate} />}
       banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
       line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Setup is checking the installed files. Checking HOI4 Agent Tools can take a minute or two." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
-      start={<AgentStart state={state} update={update} onRepair={() => onMaintenance("update")} showFeatures={coreReady} onManualChange={setManualStart} disabledReason={open ? undefined : readinessPending ? "Setup is still checking the installed files." : coreReady && opensCodex ? "Install the Codex configuration component to enable this action." : "Fix the checks under Readiness details first."} />}
+      start={(head) => <AgentStart lead={head} state={state} update={update} onRepair={() => onMaintenance("update")} showFeatures={coreReady} onManualChange={setManualStart} disabledReason={open ? undefined : readinessPending ? "Setup is still checking the installed files." : coreReady && opensCodex ? "Install the Codex configuration component to enable this action." : "Fix the checks under Readiness details first."} />}
       folder={state.identity.projectRoot ? <section className="panel completion-folder"><CopyablePath path={state.identity.projectRoot} label="Mod folder" /></section> : undefined}
       firstMessage={coreReady && !manageFinish ? <FirstMessage /> : undefined}
       followUps={<>
       <OnlineGitAction state={state} update={update} />
-      {coreReady && <div className="ready-follow-ups">
+      {/* One card, inside the same edges as the cards above and the videos below. */}
+      {coreReady && <div className="panel ready-follow-ups">
           {coreReady && (state.meshSelected || state.selectedComponents.includes("workflow.3d")) && effectiveTripoRoute(state) === "mcp" && <div className="tripo-ready-group" role="group" aria-label="Tripo sign-in">
             <div className="ready-check-list"><CheckRow label="Tripo sign-in" status={tripoSignedIn ? "Connected" : "Sign-in needed"} tone={tripoSignedIn ? "pass" : "review"} /></div>
             <div className="workflow-provider-fields"><TripoSignIn state={state} when="now" onSignedIn={setTripoSignedIn} /></div>
@@ -5222,36 +5277,34 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
       </div>}
       </>}
       tutorial={manageFinish ? undefined : <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />}
-      community={manageFinish ? undefined : <><GetHelp /><CommunityRow onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} /></>}
+      community={manageFinish ? undefined : <CommunityRow onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} extra={<LinkDiscordCard />} />}
       details={<>
       <div className="two-column ready-columns">
-        <section className="panel ready-options-panel">
+        <section className="panel ready-options-panel" aria-labelledby="ready-overview-title">
+          <div className="ready-column-head"><h3 className="ready-column-title" id="ready-overview-title">Overview</h3></div>
           <div className="ready-check-list">
             <CheckRow label="Project and descriptors" status={project.status} tone={project.tone} />
             <CheckRow label="Agent instructions and skills" status={codex.status} tone={codex.tone} />
             <CheckRow label="MCP and offline wiki" status={mcpWiki.status} tone={mcpWiki.tone} />
             <CheckRow label="Git and managed files" status={gitHashes.status} tone={gitHashes.tone} />
+            {/* Only what this setup chose; an option never offered is not listed as missing. */}
+            {(state.meshSelected || state.selectedComponents.includes("workflow.3d")) && <CheckRow label="3D models workflow" status={mesh.status} tone={mesh.tone} />}
+            {(state.superEventsSelected || state.selectedComponents.includes("workflow.super_events")) && <CheckRow label="Super Events workflow" status={superEvents.status} tone={superEvents.tone} />}
+            {liveSelected && <CheckRow label="Live testing" status={liveStatus} tone={liveStatus === "To-do" ? "review" : "info"} />}
+            {portraitPipeline.enabled && <CheckRow label="Portrait production" status={portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "RunPod: set up later" : `${portraitProviderLabel}: ${portraits.status}`} tone={portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "info" : portraits.tone} />}
+            {isTauriRuntime() && state.identity.projectRoot && <PreviewGalleryAction projectRoot={state.identity.projectRoot} />}
           </div>
-          {state.selectedComponents.includes("mcp.hoi4_agent_tools") && canCheckMcp && <button type="button" className="button secondary ready-panel-action" onClick={() => void runMcpCheck()}>Check integration</button>}
-          {isTauriRuntime() && state.identity.projectRoot && <PreviewGalleryAction projectRoot={state.identity.projectRoot} />}
           {mcpCheck && <p className="ready-panel-note muted" role="status">{mcpCheck.status === "ready" ? "Integration checked" : "Integration needs review"}</p>}
           {state.selectedComponents.includes("mcp.hoi4_agent_tools") && manualMcpClients.map((environment) => <p className="ready-panel-note muted" key={environment.id}>{`To-do: add HOI4 Agent Tools in ${environment.label}'s own MCP settings.`}{environment.documentationUrl && <> <ExternalLink href={environment.documentationUrl}>{`${environment.label} MCP guide`}</ExternalLink></>}</p>)}
         </section>
-        <section className="panel ready-options-panel">
-          <div className="ready-check-list">
-            {/* Only what this setup chose; an option never offered is not listed as missing. */}
-            {(state.meshSelected || state.selectedComponents.includes("workflow.3d")) && <CheckRow label="3D models workflow" status={mesh.status} tone={mesh.tone} />}
-            {(state.superEventsSelected || state.selectedComponents.includes("workflow.super_events")) && <CheckRow label="Super Events workflow" status={superEvents.status} tone={superEvents.tone} />}{liveSelected && <CheckRow label="Live testing" status={liveStatus} tone={liveStatus === "To-do" ? "review" : "info"} />}
-            {portraitPipeline.enabled && <CheckRow label="Portrait production" status={!portraitPipeline.enabled ? "Disabled" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "RunPod: set up later" : `${portraitProviderLabel}: ${portraits.status}`} tone={!portraitPipeline.enabled ? "muted" : portraitPipeline.provider === "runpod" && portraits.status === "Review" ? "info" : portraits.tone} />}
-          </div>
-          <div className="ready-check-details">
-            {report ? <div className="manifest-details">{report.checks.filter((check) => check.id !== "codex.chat_flatten").map((check) => <div key={check.id}><strong>{check.label}</strong><span>{check.status === "configured" || check.status === "pass" ? "Ready" : check.status === "unsupported_platform" ? "Not available on this computer" : check.status === "planned_unavailable" ? "Optional tool not installed" : check.status === "not_selected" ? "Not selected" : check.blocking ? "Action needed" : "Optional setup incomplete"}</span>{check.status === "block" && check.message && <small className="muted">{check.message}</small>}</div>)}</div> : <p className="muted">Details appear after the checks finish.</p>}
-          </div>
+        <section className="panel ready-options-panel" aria-labelledby="ready-all-checks-title">
+          {report ? <ReadinessCheckList title="Every check" titleId="ready-all-checks-title" checks={report.checks.filter((check) => check.id !== "codex.chat_flatten")} /> : <><div className="ready-column-head"><h3 className="ready-column-title" id="ready-all-checks-title">Every check</h3></div><p className="muted ready-panel-note">Details appear after the checks finish.</p></>}
         </section>
       </div>
       </>}
       detailsActions={<>
         <button type="button" className="button secondary" onClick={() => update({ readiness: null })}>Check again</button>
+        {state.selectedComponents.includes("mcp.hoi4_agent_tools") && canCheckMcp && <button type="button" className="button secondary" onClick={() => void runMcpCheck()}>Check integration</button>}
       </>}
     />
   );

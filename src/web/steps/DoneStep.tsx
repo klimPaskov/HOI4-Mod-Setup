@@ -3,7 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent, RefObject } from "react";
-import { GetHelp } from "../../ui/accounts";
+import { LinkDiscordCard } from "../../ui/accounts";
 import { CommunityRow, tutorialVideoUrl } from "../../ui/community";
 import { AgentLaunch } from "../../ui/agent-launch";
 import { TutorialCard } from "../../ui/home";
@@ -259,7 +259,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
         {downloads}
       </section>}
       tutorial={<TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />}
-      community={<><GetHelp /><CommunityRow /></>}
+      community={<CommunityRow extra={<LinkDiscordCard />} />}
       details={<>{toDo > 0 && <p className="web-panel-text">{`${toDo} ${toDo === 1 ? "item is" : "items are"} still to do.`}</p>}{checkList}</>}
     />
   );

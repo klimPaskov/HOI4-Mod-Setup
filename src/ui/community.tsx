@@ -46,18 +46,18 @@ export function tutorialVideoUrl(config: { tutorialVideoUrl?: string } = COMMUNI
   return url && /^https:\/\//.test(url) ? url : undefined;
 }
 
-/** What ChaosX Bot is, one line, wherever the official tools are listed. */
-export const CHAOSX_BOT_LINE = "The HOI4 Factory Discord bot: answers modding questions and, if you allow it, sees where your setup got stuck.";
+/** What ChaosX Bot is, one short line, wherever the official tools are listed. */
+export const CHAOSX_BOT_LINE = "Answers modding questions in Discord";
 
 type CommunityId = "discord" | "youtube" | "kofi" | "github";
 
 export const COMMUNITY_ENTRIES: Array<{ id: CommunityId | "chaosx"; label: string; detail: string; /** The address in the links file, when it is not the entry's own id. */ key?: CommunityId; icon?: CommunityId }> = [
-  { id: "discord", label: "Discord", detail: "Ask questions and share your mod" },
+  { id: "discord", label: "Discord", detail: "Get help and share your mod" },
+  // One of the official tools: the HOI4 Factory Discord bot, reached through the Discord invite.
+  { id: "chaosx", label: "ChaosX Bot", detail: CHAOSX_BOT_LINE, key: "discord", icon: "discord" },
   { id: "youtube", label: "YouTube", detail: "Guides and mod showcases" },
   { id: "kofi", label: "Ko-fi", detail: "Support the project" },
   { id: "github", label: "GitHub", detail: "Source code and issues" },
-  // One of the official tools: the HOI4 Factory Discord bot, reached through the Discord invite.
-  { id: "chaosx", label: "ChaosX Bot", detail: CHAOSX_BOT_LINE, key: "discord", icon: "discord" },
 ];
 
 export function CommunityIcon({ id }: { id: CommunityId | "play" | "help" }) {
@@ -73,25 +73,29 @@ export function CommunityIcon({ id }: { id: CommunityId | "play" | "help" }) {
 }
 
 /**
- * The labelled icon buttons for the community. `onOpen` lets the desktop app
- * open the page in the system browser; without it the link opens a new tab.
+ * The labelled icon buttons for the community, one short line each. `onOpen`
+ * lets the desktop app open the page in the system browser; without it the
+ * link opens a new tab. `extra` is one more card placed after the Discord
+ * entries (the completion screen's Link Discord), so the Discord cards share a row.
  */
-export function CommunityRow({ onOpen, config = COMMUNITY_LINKS }: { onOpen?: (url: string) => void; config?: Record<CommunityId, string> }) {
+export function CommunityRow({ onOpen, config = COMMUNITY_LINKS, extra }: { onOpen?: (url: string) => void; config?: Record<CommunityId, string>; extra?: ReactNode }) {
   const open = (url: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (!onOpen) return;
     event.preventDefault();
     onOpen(url);
   };
-  return <ul className="community-row" aria-label="Community">
-    {COMMUNITY_ENTRIES.filter((entry) => config[entry.key ?? entry.id as CommunityId]).map((entry) => {
-      const url = config[entry.key ?? entry.id as CommunityId];
-      return <li key={entry.id}>
+  const entries = COMMUNITY_ENTRIES.filter((entry) => config[entry.key ?? entry.id as CommunityId]);
+  const afterDiscord = entries.findIndex((entry) => entry.id !== "discord" && entry.id !== "chaosx");
+  const cards: ReactNode[] = entries.map((entry) => {
+    const url = config[entry.key ?? entry.id as CommunityId];
+    return <li key={entry.id}>
       <a className="community-link" href={url} target="_blank" rel="noreferrer noopener" onClick={open(url)}>
         <CommunityIcon id={entry.icon ?? entry.id as CommunityId} />
         <span><strong>{entry.label}</strong><small>{entry.detail}</small></span>
         <span className="visually-hidden"> (opens in your browser)</span>
       </a>
     </li>;
-    })}
-  </ul>;
+  });
+  if (extra) cards.splice(afterDiscord < 0 ? cards.length : afterDiscord, 0, <li key="extra">{extra}</li>);
+  return <ul className={`community-row${extra ? " community-row-even" : ""}`} aria-label="Community">{cards}</ul>;
 }

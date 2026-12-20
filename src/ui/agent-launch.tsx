@@ -3,7 +3,7 @@
 // calls: opening, copying, checking and the permission switch come in as
 // callbacks, so each edition passes its own.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export const COMMAND_PERMISSIONS_SENTENCE = "The agent runs commands on this computer without asking each time.";
 
@@ -50,6 +50,13 @@ export interface AgentLaunchProps {
   features?: string[];
   /** Copy text to the clipboard; defaults to the browser clipboard. */
   copyText?: (text: string) => Promise<void>;
+  /**
+   * The completion screen's title block. With it, Open sits on the same row,
+   * to the right of the lead; the found row and the permission sentence give
+   * way to a small Agent settings button and, only when the client was not
+   * found, a one-line note with its Get link.
+   */
+  lead?: ReactNode;
 }
 
 function PermissionIcon() {
@@ -92,22 +99,21 @@ export function ManualCommand({ manual, clientLabel, copyText = browserCopy }: {
 }
 
 export function AgentLaunch(props: AgentLaunchProps) {
+  if (props.lead !== undefined) return <AgentLaunchRow {...props} />;
   const { clientLabel, onOpen, pending, opened, disabledReason, statusMessage, manual, followUp, found, getIt, onCheckAgain, checking, permissions, onPermissionsChange, permissionsNote, features, copyText } = props;
   const description = props.description ?? `Opens your mod in ${clientLabel} and starts the agent.`;
-  return <section className="panel agent-launch" aria-label="Start the agent">
+  return <section className="panel agent-launch" aria-label="Start the agent" data-client-found={found === undefined ? undefined : String(found)}>
     <div className="agent-launch-main">
       {manual
         ? <ManualCommand manual={manual} clientLabel={clientLabel} copyText={copyText} />
         : onOpen && <>
-          <button type="button" className="button primary agent-launch-button" disabled={Boolean(disabledReason) || pending} aria-busy={pending || undefined} aria-describedby="agent-launch-line" onClick={onOpen}>
-            {pending ? `Opening ${clientLabel}…` : opened ? `${clientLabel} opened ✓` : <>{`Open in ${clientLabel}`} <span aria-hidden="true">↗</span></>}
-          </button>
+          <OpenButton {...props} describedBy="agent-launch-line" />
           <p className="agent-launch-line" id="agent-launch-line">{disabledReason ?? description}</p>
         </>}
       {statusMessage && <p className="agent-launch-status" role="status">{statusMessage}</p>}
       {followUp}
     </div>
-    <p className="agent-launch-note"><PermissionIcon /><span>{permissions ? COMMAND_PERMISSIONS_SENTENCE : "The agent asks before it runs commands in this mod."}</span></p>
+    <p className="agent-launch-note"><PermissionIcon /><span>{permissionSentence(permissions)}</span></p>
     <div className="agent-launch-row">
       {found !== undefined && <p className="agent-launch-found">
         <span>{`${clientLabel}: ${found ? "found on this computer" : "not found on this computer"}.`}</span>
@@ -125,6 +131,94 @@ export function AgentLaunch(props: AgentLaunchProps) {
     </div>
     {features && features.length > 0 && <div className="agent-start-features"><strong>Turned on for this mod</strong><ul className="check-list">{features.map((feature) => <li key={feature}>{feature}</li>)}</ul></div>}
   </section>;
+}
+
+export const COMMAND_PERMISSIONS_OFF_SENTENCE = "The agent asks before it runs commands in this mod.";
+
+function permissionSentence(permissions: boolean): string {
+  return permissions ? COMMAND_PERMISSIONS_SENTENCE : COMMAND_PERMISSIONS_OFF_SENTENCE;
+}
+
+function OpenButton({ clientLabel, onOpen, pending, opened, disabledReason, describedBy }: AgentLaunchProps & { describedBy?: string }) {
+  return <button type="button" className="button primary agent-launch-button" disabled={Boolean(disabledReason) || pending} aria-busy={pending || undefined} aria-describedby={describedBy} onClick={onOpen}>
+    {pending ? `Opening ${clientLabel}…` : opened ? `${clientLabel} opened ✓` : <>{`Open in ${clientLabel}`} <span aria-hidden="true">↗</span></>}
+  </button>;
+}
+
+function GearIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></svg>;
+}
+
+/**
+ * Agent settings as a small icon button that opens a panel under it: the
+ * command permissions switch with its sentence, where its value came from and
+ * what the mod has turned on. Escape or a click elsewhere closes it.
+ */
+function AgentSettingsMenu({ permissions, onPermissionsChange, permissionsNote, features }: { permissions: boolean; onPermissionsChange: (enabled: boolean) => void; permissionsNote?: ReactNode; features?: string[] }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      const details = ref.current;
+      if (!details) return;
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !details.contains(event.target as Node)) {
+        details.open = false;
+        if (event instanceof KeyboardEvent) details.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  return <details ref={ref} className="agent-launch-settings agent-launch-settings-menu" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="button secondary agent-launch-settings-icon" title="Agent settings"><GearIcon /><span className="visually-hidden">Agent settings</span></summary>
+    <div className="agent-launch-settings-body" role="group" aria-label="Agent settings">
+      <label className="toggle-inline"><input type="checkbox" checked={permissions} onChange={(event) => onPermissionsChange(event.target.checked)} /> Command permissions</label>
+      <small className="muted agent-launch-settings-sentence">{permissions ? `${COMMAND_PERMISSIONS_SENTENCE} This mod only.` : COMMAND_PERMISSIONS_OFF_SENTENCE}</small>
+      {permissionsNote}
+      {features && features.length > 0 && <div className="agent-start-features"><strong>Turned on for this mod</strong><ul className="check-list">{features.map((feature) => <li key={feature}>{feature}</li>)}</ul></div>}
+    </div>
+  </details>;
+}
+
+/**
+ * The completion screen's form: one row with the lead (the success mark, the
+ * title and its line) on the left and Open in <client> on the right. Below it
+ * only what applies right now: why Open waits, a start result, the command to
+ * run by hand, its follow-up, or a one-line note when the client was not found.
+ */
+function AgentLaunchRow(props: AgentLaunchProps) {
+  const { clientLabel, onOpen, disabledReason, statusMessage, manual, followUp, found, getIt, onCheckAgain, checking, permissions, onPermissionsChange, permissionsNote, features, copyText, lead, pending } = props;
+  const showButton = !manual && Boolean(onOpen);
+  const waitLine = showButton && disabledReason ? disabledReason : undefined;
+  const missing = found === false;
+  const below = Boolean(waitLine || manual || statusMessage || followUp || missing);
+  return <section className="agent-launch agent-launch-hero" aria-label="Start the agent" data-client-found={found === undefined ? undefined : String(found)}>
+    <div className="agent-launch-head">
+      <div className="agent-launch-lead">{lead}</div>
+      {(showButton || onPermissionsChange) && <div className="agent-launch-actions">
+        {onPermissionsChange && <AgentSettingsMenu permissions={permissions} onPermissionsChange={onPermissionsChange} permissionsNote={permissionsNote} features={features} />}
+        {showButton && <OpenButton {...props} describedBy={waitLine ? "agent-launch-line" : undefined} />}
+      </div>}
+    </div>
+    {below && <div className="agent-launch-below">
+      {waitLine && !pending && <p className="agent-launch-line" id="agent-launch-line">{waitLine}</p>}
+      {manual && <ManualCommand manual={manual} clientLabel={clientLabel} copyText={copyText} />}
+      {statusMessage && <p className="agent-launch-status" role="status">{statusMessage}</p>}
+      {followUp}
+      {missing && <p className="agent-launch-missing">
+        <WarningIcon />
+        <span>{`${clientLabel} was not found on this computer.`}</span>
+        {getIt}
+        {onCheckAgain && <button type="button" className="text-button" disabled={checking} onClick={onCheckAgain}>{checking ? "Checking…" : "Check again"}</button>}
+      </p>}
+    </div>}
+  </section>;
+}
+
+function WarningIcon() {
+  return <svg className="agent-launch-missing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4L12 4Z" /><path d="M12 10v4" /><path d="M12 17v.1" /></svg>;
 }
 
 /** The permission sentence as one calm note with an icon; detail names where it applies. */

@@ -3,7 +3,8 @@
 // already knows where the setup stopped. Signed in, Link Discord starts the
 // link; signed out, it opens the account page on hoi4factory.app.
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { CommunityIcon } from "../community";
 import type { ApiError } from "../../accounts/client";
 import { useAccountServices, useAuthState, useMaybeAccountServices } from "./AccountsContext";
 import { ACCOUNT_COPY } from "./copy";
@@ -14,6 +15,9 @@ export const GET_HELP = {
   button: "Get help in Discord",
   line: "Link your Discord account so ChaosX Bot knows where you got stuck.",
   link: "Link Discord",
+  /** The Link Discord card's one line, on the completion screen. */
+  cardLine: "ChaosX Bot sees where you got stuck",
+  linkedTitle: "Discord linked",
 } as const;
 
 type Open = (url: string, sameTab?: boolean) => void;
@@ -54,4 +58,50 @@ function HelpView({ open, inviteLabel, linkedName, onLink }: { open: Open; invit
     {linkedName === null ? <p className="muted">{GET_HELP.line}</p> : <p className="muted">{ACCOUNT_COPY.account.discordLinked(linkedName)}</p>}
     {problem && <p className="account-field-error" role="alert">{problem}</p>}
   </div>;
+}
+
+
+/**
+ * Link Discord as one card of the completion screen's community grid, with
+ * the reason as its one line. Signed in, it starts the link; signed out, it
+ * opens the account page. Once linked it says with which name.
+ */
+export function LinkDiscordCard({ open = openInBrowser }: { open?: Open }) {
+  return useMaybeAccountServices() ? <LinkDiscordCardWithAccount open={open} /> : <LinkDiscordCardView linkedName={null} onLink={async () => { open(ACCOUNT_PAGE, true); return null; }} />;
+}
+
+function LinkDiscordCardWithAccount({ open }: { open: Open }) {
+  const { controller } = useAccountServices();
+  const auth = useAuthState();
+  const signedIn = auth.status === "signed-in";
+  const linkedName = auth.status === "signed-in" ? auth.account.discord?.username ?? null : null;
+  const onLink = async () => {
+    if (!signedIn) { open(ACCOUNT_PAGE, true); return null; }
+    return startDiscordLink(controller.client, (url) => open(url, true));
+  };
+  return <LinkDiscordCardView linkedName={linkedName} onLink={onLink} />;
+}
+
+function LinkDiscordCardView({ linkedName, onLink }: { linkedName: string | null; onLink: () => Promise<ApiError | null> }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+  const link = async () => {
+    setProblem(null);
+    setBusy(true);
+    const error = await onLink();
+    setBusy(false);
+    if (error) setProblem(discordProblem(error));
+  };
+  if (linkedName !== null) return <div className="community-link community-link-done" role="status">
+    <CommunityIcon id="discord" />
+    <span><strong>{GET_HELP.linkedTitle}</strong><small>{ACCOUNT_COPY.account.discordLinked(linkedName)}</small></span>
+  </div>;
+  return <button type="button" className="community-link community-link-button" disabled={busy} aria-labelledby={`${id}-title`} aria-describedby={`${id}-line`} onClick={() => void link()}>
+    <CommunityIcon id="discord" />
+    <span>
+      <strong id={`${id}-title`}>{busy ? ACCOUNT_COPY.account.discordLinking : GET_HELP.link}</strong>
+      <small id={`${id}-line`} className={problem ? "account-field-error" : undefined} role={problem ? "alert" : undefined}>{problem ?? GET_HELP.cardLine}</small>
+    </span>
+  </button>;
 }

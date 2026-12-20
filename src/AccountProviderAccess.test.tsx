@@ -37,6 +37,15 @@ describe("Gemini and Grok account access", () => {
     expect(screen.getByText(/Sign-in is handled by the official/)).toBeVisible();
   });
 
+  it("warns with a Get link and Check again when the account client is not ready, and keeps the choice open", () => {
+    render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account", aiProfiles: [{ id: "gemini_account", display_name: "Gemini (account)", protocol: "provider_cli", requires_credential: false, optimization_profile: "p", account_url: "https://geminicli.com/docs/get-started/authentication/" }], aiAccount: { available: false, authenticated: false, provider: "gemini_account", model: "gemini-3.8-flash", auth_mode: "provider_account", usage_limited: false, error: "Gemini CLI is not installed. Install it, then choose Check again." } }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveClass("callout", "review");
+    expect(screen.getByRole("status")).toHaveTextContent("Gemini CLI is not installed");
+    expect(screen.getByRole("link", { name: /Get Gemini/ })).toHaveAttribute("href", "https://geminicli.com/docs/get-started/authentication/");
+    expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sign in to Gemini" })).toBeEnabled();
+  });
+
   it("shows immediate pending feedback, blocks duplicates, and ignores a cancelled login result", async () => {
     let finish!: (result: { value: AiAccountStatus }) => void;
     vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: "attempt-1" });
