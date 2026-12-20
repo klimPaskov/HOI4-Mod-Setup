@@ -4560,8 +4560,12 @@ mod windows_sign_in_probe {
         // Ready for the script to start counting seconds and sampling windows.
         eprintln!("SIGN-IN STARTED");
         let mut last_phase = None;
+        let mut cli_started: Option<Instant> = None;
         let progress = loop {
             let progress = login_progress(provider, &id_text).unwrap();
+            if progress.phase >= LoginPhase::CliStarted && cli_started.is_none() {
+                cli_started = Some(Instant::now());
+            }
             if last_phase != Some(progress.phase) {
                 eprintln!(
                     "[{:>5.1}s] phase={:?} link={:?} message={:?}",
@@ -4580,7 +4584,9 @@ mod windows_sign_in_probe {
             }
             std::thread::sleep(Duration::from_millis(250));
         };
-        let seconds = started.elapsed().as_secs_f32();
+        // The runtime check before the CLI starts is slow on a runner, so the
+        // 60 seconds count from the start of the CLI.
+        let seconds = cli_started.map_or(f32::MAX, |at| at.elapsed().as_secs_f32());
         // Let the opener process start before the attempt ends.
         std::thread::sleep(Duration::from_secs(5));
         let summary = json!({
@@ -4588,7 +4594,7 @@ mod windows_sign_in_probe {
             "phase": progress.phase,
             "link": progress.url.as_deref().map(host_and_path),
             "link_is_the_provider_page": progress.url.as_deref().is_some_and(|url| url.starts_with(page)),
-            "seconds_to_opener": seconds,
+            "seconds_from_cli_start_to_opener": seconds,
             "message": progress.message,
         });
         fs::write(&result_file, serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
