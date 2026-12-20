@@ -2963,7 +2963,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByText(/^Stage d+ of d+$/)).not.toBeInTheDocument();
     expect(screen.getByText("Step 8 of 12")).toBeInTheDocument();
     expect(screen.getByText(/Backup checked.*Project changes had not started.*3 files prepared/)).toBeInTheDocument();
-    expect(screen.getByText("Check the prepared files", { selector: ".recovery-checkpoint-name" })).toBeInTheDocument();
+    // The last checkpoint is the current stage here, so the details name it once.
+    expect(screen.getByText("Check the prepared files", { selector: ".recovery-checkpoint-details strong" })).toBeInTheDocument();
+    expect(screen.queryByText("Check the prepared files", { selector: ".recovery-checkpoint-name" })).not.toBeInTheDocument();
     // Continuing after a path mismatch stops at the same point, so only Discard is offered, and it is preselected.
     expect(screen.queryAllByRole("button", { name: /continue setup/i }).find((button) => button.classList.contains("recovery-card"))).toBeUndefined();
     expect(screen.getAllByRole("button", { name: /discard prepared files/i }).find((button) => button.classList.contains("recovery-card"))).toHaveAttribute("aria-pressed", "true");
@@ -3111,7 +3113,7 @@ describe("HOI4 Agentic Setup wizard", () => {
           platforms: ["windows"],
           required_tools: [],
           environment: [],
-          capabilities: [],
+          capabilities: ["project.read"],
           validation: [],
         }],
       },
@@ -3119,8 +3121,10 @@ describe("HOI4 Agentic Setup wizard", () => {
       meshKeyStatus: "missing",
     } as unknown as WizardState} />);
 
-    // Technical requirements stay behind progressive disclosure.
+    // Technical requirements stay behind progressive disclosure, and list only what the component declares.
     expect(screen.getByText("Technical details", { selector: "summary" }).closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByText("project.read")).toBeInTheDocument();
+    expect(screen.queryByText(/None declared/)).not.toBeInTheDocument();
   });
 
   it("shows dry-run preparation as busy and enables installation only after a plan succeeds", async () => {
