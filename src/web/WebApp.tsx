@@ -1490,14 +1490,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         <span id="main-coding-client-help" className="muted">The last screen shows how to open the mod in it.</span>
                       </div>
                     )}
-                    {preview.unavailable_coding_environments.length > 0 && (
-                      <details className="web-additional coding-environment-unavailable">
-                        <summary className="details">{`Not available (${preview.unavailable_coding_environments.length})`}</summary>
-                        <ul className="web-unavailable">
-                          {preview.unavailable_coding_environments.map((environment) => <li key={environment.id} className="muted">{environment.display_name}: {environment.reason}</li>)}
-                        </ul>
-                      </details>
-                    )}
+                    {(() => {
+                      // A client this system cannot run is not offered at all; only clients a newer Setup adds are named.
+                      const newer = preview.unavailable_coding_environments.filter((environment) => !/not supported on|only on (windows|macos|linux)/i.test(environment.reason));
+                      return newer.length > 0 && <p className="muted coding-environment-unavailable">{`${newer.map((environment) => environment.display_name).join(", ")} ${newer.length === 1 ? "needs" : "need"} a newer version of HOI4 Agentic Setup.`}</p>;
+                    })()}
                     <label className="field web-field">
                       <span className="field-label">Your computer</span>
                       <select className="text-input" value={platform} disabled={busy !== null} onChange={(event) => changePlatform(event.target.value as Platform)}>
