@@ -44,6 +44,8 @@ async function listControls(page: Page): Promise<ControlInfo[]> {
   return page.evaluate((selector) => Array.from(document.querySelectorAll<HTMLElement>(selector)).flatMap((element, index) => {
     const box = element.getBoundingClientRect();
     const hidden = element.closest("details:not([open])") && element.tagName !== "SUMMARY" && !element.closest("summary");
+    // The ChaosX chat is a separate widget with its own tests (src/ui/chaosx), and opening it calls the account API.
+    if (element.closest(".cx-root")) return [];
     if (box.width === 0 || box.height === 0 || hidden || getComputedStyle(element).visibility === "hidden") return [];
     const input = element as HTMLInputElement;
     const label = (element.getAttribute("aria-label") || element.textContent || input.placeholder || (input.labels?.[0]?.textContent ?? "") || input.name || "").trim().replace(/\s+/g, " ").slice(0, 70);
