@@ -746,7 +746,10 @@ try {
     }
     }
     // There is no Finish step: Ready keeps its hero and Close, and a Manage run ends on its result.
-    await expect(heading()).toHaveText(new RegExp(`^(Setup complete|Project ready|${MANAGE_RESULT_TITLE.source.slice(1, -1)})$`)); await record("finished");
+    // The clients flow ends with Back from a refused Manage task, which since 1.0 lands on the
+    // Manage overview, "Update and repair" (checked at the end of clientPackagesFlow).
+    const finalTitles = `Setup complete|Project ready|${MANAGE_RESULT_TITLE.source.slice(1, -1)}${scenario === "clients" ? "|Update and repair" : ""}`;
+    await expect(heading()).toHaveText(new RegExp(`^(${finalTitles})$`)); await record("finished");
   }
   assert.ok(!result.pageErrors?.length, "The native renderer reported an uncaught error.");
   result.plannerRequests = planner?.requests ?? [];
