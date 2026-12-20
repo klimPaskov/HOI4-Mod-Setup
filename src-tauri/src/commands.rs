@@ -8890,7 +8890,7 @@ fn windows_terminal_start_line(
         });
     if batch {
         format!(
-            "/d /c start \"Coding agent\" /d \"{}\" \"{}\" /d /k \"\"{}\"{quoted_args}\"",
+            "/d /c start \"Coding agent\" /d \"{0}\" \"{1}\" /d /k \"cd /d \"{0}\" && \"{2}\"{quoted_args}\"",
             root.display(),
             cmd.display(),
             executable.display()
@@ -8924,7 +8924,7 @@ mod windows_terminal_start_line_tests {
         );
         assert_eq!(
             line,
-            r#"/d /c start "Coding agent" /d "C:\mods\demo" "C:\Windows\System32\cmd.exe" /d /k ""C:\npm\gemini.cmd" "--approval-mode" "yolo" "-i" "Read the project instructions."""#
+            r#"/d /c start "Coding agent" /d "C:\mods\demo" "C:\Windows\System32\cmd.exe" /d /k "cd /d "C:\mods\demo" && "C:\npm\gemini.cmd" "--approval-mode" "yolo" "-i" "Read the project instructions."""#
         );
     }
 
@@ -8961,7 +8961,9 @@ fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result
             .ok_or_else(|| AppError::Process("SystemRoot is unavailable".into()))?;
         let cmd = PathBuf::from(system_root).join("System32").join("cmd.exe");
         let line = windows_terminal_start_line(&cmd, root, executable, args);
-        if line.contains('%') || line.contains('^') {
+        // The batch form repeats the folder inside the quoted command, where cmd would read these.
+        let folder = root.display().to_string();
+        if line.contains('%') || line.contains('^') || folder.contains(['&', '|', '<', '>']) {
             return Err(AppError::Process(
                 "the project path cannot be passed to a terminal safely".into(),
             ));

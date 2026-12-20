@@ -1718,10 +1718,11 @@ async function geminiMod({ name, project, launcher, official }) {
   assert.ok(await session.has("button", /^Open in Gemini CLI/), "the Ready screen has no Open in Gemini CLI button");
   step("the Ready screen offers Open in Gemini CLI and reports it found");
   if (!official) {
+    const earlier = (await standinRuns(logPath)).length;
     const message = await pressStart(/^Open in Gemini CLI|^Gemini CLI opened/, "ready");
     assert.match(message, notVerifiedPattern(label), `unexpected start result for a gemini of another origin: ${message}`);
     await assertManualStart("ready", label, true, project, "Ready screen");
-    assert.deepEqual(await standinRuns(logPath), [], "a gemini of another origin was run by the app");
+    assert.deepEqual((await standinRuns(logPath)).slice(earlier), [], "a gemini of another origin was run by the app");
     step("a gemini that is not the official package was refused with the command to run by hand");
     return;
   }
