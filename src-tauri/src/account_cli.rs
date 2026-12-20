@@ -845,40 +845,23 @@ fn runtime(provider: &str) -> Result<Runtime, AppError> {
         unpack_package_with_identity(&bytes, &pin, directory.path(), provider == GROK)?;
     let tree = RuntimeTree::bind(directory.path(), identities)?;
     if provider == GEMINI {
-        let node = crate::process::find_path_executable(if cfg!(windows) {
-            &["node.exe"]
-        } else {
-            &["node"]
-        })?;
-        let node = crate::codex::resolve_reviewed_executable_path(&node).ok_or_else(|| {
-            AppError::Process("a verified Node.js runtime is required for Gemini sign-in".into())
-        })?;
-        let digest = crate::process::verified_executable_sha256(&node, "OpenJS Foundation")
-            .map_err(|_| {
-                AppError::Process(
-                    "a verified Node.js runtime is required for Gemini sign-in".into(),
-                )
-            })?;
-        let version = ProcessSpec {
-            executable: node.clone(),
-            executable_sha256: Some(digest.clone()),
-            args: vec!["--version".into()],
-            cwd: Some(directory.path().to_path_buf()),
-            platform: Platform::current(),
-            environment_names: vec![],
-            timeout_seconds: 5,
-            max_output_bytes: 128,
+        // The first reviewed Node.js that runs: on Windows also the standard
+        // install folders, so a Node.js missing from the app's PATH is found.
+        let mut failure =
+            AppError::Process("a verified Node.js runtime is required for Gemini sign-in".into());
+        let mut found = None;
+        for candidate in node_candidates() {
+            match verified_node(&candidate, directory.path()) {
+                Ok(node) => {
+                    found = Some(node);
+                    break;
+                }
+                Err(error) => failure = error,
+            }
         }
-        .run_reviewed_tool(std::slice::from_ref(&node), &[], None, None, true)?;
-        if version.timed_out
-            || version.status_code != Some(0)
-            || version.stdout_truncated
-            || !supported_node_version(&version.stdout)
-        {
-            return Err(AppError::Process(
-                "Gemini requires a verified Node.js runtime version 20 or newer".into(),
-            ));
-        }
+        let Some((node, digest)) = found else {
+            return Err(failure);
+        };
         Ok(Runtime {
             executable: node,
             executable_sha256: digest,
@@ -895,6 +878,45 @@ fn runtime(provider: &str) -> Result<Runtime, AppError> {
             _directory: directory,
         })
     }
+}
+
+fn node_candidates() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return crate::mcp::mcp_node_candidates();
+    }
+    crate::process::find_path_executable(&["node"])
+        .into_iter()
+        .collect()
+}
+
+/// One Node.js candidate, reviewed and asked for its version.
+fn verified_node(candidate: &Path, directory: &Path) -> Result<(PathBuf, String), AppError> {
+    let missing =
+        || AppError::Process("a verified Node.js runtime is required for Gemini sign-in".into());
+    let node = crate::codex::resolve_reviewed_executable_path(candidate).ok_or_else(missing)?;
+    let digest = crate::process::verified_executable_sha256(&node, "OpenJS Foundation")
+        .map_err(|_| missing())?;
+    let version = ProcessSpec {
+        executable: node.clone(),
+        executable_sha256: Some(digest.clone()),
+        args: vec!["--version".into()],
+        cwd: Some(directory.to_path_buf()),
+        platform: Platform::current(),
+        environment_names: vec![],
+        timeout_seconds: 5,
+        max_output_bytes: 128,
+    }
+    .run_reviewed_tool(std::slice::from_ref(&node), &[], None, None, true)?;
+    if version.timed_out
+        || version.status_code != Some(0)
+        || version.stdout_truncated
+        || !supported_node_version(&version.stdout)
+    {
+        return Err(AppError::Process(
+            "Gemini requires a verified Node.js runtime version 20 or newer".into(),
+        ));
+    }
+    Ok((node, digest))
 }
 
 fn supported_node_version(version: &str) -> bool {
@@ -2244,13 +2266,11 @@ fn start_console(provider: &str, id: Uuid, logout: bool) -> Result<AiAccountStat
     spawn_console(provider, id, logout, &executable, |_| {})
 }
 
-/// The command that starts the app's own sign-in helper. On Windows the
-/// helper is the GUI-subsystem app executable, so it starts with no console
-/// and allocates a visible one itself. It gets no `CREATE_NO_WINDOW`: that
-/// flag is meant for console programs and asks for no window, the opposite of
-/// what this helper is for. The helper also shows and fronts its window, and
-/// the card shows the sign-in link, so sign-in never depends on that window
-/// being seen.
+/// The command that starts the app's own sign-in helper. The helper is the
+/// app executable itself, a GUI-subsystem program on Windows, so it starts
+/// with no console and never shows a window. It runs the provider's sign-in
+/// program on a pseudo terminal, opens the sign-in page in the default
+/// browser and reports to the card through the attempt's progress file.
 fn console_command(
     executable: &Path,
     provider: &str,
@@ -2268,26 +2288,13 @@ fn console_command(
         id.to_string(),
         if logout { "logout" } else { "login" }.to_owned(),
     ];
-    #[cfg(windows)]
-    let mut command = Command::new(executable);
-    #[cfg(target_os = "linux")]
-    let mut command = {
-        let terminal = PathBuf::from("/usr/bin/gnome-terminal");
-        crate::process::verified_executable_sha256(&terminal, "Linux system").map_err(|_| {
-            AppError::UnsupportedPlatform(
-                "a verified GNOME Terminal is required for account sign-in".into(),
-            )
-        })?;
-        let mut command = Command::new(terminal);
-        command.args(["--wait", "--"]).arg(executable);
-        command
-    };
     #[cfg(not(any(windows, target_os = "linux")))]
     return Err(AppError::UnsupportedPlatform(
-        "account terminal sign-in is not yet verified on this platform".into(),
+        "account sign-in is not yet verified on this platform".into(),
     ));
     #[cfg(any(windows, target_os = "linux"))]
     {
+        let mut command = Command::new(executable);
         command
             .args(_args)
             .env_clear()
@@ -2311,6 +2318,7 @@ fn console_command(
             "APPDATA",
             "LOCALAPPDATA",
             "ProgramData",
+            "ProgramFiles",
             "LANG",
             "LC_ALL",
             "DISPLAY",
@@ -2368,9 +2376,9 @@ fn spawn_console(
         true,
         false,
         Some(if logout {
-            "Enter /logout in the Gemini terminal, close it, then choose Check again.".into()
+            "Signing out of Gemini. Then choose Check again.".into()
         } else {
-            "Complete sign-in in the provider terminal, close it, then choose Check again.".into()
+            "Finish signing in in your browser.".into()
         }),
     );
     pending.auth_mode = if logout {
@@ -2392,215 +2400,6 @@ fn check_persisted_attempt(root: &Path, id: Uuid) -> Result<(), AppError> {
             "provider connection was cancelled".into(),
         ))
     }
-}
-
-#[cfg(windows)]
-struct ConsoleHandles {
-    _input: fs::File,
-    _output: fs::File,
-    previous: [windows_sys::Win32::Foundation::HANDLE; 3],
-}
-
-#[cfg(windows)]
-impl Drop for ConsoleHandles {
-    fn drop(&mut self) {
-        use windows_sys::Win32::System::Console::{
-            SetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-        };
-        for (which, previous) in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
-            .into_iter()
-            .zip(self.previous)
-        {
-            unsafe {
-                SetStdHandle(which, previous);
-            }
-        }
-    }
-}
-
-/// What the helper found when it opened its console, before and after it
-/// asked Windows to show the window.
-#[cfg(windows)]
-#[derive(Clone, Debug, Default)]
-struct ConsoleReport {
-    window: bool,
-    visible_before: bool,
-    foreground_before: bool,
-    /// `ConsoleWindowClass` for a console host window, `PseudoConsoleWindow`
-    /// when the console is handed to a terminal such as Windows Terminal.
-    window_class: String,
-    visible_after: bool,
-}
-
-#[cfg(windows)]
-fn open_interactive_console() -> Result<(ConsoleHandles, ConsoleReport), AppError> {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::Console::{
-        AllocConsole, FreeConsole, GetConsoleMode, GetConsoleWindow, GetStdHandle,
-        SetConsoleTitleW, SetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-    };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, IsWindowVisible, SetForegroundWindow, ShowWindow,
-        SW_SHOWNORMAL,
-    };
-    // STARTF_USESTDHANDLES preserves the launcher's NUL handles across
-    // AllocConsole. Reopen the console devices and replace all three handles.
-    let previous = unsafe {
-        [
-            GetStdHandle(STD_INPUT_HANDLE),
-            GetStdHandle(STD_OUTPUT_HANDLE),
-            GetStdHandle(STD_ERROR_HANDLE),
-        ]
-    };
-    unsafe {
-        if GetConsoleWindow().is_null() {
-            // A launch flag can attach a windowless console. Detach it before
-            // allocating the interactive window requested by the user.
-            FreeConsole();
-            if AllocConsole() == 0 {
-                return Err(AppError::Process(
-                    "the provider console could not be created".into(),
-                ));
-            }
-        }
-    }
-    let mut report = ConsoleReport::default();
-    unsafe {
-        let title: Vec<u16> = "HOI4 Mod Setup account sign-in\0".encode_utf16().collect();
-        SetConsoleTitleW(title.as_ptr());
-        let window = GetConsoleWindow();
-        report.window = !window.is_null();
-        if report.window {
-            report.visible_before = IsWindowVisible(window) != 0;
-            report.foreground_before = GetForegroundWindow() == window;
-            let mut class = [0_u16; 128];
-            let length = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
-            report.window_class =
-                String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
-            // Show the window even when the launch asked for a hidden one,
-            // and bring it in front of the app that the user just clicked.
-            if !probe_simulates_old_helper() {
-                ShowWindow(window, SW_SHOWNORMAL);
-                SetForegroundWindow(window);
-            }
-            report.visible_after = IsWindowVisible(window) != 0;
-        }
-    }
-    let input = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("CONIN$")?;
-    let output = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("CONOUT$")?;
-    let mut input_mode = 0;
-    let mut output_mode = 0;
-    unsafe {
-        if GetConsoleMode(input.as_raw_handle(), &mut input_mode) == 0
-            || GetConsoleMode(output.as_raw_handle(), &mut output_mode) == 0
-            || SetStdHandle(STD_INPUT_HANDLE, input.as_raw_handle()) == 0
-            || SetStdHandle(STD_OUTPUT_HANDLE, output.as_raw_handle()) == 0
-            || SetStdHandle(STD_ERROR_HANDLE, output.as_raw_handle()) == 0
-        {
-            return Err(AppError::Process(
-                "the provider console is not interactive".into(),
-            ));
-        }
-    }
-    Ok((
-        ConsoleHandles {
-            _input: input,
-            _output: output,
-            previous,
-        },
-        report,
-    ))
-}
-
-/// The rows of the helper's console screen as plain text, the newest last.
-/// The provider CLI draws into this console, so its sign-in link is read
-/// here without a pseudo terminal. The active buffer is reopened on every
-/// call because the CLI can switch to an alternate screen.
-#[cfg(windows)]
-fn read_console_rows(max_rows: usize) -> Option<Vec<String>> {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::Console::{
-        GetConsoleScreenBufferInfo, ReadConsoleOutputCharacterW, CONSOLE_SCREEN_BUFFER_INFO, COORD,
-    };
-    let output = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("CONOUT$")
-        .ok()?;
-    let handle = output.as_raw_handle();
-    let mut info: CONSOLE_SCREEN_BUFFER_INFO = unsafe { std::mem::zeroed() };
-    if unsafe { GetConsoleScreenBufferInfo(handle, &mut info) } == 0 {
-        return None;
-    }
-    let width = usize::try_from(info.dwSize.X)
-        .ok()
-        .filter(|width| *width > 0)?;
-    let last = usize::try_from(info.dwCursorPosition.Y.max(info.srWindow.Bottom)).ok()?;
-    let first = (last + 1).saturating_sub(max_rows);
-    let count = (last + 1 - first) * width;
-    let mut buffer = vec![0_u16; count];
-    let mut read = 0_u32;
-    let origin = COORD {
-        X: 0,
-        Y: i16::try_from(first).ok()?,
-    };
-    if unsafe {
-        ReadConsoleOutputCharacterW(
-            handle,
-            buffer.as_mut_ptr(),
-            u32::try_from(count).ok()?,
-            origin,
-            &mut read,
-        )
-    } == 0
-    {
-        return None;
-    }
-    buffer.truncate(read as usize);
-    Some(
-        buffer
-            .chunks(width)
-            .map(|row| String::from_utf16_lossy(row).trim_end().to_owned())
-            .collect(),
-    )
-}
-
-/// Press Enter in the helper's console. Before the sign-in link exists the
-/// CLI shows only first-run questions whose default answers are the ones the
-/// user asked for by choosing Sign in: trust the empty private folder, sign
-/// in with Google, and open the sign-in page.
-#[cfg(windows)]
-fn press_console_enter() -> bool {
-    use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::Console::{
-        WriteConsoleInputW, INPUT_RECORD, INPUT_RECORD_0, KEY_EVENT_RECORD, KEY_EVENT_RECORD_0,
-    };
-    let Ok(input) = fs::OpenOptions::new().read(true).write(true).open("CONIN$") else {
-        return false;
-    };
-    let key = |down: bool| INPUT_RECORD {
-        // KEY_EVENT
-        EventType: 1,
-        Event: INPUT_RECORD_0 {
-            KeyEvent: KEY_EVENT_RECORD {
-                bKeyDown: i32::from(down),
-                wRepeatCount: 1,
-                wVirtualKeyCode: 0x0D,
-                wVirtualScanCode: 0x1C,
-                uChar: KEY_EVENT_RECORD_0 { UnicodeChar: 13 },
-                dwControlKeyState: 0,
-            },
-        },
-    };
-    let records = [key(true), key(false)];
-    let mut written = 0_u32;
-    unsafe { WriteConsoleInputW(input.as_raw_handle(), records.as_ptr(), 2, &mut written) != 0 }
 }
 
 /// A fixed self-executable helper gives the official interactive CLI a real
@@ -2647,26 +2446,6 @@ fn run_console_helper(
     let root = provider_root(provider)?;
     let report = report.insert(ProgressReport::new(&root, id));
     report.update(|_| {});
-    #[cfg(windows)]
-    let _console = {
-        let (console, found) = open_interactive_console()?;
-        crate::paths::record_diagnostic(
-            "provider-account-console",
-            &format!(
-                "console window allocated={} class={} visible_before_show={} foreground_before_show={} visible_after_show={}",
-                found.window, found.window_class, found.visible_before, found.foreground_before, found.visible_after
-            ),
-        );
-        report.update(|progress| {
-            progress.phase = progress.phase.max(LoginPhase::ConsoleOpen);
-            progress.console_window = Some(found.window);
-            progress.console_visible_before = Some(found.visible_before);
-            progress.console_foreground_before = Some(found.foreground_before);
-            progress.console_window_class = Some(found.window_class.clone());
-            progress.console_visible = Some(found.visible_after);
-        });
-        console
-    };
     let deadline = Instant::now() + Duration::from_secs(3);
     let _access = loop {
         check_persisted_attempt(&root, id)?;
@@ -2709,14 +2488,17 @@ fn run_interactive(
     isolation_preflight(&runtime, provider)?;
     check_persisted_attempt(&root, id)?;
     let (home, workspace) = prepare_home_for(provider, !logout)?;
+    if logout {
+        // The private home is the app's own: signing out removes the
+        // credentials the CLI cached there.
+        for name in GEMINI_CREDENTIAL_FILES {
+            let _ = fs::remove_file(home.join(".gemini").join(name));
+        }
+        return Ok(());
+    }
     let mut args = runtime.prefix.clone();
     if provider == GEMINI {
         args.extend(base_arguments(provider, &root));
-        if logout {
-            println!("Enter /logout, then close this terminal.");
-        } else {
-            println!("Sign in with Google in Gemini CLI, then close this terminal.");
-        }
     } else {
         args.extend(["login".into(), "--oauth".into()]);
     }
@@ -2733,12 +2515,7 @@ fn run_interactive(
     spec.validate(std::slice::from_ref(&runtime.executable))?;
     let mut command = Command::new(&runtime.executable);
     configure_command(&mut command, provider, &home, &root, &workspace, true);
-    command
-        .args(args)
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit());
-    crate::process::configure_child_process_group(&mut command);
+    command.args(args);
     if sha256_file(&runtime.executable)? != runtime.executable_sha256 {
         return Err(AppError::Process(
             "account runtime changed before sign-in".into(),
@@ -2747,37 +2524,84 @@ fn run_interactive(
     runtime.tree.verify()?;
     let spawn_state = HomeAccess::acquire(&root, "state.lock")?;
     check_persisted_attempt(&root, id)?;
-    let mut child = command
-        .spawn()
-        .map_err(|_| AppError::Process("the provider sign-in process could not start".into()))?;
+    let mut pty = crate::pty::Pty::spawn(command).map_err(|error| {
+        crate::paths::record_diagnostic(
+            "provider-account-console",
+            &format!("the sign-in program could not start: {error}"),
+        );
+        AppError::Process("the provider sign-in process could not start".into())
+    })?;
     drop(spawn_state);
-    let _containment = match crate::process::ChildProcessContainment::attach(&child) {
-        Ok(containment) => containment,
-        Err(error) => {
-            crate::process::terminate_process_tree(&mut child);
-            let _ = child.wait();
-            return Err(error);
-        }
-    };
     report.update(|progress| progress.phase = progress.phase.max(LoginPhase::CliStarted));
     let started = Instant::now();
-    #[cfg(windows)]
-    let mut last_scan = started;
-    #[cfg(windows)]
     let mut last_enter = started;
-    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut output: Vec<u8> = Vec::new();
     let mut screen = ScreenFindings::default();
+    let mut opened: Option<String> = None;
+    let mut signed_in_at: Option<Instant> = None;
+    let had_credentials = gemini_credentials_exist(provider, &home);
     loop {
-        if let Some(code) = child.try_wait()? {
+        let chunk = pty.drain();
+        dump_state_for_probe(started, output.len(), pty.reader_end());
+        if !chunk.is_empty() {
+            // Windows' pseudo console asks where the cursor is and waits.
+            if chunk.windows(4).any(|window| window == b"\x1b[6n") {
+                let _ = pty.write(b"\x1b[1;1R");
+            }
+            output.extend_from_slice(&chunk);
+            if output.len() > MAX_PTY_OUTPUT {
+                output.drain(..output.len() - MAX_PTY_OUTPUT);
+            }
+            let text = crate::pty::strip_terminal_sequences(&output);
+            dump_output_for_probe(output.len(), &text);
+            let rows: Vec<String> = text.lines().map(str::to_owned).collect();
+            screen = screen_findings_with(provider, &rows, false);
+            report.update(|progress| progress.observe(&screen));
+        }
+        // The app opens the sign-in page itself, as soon as the CLI prints it.
+        if let Some(url) = screen
+            .url
+            .as_ref()
+            .filter(|url| opened.as_deref() != Some(url.as_str()))
+        {
+            opened = Some(url.clone());
+            let result = open_sign_in_page(url);
+            crate::paths::record_diagnostic(
+                "provider-account-console",
+                &match &result {
+                    Ok(()) => "the sign-in page was handed to the system browser opener".to_owned(),
+                    Err(error) => format!("the sign-in page could not be opened: {error}"),
+                },
+            );
+            report.update(|progress| match result {
+                Ok(()) => progress.phase = progress.phase.max(LoginPhase::BrowserOpened),
+                Err(_) => {
+                    progress.message =
+                        Some("The browser could not be opened. Use Open sign-in page.".into())
+                }
+            });
+        }
+        if signed_in_at.is_none()
+            && (screen.signed_in || (!had_credentials && gemini_credentials_exist(provider, &home)))
+        {
+            signed_in_at = Some(Instant::now());
+            report.update(|progress| progress.phase = progress.phase.max(LoginPhase::SignedIn));
+        }
+        // Gemini's screen stays open after sign-in, so the helper ends it a
+        // moment later, once the CLI has saved its credentials.
+        if signed_in_at.is_some_and(|at| at.elapsed() >= Duration::from_millis(1500)) {
+            pty.terminate();
             runtime.tree.verify()?;
-            return if code.success() {
+            return Ok(());
+        }
+        if let Some(code) = pty.try_wait()? {
+            runtime.tree.verify()?;
+            return if code == 0 || signed_in_at.is_some() {
                 Ok(())
             } else {
+                record_output_tail(&screen);
                 Err(AppError::Credential(with_last_output(
-                    format!(
-                        "provider sign-in did not finish (exit code {:?})",
-                        code.code()
-                    ),
+                    format!("provider sign-in did not finish (exit code {code})"),
                     &screen,
                 )))
             };
@@ -2785,78 +2609,118 @@ fn run_interactive(
         if started.elapsed() > Duration::from_secs(600)
             || root.join(format!("login-{id}.cancel")).exists()
         {
-            crate::process::terminate_process_tree(&mut child);
-            let _ = child.wait();
+            pty.terminate();
+            record_output_tail(&screen);
             return Err(AppError::Credential(
                 "provider sign-in was cancelled or timed out".into(),
             ));
         }
-        #[cfg(windows)]
-        if last_scan.elapsed() >= Duration::from_millis(400) {
-            last_scan = Instant::now();
-            if let Some(rows) = read_console_rows(400) {
-                screen = screen_findings(provider, &rows);
-                report.update(|progress| progress.observe(&screen));
-                dump_screen_for_probe(&rows);
-            }
-            // Grok asks nothing before its link, and its next prompt takes a
-            // pasted callback URL, so only Gemini's questions are answered.
-            if provider == GEMINI
-                && !logout
-                && screen.url.is_none()
-                && !screen.signed_in
-                && last_enter.elapsed() >= Duration::from_secs(2)
-                && !probe_simulates_old_helper()
-            {
-                last_enter = Instant::now();
-                press_console_enter();
-            }
+        // Gemini asks whether to trust the folder and which sign-in to use;
+        // Enter picks the first answer of each. Grok asks nothing before its
+        // link, and its next prompt takes a pasted callback URL.
+        if provider == GEMINI
+            && screen.url.is_none()
+            && signed_in_at.is_none()
+            && last_enter.elapsed() >= Duration::from_secs(2)
+        {
+            last_enter = Instant::now();
+            let _ = pty.write(b"\r");
         }
         std::thread::sleep(Duration::from_millis(100));
     }
 }
 
-/// Debug builds only: the Windows sign-in probe sets
-/// `ACCOUNT_HELPER_SIMULATE_A452FAC` to run the helper as candidate a452fac
-/// did, which neither showed its console nor answered the CLI's questions.
-#[cfg(windows)]
-fn probe_simulates_old_helper() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("ACCOUNT_HELPER_SIMULATE_A452FAC").is_some()
-}
-
-/// Debug builds only: the Windows sign-in probe names a file in
-/// `ACCOUNT_HELPER_SCREEN_DUMP` to see the CLI's screen layout. Every long run
-/// of link characters is replaced by its length, so no link value is kept.
-#[cfg(windows)]
-fn dump_screen_for_probe(rows: &[String]) {
+/// Debug builds only: the sign-in probe names a file in
+/// `ACCOUNT_HELPER_OUTPUT_DUMP` to see what the CLI printed. Every long run of
+/// link characters is replaced by its length, so no link value is kept.
+fn dump_output_for_probe(raw_bytes: usize, text: &str) {
     if !cfg!(debug_assertions) {
         return;
     }
-    let Some(path) = std::env::var_os("ACCOUNT_HELPER_SCREEN_DUMP") else {
+    let Some(path) = std::env::var_os("ACCOUNT_HELPER_OUTPUT_DUMP") else {
         return;
     };
-    let mut text = String::new();
-    for row in rows.iter().filter(|row| !row.trim().is_empty()) {
-        let mut line = String::new();
+    let mut dump = format!("raw bytes: {raw_bytes}\n");
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let mut shown = String::new();
         let mut run = String::new();
-        for c in row.chars().chain(std::iter::once(' ')) {
+        for c in line.chars().chain(std::iter::once(' ')) {
             if is_url_char(c) {
                 run.push(c);
                 continue;
             }
             if run.len() > 24 {
                 let head: String = run.chars().take(12).collect();
-                line.push_str(&format!("{head}<+{} chars>", run.len() - 12));
+                shown.push_str(&format!("{head}<+{} chars>", run.len() - 12));
             } else {
-                line.push_str(&run);
+                shown.push_str(&run);
             }
             run.clear();
-            line.push(c);
+            shown.push(c);
         }
-        text.push_str(line.trim_end());
-        text.push('\n');
+        dump.push_str(shown.trim_end());
+        dump.push('\n');
     }
-    let _ = fs::write(path, text);
+    let _ = fs::write(path, dump);
+}
+
+/// Debug builds only: the state of the output stream, to the probe's dump.
+fn dump_state_for_probe(started: Instant, raw_bytes: usize, reader_end: Option<String>) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let Some(path) = std::env::var_os("ACCOUNT_HELPER_OUTPUT_DUMP") else {
+        return;
+    };
+    let path = Path::new(&path).with_extension("state.txt");
+    let _ = fs::write(
+        path,
+        format!(
+            "after {:.1}s: raw bytes {raw_bytes}, output stream: {reader_end:?}\n",
+            started.elapsed().as_secs_f32()
+        ),
+    );
+}
+
+/// The files the Gemini CLI caches a Google sign-in in, in its private home.
+const GEMINI_CREDENTIAL_FILES: [&str; 2] = ["oauth_creds.json", "google_accounts.json"];
+/// How much of the CLI's output the helper keeps to find its link.
+const MAX_PTY_OUTPUT: usize = 256 * 1024;
+
+/// Keep the last lines the sign-in program printed in the diagnostics, with
+/// anything token-shaped removed and every link left out.
+fn record_output_tail(screen: &ScreenFindings) {
+    if screen.last_lines.is_empty() {
+        return;
+    }
+    let tail = crate::security::redact_secrets(&screen.last_lines.join(" | "), &[]);
+    crate::paths::record_diagnostic(
+        "provider-account-console",
+        &format!("the sign-in program's last output: {tail}"),
+    );
+}
+
+fn gemini_credentials_exist(provider: &str, home: &Path) -> bool {
+    provider == GEMINI && home.join(".gemini").join("oauth_creds.json").is_file()
+}
+
+/// Hand the provider's sign-in page to the system's own opener, the same one
+/// the app uses for every other link.
+fn open_sign_in_page(url: &str) -> Result<(), AppError> {
+    let executable = crate::process::system_browser_executable().ok_or_else(|| {
+        AppError::Process("no supported system-browser opener is available".into())
+    })?;
+    let spec = ProcessSpec {
+        executable: executable.clone(),
+        executable_sha256: Some(sha256_file(&executable)?),
+        args: vec![url.to_owned()],
+        cwd: None,
+        platform: Platform::current(),
+        environment_names: Vec::new(),
+        timeout_seconds: 10,
+        max_output_bytes: 1,
+    };
+    spec.spawn_detached(&[executable])
 }
 
 fn with_last_output(message: String, screen: &ScreenFindings) -> String {
@@ -2880,7 +2744,6 @@ const SIGN_IN_WINDOW_CLOSED: &str =
 pub enum LoginPhase {
     #[default]
     Starting,
-    ConsoleOpen,
     CliStarted,
     Link,
     BrowserOpened,
@@ -2900,26 +2763,14 @@ pub struct LoginProgress {
     /// The helper's last message: a failure, or why the browser did not open.
     #[serde(default)]
     pub message: Option<String>,
-    /// Whether this helper can read the CLI's screen (Windows). Without it the
-    /// card cannot expect a link and waits for the terminal instead.
+    /// Whether this helper reads the CLI's output, so a link is expected.
     #[serde(default)]
     pub capture: bool,
-    #[serde(default)]
-    pub console_window: Option<bool>,
-    #[serde(default)]
-    pub console_visible_before: Option<bool>,
-    #[serde(default)]
-    pub console_foreground_before: Option<bool>,
-    #[serde(default)]
-    pub console_window_class: Option<String>,
-    #[serde(default)]
-    pub console_visible: Option<bool>,
     #[serde(default)]
     pub updated: i64,
 }
 
 impl LoginProgress {
-    #[cfg_attr(not(windows), allow(dead_code))]
     fn observe(&mut self, screen: &ScreenFindings) {
         if let Some(url) = &screen.url {
             self.url = Some(url.clone());
@@ -2929,9 +2780,7 @@ impl LoginProgress {
             self.phase = self.phase.max(LoginPhase::BrowserOpened);
         }
         if screen.browser_failed {
-            self.message = Some(
-                "The browser could not be opened. Open the sign-in link below instead.".into(),
-            );
+            self.message = Some("The browser could not be opened. Use Open sign-in page.".into());
         }
         if screen.signed_in {
             self.phase = self.phase.max(LoginPhase::SignedIn);
@@ -2955,7 +2804,7 @@ impl ProgressReport {
         Self {
             path: progress_path(root, id),
             state: LoginProgress {
-                capture: cfg!(windows),
+                capture: true,
                 ..LoginProgress::default()
             },
             written: false,
@@ -2994,10 +2843,18 @@ struct ScreenFindings {
     last_lines: Vec<String>,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(test)]
 fn screen_findings(provider: &str, rows: &[String]) -> ScreenFindings {
+    screen_findings_with(provider, rows, true)
+}
+
+fn screen_findings_with(provider: &str, rows: &[String], join_wrapped: bool) -> ScreenFindings {
     let text = rows.join("\n");
-    let url = extract_sign_in_url(provider, rows);
+    let url = if join_wrapped {
+        extract_sign_in_url(provider, rows)
+    } else {
+        extract_unwrapped_sign_in_url(provider, rows)
+    };
     ScreenFindings {
         // Gemini CLI prints "Waiting for authentication..." as a message only
         // after its browser opener started. Its progress box shows the same
@@ -3025,7 +2882,6 @@ fn screen_findings(provider: &str, rows: &[String]) -> ScreenFindings {
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 fn is_url_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "-._~:/?#[]@!$&'()*+,;=%".contains(c)
 }
@@ -3033,8 +2889,17 @@ fn is_url_char(c: char) -> bool {
 /// The provider's sign-in link on the CLI's screen. The CLI wraps a long link
 /// over several rows, sometimes inside a box, so a link that runs to the end
 /// of its row continues on every following row that holds only link text.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn extract_sign_in_url(provider: &str, rows: &[String]) -> Option<String> {
+    extract_url(provider, rows, true)
+}
+
+/// The link on a pseudo terminal wide enough that nothing wraps: each row
+/// stands alone, so a following row is never taken for the link's rest.
+fn extract_unwrapped_sign_in_url(provider: &str, rows: &[String]) -> Option<String> {
+    extract_url(provider, rows, false)
+}
+
+fn extract_url(provider: &str, rows: &[String], join_wrapped: bool) -> Option<String> {
     let rows: Vec<String> = rows
         .iter()
         .map(|row| row.replace(['│', '║', '┃', '|'], " "))
@@ -3048,7 +2913,7 @@ fn extract_sign_in_url(provider: &str, rows: &[String]) -> Option<String> {
                 .find(|c: char| !is_url_char(c))
                 .unwrap_or(row.len() - start);
             let mut url = row[start..start + length].to_owned();
-            if row[start + length..].trim().is_empty() {
+            if join_wrapped && row[start + length..].trim().is_empty() {
                 for next in &rows[index + 1..] {
                     let next = next.trim();
                     if next.is_empty() || !next.chars().all(is_url_char) {
@@ -3106,7 +2971,7 @@ fn settle_progress(found: Option<LoginProgress>, helper: HelperState) -> LoginPr
         (Some(progress), _) if terminal(&progress) => progress,
         (Some(progress), HelperState::Preparing | HelperState::Running) => progress,
         (None, HelperState::Preparing | HelperState::Running) => LoginProgress {
-            capture: cfg!(windows),
+            capture: true,
             ..LoginProgress::default()
         },
         (Some(mut progress), HelperState::Exited(_) | HelperState::Gone)
@@ -3486,80 +3351,6 @@ mod tests {
         assert!(!supported_node_version("not node"));
         assert!(supported_node_version("v20.0.0\n"));
         assert!(supported_node_version("v24.15.0"));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    #[ignore = "explicit visible fake-console smoke; does not start a provider or login"]
-    fn windows_console_handles_survive_null_stdio_handoff() {
-        let root = tempfile::tempdir().unwrap();
-        let marker = root.path().join("console-result.json");
-        let mut command = Command::new(std::env::current_exe().unwrap());
-        command
-            .args([
-                "--ignored",
-                "--exact",
-                "account_cli::tests::windows_console_helper_fixture",
-                "--nocapture",
-            ])
-            .env("HOI4_ACCOUNT_CONSOLE_SMOKE", &marker)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        crate::process::configure_child_no_console_window(&mut command);
-        let mut child = command.spawn().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(15);
-        let status = loop {
-            if let Some(status) = child.try_wait().unwrap() {
-                break status;
-            }
-            if Instant::now() >= deadline {
-                crate::process::terminate_process_tree(&mut child);
-                let _ = child.wait();
-                panic!("fake console timed out");
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        assert!(
-            status.success(),
-            "fake console failed: {}",
-            fs::read_to_string(&marker)
-                .unwrap_or_else(|_| "helper did not report its stage".into())
-        );
-        assert_eq!(
-            fs::read_to_string(marker).unwrap(),
-            "interactive console handles verified"
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    #[ignore = "child fixture for the explicit fake-console smoke"]
-    fn windows_console_helper_fixture() {
-        let Some(marker) = std::env::var_os("HOI4_ACCOUNT_CONSOLE_SMOKE") else {
-            return;
-        };
-        fs::write(&marker, b"helper entered").unwrap();
-        let (_console, _) = open_interactive_console().unwrap_or_else(|error| {
-            fs::write(&marker, format!("console setup failed: {error}")).unwrap();
-            panic!("console setup failed");
-        });
-        use windows_sys::Win32::System::Console::{
-            GetConsoleMode, GetConsoleWindow, GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
-            STD_OUTPUT_HANDLE,
-        };
-        unsafe {
-            assert!(!GetConsoleWindow().is_null());
-            for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-                let mut mode = 0;
-                assert_ne!(GetConsoleMode(GetStdHandle(which), &mut mode), 0);
-            }
-        }
-        println!(
-            "HOI4 Agentic Setup: interactive console verification. No provider login is running."
-        );
-        fs::write(marker, b"interactive console handles verified").unwrap();
-        std::thread::sleep(Duration::from_secs(2));
     }
 
     fn request(provider: &str) -> AiAnalysisRequest {
@@ -4330,6 +4121,11 @@ mod real_sign_in_probe {
                 .lines()
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
+            // The CLI runs on the app's own pseudo terminal now, so its link
+            // is read from the progress report, as the card reads it.
+            if let Some(url) = read_progress_file(&root, id).and_then(|progress| progress.url) {
+                urls.push(url);
+            }
             let hit = urls.iter().find(|url| match expected_host {
                 Some(host) => reqwest::Url::parse(url)
                     .ok()
@@ -4551,7 +4347,7 @@ mod sign_in_progress_tests {
             ..ScreenFindings::default()
         });
         assert_eq!(progress.phase, LoginPhase::SignedIn);
-        assert!(LoginPhase::Starting < LoginPhase::ConsoleOpen);
+        assert!(LoginPhase::Starting < LoginPhase::CliStarted);
         assert!(LoginPhase::Link < LoginPhase::BrowserOpened);
         assert_eq!(
             serde_json::to_value(LoginPhase::BrowserOpened).unwrap(),
@@ -4642,7 +4438,7 @@ mod sign_in_progress_tests {
         report.update(|_| {});
         let first = read_progress_file(root.path(), id).unwrap();
         assert_eq!(first.phase, LoginPhase::Starting);
-        assert_eq!(first.capture, cfg!(windows));
+        assert!(first.capture);
         report.update(|progress| progress.phase = LoginPhase::CliStarted);
         report.fail("process error: a verified Node.js runtime is required for Gemini sign-in");
         let last = read_progress_file(root.path(), id).unwrap();
@@ -4656,25 +4452,50 @@ mod sign_in_progress_tests {
     }
 
     #[test]
-    fn the_helper_launch_never_hides_its_console() {
+    fn the_helper_launch_shows_no_terminal_and_no_hidden_console_flag() {
         let source = include_str!("account_cli.rs");
         let start = source.find("fn console_command(").unwrap();
         let body = &source[start..source[start..].find("\nfn spawn_console(").unwrap() + start];
-        assert!(!body.contains("configure_child_no_console_window"));
+        assert!(!body.contains("gnome-terminal"));
         assert!(!body.contains("creation_flags"));
         assert!(body.contains("\"ComSpec\""));
-        assert!(body.contains("\"windir\""));
+        assert!(body.contains("\"ProgramFiles\""));
+    }
+
+    #[test]
+    fn the_cli_runs_on_a_pseudo_terminal_and_the_app_opens_the_page() {
+        let source = include_str!("account_cli.rs");
+        let start = source.find("fn run_interactive(").unwrap();
+        let body = &source[start..source[start..].find("\nfn with_last_output(").unwrap() + start];
+        assert!(body.contains("crate::pty::Pty::spawn"));
+        assert!(body.contains("open_sign_in_page("));
+        assert!(!body.contains("Stdio::inherit"));
+    }
+
+    #[test]
+    fn a_wide_terminal_link_is_not_joined_with_the_next_row() {
+        let rows = vec![
+            "Otherwise navigate to:".to_owned(),
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=1&state=s".to_owned(),
+            "Done".to_owned(),
+        ];
+        assert_eq!(
+            extract_unwrapped_sign_in_url(GEMINI, &rows).as_deref(),
+            Some("https://accounts.google.com/o/oauth2/v2/auth?client_id=1&state=s")
+        );
+        assert!(extract_sign_in_url(GEMINI, &rows).is_some_and(|url| url.ends_with("Done")));
     }
 }
 
-/// The real Windows sign-in path up to Google's page, run on a disposable
-/// GitHub-hosted Windows runner by `.github/workflows/account-signin-probe.yml`
-/// and never in the ordinary test run. It downloads and verifies the pinned
-/// package as `wait_login` does, then starts the built app executable as the
-/// sign-in helper exactly as the app starts it, and follows the helper's
-/// progress report: whether its console window exists and is shown, the link
-/// it read from the CLI's screen, and whether the CLI started its browser
-/// opener. Nobody signs in: the attempt is cancelled once the opener ran.
+/// The real Windows sign-in path up to the provider's page, run on a
+/// disposable GitHub-hosted Windows runner by
+/// `.github/workflows/account-signin-probe.yml` and never in the ordinary
+/// test run. It downloads and verifies the pinned package as `wait_login`
+/// does, then starts the installed app executable as the sign-in helper
+/// exactly as the app starts it and follows the helper's progress report until
+/// the helper has handed the sign-in page to the system opener. Nobody signs
+/// in: the attempt is cancelled afterwards. The probe script checks the opener
+/// and the visible windows from outside.
 #[cfg(all(test, windows))]
 mod windows_sign_in_probe {
     use super::*;
@@ -4685,8 +4506,8 @@ mod windows_sign_in_probe {
     }
 
     #[test]
-    #[ignore = "downloads the pinned package and starts the built app's sign-in helper; run by the account sign-in probe workflow"]
-    fn windows_helper_shows_its_console_and_reaches_the_sign_in_page() {
+    #[ignore = "downloads the pinned package and starts the installed app's sign-in helper; run by the account sign-in probe workflow"]
+    fn windows_sign_in_hands_the_provider_page_to_the_system_opener() {
         let scratch = PathBuf::from(
             std::env::var_os("ACCOUNT_SIGNIN_SCRATCH").expect("ACCOUNT_SIGNIN_SCRATCH is set"),
         );
@@ -4696,8 +4517,6 @@ mod windows_sign_in_probe {
         let result_file = PathBuf::from(
             std::env::var_os("ACCOUNT_SIGNIN_RESULT").expect("ACCOUNT_SIGNIN_RESULT is set"),
         );
-        // The launch of candidate a452fac, kept to show what it did.
-        let legacy = std::env::var_os("ACCOUNT_HELPER_LEGACY_NO_WINDOW").is_some();
         let grok = std::env::var("ACCOUNT_SIGNIN_PROVIDER").as_deref() == Ok(GROK);
         let (provider, page) = if grok {
             (GROK, "https://auth.x.ai/")
@@ -4734,86 +4553,52 @@ mod windows_sign_in_probe {
             provider: provider.into(),
             id,
         };
-        let dump = std::env::var_os("ACCOUNT_HELPER_SCREEN_DUMP");
-        let pending = spawn_console(provider, id, false, &helper, |command| {
-            if let Some(dump) = &dump {
-                command.env("ACCOUNT_HELPER_SCREEN_DUMP", dump);
-            }
-            if legacy {
-                use std::os::windows::process::CommandExt;
-                command.creation_flags(0x0800_0000);
-                command.env("ACCOUNT_HELPER_SIMULATE_A452FAC", "1");
-            }
-        })
-        .expect("the helper starts");
+        let pending =
+            spawn_console(provider, id, false, &helper, |_| {}).expect("the helper starts");
         assert_eq!(pending.auth_mode, "provider_login_pending");
         let started = Instant::now();
+        // Ready for the script to start counting seconds and sampling windows.
+        eprintln!("SIGN-IN STARTED");
         let mut last_phase = None;
-        let mut link_seen: Option<Instant> = None;
         let mut cli_started: Option<Instant> = None;
         let progress = loop {
             let progress = login_progress(provider, &id_text).unwrap();
+            if progress.phase >= LoginPhase::CliStarted && cli_started.is_none() {
+                cli_started = Some(Instant::now());
+            }
             if last_phase != Some(progress.phase) {
                 eprintln!(
-                    "[{:>5.1}s] phase={:?} console_window={:?} visible_before_show={:?} foreground_before_show={:?} visible={:?} link={:?} message={:?}",
+                    "[{:>5.1}s] phase={:?} link={:?} message={:?}",
                     started.elapsed().as_secs_f32(),
                     progress.phase,
-                    progress.console_window,
-                    progress.console_visible_before,
-                    progress.console_foreground_before,
-                    progress.console_visible,
                     progress.url.as_deref().map(host_and_path),
                     progress.message,
                 );
                 last_phase = Some(progress.phase);
             }
-            if progress.url.is_some() && link_seen.is_none() {
-                link_seen = Some(Instant::now());
-            }
-            if progress.phase >= LoginPhase::CliStarted && cli_started.is_none() {
-                cli_started = Some(Instant::now());
-            }
-            // Grok prints no browser message, so it gets time to start its
-            // own opener after the link.
             if progress.phase >= LoginPhase::BrowserOpened
-                || link_seen.is_some_and(|seen| {
-                    seen.elapsed() > Duration::from_secs(if grok { 15 } else { 30 })
-                })
-                || (legacy && cli_started.is_some_and(|at| at.elapsed() > Duration::from_secs(60)))
-                || started.elapsed() > Duration::from_secs(240)
+                || progress.phase == LoginPhase::Failed
+                || started.elapsed() > Duration::from_secs(90)
             {
                 break progress;
             }
             std::thread::sleep(Duration::from_millis(250));
         };
-        let link_after = link_seen.map(|seen| (seen - started).as_secs_f32());
-        let cli_to_link = link_seen
-            .zip(cli_started)
-            .map(|(seen, at)| seen.saturating_duration_since(at).as_secs_f32());
-        if let Some(dump) = &dump {
-            eprintln!(
-                "SCREEN (link values replaced by their length):\n{}",
-                fs::read_to_string(dump).unwrap_or_else(|_| "no screen was read".into())
-            );
-        }
+        // The runtime check before the CLI starts is slow on a runner, so the
+        // 60 seconds count from the start of the CLI.
+        let seconds = cli_started.map_or(f32::MAX, |at| at.elapsed().as_secs_f32());
+        // Let the opener process start before the attempt ends.
+        std::thread::sleep(Duration::from_secs(5));
         let summary = json!({
             "provider": provider,
-            "legacy_no_window_launch": legacy,
             "phase": progress.phase,
-            "console_window": progress.console_window,
-            "console_visible_before_show": progress.console_visible_before,
-            "console_foreground_before_show": progress.console_foreground_before,
-            "console_window_class": progress.console_window_class,
-            "console_visible": progress.console_visible,
             "link": progress.url.as_deref().map(host_and_path),
             "link_is_the_provider_page": progress.url.as_deref().is_some_and(|url| url.starts_with(page)),
-            "link_after_seconds": link_after,
-            "cli_start_to_link_seconds": cli_to_link,
+            "seconds_from_cli_start_to_opener": seconds,
             "message": progress.message,
         });
         fs::write(&result_file, serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
         eprintln!("RESULT {summary}");
-        // Cancel as the Cancel button does and wait for the helper to stop.
         cancel_login(provider, &id_text).unwrap();
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
@@ -4835,11 +4620,6 @@ mod windows_sign_in_probe {
             std::thread::sleep(Duration::from_millis(200));
         }
         drop(reservation);
-        if legacy {
-            return;
-        }
-        assert_eq!(progress.console_window, Some(true), "{summary}");
-        assert_eq!(progress.console_visible, Some(true), "{summary}");
         assert!(
             progress
                 .url
@@ -4847,8 +4627,7 @@ mod windows_sign_in_probe {
                 .is_some_and(|url| url.starts_with(page)),
             "{summary}"
         );
-        if !grok {
-            assert_eq!(progress.phase, LoginPhase::BrowserOpened, "{summary}");
-        }
+        assert_eq!(progress.phase, LoginPhase::BrowserOpened, "{summary}");
+        assert!(seconds < 60.0, "{summary}");
     }
 }

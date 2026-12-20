@@ -313,18 +313,13 @@ export interface AiAccountStatus {
 
 /** How far a Gemini or Grok sign-in attempt has come (`account_cli::LoginProgress`). */
 export interface ProviderLoginProgress {
-  phase: "starting" | "console_open" | "cli_started" | "link" | "browser_opened" | "signed_in" | "completed" | "failed";
+  phase: "starting" | "cli_started" | "link" | "browser_opened" | "signed_in" | "completed" | "failed";
   /** The provider's own sign-in page, read from the CLI's screen. */
   url?: string | null;
   /** The helper's last message: a failure, or why the browser did not open. */
   message?: string | null;
   /** Whether the helper reads the CLI's screen, so a link is expected. */
   capture: boolean;
-  console_window?: boolean | null;
-  console_visible_before?: boolean | null;
-  console_foreground_before?: boolean | null;
-  console_window_class?: string | null;
-  console_visible?: boolean | null;
   updated: number;
 }
 
