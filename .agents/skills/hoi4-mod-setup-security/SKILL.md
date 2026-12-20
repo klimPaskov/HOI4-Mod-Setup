@@ -430,6 +430,16 @@ Update this skill when credential storage, redaction, path containment, archive 
   `state`, and never echoes the code; the web callback page clears the code
   from the address bar. The resulting key follows the normal OS-vault or
   tab-memory rules.
+- HOI4 account sign-in with Discord, Google or GitHub
+  (`src-tauri/src/social_signin.rs`, `src/accounts/social.ts`): the loopback
+  listener binds only `127.0.0.1`, answers one path, checks `Host` and the
+  `state` it put in the redirect, ends on the first matching redirect and
+  closes the port; the provider URL the server returns is opened only for the
+  provider's own HTTPS host. `Outcome` and `Callback` print no code through
+  `Debug`. The web edition keeps the verifier in `sessionStorage` only across
+  its own redirect and removes it on return. Keep the unit tests for wrong
+  path, wrong state, wrong host, repeated parameters, error reasons, replay
+  and timeout.
 
 Claude Code owns Claude account sign-in, credential storage, and refresh for
 the default `claude_account` route. The app runs `claude auth login` with

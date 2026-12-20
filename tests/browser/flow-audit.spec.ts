@@ -139,6 +139,26 @@ test("Image generation: its own step, the picture services shown open with no me
   await expect(page.getByRole("radiogroup", { name: "Picture service" })).toHaveCount(0);
 });
 
+test("Shared disclosure arrow: a CSS chevron on every fold-out that turns when open", async ({ page }) => {
+  await openScene(page, "identity");
+  const summary = page.locator("details.identity-edit > summary");
+  // The one shared disclosure arrow (src/styles.css): a small CSS chevron on ::before that turns when open.
+  const arrow = () => summary.evaluate((element) => {
+    const style = getComputedStyle(element, "::before");
+    return { content: style.content, width: style.width, borderRight: style.borderRightWidth, borderBottom: style.borderBottomWidth, transform: style.transform };
+  });
+  const closed = await arrow();
+  expect(closed.content).toBe('""');
+  expect(closed.width).toBe("7px");
+  expect(closed.borderRight).toBe("2px");
+  expect(closed.borderBottom).toBe("2px");
+  expect(closed.transform).toMatch(/^matrix\(/);
+  await summary.click();
+  const opened = await arrow();
+  expect(opened.transform).toMatch(/^matrix\(/);
+  expect(opened.transform).not.toBe(closed.transform);
+});
+
 test("Optional workflows: portrait providers are described in plain words", async ({ page }) => {
   await openScene(page, "workflows");
   await expect(page.getByText("Runs on this computer with your own ComfyUI and models")).toBeVisible();

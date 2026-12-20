@@ -160,6 +160,17 @@ export class AccountsClient {
   signIn(email: string, password: string): Promise<ApiResult<SignInResult>> {
     return this.call("POST", "/auth/signin", { email, password, session_token: true }, toSignIn, false);
   }
+  /** Starts a Discord, Google or GitHub sign-in that comes back to `redirectUri`. Answers the provider's page. */
+  startSocial(provider: string, redirectUri: string, codeChallenge: string): Promise<ApiResult<string>> {
+    return this.call("POST", `/auth/${encodeURIComponent(provider)}/start`, { redirect_uri: redirectUri, code_challenge: codeChallenge, code_challenge_method: "S256" }, (json) => {
+      const url = (json as { url?: unknown } | null)?.url;
+      return typeof url === "string" ? url : "";
+    }, false);
+  }
+  /** Redeems the hand-over code of a provider sign-in with its verifier. The answer is the one sign-in gives. */
+  redeemHandoff(handoff: string, codeVerifier: string): Promise<ApiResult<SignInResult>> {
+    return this.call("POST", "/auth/handoff", { handoff, code_verifier: codeVerifier, session_token: true }, toSignIn, false);
+  }
   signOut(): Promise<ApiResult<null>> {
     return this.call("POST", "/auth/signout", undefined, () => null);
   }

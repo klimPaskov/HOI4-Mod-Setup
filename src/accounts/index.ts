@@ -8,6 +8,7 @@ export * from "./client";
 export * from "./config";
 export * from "./preferences";
 export * from "./session";
+export * from "./social";
 export * from "./sync";
 
 /** Builds the controller and the sync engine the screens share. Call once, then `await controller.start()` and `await sync.init()`. */

@@ -110,8 +110,8 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, onOp
     if (!open) return;
     // Opening the dialog syncs, so the devices list and the sync line are current.
     if (auth.status === "signed-in") void sync.sync();
-    // The first field takes the focus, or the dialog itself when the screen has none.
-    const first = dialog.current?.querySelector<HTMLElement>(".account-area input:not([type=checkbox]), .account-area button");
+    // The first field takes the focus (on Sign in the email address, below the Discord, Google and GitHub buttons), else the first button, else the dialog itself.
+    const first = dialog.current?.querySelector<HTMLElement>(".account-area input:not([type=checkbox])") ?? dialog.current?.querySelector<HTMLElement>(".account-area button");
     (first ?? dialog.current)?.focus();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
     window.addEventListener("keydown", onKey);

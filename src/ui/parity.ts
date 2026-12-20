@@ -56,6 +56,7 @@ export const WEB_COMMANDS: Record<string, string[]> = {
   "the source and component steps": ["preview_source_manifest", "preview_descriptors"],
   "the change review, ZIP download and checks": ["build_installation_plan", "build_maintenance_plan", "preview_installation_conflict", "resolve_installation_conflict", "approve_installation", "evaluate_readiness", "pick_launcher_folder"],
   "links and Copy details": ["open_external_url", "read_diagnostics"],
+  "the account's Continue with Discord, Google and GitHub, which sends the tab to the provider and back to the page": ["account_social_begin", "account_social_open", "account_social_wait", "account_social_cancel"],
 };
 
 /** Desktop commands a browser cannot do, by the reason. */
