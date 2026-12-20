@@ -29,7 +29,11 @@ describe("coding clients found on this computer", () => {
   });
 
   it("keeps the default when nothing known is found", () => {
-    expect(codingEnvironmentDetectionPatch({ mode: "new" }, ["unknown_client"], CODING_ENVIRONMENTS)).toEqual({ clientsOnComputer: [] });
+    expect(codingEnvironmentDetectionPatch({ mode: "new" }, ["unknown_client"], CODING_ENVIRONMENTS)).toEqual({ clientsOnComputer: ["unknown_client"] });
+  });
+
+  it("keeps a found client whose card loads later, so Gemini CLI shows as found once the kit list arrives", () => {
+    expect(codingEnvironmentDetectionPatch({ mode: "new" }, ["gemini_cli"], CODING_ENVIRONMENTS.filter((option) => option.id !== "gemini_cli")).clientsOnComputer).toEqual(["gemini_cli"]);
   });
 
   it("marks found clients and pre-selects them on the step", async () => {

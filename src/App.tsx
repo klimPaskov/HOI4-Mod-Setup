@@ -3753,10 +3753,13 @@ export function codingEnvironmentDetectionPatch(
   found: string[],
   options: CodingEnvironmentOption[],
 ): Partial<WizardState> {
+  // Every client found is kept, also one whose card is not listed yet: the kit's client list can load after
+  // detection answers, and a filtered list would show Gemini CLI as not found for the whole visit.
+  const onComputer = found as CodingEnvironmentId[];
   const ids = found.filter((id) => options.some((option) => option.id === id));
-  if (state.mode !== "new" || state.codingEnvironmentsChosen || ids.length === 0) return { clientsOnComputer: ids };
+  if (state.mode !== "new" || state.codingEnvironmentsChosen || ids.length === 0) return { clientsOnComputer: onComputer };
   const next = normalizeCodingEnvironmentSelection(ids[0], ids.slice(1), options);
-  return { clientsOnComputer: ids, primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined };
+  return { clientsOnComputer: onComputer, primaryCodingEnvironment: next.primary, additionalCodingEnvironments: next.additional, plan: undefined };
 }
 
 /** Official install pages of the clients the one-click start supports. */
