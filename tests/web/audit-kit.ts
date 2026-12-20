@@ -365,7 +365,8 @@ export class Audit {
         }
         found.push({
           n: win.__audit!, kind, label, disabled, reason,
-          flow: Boolean(element.closest(".footer-actions, .web-error-row")) || (kind === "button" && flowNames.includes(label)),
+          // The step rail moves through the flow like Back and Continue, so the scenario drives it, not the sweep.
+          flow: Boolean(element.closest(".footer-actions, .web-error-row, .phase-rail .phase-list")) || (kind === "button" && flowNames.includes(label)),
           href: element.getAttribute("href"), target: element.getAttribute("target"), rel: element.getAttribute("rel"),
           accept: element.getAttribute("accept"), dir: element.hasAttribute("webkitdirectory"), multiple: input.multiple === true,
           readOnly: (element as HTMLInputElement | HTMLTextAreaElement).readOnly === true,

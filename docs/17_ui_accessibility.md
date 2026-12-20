@@ -86,6 +86,19 @@ Use seven grouped setup phases instead of listing every screen:
 
 A phase can contain several screens. The rail shows completed, current, and future phases. It does not show maintenance screens during the setup wizard.
 
+Back never strands the user. Earlier setup phases, and later phases already
+visited whose inputs have not changed since, are buttons in the rail (keyboard
+operable; the current phase keeps `aria-current="step"`). A reachable later
+phase is marked visited. When the user went back more than one step, the footer
+also offers `Return to <phase>`, which opens the furthest screen still valid
+with everything entered there kept. Changing an input a later screen was built
+from (the mode, the description of a new mod, the folder or scan of an import,
+the analysis or the source version) closes the screens after it: they show a
+plain number again and are reached anew through Next. A finished scan of the
+same folder is reused when the user comes back to it; choosing the folder again
+scans afresh. The web edition follows the same rule, and its Continue goes on
+without asking the assistant or downloading again while nothing changed.
+
 Update, conflict resolution, and interrupted recovery use a separate four-item maintenance rail:
 
 1. Overview

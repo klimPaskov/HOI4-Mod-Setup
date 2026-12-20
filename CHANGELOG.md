@@ -4,6 +4,7 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## 1.0.0 - 2026-12-20
 
+- Going back no longer means starting over. The step list beside the setup opens any earlier step and every later step you already reached, and Return to takes you straight back to the furthest one, with everything you entered kept. Change something a later step depends on, such as the description, the mod folder or the source version, and the steps after it are reached again one by one. Coming back to the scan of the same folder reuses it instead of scanning again. The web edition works the same way and does not ask the assistant or download the files again while nothing changed.
 - Help in the title bar opens a Help page inside the app: ask in the Discord server or chat with ChaosX Bot, watch the video tutorials, read the docs, copy diagnostics, and report a problem.
 - ChaosX Bot chat sits at the bottom right of the app and the web edition, with the same conversation as in Discord. It knows which step you are on and the last error code.
 - A failed or stuck step and the finished screen offer "Get help in Discord". Linking Discord in your account lets ChaosX Bot see where your setup stopped, but only when you turn on "Let ChaosX Bot see my setup state to help me".

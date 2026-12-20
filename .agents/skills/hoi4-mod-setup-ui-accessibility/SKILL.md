@@ -114,6 +114,14 @@ Conflict review is the exception. It may show a three-way comparison and more co
   screen Next would skip. Cover each skip with a unit test and a browser
   Back-and-Next check in `tests/browser/wizard.spec.ts`; a documentation
   scenario may still render a skipped screen directly.
+- Back never strands the user. A screen records what it was built from
+  (`forwardSignature` and `visitedScreens` in `src/App.tsx`; `needs` and
+  `webForwardReach` in `src/web/WebApp.tsx` and `src/web/rail.ts`). The rail
+  opens earlier steps and later visited steps whose inputs still match, and
+  `Return to <step>` appears when the furthest one is beyond Next. A changed
+  upstream input closes the steps after it; never clear entered data on Back.
+  Cover forward navigation and invalidation in `src/forward-navigation.test.tsx`
+  and `src/web/forward-navigation.test.tsx`.
 - The web edition has no manual path. Its Project step holds the required
   Setup assistant panel (provider, memory-only API key, model, effort).
   Continue explains what is missing through its `title` and a polite live

@@ -70,6 +70,19 @@ html { scrollbar-color: #34445c transparent; }
 .phase-number { width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid #30415b; border-radius: 8px; color: inherit; font-size: var(--text-caption); }
 .phase-item.active .phase-number { border-color: transparent; background: linear-gradient(135deg, var(--blue), var(--violet)); color: white; }
 .phase-item.completed .phase-number { border-color: #1c7a62; color: var(--green); }
+/* Every other step is a button filling its row. Earlier steps and later ones already visited open; the rest are off and say why in a tooltip. */
+.phase-item.navigable, .phase-item.unavailable { padding: 0; }
+.phase-link { flex: 1 1 auto; min-width: 0; min-height: inherit; display: flex; align-items: center; gap: inherit; padding: 6px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.phase-item.navigable .phase-link:hover { color: var(--text-strong); border-color: #2c3a66; background: rgba(92, 105, 244, .12); }
+.phase-item.navigable .phase-link:focus-visible { color: var(--text-strong); outline: 2px solid #9bb4ff; outline-offset: 1px; }
+.phase-item.unavailable .phase-link { cursor: not-allowed; opacity: .62; }
+.phase-item.visited { color: var(--muted-strong); }
+/* A short command in a sentence with its own small Copy. */
+.copy-command { display: inline-flex; align-items: baseline; gap: 6px; margin-left: 6px; }
+.copy-command-button { font-size: var(--text-caption); }
+/* The held close during an install says why, above the screen. */
+.close-warning { padding: 10px clamp(28px, 5vw, 80px); border-bottom: 1px solid #6b4a1c; background: rgba(214, 150, 47, .14); color: var(--text-strong); font-size: var(--text-body); }
+.phase-item.visited .phase-number { border-color: #394982; }
 .rail-repo { margin-top: auto; padding: 18px 10px 2px; border-top: 1px solid #1e2b3d; color: var(--muted-strong); font-size: var(--text-caption); text-decoration: none; }
 .rail-repo:hover { color: var(--link-hover); text-decoration: underline; text-underline-offset: 3px; }
 .rail-repo span { color: var(--link); }
