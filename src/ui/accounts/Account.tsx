@@ -34,6 +34,8 @@ export interface AccountProps {
   assistantOptions?: AssistantOption[];
   /** The other Setup defaults this edition's install flow reads. A key the flow does not read is never passed. */
   setupDefaults?: SetupDefaultField[];
+  /** Continues a synced project on this computer: the host asks for this computer's mod folder and restores the choices. */
+  onContinueProject?: (project: ProjectDraft) => void | Promise<void>;
   /** The desktop app's way to its Manage area. */
   onOpenManage?: () => void;
   /** Desktop only: this computer's own settings (usage sharing), a real switch the host renders. */
@@ -53,17 +55,17 @@ export function downloadJson(fileName: string, json: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web", assistantOptions, setupDefaults, onOpenManage, thisComputer, thisMod }: AccountProps) {
+export function Account({ saveExport = downloadJson, status, onSignedOut, edition = "web", assistantOptions, setupDefaults, onOpenManage, onContinueProject, thisComputer, thisMod }: AccountProps) {
   const auth = useAuthState();
   if (auth.status !== "signed-in") return null;
   const fields: SetupDefaultField[] = [{ key: ASSISTANT_PREFERENCE, options: assistantOptions ?? [] }, ...(setupDefaults ?? []).filter((field) => field.key !== ASSISTANT_PREFERENCE)];
-  return <AccountBody account={auth.account} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} fields={fields} onOpenManage={onOpenManage} thisComputer={thisComputer} thisMod={thisMod} />;
+  return <AccountBody account={auth.account} saveExport={saveExport} status={status} onSignedOut={onSignedOut} edition={edition} fields={fields} onOpenManage={onOpenManage} onContinueProject={onContinueProject} thisComputer={thisComputer} thisMod={thisMod} />;
 }
 
 /** The last change on the page, which Undo puts back. */
 export interface LastChange { label: string; undo: () => Promise<void> }
 
-function AccountBody({ account, saveExport, status, onSignedOut, edition, fields, onOpenManage, thisComputer, thisMod }: { account: AccountRecord; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition; fields: SetupDefaultField[]; onOpenManage?: () => void; thisComputer?: ReactNode; thisMod?: ReactNode }) {
+function AccountBody({ account, saveExport, status, onSignedOut, edition, fields, onOpenManage, onContinueProject, thisComputer, thisMod }: { onContinueProject?: (project: ProjectDraft) => void | Promise<void>; account: AccountRecord; saveExport: (name: string, json: string) => unknown; status?: ReactNode; onSignedOut?: () => void; edition: Edition; fields: SetupDefaultField[]; onOpenManage?: () => void; thisComputer?: ReactNode; thisMod?: ReactNode }) {
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [unreachable, setUnreachable] = useState(false);
@@ -146,7 +148,7 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, fields
           </div>}
         </section>}
         <Security account={account} edition={edition} offline={offline} refresh={`${syncedAt}-${reload}`} onUnreachable={setUnreachable} onSignedOut={onSignedOut} />
-        <YourData account={account} offline={offline} refresh={`${syncedAt}-${reload}`} saveExport={saveExport} onDeleted={async () => { await controller.forget(); await sync.reset(); onSignedOut?.(); }} />
+        <YourData account={account} offline={offline} onContinueProject={onContinueProject} refresh={`${syncedAt}-${reload}`} saveExport={saveExport} onDeleted={async () => { await controller.forget(); await sync.reset(); onSignedOut?.(); }} />
       </div>
     </div>
   </div>;
@@ -360,7 +362,7 @@ function ChangePassword({ onChanged, offline }: { onChanged: () => Promise<void>
 
 type ProjectsState = { kind: "loading" } | { kind: "server"; projects: SyncProject[] } | { kind: "local"; projects: ProjectDraft[] } | { kind: "error" };
 
-function YourData({ account, offline, refresh, saveExport, onDeleted }: { account: AccountRecord; offline: boolean; refresh: string; saveExport: (name: string, json: string) => unknown; onDeleted: () => Promise<void> }) {
+function YourData({ account, offline, refresh, saveExport, onDeleted, onContinueProject }: { account: AccountRecord; offline: boolean; onContinueProject?: (project: ProjectDraft) => void | Promise<void>; refresh: string; saveExport: (name: string, json: string) => unknown; onDeleted: () => Promise<void> }) {
   const { controller, sync } = useAccountServices();
   const copy = ACCOUNT_COPY.account;
   const [projects, setProjects] = useState<ProjectsState>({ kind: "loading" });
@@ -405,8 +407,10 @@ function YourData({ account, offline, refresh, saveExport, onDeleted }: { accoun
           <strong>{project.name || copy.unnamedProject}</strong>
           <span className="muted account-row-line">{copy.projectLine(project.mod_folder, ago((project as Partial<SyncProject>).updated_at))}</span>
         </span>
+        {onContinueProject && <button type="button" className="button secondary" aria-label={copy.continueHereLabel(project.name || copy.unnamedProject)} onClick={() => void onContinueProject(project)}>{copy.continueHere}</button>}
       </li>)}
     </ul>}
+    {onContinueProject && list.length > 0 && <p className="muted">{copy.continueNote}</p>}
     {(projects.kind === "server" || projects.kind === "local") && list.length === 0 && <p className="muted">{copy.projectsNone}</p>}
 
     <h3 className="account-subtitle">{copy.exportTitle}</h3>

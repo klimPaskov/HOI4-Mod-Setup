@@ -137,6 +137,8 @@ export const captureScenes: CaptureScene[] = [
   { id: "recovery-rollback-complete", scenario: "welcome", patch: { transactionError: "The partial setup was undone and your mod is as it was. You can start again." } },
   // Failures
   { id: "error-source-download-failed", scenario: "dry-run", patch: { plan: null as never, transactionError: SOURCE_FAILED } },
+  // A failed step offers Get help in Discord with the one line about linking Discord.
+  { id: "error-get-help-in-discord", scenario: "dry-run", patch: { plan: null as never, transactionError: SOURCE_FAILED }, element: [".screen-banner"] },
   { id: "error-git-missing", scenario: "dry-run", patch: { setupRequirements: requirements("git") as never } },
   { id: "error-node-unsupported", scenario: "dry-run", patch: { setupRequirements: requirements("node") as never } },
   { id: "error-python-unsupported", scenario: "dry-run", patch: { setupRequirements: requirements("python") as never } },

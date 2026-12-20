@@ -14,6 +14,10 @@ export interface Account {
   /** False for an account that signs in with GitHub only. Absent from an older server: treat as true. */
   has_password?: boolean;
   created_at?: string;
+  /** The linked Discord user, or null (or absent from an older server) when none is linked. */
+  discord?: { user_id: string; username: string; linked_at?: string } | null;
+  /** Whether ChaosX Bot may read this account's setup state. Off by default and off again after unlink. */
+  support_sharing?: boolean;
 }
 
 /** The answer to a request for a new verification email. */
@@ -36,10 +40,12 @@ export interface SyncProject {
   version: number;
   created_at?: string;
   updated_at?: string;
+  /** The scrubbed setup state the app wrote for help in Discord, or null until written. */
+  support_state?: Record<string, unknown> | null;
 }
 
 /** What the app owns about a project. The server adds version and times. */
-export type ProjectDraft = Omit<SyncProject, "version" | "created_at" | "updated_at">;
+export type ProjectDraft = Omit<SyncProject, "version" | "created_at" | "updated_at" | "support_state">;
 
 export interface PreferencesRecord {
   preferences: Record<string, unknown>;
@@ -215,6 +221,21 @@ export class AccountsClient {
   deleteAccount(proof: { password: string } | { confirmEmail: string }): Promise<ApiResult<null>> {
     const body = "password" in proof ? { password: proof.password } : { confirm_email: proof.confirmEmail };
     return this.call("DELETE", "/account", body, () => null);
+  }
+  /** Starts the Discord link: the answer is the Discord page to open (scope `identify` only). 404 while accounts 0.4.0 is not live. */
+  startDiscordLink(): Promise<ApiResult<string>> {
+    return this.call("POST", "/account/discord/start", undefined, (json) => String((json as { url: string }).url));
+  }
+  unlinkDiscord(): Promise<ApiResult<null>> {
+    return this.call("DELETE", "/account/discord", undefined, () => null);
+  }
+  /** Turns the ChaosX Bot sharing switch on or off. Turning it on without a linked Discord user answers 409 `discord_not_linked`. */
+  setSupportSharing(enabled: boolean): Promise<ApiResult<Account>> {
+    return this.call("PUT", "/account/support-sharing", { enabled }, (json) => (json as { account: Account }).account);
+  }
+  /** Writes a project's support state. Last write wins and the project's own version does not change. */
+  putSupportState(projectId: string, supportState: Record<string, unknown>): Promise<ApiResult<{ support_state: unknown; updated_at: string }>> {
+    return this.call("PUT", `/sync/projects/${encodeURIComponent(projectId)}/support-state`, { support_state: supportState });
   }
   listProjects(): Promise<ApiResult<SyncProject[]>> {
     return this.call("GET", "/sync/projects", undefined, (json) => (json as { projects: SyncProject[] }).projects);

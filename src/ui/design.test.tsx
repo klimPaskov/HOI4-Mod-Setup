@@ -101,8 +101,8 @@ describe("completion screen", () => {
     expect(screen.getByText("C:\\mods\\atlantis")).toBeInTheDocument();
     const community = screen.getByRole("list", { name: "Community" });
     const links = within(community).getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([COMMUNITY_LINKS.discord, COMMUNITY_LINKS.youtube, COMMUNITY_LINKS.kofi, COMMUNITY_LINKS.github]);
-    for (const name of ["Discord", "YouTube", "Ko-fi", "GitHub"]) expect(within(community).getByRole("link", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([COMMUNITY_LINKS.discord, COMMUNITY_LINKS.youtube, COMMUNITY_LINKS.kofi, COMMUNITY_LINKS.github, COMMUNITY_LINKS.discord]);
+    for (const name of ["Discord", "YouTube", "Ko-fi", "GitHub", "ChaosX Bot"]) expect(within(community).getByRole("link", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
   });
 
   it("gives every link and button on the completion screen an accessible name", () => {

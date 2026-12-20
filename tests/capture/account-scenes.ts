@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 // is put in the browser's own storage first, exactly where the app keeps it.
 // No server and no network.
 
-export type AccountKind = "signed-out" | "signed-in" | "unverified" | "conflict" | "offline";
+export type AccountKind = "signed-out" | "signed-in" | "discord-linked" | "unverified" | "conflict" | "offline";
 
 export interface AccountScene {
   id: string;
@@ -68,6 +68,10 @@ export const accountScenes: AccountScene[] = [
   { id: "account-multiselect-open", kind: "signed-in", scrollTo: "Setup defaults", open: /Other coding clients/, expect: "Other coding clients" },
   { id: "account-picture-menu", kind: "signed-in", links: ["Add a profile picture"], expect: "Upload a picture" },
   { id: "account-picture-crop", kind: "signed-in", picture: true, expect: "Use this picture" },
+  // The ecosystem links (accounts 0.4.0): the Discord row unlinked and linked with the one ChaosX Bot switch, and Continue on this computer.
+  { id: "account-discord-unlinked", kind: "signed-in", scrollTo: "Profile", expect: "Link your Discord account so ChaosX Bot knows who you are." },
+  { id: "account-discord-linked-switch", kind: "discord-linked", scrollTo: "Profile", expect: "Linked as modder_1" },
+  { id: "account-continue-on-this-computer", kind: "signed-in", scrollTo: "Your data", expect: "Continue on this computer" },
   { id: "account-section-computer", kind: "signed-in", desktopOnly: true, scrollTo: "This computer", expect: "This computer" },
 ];
 
@@ -87,7 +91,7 @@ function snapshot(kind: AccountKind) {
     base.conflicts[local.id] = { local, remote };
   } else if (kind === "offline") {
     base.projects[local.id] = { draft: local, baseVersion: 3, dirty: true, deleted: false };
-  } else if (kind === "signed-in" || kind === "unverified") {
+  } else if (kind === "signed-in" || kind === "discord-linked" || kind === "unverified") {
     base.projects[remote.id] = { draft: { ...local, name: remote.name }, baseVersion: 3, dirty: false, deleted: false };
   }
   return base;
@@ -110,7 +114,9 @@ export async function stubAccountServer(page: Page, kind: AccountKind): Promise<
     if (path === "/auth/password-reset/request") return route.fulfill({ status: 204, headers: CORS });
     if (path === "/auth/signout" || path === "/auth/signout-all") return route.fulfill({ status: 204, headers: CORS });
     if (path === "/auth/resend-verification") return reply({ sent: true, already_verified: false }, 202);
-    if (path === "/auth/me") return kind === "signed-out" ? reply({ error: { code: "unauthenticated", message: "Sign in first." } }, 401) : reply({ account: kind === "unverified" ? { ...account, email_verified: false } : account });
+    if (path === "/auth/me") return kind === "signed-out" ? reply({ error: { code: "unauthenticated", message: "Sign in first." } }, 401) : reply({ account: kind === "unverified" ? { ...account, email_verified: false } : kind === "discord-linked" ? { ...account, discord: { user_id: "1", username: "modder_1", linked_at: "2026-12-20T09:00:00Z" }, support_sharing: true } : account });
+    if (path === "/account/discord/start") return reply({ url: "https://discord.com/oauth2/authorize?client_id=capture&scope=identify" });
+    if (path === "/account/support-sharing") return reply({ account: { ...account, discord: { user_id: "1", username: "modder_1" }, support_sharing: true } });
     if (path === "/account/sessions") return reply({ sessions: [
       { id: "s1", created_at: "2026-12-01T08:00:00Z", last_seen_at: "2026-12-19T09:30:00Z", user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", current: true },
       { id: "s2", created_at: "2026-11-20T18:00:00Z", last_seen_at: "2026-12-17T21:05:00Z", user_agent: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0", current: false },

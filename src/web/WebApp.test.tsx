@@ -1152,7 +1152,7 @@ describe("web edition, audit fixes", () => {
     await waitFor(() => expect(written).toHaveLength(3));
     expect(screen.getByText(/The desktop app can open Claude Code/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Get the desktop app/ })).toHaveAttribute("href", expect.stringContaining("/releases/latest"));
-    expect(within(screen.getByRole("list", { name: "Community" })).getByRole("link", { name: /Discord/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Community" })).getByRole("link", { name: /^Discord/ })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Videos" })).toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
     // The checks are there, folded under Readiness details.

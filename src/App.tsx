@@ -18,7 +18,11 @@ import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL,
 import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
-import { AccountEntry, useAccountSync } from "./ui/accounts";
+import { AccountEntry, GetHelp, useAccountSync, useSupportState } from "./ui/accounts";
+import { accountConfig, appendHistory, chooseContinueFolder, continueProjectState, historyEventFor } from "./accounts/continueProject";
+import { recordError } from "./accounts/supportState";
+import type { SupportError } from "./accounts/supportState";
+import { stepFailed, supportStateFromWizard } from "./accounts/supportFromWizard";
 import { assistantPreferences, assistantToApply } from "./accounts/preferences";
 import { COMPONENT_CHOICES, CODING_CLIENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PERMISSION_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, flowDefaultsPatch, optionalComponentUniverse, portraitComponentIdsFor, tickedWithAccountList, workflowUniverse } from "./accounts/flowDefaults";
 import { readChoice } from "./accounts/setupDefaults";
@@ -671,7 +675,7 @@ export function accountDraft(state: WizardState): ProjectDraft | null {
     // The folder name only: the full path differs from one computer to the next.
     mod_folder: displayPath(state.identity.projectRoot).split(/[\\/]/).filter(Boolean).pop() ?? id,
     git_remote: state.gitRemoteUrl?.trim() || null,
-    config: { primaryCodingEnvironment: state.primaryCodingEnvironment, additionalCodingEnvironments: state.additionalCodingEnvironments, selectedComponents: state.selectedComponents },
+    config: accountConfig(state),
     preferences: {},
   };
 }
@@ -772,6 +776,43 @@ export default function App() {
     void getVersion().then((version) => { if (active && version) setAppVersion(version); }).catch(() => undefined);
     return () => { active = false; };
   }, []);
+  // Accounts: what the account remembers of this project's runs. A finished setup, update or repair adds one entry.
+  const historyRecorded = useRef(false);
+  useEffect(() => {
+    if (state.screen !== "ready") { historyRecorded.current = false; return; }
+    if (historyRecorded.current) return;
+    historyRecorded.current = true;
+    const event = historyEventFor(state);
+    if (event) setState((current) => ({ ...current, accountHistory: appendHistory(current.accountHistory, { event, at: new Date().toISOString(), app_version: appVersion }) }));
+  }, [state.screen]);
+  // Accounts: the support state of the open project, scrubbed, for ChaosX Bot when the person allowed it.
+  const supportErrors = useRef<SupportError[]>([]);
+  const [diagnosticsText, setDiagnosticsText] = useState<string | null>(null);
+  const failedStep = stepFailed(state);
+  useEffect(() => {
+    if (state.transactionError) supportErrors.current = recordError(supportErrors.current, state.screen, state.transactionError);
+  }, [state.transactionError, state.screen]);
+  useEffect(() => {
+    if (!failedStep || !isTauriRuntime()) { setDiagnosticsText(null); return; }
+    let active = true;
+    void readDiagnostics().then((text) => { if (active) setDiagnosticsText(text); }, () => undefined);
+    return () => { active = false; };
+  }, [failedStep, state.transactionError]);
+  useSupportState({
+    projectId: state.identity.projectId?.trim() || undefined,
+    key: JSON.stringify([state.screen, failedStep, state.transactionError ?? "", state.selectedComponents, state.primaryCodingEnvironment, state.additionalCodingEnvironments, Boolean(diagnosticsText), appVersion]),
+    build: () => state.identity.projectRoot ? supportStateFromWizard(state, supportErrors.current, appVersion, diagnosticsText) : null,
+  });
+  // Accounts: Continue on this computer asks only for this computer's mod folder. An existing folder takes the Import existing mod path.
+  const continueOnThisComputer = async (project: ProjectDraft) => {
+    if (!isTauriRuntime()) return;
+    const folder = await chooseContinueFolder({ pickFolder: pickProjectFolder, checkLocation: checkProjectLocation });
+    if (!folder) return;
+    setState((current) => {
+      const next = continueProjectState({ ...current, ...clearedContext(current) }, project, folder);
+      return folder.launcherDescriptorPath ? { ...next, identity: { ...next.identity, launcherDescriptorPath: folder.launcherDescriptorPath } } : next;
+    });
+  };
   const codexAccountReadPending = useRef(false);
   const providerAccountReads = useRef(new Set<string>());
 
@@ -2128,7 +2169,7 @@ export default function App() {
         <ExternalLink className="titlebar-help" href={helpUrl()}><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></ExternalLink>
       </header>
       <div className="workspace">
-        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest}
+        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onContinueProject={(project) => void continueOnThisComputer(project)}
           // The open mod's fault-report switch, the same one as on the Manage overview: the change is written with the next change Manage applies.
           thisMod={inManageFlow(state) && state.identity.projectRoot ? <FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} /> : undefined}
           onOpenManage={() => {
@@ -2200,14 +2241,14 @@ export function stepLabel(state: WizardState): string {
   return items[active]?.label ?? "";
 }
 
-function PhaseRail({ state, accountPreferences, onOpenManage, openRequest, thisMod }: { state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode }) {
+function PhaseRail({ state, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode }) {
   const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
   const { manage, items, active } = navigationSteps(state);
   return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} footer={<>
     {/* The same footer on every screen, so the links and the divider never move. */}
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
-    <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} assistantOptions={profiles.map((profile) => ({ id: profile.id, label: assistantLabel(profile.id, profiles) }))} onOpenManage={onOpenManage} openRequest={openRequest}
+    <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} assistantOptions={profiles.map((profile) => ({ id: profile.id, label: assistantLabel(profile.id, profiles) }))} onOpenManage={onOpenManage} onContinueProject={onContinueProject} openRequest={openRequest}
       setupDefaults={desktopSetupDefaults(state.manifestPreview)}
       thisComputer={isTauriRuntime() ? <UsageDataSwitch /> : undefined}
       thisMod={thisMod} />
@@ -2320,7 +2361,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
           <div><div className="eyebrow">{stepLabel(state)}</div><h1 id="screen-title" ref={headingRef} tabIndex={-1}>{copy.title}</h1>{copy.supporting && <p id="screen-supporting">{copy.supporting}</p>}</div>
           {copy.status && <Status label={copy.status.label} tone={copy.status.tone} />}
         </div>}
-      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}{showDiagnosticsCopy(state) && <p><CopyDiagnosticsButton /></p>}</Banner></div>}
+      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}{showDiagnosticsCopy(state) && <p><CopyDiagnosticsButton /></p>}{(banner.tone === "error" || showDiagnosticsCopy(state)) && <GetHelp />}</Banner></div>}
       {pending && screen === "description" && <SemanticPlanningProgress stage={semanticProgressStage} startedAt={semanticProgressStartedAt} now={semanticProgressNow} />}
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
@@ -5184,7 +5225,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
       </div>}
       </>}
       tutorial={manageFinish ? undefined : <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />}
-      community={manageFinish ? undefined : <CommunityRow onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />}
+      community={manageFinish ? undefined : <><GetHelp /><CommunityRow onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} /></>}
       details={<>
       <div className="two-column ready-columns">
         <section className="panel ready-options-panel">
@@ -5989,6 +6030,7 @@ function Recovery({ state, update, onPickProjectFolder, onStartMaintenance, pend
       : transaction.recovery.project_apply_started && <div className="recovery-cause"><strong>What happened</strong><p>Setup stopped before it finished, usually because the app was closed or the computer went to sleep while files were being installed. Installing everything takes several minutes.</p></div>}
     {nextStep && <p>{nextStep}</p>}
     {cause && <p><CopyDiagnosticsButton /></p>}
+    {cause && <GetHelp />}
   </Banner><div className={`recovery-grid recovery-grid-${availableOptions.length}`}>{availableOptions.map((item) => <button type="button" key={item.id} className={`recovery-card ${state.recoveryChoice === item.id ? "selected" : ""}`} aria-pressed={state.recoveryChoice === item.id} onClick={() => update({ recoveryChoice: item.id })}><span className="choice-radio" aria-hidden="true" /><strong>{item.title}</strong><p>{item.detail}</p></button>)}</div></div>;
 }
 

@@ -20,7 +20,11 @@ import type { CodingEnvironmentId } from "../types";
 import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
-import { AccountEntry, useAccountSync, useMaybeAccountServices } from "../ui/accounts";
+import { AccountEntry, GetHelp, useAccountSync, useMaybeAccountServices, useSupportState } from "../ui/accounts";
+import { appendHistory } from "../accounts/continueProject";
+import type { HistoryEvent } from "../accounts/continueProject";
+import { buildSupportState, recordError } from "../accounts/supportState";
+import type { SupportError } from "../accounts/supportState";
 import { assistantPreferences, assistantToApply } from "../accounts/preferences";
 import { CODING_CLIENT_CHOICES, COMPONENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, tickedWithAccountList } from "../accounts/flowDefaults";
 import { readChoice, readList } from "../accounts/setupDefaults";
@@ -202,10 +206,56 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   // The added image the thumbnail was made from, so its row can say so.
   const [thumbnailId, setThumbnailId] = useState<string | null>(null);
   const [assistantId, setAssistantId] = useState(BROWSER_PROVIDERS[0].id);
+  // These choices are read by the account draft below, so they are declared first.
+  const [history, setHistory] = useState<HistoryEvent[]>([]);
+  const [optional, setOptional] = useState<Set<string>>(new Set());
+  const [primary, setPrimary] = useState("");
+  const [additional, setAdditional] = useState<Set<string>>(new Set());
+  const [imageChoice, setImageChoice] = useState<ImageChoice | null>(null);
+  const [portrait, setPortrait] = useState<PortraitChoice>(NO_PORTRAITS);
+  const [maintenance, setMaintenance] = useState<MaintenanceChoice | null>(null);
   // Accounts (D-403): only while signed in, the project being set up and the assistant choice follow the account.
   const accountDraft: ProjectDraft | null = PROJECT_ID.test(identity.projectId) && folder
-    ? { id: identity.projectId, name: identity.displayName.trim() || identity.projectId, mod_folder: folder.name, git_remote: null, config: {}, preferences: {} }
+    ? { id: identity.projectId, name: identity.displayName.trim() || identity.projectId, mod_folder: folder.name, git_remote: null, config: webAccountConfig(), preferences: {} }
     : null;
+  // The choices the account remembers (no folder path, no key), the step reached and a short history of runs.
+  function webAccountConfig(): Record<string, unknown> {
+    return {
+      primaryCodingEnvironment: primary,
+      additionalCodingEnvironments: Array.from(additional),
+      selectedComponents: Array.from(optional),
+      workflows: { portraits: portrait.provider === "disabled" ? null : portrait.provider },
+      integrations: { imageGeneration: imageChoice ? { primary: imageChoice.primary_provider, additional: imageChoice.additional_providers } : null },
+      step,
+      completed: step === "done" && !(kind === "existing" && maintenance === "remove"),
+      history,
+    };
+  }
+  const historyRecorded = useRef(false);
+  useEffect(() => {
+    if (step !== "done") { historyRecorded.current = false; return; }
+    if (historyRecorded.current) return;
+    historyRecorded.current = true;
+    const event: HistoryEvent["event"] = maintenance === "update" ? "updated" : maintenance === "repair" ? "repaired" : "set_up";
+    setHistory((current) => appendHistory(current, { event, at: new Date().toISOString(), app_version: packageInfo.version }));
+  }, [step]);
+  // The support state of the open project, scrubbed, for ChaosX Bot when the person allowed it. Same builder as the desktop app.
+  const supportErrors = useRef<SupportError[]>([]);
+  useEffect(() => { if (error) supportErrors.current = recordError(supportErrors.current, step, error); }, [error, step]);
+  const STEP_ORDER: Step[] = ["start", "describe", "details", "components", "integrations", "review", "done"];
+  useSupportState({
+    projectId: accountDraft?.id,
+    key: JSON.stringify([step, error ?? "", Array.from(optional), primary, Array.from(additional)]),
+    build: () => buildSupportState({
+      edition: "web", appVersion: packageInfo.version, os: { family: "web" },
+      goal: identity.description || brief,
+      step, stepsDone: STEP_ORDER.slice(0, Math.max(0, STEP_ORDER.indexOf(step))),
+      status: step === "done" ? "installed" : error ? "failed" : "in_progress",
+      components: Array.from(optional).map((id) => ({ id, chosen: true })),
+      clients: [primary, ...Array.from(additional)].filter(Boolean).map((id) => ({ id })),
+      errors: supportErrors.current,
+    }),
+  });
   // The account's Setup defaults, and which of them this mod took. They apply once per new mod, and every screen stays changeable.
   const [accountPrefs, setAccountPrefs] = useState<Record<string, unknown>>({});
   const [accountKeys, setAccountKeys] = useState<string[]>([]);
@@ -260,12 +310,6 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [refused, setRefused] = useState<string[]>([]);
   const attachmentCounter = useRef(0);
   const [profileId, setProfileId] = useState<string>("");
-  const [optional, setOptional] = useState<Set<string>>(new Set());
-  const [primary, setPrimary] = useState("");
-  const [additional, setAdditional] = useState<Set<string>>(new Set());
-  const [imageChoice, setImageChoice] = useState<ImageChoice | null>(null);
-  const [portrait, setPortrait] = useState<PortraitChoice>(NO_PORTRAITS);
-  const [maintenance, setMaintenance] = useState<MaintenanceChoice | null>(null);
   const [entries, setEntries] = useState<ExportEntry[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [comparison, setComparison] = useState<Comparison | null>(null);
@@ -421,6 +465,22 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setExcluded(new Set());
     setMaintenance(result.existing_setup?.valid ? (result.existing_setup.desktop_only ? "remove" : "update") : null);
     resetAnalysis();
+    // Continue on this computer: the folder was scanned like any imported mod. The synced choices are pre-selections only, and a setup the folder already records wins.
+    const continuing = continueRef.current;
+    if (continuing) {
+      continueRef.current = null;
+      setMailNotice(null);
+      if (!result.existing_setup?.valid) {
+        const config = continuing.config;
+        const names = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+        setIdentity((current) => ({ ...current, displayName: continuing.name || current.displayName, projectId: PROJECT_ID.test(continuing.id) ? continuing.id : current.projectId }));
+        if (typeof config.primaryCodingEnvironment === "string") setPrimary(config.primaryCodingEnvironment);
+        setAdditional(new Set(names(config.additionalCodingEnvironments)));
+        setOptional(new Set(names(config.selectedComponents)));
+        const image = (config.integrations as { imageGeneration?: { primary?: string; additional?: string[] } | null } | undefined)?.imageGeneration;
+        if (image?.primary) setImageChoice({ primary_provider: image.primary, additional_providers: image.additional ?? [], route_settings: {} });
+      }
+    }
   }), [client, run]);
 
   const onDrop = useCallback(async (event: DragEvent<HTMLElement>) => {
@@ -444,6 +504,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     event.target.value = "";
   }, [importFolder, showError]);
 
+  // Continue on this computer: asks for this computer's folder, which then goes through the same scan as Import existing mod.
+  const continueRef = useRef<ProjectDraft | null>(null);
+  const continueOnThisComputer = (project: ProjectDraft) => {
+    continueRef.current = project;
+    setStep("start");
+    setError(null);
+    setMailNotice({ tone: "success", heading: `Continuing ${project.name || project.id}`, body: `Choose or drop this computer's folder for the mod${project.git_remote ? ` (clone it from its remote first if it is not here yet)` : ""}. Setup reads the files and shows every change before anything is written. Your earlier choices are only suggestions.` });
+  };
   const chooseKind = (mode: "new" | "existing") => {
     if (kind === mode) return;
     setKind(mode);
@@ -1129,7 +1197,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           {/* The community links stay in the rail on every step, as on the desktop. */}
           <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
-          <AccountEntry openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={webSetupDefaults(preview)} />
+          <AccountEntry onContinueProject={continueOnThisComputer} openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={webSetupDefaults(preview)} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
           <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
@@ -1477,6 +1545,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 details={message.details ? <code className="path-text">{message.details}</code> : undefined}>
                 {message.body && <p>{message.body}</p>}
                 <p><CopyDetails error={error} step={eyebrow || "Home"} revision={source?.revision ?? null} network={network} /></p>
+                <GetHelp />
               </Banner>;
             })()}
           </div>}
