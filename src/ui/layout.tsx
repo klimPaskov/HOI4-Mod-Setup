@@ -21,8 +21,15 @@ export function stepSummary(items: RailItem[], active: number): string {
  * The step list beside every screen. summary sits above the list (the web
  * shows "Step 3 of 6" there in its phone bar view). One fixed list per task; the active step
  * is marked, earlier steps carry a tick. footer holds the links below it.
+ *
+ * With onSelect, every other step is a button. The ones reachable(index)
+ * allows open: earlier steps, and later steps already visited whose inputs
+ * have not changed since, so Back never strands the user (a reachable later
+ * step is "visited"). The rest are disabled buttons, out of the tab order,
+ * with reason(index) as their tooltip and description: not reached yet,
+ * changed since, or locked while something runs.
  */
-export function StepRail({ heading, label, items, active, footer, summary }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode }) {
+export function StepRail({ heading, label, items, active, footer, summary, reachable, reason, onSelect }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
   return <nav className="phase-rail" aria-label={label}>
     <div className="rail-label">{heading}</div>
     {summary && <div className="rail-summary">{summary}</div>}
@@ -30,8 +37,15 @@ export function StepRail({ heading, label, items, active, footer, summary }: { h
       {items.map((item, index) => {
         const isActive = index === active;
         const completed = index < active;
-        return <li key={item.id} className={`phase-item ${isActive ? "active" : ""} ${completed ? "completed" : ""}`} aria-current={isActive ? "step" : undefined}>
-          <span className="phase-number" aria-hidden="true">{completed ? "✓" : index + 1}</span><span>{item.label}</span>{completed && <span className="visually-hidden"> (done)</span>}
+        const interactive = Boolean(onSelect) && !isActive;
+        const open = interactive && reachable?.(index) === true;
+        const visited = open && index > active;
+        const why = interactive && !open ? reason?.(index) : undefined;
+        const content = <><span className="phase-number" aria-hidden="true">{completed ? "✓" : index + 1}</span><span>{item.label}</span>{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
+        return <li key={item.id} className={["phase-item", isActive && "active", completed && "completed", visited && "visited", open && "navigable", interactive && !open && "unavailable"].filter(Boolean).join(" ")} aria-current={isActive ? "step" : undefined}>
+          {interactive
+            ? <button type="button" className="phase-link" disabled={!open} title={why} onClick={() => { if (open) onSelect?.(index); }}>{content}</button>
+            : content}
         </li>;
       })}
     </ol>
@@ -81,6 +95,12 @@ export function CopyablePath({ path: raw, label, copyText = browserCopy, action 
     <div className="copyable-path-row"><PathText path={path} />{action}<button type="button" className="button secondary copy-button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(path)}>Copy</button></div>
     {live}
   </div>;
+}
+
+/** A small Copy button for a short command shown just before it. */
+export function CopyCommandButton({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
+  const { copy, live } = useCopy(copyText);
+  return <span className="copy-command"><button type="button" className="text-button copy-command-button" aria-label={`Copy the command ${command}`} onClick={() => void copy(command)}>Copy</button>{live}</span>;
 }
 
 /** One example to type first; plain text, the agent reads the project instructions itself. */

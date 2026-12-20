@@ -18,7 +18,8 @@ import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
 import type { CodingEnvironmentId } from "../types";
-import { webRail } from "./rail";
+import { webForwardReach, webRail, webRailTargets, webStepPhase, sameInputs } from "./rail";
+import { showStepStart, useWizardKeys } from "../ui/wizard-keys";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
 import { AccountEntry, GetHelp, useAccountSync, useMaybeAccountServices, useSupportState } from "../ui/accounts";
@@ -184,6 +185,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   }, [providedClient]);
 
   const [step, setStep] = useState<Step>("start");
+  // The steps reached so far, each with the inputs it was reached with, so Back never strands the user (see webForwardReach).
+  const [visited, setVisited] = useState<Partial<Record<Step, readonly unknown[]>>>({});
   const embedded = webEmbedded();
   const [accountOpenRequest, setAccountOpenRequest] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -375,7 +378,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [workInProgress]);
-  useEffect(() => headingRef.current?.focus(), [step]);
+  // A new step starts at its top, with focus on its heading.
+  useEffect(() => showStepStart(headingRef.current), [step]);
   // An error belongs to the step it happened on.
   useEffect(() => {
     setError(null);
@@ -542,6 +546,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   };
   const chooseKind = (mode: "new" | "existing") => {
     if (kind === mode) return;
+    setVisited({});
     setKind(mode);
     setFolder(null);
     setScan(null);
@@ -557,6 +562,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   /** Begin another mod: everything about the last one is cleared; the
    * assistant choice, key, and source stay so they need not be entered again. */
   const startOver = () => {
+    setVisited({});
     setStep("start");
     setError(null);
     setKind(null);
@@ -1163,6 +1169,59 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const eyebrow = rail.items[rail.active]?.label ?? "";
   const previous = stepIndex > 0 ? steps[stepIndex - 1] : null;
 
+  // Forward navigation. What each step is built from: a later step reopens
+  // only while these are the very same values it was reached with.
+  const needs = (target: Step): readonly unknown[] => {
+    const project = [kind, folder, scan];
+    switch (target) {
+      case "start": return [];
+      case "describe": return [kind];
+      case "details": return [...project, excluded, analysis, byHand];
+      case "components":
+      case "integrations": return [...project, preview, analysis, byHand];
+      default: return [...project, preview, analysis, byHand, identity, thumbnail, documents, images, profileId, optional, primary, additional, effectiveImage, portrait, platform, reportToolFaults, maintenance];
+    }
+  };
+  const passable = (from: Step): boolean => from === "start" ? startProblem === null && !maintaining
+    : from === "describe" ? briefProblem === null
+    : from === "details" ? identityProblem === null && Boolean(analysis || byHand)
+    : from === "components" ? Boolean(primary)
+    : from === "integrations" ? integrationsProblem === null
+    : false;
+  const reach = busy !== null || maintaining ? [] : webForwardReach({ steps, step, visited, needs, passable });
+  const railTargets = busy !== null ? rail.items.map(() => null) : webRailTargets({ rail, steps, step, kind, reach });
+  // Why a rail step cannot be opened: locked while something runs, not reached yet, or changed since.
+  const railReason = (index: number): string | undefined => {
+    if (busy !== null) return `Locked while this runs: ${busy.label}.`;
+    if (index <= rail.active) return undefined;
+    const id = rail.items[index]?.id;
+    const recorded = (Object.keys(visited) as Step[]).some((candidate) => candidate !== step && webStepPhase(candidate, kind) === id);
+    return recorded ? "Something this step depends on changed. Use Continue to reach it again." : "Not reached yet. Use Continue to get here.";
+  };
+  useEffect(() => {
+    // The open step is recorded with what it is built from, while the user is on it.
+    if (maintaining || step === "done") return;
+    const current = needs(step);
+    setVisited((recorded) => sameInputs(recorded[step], current) ? recorded : { ...recorded, [step]: current });
+  });
+  const furthest = reach[reach.length - 1];
+  // Continue already goes one step on; Return to is offered when the furthest step is further than that, in another rail step.
+  const returnTarget = furthest && furthest !== steps[stepIndex + 1] && webStepPhase(furthest, kind) !== webStepPhase(step, kind) ? furthest : undefined;
+  const returnLabel = returnTarget ? rail.items.find((item) => item.id === webStepPhase(returnTarget, kind))?.label : undefined;
+  /** Back to a step already reached: nothing is asked or downloaded again. Never while something runs. */
+  const goTo = (target: Step) => {
+    if (busy !== null) return;
+    setError(null);
+    setStep(target);
+  };
+  // Enter continues, Alt+Left/Right (Cmd+[ and Cmd+] on a Mac) go back and forward to a step already visited.
+  useWizardKeys(!helpOpen, () => {
+    const target = reach[0];
+    if (!target || busy !== null) return false;
+    goTo(target);
+    return true;
+  });
+
   const problem = step === "start" ? startProblem : step === "describe" ? briefProblem : step === "details" ? identityProblem : step === "integrations" ? integrationsProblem : null;
 
   // A page can open a folder only where the browser supports it, and dragging
@@ -1181,9 +1240,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     }
   };
 
+  /** Continue to a step already reached with these inputs without asking or downloading again; otherwise run the step's action. */
+  const forwardOr = (target: Step, action: () => void) => () => {
+    if (reach.includes(target)) goTo(target);
+    else action();
+  };
   const startContinue = () => {
     if (maintaining && maintenance) startMaintenance(maintenance);
-    else if (kind === "existing") analyze();
+    else if (kind === "existing") forwardOr("details", analyze)();
     else {
       setByHand(false);
       setStep("describe");
@@ -1220,6 +1284,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${step}`, project_id: accountDraft?.id, app_version: packageInfo.version, os: "web", last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
         <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
+          reachable={(index) => Boolean(railTargets[index])} reason={railReason} onSelect={rail.manage ? undefined : (index) => { const target = railTargets[index]; if (target) goTo(target); }}
           summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}
           footer={<div className="web-rail-footer" ref={railRef}>
           {embedded && <button type="button" className="rail-link rail-help" onClick={() => setHelpOpen(true)}><CommunityIcon id="help" />Help</button>}
@@ -1594,14 +1659,16 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}
               </span>
             <div className="footer-actions">
-              {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
-              {step === "start" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
-              {step === "describe" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={asMain(analyze)}>Continue</button>}
-              {step === "details" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={asMain(goToComponents)}>Continue</button>}
+              {previous && step !== "done" && <button type="button" className="button" data-wizard-back disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
+              {/* After Back: straight to the furthest step already reached, with everything entered there kept. */}
+              {returnTarget && returnLabel && <button type="button" className="button" disabled={busy !== null} onClick={() => goTo(returnTarget)}>{`Return to ${returnLabel}`}</button>}
+              {step === "start" && <button type="button" className="button primary" data-chaosx-avoid data-wizard-primary disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
+              {step === "describe" && <button type="button" className="button primary" data-chaosx-avoid data-wizard-primary disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={asMain(forwardOr("details", analyze))}>Continue</button>}
+              {step === "details" && <button type="button" className="button primary" data-chaosx-avoid data-wizard-primary disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={asMain(goToComponents)}>Continue</button>}
               {step === "components" && (hasIntegrations
-                ? <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || !primary} onClick={() => setStep("integrations")}>Continue</button>
-                : <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || !primary} onClick={asMain(prepare)}>Download and review</button>)}
-              {step === "integrations" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={asMain(prepare)}>Download and review</button>}
+                ? <button type="button" className="button primary" data-chaosx-avoid data-wizard-primary disabled={busy !== null || !primary} onClick={() => setStep("integrations")}>Continue</button>
+                : <button type="button" className="button primary" data-chaosx-avoid data-wizard-primary disabled={busy !== null || !primary} onClick={asMain(forwardOr("review", prepare))}>Download and review</button>)}
+              {step === "integrations" && <button type="button" className="button primary" data-chaosx-avoid data-wizard-primary disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={asMain(forwardOr("review", prepare))}>Download and review</button>}
               {step === "review" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null} onClick={asMain(download)}>Download ZIP</button>}
               {step === "done" && <button type="button" className="button" onClick={startOver}>Prepare another mod</button>}
             </div>

@@ -37,10 +37,12 @@ import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/a
 import { UsageDataSettings as UsageDataSwitch } from "./ui/usage-data";
 import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
-import { ClientCheckboxCard, CompletionLayout, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
+import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
 import { Confetti } from "./ui/Confetti";
 import { HomeCard, StartCards as HomeStartCards, TutorialCard } from "./ui/home";
 import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
+import { showStepStart, useWizardKeys } from "./ui/wizard-keys";
+import { useCloseGuard } from "./close-guard";
 import { FaultReportsBox, FaultReportsSetting } from "./ui/fault-reports";
 export { ClientCheckboxCard, CopyablePath, FIRST_MESSAGE, FirstMessage, PathText, displayPath } from "./ui/layout";
 export { TutorialCard } from "./ui/home";
@@ -669,6 +671,123 @@ export function previousScreen(state: WizardState): ScreenId {
   }
 }
 
+/** The screens a setup moves through in order, from Home to the change review; later screens are reached only by running them. */
+const FORWARD_SCREENS = new Set<ScreenId>(["welcome", "description", "identity", "scan", "findings", "environments", "image-generation", "components", "workflows", "live-testing", "mesh", "mcp", "git", "dry-run"]);
+
+/** The setup's screens for the current choices, Home first and the change review last; empty outside a setup. */
+export function setupPath(state: WizardState): ScreenId[] {
+  if (state.recoveryEntry || state.maintenanceMode) return [];
+  const path: ScreenId[] = ["welcome"];
+  let screen: ScreenId = "welcome";
+  while (screen !== "dry-run") {
+    const next = nextScreen({ ...state, screen });
+    if (!FORWARD_SCREENS.has(next) || path.includes(next)) break;
+    path.push(next);
+    screen = next;
+  }
+  return path;
+}
+
+/**
+ * What a screen was built from: the inputs on the screens before it that it
+ * depends on. A later screen recorded with other inputs is no longer valid.
+ * The mode and the description (a new mod) or the folder and its scan (an
+ * import), the analysis and the source version decide everything after them.
+ */
+export function forwardSignature(screen: ScreenId, state: WizardState): string {
+  const base = [state.mode, state.recoveryEntry ? "recovery" : ""];
+  switch (screen) {
+    case "welcome":
+    case "description":
+      return JSON.stringify(base);
+    case "identity":
+      return JSON.stringify(state.mode === "new" ? [...base, state.description] : base);
+    case "scan":
+      return JSON.stringify([...base, state.identity.projectRoot]);
+    case "findings":
+      return JSON.stringify([...base, state.identity.projectRoot, state.scanContext?.scanId ?? ""]);
+    default:
+      return JSON.stringify([...base, state.mode === "new" ? state.description : state.identity.projectRoot, state.scanContext?.scanId ?? "", state.codexAnalysisRecord?.analysis_id ?? "", state.sourceMode, state.pinnedRef]);
+  }
+}
+
+/**
+ * Whether Next could leave this screen now without asking anything new: its
+ * own check, and on the desktop the assistant's analysis it needs (the same
+ * gates as Next). scan holds the kept scan's state for the Scan screens.
+ */
+export function screenPassable(state: WizardState, screen: ScreenId, scan: { scanComplete: boolean; findings: ScanFinding[] }): boolean {
+  if (screen === "dry-run" || !FORWARD_SCREENS.has(screen)) return false;
+  if (!canAdvanceFromScreen({ ...state, screen }, { scanComplete: scan.scanComplete, scanPartial: false, findings: scan.findings })) return false;
+  if (!isTauriRuntime()) return true;
+  const record = state.codexAnalysisRecord;
+  switch (screen) {
+    case "description": return state.mode !== "new" || Boolean(record);
+    case "identity": return state.mode !== "new" || (analysisConfirmed(state) && Boolean(record?.confirmed_fields.length));
+    case "findings": return Boolean(record?.confirmed_fields.length);
+    case "environments":
+    case "components": return Boolean(record);
+    default: return true;
+  }
+}
+
+/**
+ * The later screens the user can return to from here, in order: each was
+ * visited with the inputs it still has, and every screen before it can be
+ * passed. A changed input ends the list at the first screen built from it.
+ */
+export function forwardReach(state: WizardState, passable: (screen: ScreenId) => boolean): ScreenId[] {
+  const path = setupPath(state);
+  const at = path.indexOf(state.screen);
+  if (at < 0) return [];
+  const reach: ScreenId[] = [];
+  for (let index = at + 1; index < path.length; index += 1) {
+    const screen = path[index];
+    if (!passable(path[index - 1])) break;
+    if (state.visitedScreens?.[screen] !== forwardSignature(screen, state)) break;
+    reach.push(screen);
+  }
+  return reach;
+}
+
+/** The screen each setup rail step opens, or null when it cannot be opened from here. */
+export function railTargets(state: WizardState, reach: ScreenId[]): Array<ScreenId | null> {
+  const { manage, items, active } = navigationSteps(state);
+  const path = setupPath(state);
+  const at = path.indexOf(state.screen);
+  if (manage || at < 0) return items.map(() => null);
+  // Home is the start, not a step, so an earlier Project step opens its first screen after Home.
+  const earlier = path.slice(1, at);
+  return items.map((item, index) => {
+    if (index === active) return null;
+    const pool = active >= 0 && index < active ? earlier : reach;
+    return pool.find((screen) => SCREEN_PHASE[screen] === item.id) ?? null;
+  });
+}
+
+/**
+ * Each setup rail step: the screen it opens, or why it cannot be opened from
+ * here. lock names the operation that is running, which locks the whole rail
+ * so a click never interrupts it. Manage keeps its own plain list.
+ */
+export function railStepStates(state: WizardState, reach: ScreenId[], lock?: string): Array<{ target: ScreenId | null; reason?: string }> {
+  const { manage, items, active } = navigationSteps(state);
+  if (manage) return items.map(() => ({ target: null }));
+  if (lock) return items.map(() => ({ target: null, reason: lock }));
+  if (state.screen === "install" || state.screen === "ready") {
+    return items.map((_, index) => ({ target: null, reason: index < active ? "Setup is installed. Use Manage installation to change it." : "Continue to reach this step." }));
+  }
+  const targets = railTargets(state, reach);
+  if (setupPath(state).indexOf(state.screen) < 0) return items.map(() => ({ target: null, reason: "Finish this screen first: its own buttons lead on." }));
+  const recorded = new Set(Object.keys(state.visitedScreens ?? {}).map((screen) => SCREEN_PHASE[screen as ScreenId]));
+  return items.map((item, index) => {
+    const target = targets[index];
+    if (target) return { target };
+    if (index <= active) return { target: null };
+    return { target: null, reason: recorded.has(item.id as PhaseId) ? "Something this step depends on changed. Use Next to reach it again." : "Not reached yet. Use Next to get here." };
+  });
+}
+
 export function maintenanceReviewScreen(plan: Pick<InstallationPlan, "conflicts">): ScreenId {
   return plan.conflicts.some((conflict) => !conflict.selected) ? "conflict" : "dry-run";
 }
@@ -771,6 +890,8 @@ export default function App() {
   const [scanLimitsHit, setScanLimitsHit] = useState<string[]>(fixtureScan?.limitsHit ?? []);
   const [selectedFinding, setSelectedFinding] = useState(fixtureScan?.findings?.[0]?.id ?? "localisation");
   const [findings, setFindings] = useState<ScanFinding[]>(fixtureScan?.findings ?? []);
+  // The last complete scan and the folder it read, kept while the user moves back and forward.
+  const completedScan = useRef<{ root: string; progress: ScanProgress } | null>(null);
   const [semanticAnalysisPending, setSemanticAnalysisPending] = useState(false);
   const [semanticProgressStage, setSemanticProgressStage] = useState<"preparing" | "analyzing" | "validating">("preparing");
   const [semanticProgressStartedAt, setSemanticProgressStartedAt] = useState<number>();
@@ -1004,6 +1125,20 @@ export default function App() {
     // A development fixture supplies the scan screens' own state, so it is never rescanned.
     if (import.meta.env.DEV && window.__HOI4_FIXTURE_SCAN__) return;
     if (state.screen === "scan" && state.mode === "existing") {
+      // Back and forward again keeps a finished scan of the same folder, and with it the
+      // assistant's review and the choices made since. Choosing the folder again scans afresh.
+      const kept = completedScan.current;
+      if (kept && kept.root === state.identity.projectRoot && findings.length > 0) {
+        setScanComplete(true);
+        setScanError(undefined);
+        setScanProgress(kept.progress);
+        setScanCancellationRequested(false);
+        setScanRequestId(undefined);
+        setScanPartial(false);
+        setScanLimitsHit([]);
+        return;
+      }
+      completedScan.current = null;
       setScanComplete(false);
       setScanError(undefined);
       setScanProgress(INITIAL_SCAN_PROGRESS);
@@ -1050,6 +1185,11 @@ export default function App() {
           return;
         }
         setFindings(result.findings);
+        // Only a complete scan is kept: a partial one is scanned again when the user comes back to it.
+        completedScan.current = result.partial ? null : {
+          root: state.identity.projectRoot,
+          progress: { ...INITIAL_SCAN_PROGRESS, stage: "complete", filesScanned: result.filesScanned, directoriesScanned: result.directoriesScanned, bytesRead: result.bytesRead, profileStats: result.profileStats },
+        };
         setSelectedFinding(result.findings.some((finding) => finding.id === "profile.structure") ? "profile.structure" : result.findings[0]?.id ?? "");
         const managed = managedInstallationDetails(result.findings);
         const launcherFinding = result.findings.find((finding) => finding.id === "descriptor.launcher");
@@ -1174,8 +1314,14 @@ export default function App() {
     }
   }, [state.screen, state.readiness, state.removalSummary, state.identity.projectId, state.identity.projectRoot, state.meshSelected, state.meshKeyStatus, state.portraitPipeline]);
 
+  const shownScreen = useRef<ScreenId | undefined>(undefined);
   useEffect(() => {
-    headingRef.current?.focus({ preventScroll: true });
+    // A new step starts at its top, with focus on its heading; the first screen
+    // keeps its place, because the install progress scrolls its running row into view.
+    const changed = shownScreen.current !== undefined && shownScreen.current !== state.screen;
+    shownScreen.current = state.screen;
+    if (changed) showStepStart(headingRef.current);
+    else headingRef.current?.focus({ preventScroll: true });
   }, [state.screen]);
 
   // Update and repair: the installed Tripo route is whether a supported
@@ -1236,6 +1382,8 @@ export default function App() {
           : current.semanticComponentRecommendations,
       identityOverrides: Array.from(overrides),
       semanticProposalOverrides: Array.from(semanticOverrides),
+      // Another kind of setup starts over: nothing visited for the old one can be reopened.
+      visitedScreens: patch.mode !== undefined && patch.mode !== current.mode ? {} : patch.visitedScreens ?? current.visitedScreens,
       draftSaved: true,
     };
   });
@@ -1315,7 +1463,11 @@ export default function App() {
       draftSaved: true,
     };
   });
-  const chooseProjectFolder = () => pickProjectFolder();
+  const chooseProjectFolder = () => {
+    // Choosing the folder again, even the same one, reads it afresh.
+    completedScan.current = null;
+    return pickProjectFolder();
+  };
   const chooseLauncherFolder = () => pickLauncherFolder();
   const buildCodexEvidence = async (sourceFindings: ScanFinding[]) => Promise.all(modelVisibleFindings(sourceFindings).map(async (finding) => ({
     reference: finding.id,
@@ -2075,6 +2227,49 @@ export default function App() {
   const goBack = () => state.screen === "update" && !state.plan && maintenanceTaskOf(state) !== "pick"
     ? update({ maintenanceTask: "pick", transactionError: undefined })
     : update({ screen: previousScreen(state) });
+  // Forward navigation: the later screens already visited whose inputs are unchanged reopen from the rail or Return to.
+  const keptScanReady = completedScan.current?.root === state.identity.projectRoot && findings.length > 0;
+  const navigationBusy = semanticAnalysisPending || planPreparationPending || installationPending || recoveryPending || maintenancePending;
+  const reachAhead = navigationBusy ? [] : forwardReach(state, (screen) => screenPassable(state, screen, {
+    scanComplete: screen === state.screen && screen === "scan" ? scanComplete && !scanPartial && !scanError : keptScanReady,
+    findings,
+  }));
+  const railLock = installationPending ? "Locked while the install runs, so nothing interrupts it."
+    : maintenancePending ? "Locked while the change runs, so nothing interrupts it."
+      : recoveryPending ? "Locked while recovery runs, so nothing interrupts it."
+        : planPreparationPending ? "Locked while the changes are prepared."
+          : semanticAnalysisPending ? "Locked while the setup assistant works."
+            : undefined;
+  const railSteps = railStepStates(state, reachAhead, railLock);
+  const jumpTo = async (target: ScreenId) => {
+    // A step change never interrupts a running install, change or assistant request.
+    if (navigationBusy) return;
+    const path = setupPath(state);
+    // Leaving the usage box forward is its confirmation, as with Next.
+    if (state.screen === "workflows" && isTauriRuntime() && path.indexOf(target) > path.indexOf("workflows")) await confirmUsageConsent(state.shareUsageData);
+    update({ screen: target, transactionError: undefined });
+  };
+  const furthest = reachAhead[reachAhead.length - 1];
+  // Next already goes one screen on; Return to is offered when the furthest screen is further than that, in another step.
+  const returnTarget = furthest && furthest !== nextScreen(state) && SCREEN_PHASE[furthest] !== SCREEN_PHASE[state.screen] ? furthest : undefined;
+  const returnLabel = returnTarget ? navigationSteps(state).items.find((item) => item.id === SCREEN_PHASE[returnTarget])?.label : undefined;
+  const currentSignature = FORWARD_SCREENS.has(state.screen) ? forwardSignature(state.screen, state) : "";
+  useEffect(() => {
+    // The open screen is recorded with what it was built from, so it can be reopened later while that holds.
+    if (!currentSignature || setupPath(state).indexOf(state.screen) < 0) return;
+    setState((current) => current.screen !== state.screen || current.visitedScreens?.[current.screen] === currentSignature
+      ? current
+      : { ...current, visitedScreens: { ...current.visitedScreens, [current.screen]: currentSignature } });
+  }, [state.screen, currentSignature]);
+  // Enter continues, Alt+Left/Right (Cmd+[ and Cmd+] on a Mac) go back and forward to a step already visited.
+  useWizardKeys(!helpOpen, () => {
+    const target = reachAhead[0];
+    if (!target || navigationBusy) return false;
+    void jumpTo(target);
+    return true;
+  });
+  // Closing the window while files are being written asks for a second close first.
+  const closeWarning = useCloseGuard(installationPending || maintenancePending || recoveryPending);
   const cancelActiveScan = async () => {
     if (!scanRequestId || scanComplete || scanCancellationRequested) return;
     setScanCancellationRequested(true);
@@ -2224,7 +2419,7 @@ export default function App() {
       </AccountDefaultsProvider>}
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${state.screen}`, project_id: state.identity.projectId?.trim() || undefined, app_version: appVersion, os: osFamily(), last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
-        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onServerSettings={() => setSettingsSection("account")} onContinueProject={(project) => void continueOnThisComputer(project)}
+        <PhaseRail state={state} steps={railSteps} onSelect={(screen) => void jumpTo(screen)} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onServerSettings={() => setSettingsSection("account")} onContinueProject={(project) => void continueOnThisComputer(project)}
           // The open mod's fault-report switch, the same one as on the Manage overview: the change is written with the next change Manage applies.
           thisMod={inManageFlow(state) && state.identity.projectRoot ? <FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} /> : undefined}
           onOpenManage={() => {
@@ -2234,8 +2429,9 @@ export default function App() {
         }} />
         <main className="main-viewport" aria-labelledby="screen-title" aria-describedby="screen-supporting" onKeyDown={closeDisclosureOnEscape}>
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
+          {closeWarning && <div className="close-warning" role="alert">{closeWarning}</div>}
           <AccountDefaultsProvider value={{ preferences: accountPrefs, keys: state.accountDefaultKeys, open: () => setAccountOpenRequest((value) => value + 1) }}>
-          <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
+          <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} forward={returnTarget && returnLabel ? { label: `Return to ${returnLabel}`, onClick: () => void jumpTo(returnTarget) } : undefined} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
             {renderScreen(state, update, updateIdentity, updateDescription, findings, selectedFinding, setSelectedFinding, setFindings, scanComplete, scanError, scanProgress, scanPartial, scanLimitsHit, scanRequestId, scanCancellationRequested, cancelActiveScan, openMaintenance, startMaintenance, runMaintenanceReanalysis, chooseConflict, chooseProjectFolder, chooseLauncherFolder, async () => { await confirmAnalysis(); }, recoveryPending, maintenancePending)}
           </ScreenFrame>
           </AccountDefaultsProvider>
@@ -2296,10 +2492,11 @@ export function stepLabel(state: WizardState): string {
   return items[active]?.label ?? "";
 }
 
-function PhaseRail({ state, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod, onServerSettings }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode; onServerSettings?: () => void }) {
+function PhaseRail({ state, steps = [], onSelect, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod, onServerSettings }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; steps?: Array<{ target: ScreenId | null; reason?: string }>; onSelect?: (screen: ScreenId) => void; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode; onServerSettings?: () => void }) {
   const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
   const { manage, items, active } = navigationSteps(state);
-  return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} footer={<>
+  return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active}
+    reachable={(index) => Boolean(steps[index]?.target)} reason={(index) => steps[index]?.reason} onSelect={onSelect && !manage ? (index) => { const target = steps[index]?.target; if (target) onSelect(target); } : undefined} footer={<>
     {/* The same footer on every screen, so the links and the divider never move. */}
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
     <ExternalLink className="rail-link rail-repo" href={COMMUNITY_LINKS.github}><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
@@ -2376,7 +2573,7 @@ function primaryClientFound(state: WizardState): boolean {
 
 const HOME_VALUE_STATEMENT = "Prepare a Hearts of Iron IV mod so an AI coding agent can help you build it.";
 
-function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgressStage, semanticProgressStartedAt, semanticProgressNow, preparingPlan, planPreparationStartedAt, planPreparationNow, headingRef, onBack, onNext, onMaintenance, onPrepareConflicts, onGoTo, children }: { screen: ScreenId; copy: { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }; state: WizardState; canAdvance: boolean; pending: boolean; semanticProgressStage: "preparing" | "analyzing" | "validating"; semanticProgressStartedAt?: number; semanticProgressNow: number; preparingPlan: boolean; planPreparationStartedAt?: number; planPreparationNow: number; headingRef: { current: HTMLHeadingElement | null }; onBack: () => void; onNext: () => void; onMaintenance: (screen: "update" | "conflict" | "recovery") => void; onPrepareConflicts: () => Promise<void>; onGoTo?: (screen: ScreenId) => void; children: ReactNode }) {
+function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgressStage, semanticProgressStartedAt, semanticProgressNow, preparingPlan, planPreparationStartedAt, planPreparationNow, headingRef, onBack, onNext, forward, onMaintenance, onPrepareConflicts, onGoTo, children }: { screen: ScreenId; copy: { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }; state: WizardState; canAdvance: boolean; pending: boolean; semanticProgressStage: "preparing" | "analyzing" | "validating"; semanticProgressStartedAt?: number; semanticProgressNow: number; preparingPlan: boolean; planPreparationStartedAt?: number; planPreparationNow: number; headingRef: { current: HTMLHeadingElement | null }; onBack: () => void; onNext: () => void; forward?: { label: string; onClick: () => void }; onMaintenance: (screen: "update" | "conflict" | "recovery") => void; onPrepareConflicts: () => Promise<void>; onGoTo?: (screen: ScreenId) => void; children: ReactNode }) {
   const installDone = screen === "install" && state.installProgress >= 100;
   const unresolvedConflicts = state.plan?.conflicts.some((conflict) => !conflict.selected) === true;
   const recoveryLabel = state.recoveryChoice === "rollback" ? "Undo changes" : state.recoveryChoice === "discard" ? "Discard prepared files" : "Continue setup";
@@ -2388,6 +2585,8 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
   // Until a review exists the primary prepares one; the task list itself has no primary.
   const updateTaskLabel = openTask === "pick" ? "" : "Review changes";
   const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${assistant}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "identity" && state.mode === "new" && !state.recoveryEntry && state.codexAnalysis ? "Next" : screen === "findings" && !state.codexAnalysis ? `Review with ${assistant}` : screen === "dry-run" ? nothingToApply ? "Back to overview" : (state.maintenanceMode ? MAINTENANCE_REVIEW[state.maintenanceMode].action : "Start installation") : screen === "install" ? (installDone ? "Continue" : "") : screen === "ready" ? manageResult ? "Back to overview" : "" : screen === "recovery" ? (state.transaction ? recoveryLabel : "") : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (manageReviewReady(state) ? "Apply reviewed plan" : updateTaskLabel) : "Next";
+  // Enter presses the primary only where it just moves the setup on; never where it installs, applies or undoes.
+  const enterContinues = FORWARD_SCREENS.has(screen) && screen !== "dry-run" && !manageResult && !state.maintenanceMode;
   // After an install there is nothing to go back to: Ready offers Update and repair instead.
   const showBack = !["welcome", "install", "ready"].includes(screen);
   // The assistant runs on the next step, so Continue waits for a working one. Choosing or changing the
@@ -2424,16 +2623,18 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
       {/* The home screen's one way forward: a large Continue under the videos, centred, instead of a small button in the corner. */}
-      {screen === "welcome" && primaryLabel && <div className="home-continue"><button className="button primary home-continue-button" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined} aria-describedby={continueNote ? "home-continue-note" : undefined}>{primaryLabel}</button></div>}
+      {screen === "welcome" && primaryLabel && <div className="home-continue"><button className="button primary home-continue-button" data-chaosx-avoid data-wizard-primary={enterContinues || undefined} onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined} aria-describedby={continueNote ? "home-continue-note" : undefined}>{primaryLabel}</button></div>}
       {screen === "welcome" && primaryLabel && continueNote && <p className="muted home-continue-note" id="home-continue-note" role="status">{continueNote}</p>}
     </div>
     <footer className="footer-bar" data-chaosx-avoid>
       <span className={`footer-note ${noteIsProblem ? "footer-note-problem" : ""}`} role={noteIsProblem ? "alert" : "status"}>{note}</span>
       <div className="footer-actions">
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && banner?.kind !== "download" && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
-        {showBack && <button className="button secondary" onClick={onBack}>Back</button>}
+        {showBack && <button className="button secondary" data-wizard-back onClick={onBack}>Back</button>}
+        {/* After Back: straight to the furthest screen already visited, with everything entered there kept. */}
+        {forward && <button className="button secondary" onClick={forward.onClick}>{forward.label}</button>}
         {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => onMaintenance("update")}>Manage installation</button>}{screen === "ready" && !manageResult && <button className="button secondary" data-chaosx-avoid onClick={() => void closeApp()}>Close</button>}
-        {primaryLabel && screen !== "welcome" && <button className="button primary" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
+        {primaryLabel && screen !== "welcome" && <button className="button primary" data-chaosx-avoid data-wizard-primary={enterContinues || undefined} onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
       </div>
     </footer>
   </>;
@@ -3625,7 +3826,7 @@ export function IdentitySummary({ state, onChangeLocation, folderMessage }: { st
   return <section className="panel identity-summary" aria-label="Project summary">
     <div className="identity-summary-head"><h2 className="panel-title">{identity.displayName || "Your mod"}</h2>{state.codexAnalysis?.project_summary && <p><span className="identity-summary-source">Summary by Setup assistant</span>{state.codexAnalysis.project_summary}</p>}</div>
     <dl className="identity-summary-facts">
-      <div><dt>Project folder</dt><dd><code className="identity-summary-path">{identity.projectRoot || "Finding the HOI4 mod folder…"}</code><button type="button" className="text-button" onClick={onChangeLocation}>Change location</button></dd></div>
+      <div><dt>Project folder</dt><dd><code className="identity-summary-path" title={identity.projectRoot || undefined}>{identity.projectRoot || "Finding the HOI4 mod folder…"}</code><button type="button" className="text-button" onClick={onChangeLocation}>Change location</button></dd></div>
       <div><dt>Project ID</dt><dd><code>{identity.projectId}</code></dd></div>
       <div><dt>Script prefix and namespace</dt><dd><code>{identity.scriptPrefix}</code>{identity.primaryNamespace !== identity.scriptPrefix && <> and <code>{identity.primaryNamespace}</code></>}</dd></div>
       <div><dt>Descriptor tags</dt><dd>{tags.length ? tags.join(", ") : "None"}</dd></div>
@@ -3692,7 +3893,7 @@ export function Scan({ state, complete, error, progress, partial, limitsHit, can
       {error && <Banner tone={cancellationRequested || /cancelled/i.test(error) ? "warning" : "error"} heading={/cancelled/i.test(error) ? "The scan was cancelled" : "The scan stopped"} actions={onChooseFolder ? [{ label: "Choose another folder", primary: true, onClick: onChooseFolder }] : undefined}><p>{onChooseFolder ? error : `${error} Use Back to choose the folder again.`}</p></Banner>}
       {partial && !error && <Banner tone="warning" announce="status" heading="Some files were not checked"><p>Review the partial results below, or go Back and scan again.</p></Banner>}
       {partial && limitsHit.length > 0 && <details><summary>Show scan limits</summary><p className="muted">{limitsHit.join(", ")}</p></details>}
-      {!(error && progress.filesScanned === 0) && <div className="list-row no-border"><div><strong>{complete ? partial ? "Partial scan evidence saved for review" : "Scan evidence saved for review" : "Scanned so far"}</strong><span>Current path: <code className="scan-path">{progress.currentPath || "."}</code></span><span>{progress.profileStats ? `${progress.profileStats.files_indexed.toLocaleString()} files indexed, ${progress.profileStats.samples_read} content samples, ${progress.filesScanned.toLocaleString()} setup files` : `${progress.filesScanned.toLocaleString()} setup files, ${progress.directoriesScanned.toLocaleString()} setup directories`}, {formatScanBytes(progress.bytesRead)} read</span></div><span className="muted">{state.mode === "existing" ? "Existing mod" : "New mod"}</span></div>}
+      {!(error && progress.filesScanned === 0) && <div className="list-row no-border"><div><strong>{complete ? partial ? "Partial scan evidence saved for review" : "Scan evidence saved for review" : "Scanned so far"}</strong><span>Current path: <code className="scan-path" title={progress.currentPath || undefined}>{progress.currentPath || "."}</code></span><span>{progress.profileStats ? `${progress.profileStats.files_indexed.toLocaleString()} files indexed, ${progress.profileStats.samples_read} content samples, ${progress.filesScanned.toLocaleString()} setup files` : `${progress.filesScanned.toLocaleString()} setup files, ${progress.directoriesScanned.toLocaleString()} setup directories`}, {formatScanBytes(progress.bytesRead)} read</span></div><span className="muted">{state.mode === "existing" ? "Existing mod" : "New mod"}</span></div>}
       {canCancel && !complete && <button type="button" className="button secondary scan-cancel" onClick={() => void onCancel()} disabled={cancellationRequested}>{cancellationRequested ? "Cancelling scan…" : "Cancel scan"}</button>}
     </section></div>
   );
@@ -4724,9 +4925,9 @@ function TripoSignInText({ clientId, when, terminalButton = false }: { clientId:
   const line = tripoSignInLine(clientId, when, terminalButton);
   const command = TRIPO_SIGN_IN[clientId]?.command;
   const at = command ? line.indexOf(command) : -1;
-  return <span className="tripo-sign-in-line">
+  return <><span className="tripo-sign-in-line">
     {at < 0 || !command ? line : <>{line.slice(0, at)}<code>{command}</code>{line.slice(at + command.length)}</>}
-  </span>;
+  </span>{at >= 0 && command && <CopyCommandButton command={command} />}</>;
 }
 
 function PortraitProviderSetup({

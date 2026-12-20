@@ -42,6 +42,13 @@ export function webRail({ step, kind, maintenance, hasIntegrations }: { step: We
     { id: "install", label: "Install" },
     { id: "ready", label: "Ready" },
   ];
+  // Home is the start of a new mod; choosing a folder is an import's first step.
+  if (step === "start" && kind !== "existing") return { manage: false, items, active: -1 };
+  return { manage: false, items, active: items.findIndex((item) => item.id === webStepPhase(step, kind)) };
+}
+
+/** The setup rail step a screen belongs to. */
+export function webStepPhase(step: WebStep, kind: "new" | "existing" | null): string {
   const phase: Record<WebStep, string> = {
     start: "project",
     describe: "project",
@@ -51,7 +58,42 @@ export function webRail({ step, kind, maintenance, hasIntegrations }: { step: We
     review: "install",
     done: "ready",
   };
-  // Home is the start of a new mod; choosing a folder is an import's first step.
-  if (step === "start" && kind !== "existing") return { manage: false, items, active: -1 };
-  return { manage: false, items, active: items.findIndex((item) => item.id === phase[step]) };
+  return phase[step];
+}
+
+/**
+ * The later steps the user can return to, in order: each was visited with the
+ * inputs it still needs (compared by identity, as React state changes them),
+ * and every step before it can be left now. The ZIP's result page is reached
+ * only by downloading.
+ */
+export function webForwardReach({ steps, step, visited, needs, passable }: { steps: WebStep[]; step: WebStep; visited: Partial<Record<WebStep, readonly unknown[]>>; needs: (step: WebStep) => readonly unknown[]; passable: (step: WebStep) => boolean }): WebStep[] {
+  const at = steps.indexOf(step);
+  if (at < 0) return [];
+  const reach: WebStep[] = [];
+  for (let index = at + 1; index < steps.length; index += 1) {
+    const next = steps[index];
+    if (next === "done" || !passable(steps[index - 1])) break;
+    if (!sameInputs(visited[next], needs(next))) break;
+    reach.push(next);
+  }
+  return reach;
+}
+
+/** Two recorded input lists hold the very same values. */
+export function sameInputs(left: readonly unknown[] | undefined, right: readonly unknown[]): boolean {
+  return left !== undefined && left.length === right.length && left.every((value, index) => Object.is(value, right[index]));
+}
+
+/** The screen each setup rail step opens: an earlier step, or a later one in reach; null for the rest and in Manage. */
+export function webRailTargets({ rail, steps, step, kind, reach }: { rail: WebRail; steps: WebStep[]; step: WebStep; kind: "new" | "existing" | null; reach: WebStep[] }): Array<WebStep | null> {
+  const at = steps.indexOf(step);
+  if (rail.manage || at < 0) return rail.items.map(() => null);
+  // A new mod's Home is the start, not a step, so its Project step opens the description.
+  const earlier = steps.slice(0, at).filter((candidate) => candidate !== "start" || kind === "existing");
+  return rail.items.map((item, index) => {
+    if (index === rail.active) return null;
+    const pool = rail.active >= 0 && index < rail.active ? earlier : reach;
+    return pool.find((candidate) => webStepPhase(candidate, kind) === item.id) ?? null;
+  });
 }

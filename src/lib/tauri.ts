@@ -1,3 +1,4 @@
+import { launcherPickerStart, projectPickerStart, rememberLauncherFolder, rememberProjectFolder } from "./recent-folders";
 import { findingDisplayValue, findingLabel } from "../findings";
 import type { AcceleratorStatus, AgentSetupResult, SetupRequirement, TripoMcpCheck, TripoRoute } from "../types";
 import type { AiAccountStatus, ProviderLoginProgress, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult, AgentStartResult } from "../types";
@@ -118,9 +119,9 @@ interface TauriCommandMap {
   codex_logout: { args: Record<string, never>; result: void };
   codex_analyze: { args: { request: CodexAnalysisRequest; model: string; reasoningEffort: string }; result: CodexAnalysisResult };
   confirm_codex_analysis: { args: { record: CodexAnalysisRecord; confirmedFields: string[]; confirmedValues: unknown }; result: CodexAnalysisRecord };
-  pick_project_folder: { args: Record<string, never>; result: FolderSelection };
+  pick_project_folder: { args: { start?: string }; result: FolderSelection };
   account_export_save: { args: { fileName: string; json: string }; result: boolean };
-  pick_launcher_folder: { args: Record<string, never>; result: FolderSelection };
+  pick_launcher_folder: { args: { start?: string }; result: FolderSelection };
   suggest_project_paths: { args: { projectId: string }; result: SuggestedProjectPaths };
   check_project_location: { args: { projectRoot: string; launcherDescriptorPath: string }; result: ProjectLocationCheck };
   detect_coding_environments: { args: Record<string, never>; result: string[] };
@@ -586,12 +587,18 @@ export async function saveAccountExport(fileName: string, json: string): Promise
   return invokeCommand("account_export_save", { fileName, json });
 }
 
+/** The mod folder picker opens beside the last mod folder chosen on this computer. */
 export async function pickProjectFolder(): Promise<FolderSelection | null> {
-  return invokeCommand("pick_project_folder", {});
+  const selection = await invokeCommand("pick_project_folder", { start: projectPickerStart() });
+  if (selection?.path && !selection.cancelled) rememberProjectFolder(selection.path);
+  return selection;
 }
 
+/** The mod directory picker opens in the last one chosen on this computer. */
 export async function pickLauncherFolder(): Promise<FolderSelection | null> {
-  return invokeCommand("pick_launcher_folder", {});
+  const selection = await invokeCommand("pick_launcher_folder", { start: launcherPickerStart() });
+  if (selection?.path && !selection.cancelled) rememberLauncherFolder(selection.path);
+  return selection;
 }
 
 export async function pickContextDocuments(): Promise<CommandResult<ContextPick<ContextDocument>>> {

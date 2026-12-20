@@ -91,7 +91,7 @@ export function ManualCommand({ manual, clientLabel, copyText = browserCopy }: {
     {manual.reason && <p className="agent-launch-line" role="status">{manual.reason}</p>}
     {/* A reason already says to run the command, so the default line would repeat it. */}
     {(manual.line || !manual.reason) && <p className="agent-launch-line">{manual.line ?? `Open a terminal in the mod folder and run this to start ${clientLabel}:`}</p>}
-    {manual.folder && <p className="agent-launch-folder"><span>Mod folder</span><code>{manual.folder}</code></p>}
+    {manual.folder && <p className="agent-launch-folder"><span>Mod folder</span><code title={manual.folder}>{manual.folder}</code></p>}
     <div className="agent-launch-command"><code>{manual.command}</code><button type="button" className="button primary agent-launch-copy" onClick={() => void copy()}>Copy command</button></div>
     {manual.copyFolder && <div className="agent-launch-more"><button type="button" className="button secondary" onClick={() => void copyFolder()}>Copy folder path</button></div>}
     <span className="visually-hidden" aria-live="polite">{status}</span>{status && <small className="muted" aria-hidden="true">{status}</small>}

@@ -195,6 +195,8 @@
   .web-shell .phase-list .phase-item.completed { background: var(--green); }
   .web-shell .phase-list .phase-item.active { background: var(--blue); }
   .web-shell .phase-list .phase-number { display: none; }
+  .web-shell .phase-list .phase-item.visited { background: #394982; }
+  .web-shell .phase-list .phase-link { height: 100%; padding: 0; border-radius: inherit; }
   .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: var(--text-body); }
   /* A smaller error bar: the form stays in view above it. */
   .web-shell .web-status { max-height: 30vh; padding: 8px 16px; }

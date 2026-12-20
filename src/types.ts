@@ -969,6 +969,12 @@ export interface WizardState {
   /** What the account remembers of this project's runs (set up, updated, repaired), synced with its config. */
   accountHistory?: Array<{ event: "set_up" | "updated" | "repaired"; at: string; app_version: string }>;
   draftSaved: boolean;
+  /**
+   * Setup screens already reached, each with the inputs it was reached with
+   * (forwardSignature in App.tsx). After Back, the step rail and Return to
+   * reopen a later screen only while its recorded inputs still match.
+   */
+  visitedScreens?: Partial<Record<ScreenId, string>>;
 }
 
 export interface AcceleratorStatus {
