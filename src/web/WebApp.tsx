@@ -35,7 +35,8 @@ import type { BannerAction } from "../ui/Banner";
 import { describeStateMessage } from "../state-messages";
 import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
-import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, helpUrl, tutorialVideoUrl } from "../ui/community";
+import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "../ui/community";
+import { HelpPage } from "../ui/HelpPage";
 import packageInfo from "../../package.json";
 import { DesktopAppLink, DesktopOnlyNote, DESKTOP_APP_URL } from "./parts/DesktopOnly";
 import { SiteBar, webEmbedded } from "./parts/SiteBar";
@@ -173,6 +174,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [step, setStep] = useState<Step>("start");
   const embedded = webEmbedded();
   const [accountOpenRequest, setAccountOpenRequest] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
   // A link from an account mail (?reset_token= or ?verify_token=), read once on load.
   const [mailLink] = useState(() => takeMailLink());
   const [mailNotice, setMailNotice] = useState<{ tone: "success" | "error"; heading: string; body?: string } | null>(null);
@@ -1183,16 +1185,17 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <span className="brand-short" aria-hidden="true">Setup</span>
           <span className="web-badge-short" aria-hidden="true">Web</span>
           <span className="web-badge">{`Web edition ${packageInfo.version}`}</span>
-          <a className="external-link titlebar-help" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></a>
+          <button type="button" className="titlebar-help" onClick={() => setHelpOpen(true)}><CommunityIcon id="help" /><span>Help</span></button>
           <a className="web-header-link web-site-link external-link" href={FACTORY_SITE_URL} target="_blank" rel="noreferrer noopener">hoi4factory.app<span className="visually-hidden"> (the HOI4 Factory website, opens in a new tab)</span></a>
           <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
         </header>
       )}
+      {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} />}
       <div className="workspace">
         <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
           summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}
           footer={<div className="web-rail-footer" ref={railRef}>
-          {embedded && <a className="rail-link rail-help external-link" href={helpUrl()} target="_blank" rel="noreferrer noopener"><CommunityIcon id="help" />Help<span className="visually-hidden"> (opens in a new tab)</span></a>}
+          {embedded && <button type="button" className="rail-link rail-help" onClick={() => setHelpOpen(true)}><CommunityIcon id="help" />Help</button>}
           {embedded && <DesktopOnlyNote className="rail-desktop">Setup is also a desktop app.</DesktopOnlyNote>}
           {/* The community links stay in the rail on every step, as on the desktop. */}
           <a className="rail-link rail-discord external-link" href={DISCORD.url} target="_blank" rel="noreferrer noopener"><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in a new tab)</span></a>

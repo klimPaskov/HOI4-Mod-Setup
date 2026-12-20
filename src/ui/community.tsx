@@ -46,11 +46,6 @@ export function tutorialVideoUrl(config: { tutorialVideoUrl?: string } = COMMUNI
   return url && /^https:\/\//.test(url) ? url : undefined;
 }
 
-/** Help opens the tutorial once it is published, and the README until then. */
-export function helpUrl(config: { tutorialVideoUrl?: string; readmeUrl: string } = COMMUNITY_LINKS): string {
-  return tutorialVideoUrl(config) ?? config.readmeUrl;
-}
-
 /** What ChaosX Bot is, one line, wherever the official tools are listed. */
 export const CHAOSX_BOT_LINE = "The HOI4 Factory Discord bot: answers modding questions and, if you allow it, sees where your setup got stuck.";
 

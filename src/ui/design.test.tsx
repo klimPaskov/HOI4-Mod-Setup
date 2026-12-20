@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App, { FIRST_MESSAGE, assistantProblemMessage, pinnedRefProblem, Ready, TutorialCard, initialState, maintenanceChangeSentence, maintenanceResultFor, maintenanceResultHeading, navigationSteps, stepLabel } from "../App";
 import type { WizardState } from "../types";
 import { Banner } from "./Banner";
-import { COMMUNITY_LINKS, CommunityRow, helpUrl, homeVideos, tutorialVideoUrl } from "./community";
+import { COMMUNITY_LINKS, CommunityRow, homeVideos, tutorialVideoUrl } from "./community";
 import { describeStateMessage } from "../state-messages";
 
 afterEach(() => cleanup());
@@ -56,11 +56,6 @@ describe("Home videos", () => {
     expect(tutorialVideoUrl({ tutorialVideoUrl: "javascript:alert(1)" })).toBeUndefined();
     expect(tutorialVideoUrl({ tutorialVideoUrl: "http://example.com" })).toBeUndefined();
   });
-
-  it("points Help at the README until the tutorial is published", () => {
-    expect(helpUrl({ tutorialVideoUrl: "", readmeUrl: "https://github.com/example/readme" })).toBe("https://github.com/example/readme");
-    expect(helpUrl({ tutorialVideoUrl: "https://video.example/1", readmeUrl: "https://github.com/example/readme" })).toBe("https://video.example/1");
-  });
 });
 
 describe("Home screen", () => {
@@ -72,7 +67,7 @@ describe("Home screen", () => {
     expect(screen.getByRole("button", { name: /import existing mod/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Videos" })).toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^Help/ })).toHaveAttribute("href", COMMUNITY_LINKS.readmeUrl);
+    expect(screen.getByRole("button", { name: "Help" })).toBeInTheDocument();
     expect(screen.getByText(/^Version \d/)).toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: "Setup phases" });
     expect(within(rail).getByRole("link", { name: /Join the Discord/ })).toHaveAttribute("href", COMMUNITY_LINKS.discord);

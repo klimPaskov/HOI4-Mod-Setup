@@ -14,7 +14,8 @@ import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
 import { Banner } from "./ui/Banner";
 import type { BannerAction } from "./ui/Banner";
-import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, helpUrl, tutorialVideoUrl } from "./ui/community";
+import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "./ui/community";
+import { HelpPage } from "./ui/HelpPage";
 import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
@@ -720,6 +721,7 @@ export default function App() {
   // The account's synced preferences, for the Setup defaults a new mod starts from. Empty when signed out.
   const [accountPrefs, setAccountPrefs] = useState<Record<string, unknown>>({});
   const [accountOpenRequest, setAccountOpenRequest] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
   const accountSync = useAccountSync({
     onRemote: (_projects, preferences) => setAccountPrefs((current) => sameContent(current, preferences) ? current : preferences),
     draft: accountDraft(state),
@@ -2166,8 +2168,9 @@ export default function App() {
             Later
           </button>}
         </div>}
-        <ExternalLink className="titlebar-help" href={helpUrl()}><CommunityIcon id="help" /><span>Help</span><span className="visually-hidden">{tutorialVideoUrl() ? " (opens the video tutorial)" : " (opens the guide)"}</span></ExternalLink>
+        <button type="button" className="titlebar-help" onClick={() => setHelpOpen(true)}><CommunityIcon id="help" /><span>Help</span></button>
       </header>
+      {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton />} />}
       <div className="workspace">
         <PhaseRail state={state} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onContinueProject={(project) => void continueOnThisComputer(project)}
           // The open mod's fault-report switch, the same one as on the Manage overview: the change is written with the next change Manage applies.

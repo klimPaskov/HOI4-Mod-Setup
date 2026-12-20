@@ -1,0 +1,14 @@
+.help-page-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; overflow-y: auto; background: var(--canvas, #080c14); }
+.help-page { display: grid; align-content: start; gap: var(--space-4, 16px); width: min(640px, 100%); padding: var(--space-6, 24px) var(--space-4, 16px); box-sizing: border-box; }
+.help-page:focus { outline: none; }
+.help-page-head { display: flex; align-items: center; gap: var(--space-4, 16px); }
+.help-page-title { margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-heading, 20px); font-weight: 700; }
+.help-item { display: grid; gap: var(--space-2, 8px); padding: var(--space-4, 16px) var(--space-5, 20px); }
+.help-item h2 { margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-title, 16px); font-weight: 700; }
+.help-item p { margin: 0; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); overflow-wrap: anywhere; }
+.help-item a { color: var(--link, #a9bdff); }
+.help-item .discord-help { display: grid; gap: var(--space-2, 8px); }
+
+/* The title bar's and rail's Help are buttons that open the page. */
+button.titlebar-help { background: transparent; font-family: inherit; cursor: pointer; }
+button.rail-link { background: transparent; border: 0; font-family: inherit; cursor: pointer; text-align: left; }
