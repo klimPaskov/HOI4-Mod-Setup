@@ -32,8 +32,8 @@ interface Waiting { provider: SocialProvider; url: string; opened: boolean }
 export function SocialSignIn({ onSignedIn, createAttempt = createSocialAttempt }: SocialSignInProps) {
   const { controller } = useAccountServices();
   const copy = ACCOUNT_COPY.social;
-  // Every button shows at once; the server's list (GET /auth/providers) then hides any it does not offer.
-  const [providers, setProviders] = useState<SocialProvider[]>([...SOCIAL_PROVIDERS]);
+  // All three buttons always show; a provider the server does not offer says so when chosen.
+  const providers: SocialProvider[] = [...SOCIAL_PROVIDERS];
   const [busy, setBusy] = useState<SocialProvider | null>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -46,21 +46,13 @@ export function SocialSignIn({ onSignedIn, createAttempt = createSocialAttempt }
     // A web sign-in that came back failed after its redirect says why here.
     const returned = takeSocialNotice();
     if (returned) setProblem(returned);
-    let live = true;
-    void controller.client.socialProviders().then((result) => {
-      if (live && result.ok && result.value) {
-        const offered = result.value;
-        setProviders(SOCIAL_PROVIDERS.filter((provider) => offered.includes(provider)));
-      }
-    });
     return () => {
-      live = false;
       // Closing the dialog stops the sign-in, which closes the desktop app's local port.
       const current = attempt.current;
       attempt.current = null;
       void current?.cancel();
     };
-  }, [controller]);
+  }, []);
 
   const reset = () => { setBusy(null); setWaiting(null); setCopied("idle"); };
 

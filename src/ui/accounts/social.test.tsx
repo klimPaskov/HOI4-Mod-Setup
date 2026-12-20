@@ -23,7 +23,6 @@ function services(handler: (url: string, init: RequestInit) => Response) {
 }
 
 const server = (providers: string[] = ["discord", "google", "github"]) => (url: string, init: RequestInit): Response => {
-  if (url.endsWith("/auth/providers")) return json(200, { providers });
   if (/\/auth\/(discord|google|github)\/start$/.test(url)) return json(200, { url: "https://discord.com/oauth2/authorize?state=x", expires_in: 600 });
   if (url.endsWith("/auth/handoff")) {
     const body = JSON.parse(init.body as string);
@@ -65,17 +64,6 @@ describe("Continue with Discord, Google and GitHub", () => {
     render(<AccountsProvider controller={controller} sync={sync}><Register /></AccountsProvider>);
     expect(within(screen.getByRole("group", { name: "Sign in with another account" })).getAllByRole("button")).toHaveLength(3);
     expect(screen.getByText("or use your email")).toBeInTheDocument();
-  });
-
-  it("shows only the providers the server lists, and none without a list entry", async () => {
-    const { controller, sync } = services(server(["github"]));
-    const view = render(<AccountsProvider controller={controller} sync={sync}><SignIn /></AccountsProvider>);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Continue with Discord" })).toBeNull());
-    expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeInTheDocument();
-    view.unmount();
-    const empty = services(server([]));
-    render(<AccountsProvider controller={empty.controller} sync={empty.sync}><SignIn /></AccountsProvider>);
-    await waitFor(() => expect(screen.queryByText("or use your email")).toBeNull());
   });
 
   it("starts the flow, shows the waiting state with Copy link and Cancel, and signs in with the handoff", async () => {

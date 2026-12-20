@@ -160,14 +160,6 @@ export class AccountsClient {
   signIn(email: string, password: string): Promise<ApiResult<SignInResult>> {
     return this.call("POST", "/auth/signin", { email, password, session_token: true }, toSignIn, false);
   }
-  /** The providers this server signs in with, in button order (GET /auth/providers). */
-  socialProviders(): Promise<ApiResult<string[] | null>> {
-    return this.call("GET", "/auth/providers", undefined, (json) => {
-      const list = (json as { providers?: unknown } | null)?.providers;
-      // null: the answer holds no list (an older server), so the buttons stay as they are.
-      return Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : null;
-    }, false);
-  }
   /** Starts a Discord, Google or GitHub sign-in that comes back to `redirectUri`. Answers the provider's page. */
   startSocial(provider: string, redirectUri: string, codeChallenge: string): Promise<ApiResult<string>> {
     return this.call("POST", `/auth/${encodeURIComponent(provider)}/start`, { redirect_uri: redirectUri, code_challenge: codeChallenge, code_challenge_method: "S256" }, (json) => {
