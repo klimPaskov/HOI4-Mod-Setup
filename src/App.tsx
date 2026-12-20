@@ -2372,7 +2372,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
     </div>
-    <footer className="footer-bar">
+    <footer className="footer-bar" data-chaosx-avoid>
       <span className={`footer-note ${noteIsProblem ? "footer-note-problem" : ""}`} role={noteIsProblem ? "alert" : "status"}>{note}</span>
       <div className="footer-actions">
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && banner?.kind !== "download" && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}

@@ -1560,7 +1560,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               </Banner>;
             })()}
           </div>}
-          <footer className="footer-bar">
+          <footer className="footer-bar" data-chaosx-avoid>
             <span className="footer-note">
               <span className="web-problem" aria-live="polite">{busy ? "" : problem}</span>
               {step === "start" && usesAssistant && assistantProvider.free && <span className="web-footer-privacy">The free assistant is a shared free model. It may keep what you send.</span>}

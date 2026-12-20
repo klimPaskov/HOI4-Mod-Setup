@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 // The capture run renders every screen at the window size a user sees.
 export default defineConfig({
   testDir: "./tests/capture",
-  testMatch: "capture.spec.ts",
+  testMatch: ["capture.spec.ts", "chat-capture.spec.ts"],
   timeout: 60_000,
   workers: 1,
   outputDir: "artifacts/capture-playwright",
