@@ -115,3 +115,16 @@ export function continueProjectState(base: WizardState, project: ProjectDraft, f
     maintenanceMode: undefined,
   };
 }
+
+export interface ContinueFolderDeps {
+  pickFolder: () => Promise<{ path?: string | null; launcher_descriptor_path?: string | null; cancelled: boolean } | null>;
+  checkLocation: (path: string, launcherDescriptorPath: string) => Promise<{ value?: { project_exists: boolean } | null }>;
+}
+
+/** Asks for this computer's mod folder, and whether it already exists here. Cancelling gives null and changes nothing. */
+export async function chooseContinueFolder(deps: ContinueFolderDeps): Promise<(LocalFolder & { launcherDescriptorPath?: string }) | null> {
+  const picked = await deps.pickFolder();
+  if (!picked || picked.cancelled || !picked.path) return null;
+  const check = await deps.checkLocation(picked.path, picked.launcher_descriptor_path ?? "");
+  return { path: picked.path, exists: check.value?.project_exists === true, ...(picked.launcher_descriptor_path ? { launcherDescriptorPath: picked.launcher_descriptor_path } : {}) };
+}
