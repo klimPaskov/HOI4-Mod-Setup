@@ -280,7 +280,7 @@ export function PrivacySettings({ usage, onUsageChange, faults, onFaultsChange, 
       {message && <p className="settings-message" role="status">{message}</p>}
     </SettingsGroup>
     <SettingsGroup title="Tool faults">
-      <SwitchRow label={REPORT_TOOL_FAULTS_TITLE} help={<>{REPORT_TOOL_FAULTS_SENTENCE} {faultsProjectRoot ? "This is for the mod open in Manage; it is saved in the mod with the next change you apply." : "This is for the mod you set up next, and saved in that mod's settings."}</>}
+      <SwitchRow label={REPORT_TOOL_FAULTS_TITLE} help={<>{REPORT_TOOL_FAULTS_SENTENCE.replace("Untick to be asked first.", "Turn off to be asked first.")} {faultsProjectRoot ? "This is for the mod open in Manage; it is saved in the mod with the next change you apply." : "This is for the mod you set up next, and saved in that mod's settings."}</>}
         checked={faultsOn} onChange={onFaultsChange} note={faultsChanged ? <p className="settings-message" role="status">Saved in this mod when you apply this change.</p> : undefined} />
     </SettingsGroup>
   </>;
