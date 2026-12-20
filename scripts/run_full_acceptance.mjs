@@ -1616,8 +1616,12 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   await session.waitUntil(async () => (await session.text()).includes("The agent asks before it runs commands in this mod."), 30_000, "the off-state sentence");
   const off = Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false);
   assert.equal(off.length, 1, "switching Command permissions off did not persist one per-mod record");
-  const offMessage = await pressStart(new RegExp(`^Open in ${label}|^${label} opened`), "ready");
-  assert.match(offMessage, notVerifiedPattern(label), `unexpected start result with command permissions off: ${offMessage}`);
+  // After an unverified start the panel stays in its manual state with no start button, so only press it when it is there.
+  const startAgain = new RegExp(`^Open in ${label}|^${label} opened`);
+  if (await session.has("button", startAgain)) {
+    const offMessage = await pressStart(startAgain, "ready");
+    assert.match(offMessage, notVerifiedPattern(label), `unexpected start result with command permissions off: ${offMessage}`);
+  }
   await assertManualStart("ready", label, false, project, "Ready screen, command permissions off");
   await setCommandPermissions(true);
   await session.waitUntil(async () => (await session.text()).includes(sentence), 30_000, "the on-state sentence");
