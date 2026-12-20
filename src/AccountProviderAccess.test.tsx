@@ -115,6 +115,7 @@ describe("Gemini and Grok account access", () => {
     await startSignIn();
     expect(await screen.findByRole("textbox", { name: "Sign-in link" })).toHaveValue(LINK);
     expect(screen.getByRole("status")).toHaveTextContent("If no browser page opened, open the Gemini sign-in link.");
+    expect(screen.getByText("A console window may open. You do not need it.")).toBeVisible();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy link" })); });
     expect(writeText).toHaveBeenCalledWith(LINK);
     expect(screen.getByRole("note")).toHaveTextContent("Link copied.");
@@ -178,6 +179,7 @@ describe("Gemini and Grok account access", () => {
     await startSignIn();
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("A console window may open. You do not need it.")).toBeNull();
   });
 
   it("shows a sign-in that failed before its window opened on the card", async () => {

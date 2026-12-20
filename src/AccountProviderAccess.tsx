@@ -190,6 +190,7 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
     {desktop && <>
       <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>
+      {signingIn && progress?.capture && !error && phase !== "signed_in" && <p className="muted">A console window may open. You do not need it.</p>}
       {error && <div className="callout review" role="alert">
         <p>{error}</p>
         <p className="muted">Copy diagnostics includes the details.</p>
