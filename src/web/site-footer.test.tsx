@@ -12,15 +12,14 @@ describe("the website footer (generated from the site source)", () => {
     expect(footer).not.toBeNull();
     expect(within(footer).getByRole("link", { name: "HOI4 Factory" }).getAttribute("href")).toBe("https://hoi4factory.app/");
     const links = [...within(screen.getByRole("navigation", { name: "Footer" })).getAllByRole("link")].map((a) => [a.textContent, a.getAttribute("href")]);
-    expect(links).toEqual([
-      ["Docs", "https://docs.hoi4factory.app/"],
-      ["Releases", "https://hoi4factory.app/releases"],
-      ["Showcase", "https://hoi4factory.app/showcase"],
-      ["Community", "https://hoi4factory.app/community"],
-      ["Discord", "https://discord.gg/rAXesGcT2t"],
-      ["License", "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/LICENSE"],
-    ]);
-    for (const a of container.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^https:\/\//);
+    const names = links.map(([name]) => name);
+    // The site's grouped footer: every product, docs, community, referral and contact link.
+    for (const name of ["Tools", "Downloads", "Browser edition", "Docs", "HOI4 Agentic Setup", "Community", "Discord (opens in a new tab)", "Tripo, referral link (opens in a new tab)", "support@hoi4factory.app", "Report a problem (opens in a new tab)", "Sign in"]) expect(names).toContain(name);
+    expect(names.length).toBeGreaterThanOrEqual(25);
+    for (const a of container.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/|mailto:)/);
+    // Sign in opens the web edition's Account dialog; links that leave open a new tab.
+    expect(container.querySelector("a[data-signin]")?.textContent).toBe("Sign in");
+    for (const a of container.querySelectorAll('a[href^="https://discord.gg"]')) expect(a.getAttribute("target")).toBe("_blank");
     expect(footer.textContent).toContain("trademark of Paradox Interactive");
     expect(footer.textContent).not.toMatch(/\{\{|Updated \d/);
     expect(container.querySelector("[style]")).toBeNull();

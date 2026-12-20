@@ -38,11 +38,14 @@ const mark = `data:image/png;base64,${readFileSync(join(src, "brand-mark.png")).
 const inner = /<footer class="site">\s*([\s\S]*)\s*<\/footer>/.exec(read("_footer.html"));
 if (!inner) fail("the site footer markup has no <footer class=\"site\"> element");
 const html = inner[1]
-  .replace(/\s*<span class="updated">\{\{builtnote\}\}<\/span>/, "")
+  // The site build date is left out, so --check stays stable between site deploys.
+  .replace(/\s*<(span|p) class="updated">\{\{builtnote\}\}<\/(span|p)>/, "")
+  // Sign in opens the web edition's own Account dialog, as in the header.
+  .replace(/<a href="\/signin" data-acct-out>/, '<a href="/signin" data-acct-out data-signin>')
   .replace(/src="\/brand-mark\.png"/, `src="${mark}"`)
   .replace(/href="\/(?!\/)([^"]*)"/g, `href="${SITE}/$1"`)
   // Discord opens in a new tab, so a person in the middle of a setup keeps this page.
-  .replace(/href="(https:\/\/discord\.gg\/[^"]+)"/g, 'href="$1" target="_blank"')
+  .replace(/href="(https:\/\/discord\.gg\/[^"]+)"(?! target=)/g, 'href="$1" target="_blank"')
   .replace(/\s+$/, "");
 if (/\{\{|href="\/[^/]|src="\/[^/]/.test(html)) fail("the site footer has markup the generator does not handle");
 

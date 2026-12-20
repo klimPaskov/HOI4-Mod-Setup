@@ -1455,7 +1455,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {/* Where the files come from and every request this page made, in the content column. */}
             <PageInfo source={source ? { revision: source.revision } : null} network={network} mcpTip={step === "done" && primary === "claude_code"} />
             {/* On hoi4factory.app/setup/ the page ends with the website's own footer. Nothing follows it. */}
-            {embedded && <SiteFooter />}
+            {embedded && <SiteFooter onSignIn={() => setAccountOpenRequest((n) => n + 1)} />}
           </div>
           <div className="web-bottom">
           {(busy || error) && <div className="web-status">
