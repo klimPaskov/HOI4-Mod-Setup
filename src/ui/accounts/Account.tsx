@@ -179,9 +179,13 @@ function ago(value: string | undefined, now = Date.now()): string {
 
 // ---------- Setup defaults ----------
 
-type SaveState = { key: SetupDefaultKey; text: string; tone: "success" | "error" | "info"; undo?: () => Promise<void> };
+export type SaveState = { key: SetupDefaultKey; text: string; tone: "success" | "error" | "info"; undo?: () => Promise<void> };
 
-function SetupDefaults({ edition, fields }: { edition: Edition; fields: SetupDefaultField[] }) {
+/**
+ * Saves one Setup default, with the Saving, Saved and Undo states the account
+ * page shows. The Settings screen uses the same hook, so both save the same way.
+ */
+export function useSetupDefaultSave(fields: SetupDefaultField[]) {
   const { sync } = useAccountServices();
   // Follows the sync, so a value saved on another computer shows here.
   useSyncStatus();
@@ -204,6 +208,13 @@ function SetupDefaults({ edition, fields }: { edition: Edition; fields: SetupDef
     };
     setState({ key, text: outcome === "queued" ? copy.settingsQueued : copy.settingsSaved, tone: "success", undo });
   };
+  return { save, state, busy, preferences: sync.preferences() };
+}
+
+function SetupDefaults({ edition, fields }: { edition: Edition; fields: SetupDefaultField[] }) {
+  const { sync } = useAccountServices();
+  const copy = ACCOUNT_COPY.account;
+  const { save, state, busy } = useSetupDefaultSave(fields);
 
   return <section className="panel form-panel" aria-labelledby="account-settings">
     <h2 className="panel-title" id="account-settings" tabIndex={-1}>{copy.settings}</h2>

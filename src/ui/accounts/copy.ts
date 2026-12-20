@@ -213,7 +213,7 @@ export const ACCOUNT_COPY = {
     server: "Account server",
     serverSupporting: "Only change this if someone gave you another address.",
     serverDefault: (url: string) => `The default is ${url}`,
-    advanced: "Advanced settings",
+    serverSettings: "Server settings",
     serverLabel: "Server address",
     serverSave: "Save address",
     serverReset: "Use the default",

@@ -18,6 +18,8 @@ import type { BannerAction } from "./ui/Banner";
 import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "./ui/community";
 import { ChaosXChatEmbed } from "./ui/chaosx/ChaosXChatEmbed";
 import { HelpPage } from "./ui/HelpPage";
+import { SettingsButton, SettingsScreen, type SettingsSectionId } from "./ui/settings/SettingsScreen";
+import { AboutSettings, AccountSettings, AdvancedSettings, ClientsOnComputerGroup, DefaultsGroup, PrivacySettings, UpdateSettings } from "./ui/settings/sections";
 import { CopyDiagnosticsButton } from "./ui/CopyDiagnostics";
 import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
@@ -37,7 +39,7 @@ import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
 import { ClientCheckboxCard, CompletionLayout, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
 import { Confetti } from "./ui/Confetti";
-import { HomeCard, StartCards, TutorialCard } from "./ui/home";
+import { HomeCard, StartCards as HomeStartCards, TutorialCard } from "./ui/home";
 import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
 import { FaultReportsBox, FaultReportsSetting } from "./ui/fault-reports";
 export { ClientCheckboxCard, CopyablePath, FIRST_MESSAGE, FirstMessage, PathText, displayPath } from "./ui/layout";
@@ -726,6 +728,15 @@ export default function App() {
   const [accountPrefs, setAccountPrefs] = useState<Record<string, unknown>>({});
   const [accountOpenRequest, setAccountOpenRequest] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  // The Settings screen and the section it shows; null while it is closed.
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const settingsWasOpen = useRef(false);
+  // Closing Settings puts the focus back on the gear, never on the first render.
+  useEffect(() => {
+    if (settingsSection) settingsWasOpen.current = true;
+    else if (settingsWasOpen.current) { settingsWasOpen.current = false; settingsButton.current?.focus({ preventScroll: true }); }
+  }, [settingsSection]);
   const accountSync = useAccountSync({
     onRemote: (_projects, preferences) => setAccountPrefs((current) => sameContent(current, preferences) ? current : preferences),
     draft: accountDraft(state),
@@ -2173,11 +2184,46 @@ export default function App() {
           </button>}
         </div>}
         <button type="button" className="titlebar-help" onClick={() => setHelpOpen(true)}><CommunityIcon id="help" /><span>Help</span></button>
+        <SettingsButton buttonRef={settingsButton} onClick={() => setSettingsSection((current) => current ?? "account")} />
       </header>
       {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton />} />}
+      {settingsSection && <AccountDefaultsProvider value={{ preferences: accountPrefs, keys: state.accountDefaultKeys, open: () => setAccountOpenRequest((value) => value + 1) }}>
+        <SettingsScreen section={settingsSection} onSection={setSettingsSection} onClose={() => setSettingsSection(null)} content={(section) => {
+          const setupDefaults = desktopSetupDefaults(state.manifestPreview);
+          const signIn = () => setAccountOpenRequest((value) => value + 1);
+          switch (section) {
+            case "account": return <AccountSettings desktop onOpenAccount={signIn} />;
+            // The Home card's own picker, as one unit: the same state, sign-in and model choice.
+            case "assistant": return <div className="settings-assistant"><Welcome state={state} update={update} variant="settings" /></div>;
+            case "images": return <DefaultsGroup title="Defaults for new mods" keys={["imagegen_route", "portraits_route", "models_3d_route"]} labels={{ imagegen_route: "Picture service" }} fields={setupDefaults} onSignIn={signIn} />;
+            case "clients": return <>
+              <DefaultsGroup title="Defaults for new mods" keys={["coding_client", "extra_clients", "agent_permissions"]} fields={setupDefaults} onSignIn={signIn} />
+              <ClientsOnComputerGroup options={setupDefaults.find((field) => field.key === "coding_client")?.options ?? []} found={state.clientsOnComputer}
+                detect={isTauriRuntime() ? async () => {
+                  const offered = setupDefaults.find((field) => field.key === "coding_client")?.options ?? [];
+                  const found = await detectCodingEnvironments();
+                  if (found) update({ clientsOnComputer: found.filter((id) => offered.some((option) => option.id === id)) as CodingEnvironmentId[] });
+                } : undefined} />
+            </>;
+            case "new-mods": return <DefaultsGroup title="Defaults for new mods" keys={["git_mode", "components", "workflows"]} fields={setupDefaults} onSignIn={signIn} />;
+            case "privacy": return <PrivacySettings usage={state.shareUsageData} onUsageChange={(value) => update({ shareUsageData: value })} faults={state.reportToolFaults} onFaultsChange={(value) => update({ reportToolFaults: value })} faultsProjectRoot={inManageFlow(state) ? state.identity.projectRoot || undefined : undefined} />;
+            case "updates": return <UpdateSettings version={appVersion} available={appUpdate?.availableVersion} installing={appUpdateState === "installing"} failed={appUpdateState === "error"} waitReason={appWorkRunning ? "Update after the current step finishes." : undefined}
+              onCheck={isTauriRuntime() ? async () => {
+                const result = await checkForAppUpdate();
+                if (!result.value) return "error";
+                if (!result.value.available) return "latest";
+                setAppUpdate(result.value);
+                if (appUpdateState === "later") setAppUpdateState("idle");
+                return "available";
+              } : undefined} onInstall={() => void applyAppUpdate()} />;
+            case "advanced": return <AdvancedSettings diagnostics={<CopyDiagnosticsButton />} />;
+            case "about": return <AboutSettings version={appVersion} icon={appIcon} onOpenLicences={isTauriRuntime() ? () => void openThirdPartyLicensesResult() : undefined} />;
+          }
+        }} />
+      </AccountDefaultsProvider>}
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${state.screen}`, project_id: state.identity.projectId?.trim() || undefined, app_version: appVersion, os: osFamily(), last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
-        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onContinueProject={(project) => void continueOnThisComputer(project)}
+        <PhaseRail state={state} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onServerSettings={() => setSettingsSection("account")} onContinueProject={(project) => void continueOnThisComputer(project)}
           // The open mod's fault-report switch, the same one as on the Manage overview: the change is written with the next change Manage applies.
           thisMod={inManageFlow(state) && state.identity.projectRoot ? <FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} /> : undefined}
           onOpenManage={() => {
@@ -2249,7 +2295,7 @@ export function stepLabel(state: WizardState): string {
   return items[active]?.label ?? "";
 }
 
-function PhaseRail({ state, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode }) {
+function PhaseRail({ state, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod, onServerSettings }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode; onServerSettings?: () => void }) {
   const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
   const { manage, items, active } = navigationSteps(state);
   return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} footer={<>
@@ -2259,7 +2305,7 @@ function PhaseRail({ state, accountPreferences, onOpenManage, onContinueProject,
     <AccountEntry edition="desktop" saveExport={isTauriRuntime() ? (fileName, json) => saveAccountExport(fileName, json) : undefined} localData={() => ({ drafts: [accountDraft(state)].filter((draft): draft is ProjectDraft => draft !== null), preferences: accountPreferences?.() })} assistantOptions={profiles.map((profile) => ({ id: profile.id, label: assistantLabel(profile.id, profiles) }))} onOpenManage={onOpenManage} onContinueProject={onContinueProject} openRequest={openRequest}
       setupDefaults={desktopSetupDefaults(state.manifestPreview)}
       thisComputer={isTauriRuntime() ? <UsageDataSwitch /> : undefined}
-      thisMod={thisMod} />
+      thisMod={thisMod} onServerSettings={onServerSettings} />
     <a className="rail-link rail-licences" href={THIRD_PARTY_LICENSES_URL} onClick={(event) => {
       if (!isTauriRuntime()) return;
       // The desktop app opens the copy installed beside it, and the online copy only when that is missing.
@@ -2760,13 +2806,15 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
   }
 }
 
-export function Welcome({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
+/** Home. `variant="settings"` shows only its Setup assistant card, open, for the Settings screen. */
+export function Welcome({ state, update, variant }: { state: WizardState; update: (patch: Partial<WizardState>) => void; variant?: "settings" }) {
   const [aiKeyDraft, setAiKeyDraft] = useState("");
   // The synced assistant reads this, so a typed key keeps its provider.
-  useEffect(() => { welcomeKeyDraft.current = aiKeyDraft; }, [aiKeyDraft]);
-  useEffect(() => () => { welcomeKeyDraft.current = ""; }, []);
+  // The copy in Settings leaves Home's typed key alone unless a key is typed there.
+  useEffect(() => { if (variant !== "settings" || aiKeyDraft) welcomeKeyDraft.current = aiKeyDraft; }, [aiKeyDraft]);
+  useEffect(() => () => { if (variant !== "settings") welcomeKeyDraft.current = ""; }, []);
   // The free assistant needs no choice, so its settings start closed. Any other provider shows them.
-  const [assistantOpen, setAssistantOpen] = useState(state.aiProvider !== "free" && !providerReady(state));
+  const [assistantOpen, setAssistantOpen] = useState(variant === "settings" || (state.aiProvider !== "free" && !providerReady(state)));
   useEffect(() => { if (state.aiProvider !== "free") setAssistantOpen(true); }, [state.aiProvider]);
   const [liveAiModels, setLiveAiModels] = useState<AiModelOption[]>([]);
   const [modelListStatus, setModelListStatus] = useState<AiModelCatalogStatus>(state.aiModelCatalogStatus ?? "idle");
@@ -3062,6 +3110,8 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
     });
   };
   const assistantProblem = assistantProblemMessage(state);
+  // Settings shows only the assistant card: Home's start cards stay out.
+  const StartCards = variant === "settings" ? () => null : HomeStartCards;
   return <div className="home-grid welcome-screen"><StartCards mode={state.mode} choices={WELCOME_CHOICES} onChoose={chooseMode} />
   <HomeCard className="home-assistant" labelId="home-assistant-label" label="Setup assistant" title={selectedLabel} line={state.aiProvider === "free" ? `Reads your description and fills in the mod's details for you. ${FREE_MODEL_NOTE}` : "Reads your description and fills in the mod's details for you."} action={<details className="provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary className="button secondary">{state.aiProvider === "free" ? "Use my own AI" : "Change"}</summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in to Claude.</p>}
@@ -3087,8 +3137,8 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
     {assistantProblem && <Banner tone="error" heading={assistantProblem.heading}><p>{assistantProblem.body}</p></Banner>}
     <details className="home-card-more"><summary>How this works</summary><p>{state.aiProvider === "free" ? "Setup sends your description through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit." : "Setup sends your description to the AI you chose, with your own account or key. It is only used to prepare the mod, not to build it."}</p></details>
   </HomeCard>
-  <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or recover a mod this app set up before. No AI needed." action={<button type="button" className="button secondary" onClick={() => update({ ...clearedContext(state), screen: "identity", mode: "existing", recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined })}>Manage an existing project</button>} />
-  <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={desktopRuntime ? (url) => void openExternalUrlResult(url) : undefined} />
+  {variant !== "settings" && <><HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or recover a mod this app set up before. No AI needed." action={<button type="button" className="button secondary" onClick={() => update({ ...clearedContext(state), screen: "identity", mode: "existing", recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined })}>Manage an existing project</button>} />
+  <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={desktopRuntime ? (url) => void openExternalUrlResult(url) : undefined} /></>}
   </div>;
 }
 

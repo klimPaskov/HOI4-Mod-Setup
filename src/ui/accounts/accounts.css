@@ -44,11 +44,8 @@
 .account-form > .button-row > .button.primary { flex: 1 1 100%; }
 .account-form > .button-row > .button.secondary { margin-right: auto; }
 .account-screen .button:disabled { opacity: 1; color: var(--muted-strong, #aab5c7); border-color: var(--line, #26344a); background: transparent; }
-/* The server address folds away under a caption-size line, no wider than the form. */
-.account-advanced { padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, #26344a); }
-.account-advanced summary { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 600; cursor: pointer; }
-.account-advanced[open] summary { margin-bottom: var(--space-3, 12px); }
-.account-advanced .panel { padding: 0; border: 0; background: none; box-shadow: none; }
+/* The link to the account server address in Settings, under the sign-in form. */
+.account-server-link { padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, #26344a); }
 .account-screen .sync-status-line { margin-top: calc(-1 * var(--space-2, 8px)); }
 /* Changed on two devices: what differs, then one line under each choice. */
 .sync-conflict { display: grid; gap: var(--space-3, 12px); }
@@ -60,7 +57,6 @@
 .account-screen > h1 + p { margin-top: calc(-1 * var(--space-2, 8px)); }
 .sync-choice > .button { width: 100%; min-height: 40px; white-space: nowrap; }
 @media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } .sync-choice-hint { padding-top: 0; } }
-.account-advanced summary { padding: 0; }
 .account-dialog-close { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 9px; color: var(--text, #e8edf6); background: transparent; cursor: pointer; }
 .account-dialog-close:hover { background: rgba(255, 255, 255, .06); }
 .account-dialog-close svg { width: 18px; height: 18px; }

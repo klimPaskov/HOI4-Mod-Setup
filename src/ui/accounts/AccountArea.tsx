@@ -15,7 +15,6 @@ import type { ReactNode } from "react";
 import type { SetupDefaultField } from "../../accounts/setupDefaults";
 import { SyncStatusLine } from "./SyncStatusLine";
 import { SyncConflicts } from "./SyncConflicts";
-import { ServerAddress } from "./ServerAddress";
 import { LinkButton } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import type { Edition } from "./device";
@@ -46,10 +45,12 @@ export interface AccountAreaProps {
   /** Desktop only: this computer's settings and the open mod's settings, as the host renders them. */
   thisComputer?: ReactNode;
   thisMod?: ReactNode;
+  /** Desktop only: opens the app's Settings at the account server address. */
+  onServerSettings?: () => void;
 }
 
 /** Every account screen in one place, switched by the links inside them. Needs an AccountsProvider above it. */
-export function AccountArea({ initialView, resetToken, saveExport, localData, edition = "web", assistantOptions, onOpenManage, onContinueProject, setupDefaults, thisComputer, thisMod }: AccountAreaProps) {
+export function AccountArea({ initialView, resetToken, saveExport, localData, edition = "web", assistantOptions, onOpenManage, onContinueProject, setupDefaults, thisComputer, thisMod, onServerSettings }: AccountAreaProps) {
   const services = useAccountServices();
   const auth = useAuthState();
   const signedIn = auth.status === "signed-in";
@@ -79,8 +80,8 @@ export function AccountArea({ initialView, resetToken, saveExport, localData, ed
     {view === "reset" && <ResetPassword initialToken={resetToken} onDone={() => setView("sign-in")} />}
     {view === "account" && (signedIn ? <Account saveExport={saveExport} edition={edition} assistantOptions={assistantOptions} setupDefaults={setupDefaults} thisComputer={thisComputer} thisMod={thisMod} onOpenManage={onOpenManage} onContinueProject={onContinueProject} status={<SyncStatusLine onReview={() => setView("conflicts")} />} onSignedOut={() => setView("sign-in")} /> : <SignIn onSignedIn={() => void afterSignIn()} onRegister={() => setView("register")} onForgotPassword={() => setView("forgot")} />)}
     {view === "conflicts" && <SyncConflicts edition={edition} footer={<div className="account-links"><LinkButton onClick={() => setView("account")}>{ACCOUNT_COPY.sync.back}</LinkButton></div>} />}
-    {/* The account server address is a setting few people change, so it folds away, and only where a person signs in or registers. */}
-    {edition === "desktop" && (view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <details className="account-advanced"><summary>{ACCOUNT_COPY.account.advanced}</summary><ServerAddress /></details>}
+    {/* The account server address lives in Settings; where a person signs in or registers, one small link leads there. */}
+    {edition === "desktop" && onServerSettings && (view === "sign-in" || view === "register" || (view === "account" && !signedIn)) && !signedIn && <div className="account-links account-server-link"><LinkButton onClick={onServerSettings}>{ACCOUNT_COPY.account.serverSettings}</LinkButton></div>}
   </div>;
 }
 
@@ -136,7 +137,7 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, onOp
       <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
         <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="account-dialog-close" aria-label="Close" onClick={() => setOpen(false)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
         {/* The first screen follows the sign-in state, so it waits until that is known (a page opened at ?signin=1 opens before it is). */}
-        {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} onContinueProject={area.onContinueProject ? (project) => { setOpen(false); return area.onContinueProject?.(project); } : undefined} onOpenManage={onOpenManage ? () => { setOpen(false); onOpenManage(); } : undefined} />}
+        {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} onContinueProject={area.onContinueProject ? (project) => { setOpen(false); return area.onContinueProject?.(project); } : undefined} onOpenManage={onOpenManage ? () => { setOpen(false); onOpenManage(); } : undefined} onServerSettings={area.onServerSettings ? () => { setOpen(false); area.onServerSettings?.(); } : undefined} />}
       </div>
     </div>}
   </>;
