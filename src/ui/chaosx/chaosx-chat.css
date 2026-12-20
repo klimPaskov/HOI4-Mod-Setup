@@ -1,2 +1,6 @@
 /* The bubble sits above the Account dialog (50) and the Help page (60). */
 .cx-root { z-index: 100; }
+
+/* Room under the last row of every screen, so the end of a page can scroll clear of the bubble. */
+.content-scroll { padding-bottom: max(104px, 64px) !important; scroll-padding-bottom: 104px; }
+.web-shell .content-scroll { padding-bottom: 140px !important; }
