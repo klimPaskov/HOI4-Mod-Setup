@@ -107,6 +107,7 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
   opacity: 1;
   box-shadow: none;
 }
+.button.small { min-height: 34px; padding: 6px 14px; font-size: var(--text-caption); }
 .text-button { min-height: 32px; max-width: 100%; padding: 6px 4px; border: 0; color: var(--link); background: transparent; font-size: var(--text-caption); line-height: 1.3; overflow-wrap: anywhere; text-align: left; white-space: normal; }
 .text-button:hover { color: white; text-decoration: underline; }
 .text-button:disabled { cursor: not-allowed; opacity: .45; text-decoration: none; }
@@ -394,10 +395,15 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .coding-environment-copy strong, .coding-environment-copy small { display: block; min-width: 0; overflow-wrap: anywhere; }
 .coding-environment-copy strong { color: var(--text); font-size: var(--text-body); line-height: 1.35; }
 .coding-environment-copy small { color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
-.coding-environment-unavailable { margin-top: 12px; }
+.coding-environment-unavailable { margin: 0 16px 16px; }
 .panel.coding-clients > p.muted { margin: 0; padding: 0 16px 14px; font-size: var(--text-body); }
 .panel > p.coding-clients-note { margin: 0; padding: 0 16px 16px; font-size: var(--text-body); }
-.coding-main-client { margin: 0; padding: 0 16px 16px; display: grid; gap: 6px; }
+.coding-main-client { margin: 0 16px 16px; padding: 14px 16px; display: grid; gap: 8px; border: 1px solid #6489ff; border-radius: 10px; background: #111a2b; }
+.coding-main-client > .field-label { color: var(--text); font-size: var(--text-body); font-weight: 700; }
+.coding-clients-check { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 16px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.coding-clients-check > .muted { min-width: 0; font-size: var(--text-body); line-height: 1.45; }
+.coding-clients-check > .button { flex: none; }
+@media (max-width: 640px) { .coding-clients-check { flex-direction: column; align-items: stretch; } }
 .coding-main-client > .muted { font-size: var(--text-body); }
 .coding-environment-unavailable ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--text-caption); line-height: 1.5; }
 .coding-environment-unavailable li strong { color: var(--text); }
