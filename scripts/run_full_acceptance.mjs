@@ -1694,7 +1694,11 @@ async function geminiMod({ name, project, launcher, official }) {
     const folder = String(appOverrides.PATH ?? "").split(delimiter)[0];
     const listing = await readdir(folder).catch((listError) => `unreadable: ${listError.message}`);
     const cards = (await session.text()).split("\n").filter((line) => /on this computer/i.test(line)).join(" | ");
-    throw new Error(`${error.message}. First PATH folder ${folder} holds ${JSON.stringify(listing)}. Cards: ${cards}`);
+    // What the app's own detection returns now, and the PATH the app process sees, so harness and product can be told apart.
+    const ask = async (script) => (typeof session.run === "function" ? session.run(script).then((value) => JSON.stringify(value), (askError) => `error: ${askError.message}`) : "not available on this platform");
+    const detected = await ask("return window.__TAURI_INTERNALS__.invoke('detect_coding_environments');");
+    const gemini = await ask("return [...document.querySelectorAll('.coding-environment-copy')].map((el) => el.innerText.replace(/\\s+/g, ' ')).filter((text) => /gemini/i.test(text));");
+    throw new Error(`${error.message}. First PATH folder ${folder} holds ${JSON.stringify(listing)}. Detection now: ${detected}. Gemini card: ${gemini}. Cards: ${cards}`);
   });
   await chooseEnvironments(label, []);
   assert.deepEqual(result.missingClientQuestions ?? [], [], "Setup asked about Gemini CLI although a gemini command is on PATH");
