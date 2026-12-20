@@ -191,6 +191,42 @@ The pre-implementation draft of this document contained errors that the
   comments. They are parsed tolerantly, but a merge writes plain JSON, so a
   reviewed merge drops those comments.
 
+## Finding installed clients on the computer
+
+The Coding clients step pre-selects the clients this computer already has.
+Detection (`src-tauri/src/client_detection.rs`) only checks that files exist
+and reads the Windows uninstall list; it never runs a client. A client counts
+as found when any of these exist:
+
+- its command in a `PATH` folder, or in a folder an official installer or
+  package manager writes to even when that folder is missing from `PATH`:
+  `~/.local/bin` (Claude Code's native installer, the Copilot CLI script,
+  Cursor CLI, Grok Build, `agy`, Qwen Code, Kiro CLI, Aider through uv or
+  pipx), npm's global folders (`%APPDATA%\npm`, `~/.npm-global/bin`,
+  `NPM_CONFIG_PREFIX`), the WinGet links folder, Scoop, Volta, Bun, pnpm,
+  Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`, Linuxbrew), MacPorts,
+  `/usr/bin` and `/snap/bin`;
+- a client's own install folder: for example `~/.claude/local`,
+  `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, `%LOCALAPPDATA%\cursor-agent`,
+  `~/.opencode/bin`, `~/.qoder/bin`, `%LOCALAPPDATA%\agy\bin`,
+  `~/.grok/bin`, `%LOCALAPPDATA%\qwen-code\bin`, `%LOCALAPPDATA%\Kiro-Cli`
+  and VS Code's Copilot CLI shim;
+- a desktop app in its standard folder: `%LOCALAPPDATA%\Programs\<app>` and
+  Program Files on Windows (Antigravity, Antigravity IDE, Cursor, Qoder,
+  Kiro, Devin Desktop and Windsurf, VS Code, OpenCode Desktop, Claude),
+  `/Applications` and `~/Applications` on macOS, and `/usr/share`, `/opt` or
+  an AppImage on Linux;
+- an editor extension (Copilot Chat, Kilo Code, Cline, Continue, Augment) in
+  the extensions folder of VS Code or an editor built on it;
+- on Windows, a per-user or per-machine uninstall entry with the product's
+  name whose install folder or icon file still exists.
+
+Each client is reported as a terminal command, a desktop app, or both. The
+start button searches the same folders: Claude Code through
+`claude_code::verified_executable_path` (`PATH`, `~/.local/bin`, Homebrew) and
+Gemini CLI through the detection folders after `PATH`. A client that is not
+found may still be installed somewhere else, and the screen says so.
+
 ## Scanner, readiness, and transaction rules
 
 - The read-only scanner detects each client from its markers inside the

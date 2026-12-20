@@ -1192,8 +1192,10 @@ fn app_info() -> Value {
     })
 }
 
-/// Coding clients whose command is on this computer's PATH. Only existence is
-/// checked, nothing is run, so setup can pre-select them without asking.
+/// Coding clients found on this computer: their command on PATH or in their
+/// installer's folder, their desktop app, or their editor extension. Only
+/// existence is checked, nothing is run, so setup can pre-select them without
+/// asking.
 #[tauri::command(async)]
 fn detect_coding_environments() -> Vec<String> {
     crate::client_detection::detect_installed()
@@ -8761,8 +8763,15 @@ fn start_agent(
     let executable = if environment == crate::coding_environment::CLAUDE_CODE {
         crate::claude_code::verified_executable_path().ok()
     } else if environment == crate::coding_environment::GEMINI_CLI {
-        agent_launch::find_gemini_executable(
+        // The folders detection searches, so a Gemini CLI it found off PATH
+        // (for example in npm's folder) is the one that starts.
+        let search = crate::client_detection::command_search_path(
+            environment,
             std::env::var_os("PATH").as_deref(),
+            &crate::client_detection::DesktopRoots::current(),
+        );
+        agent_launch::find_gemini_executable(
+            search.as_deref(),
             std::env::var_os("PATHEXT").as_deref(),
         )
     } else {
