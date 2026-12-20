@@ -1112,9 +1112,9 @@ describe("web edition, audit fixes", () => {
     expect(field).toHaveAttribute("type", "password");
     const toggle = screen.getByRole("button", { name: "Show API key" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
-    // The same Show button as the desktop key fields and the account password fields.
-    expect(toggle).toHaveClass("input-action");
-    expect(toggle.closest(".input-with-action")).toContainElement(field);
+    // The same eye as the desktop key fields and the account password fields, inside the input.
+    expect(toggle).toHaveClass("input-reveal");
+    expect(toggle.closest(".secret-input")).toContainElement(field);
     fireEvent.click(toggle);
     expect(field).toHaveAttribute("type", "text");
     expect(field).toHaveValue("sk-ant-secret");

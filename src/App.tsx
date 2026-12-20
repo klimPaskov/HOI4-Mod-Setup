@@ -10,6 +10,7 @@ import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
+import { RevealToggle } from "./ui/RevealToggle";
 import { DISCORD, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
 import { Banner } from "./ui/Banner";
@@ -6036,7 +6037,7 @@ function Field({ label, value, onChange, placeholder, action, onAction, mono, hi
 /** A key field that stays hidden until the user asks to see it, so a pasted key can be checked. */
 function SecretInput({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
   const [shown, setShown] = useState(false);
-  return <><input id={id} className="text-input" type={shown ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /><button type="button" className="input-action" aria-pressed={shown} aria-label={shown ? "Hide key" : "Show key"} onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</button></>;
+  return <span className="secret-input"><input id={id} className="text-input has-reveal" type={shown ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /><RevealToggle shown={shown} controls={id} label={shown ? "Hide key" : "Show key"} onToggle={() => setShown(!shown)} /></span>;
 }
 function PanelTitle({ title }: { title: string }) { return <h2 className="panel-title">{title}</h2>; }
 function Status({ label, tone }: { label: string; tone: StatusTone }) { const symbol = tone === "pass" ? "✓" : tone === "block" || tone === "review" ? "!" : tone === "muted" ? "–" : ""; return <span className={`status status-${tone}`}>{symbol && <span className="status-symbol" aria-hidden="true">{symbol}</span>}{label}</span>; }

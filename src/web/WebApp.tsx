@@ -3,6 +3,7 @@
 // selected files from GitHub at one exact commit, verifies each against the
 // manifest, and returns a ZIP for the user to unpack.
 
+import { RevealToggle } from "../ui/RevealToggle";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, ReactNode, RefObject } from "react";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
@@ -1300,10 +1301,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       ) : (
                         <div className="field">
                           <label className="field-label" htmlFor="web-api-key">API key</label>
-                          {/* The same Show button as every key and password field: at the right of the input. */}
+                          {/* The same eye as every key and password field, inside the input. */}
                           <div className="input-with-action web-key-row">
-                            <input id="web-api-key" className="text-input mono" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
-                            <button type="button" className="input-action" aria-pressed={showKey} aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide" : "Show"}</button>
+                            <span className="secret-input"><input id="web-api-key" className="text-input mono has-reveal" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
+                            <RevealToggle shown={showKey} controls="web-api-key" label={showKey ? "Hide API key" : "Show API key"} onToggle={() => setShowKey((shown) => !shown)} /></span>
                           </div>
                         </div>
                       )}

@@ -55,11 +55,11 @@ describe("SignIn", () => {
   it("shows the password on request", async () => {
     await mount(() => json(200, {}), <SignIn />);
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
-    // The Show button sits at the right of the field, the same control as every key field's Show button.
+    // The eye sits inside the field at its right edge, the same control as every key field's.
     const toggle = screen.getByRole("button", { name: "Show password" });
-    expect(toggle).toHaveClass("input-action");
-    expect(toggle).toHaveTextContent("Show");
-    expect(toggle.closest(".input-with-action")).toContainElement(screen.getByLabelText("Password"));
+    expect(toggle).toHaveClass("input-reveal");
+    expect(toggle.querySelector("svg")).not.toBeNull();
+    expect(toggle.closest(".secret-input")).toContainElement(screen.getByLabelText("Password"));
     fireEvent.click(toggle);
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
     expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");

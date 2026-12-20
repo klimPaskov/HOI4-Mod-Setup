@@ -1154,3 +1154,13 @@ input[type="radio"]:checked::before { transform: scale(1); }
 input[type="radio"]:focus-visible { outline: 2px solid #8fa6ff; outline-offset: 3px; }
 input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) { input[type="radio"]::before { transition: none; } }
+
+/* Secret fields: the show/hide eye sits inside the input at its right edge, not as a separate button. */
+.secret-input { position: relative; min-width: 0; flex: 1 1 auto; display: flex; }
+.secret-input > .text-input { width: 100%; }
+.text-input.has-reveal { padding-right: 46px; }
+.input-reveal { position: absolute; top: 50%; right: 6px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; color: var(--muted); background: transparent; transform: translateY(-50%); cursor: pointer; }
+.input-reveal:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+.input-reveal[aria-pressed="true"] { color: #9bb4ff; }
+.input-reveal:focus-visible { outline: 2px solid #9bb4ff; outline-offset: 1px; }
+.input-reveal svg { display: block; }

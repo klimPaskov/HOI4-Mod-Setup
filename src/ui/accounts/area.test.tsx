@@ -286,7 +286,7 @@ describe("review fixes", () => {
     render(<AccountsProvider controller={controller} sync={sync}><AccountEntry /></AccountsProvider>);
     fireEvent.click(await screen.findByRole("button", { name: "me" }));
     const group = within(screen.getByRole("form", { name: "Password" }));
-    for (const name of ["Show current password", "Show new password", "Show repeated new password"]) expect(group.getByRole("button", { name })).toHaveClass("input-action");
+    for (const name of ["Show current password", "Show new password", "Show repeated new password"]) expect(group.getByRole("button", { name })).toHaveClass("input-reveal");
     const button = group.getByRole("button", { name: "Change password" });
     expect(button).toBeEnabled();
     fireEvent.click(button);
