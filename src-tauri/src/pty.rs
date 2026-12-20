@@ -256,7 +256,9 @@ mod imp {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::FromRawHandle;
     use std::process::Command;
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+    };
     use windows_sys::Win32::System::Console::{
         ClosePseudoConsole, CreatePseudoConsole, COORD, HPCON,
     };
@@ -271,7 +273,7 @@ mod imp {
         InitializeProcThreadAttributeList, ResumeThread, UpdateProcThreadAttribute,
         WaitForSingleObject, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
         EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
-        STARTUPINFOEXW,
+        STARTF_USESTDHANDLES, STARTUPINFOEXW,
     };
 
     pub(super) struct Inner {
@@ -416,6 +418,12 @@ mod imp {
             }
             let mut startup: STARTUPINFOEXW = std::mem::zeroed();
             startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+            // A parent whose own standard handles are redirected would hand
+            // them on; invalid handles make the program use the console.
+            startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            startup.StartupInfo.hStdInput = INVALID_HANDLE_VALUE;
+            startup.StartupInfo.hStdOutput = INVALID_HANDLE_VALUE;
+            startup.StartupInfo.hStdError = INVALID_HANDLE_VALUE;
             startup.lpAttributeList = list;
             let mut information: PROCESS_INFORMATION = std::mem::zeroed();
             let started = CreateProcessW(
