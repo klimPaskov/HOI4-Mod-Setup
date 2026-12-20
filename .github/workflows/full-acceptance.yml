@@ -6,6 +6,11 @@ name: Full acceptance
 # release branch, or on a pull request labelled full-acceptance.
 on:
   workflow_dispatch:
+    inputs:
+      scenarios:
+        description: 'JSON list of scenarios for both platforms, to rerun only the affected ones. Empty runs all.'
+        required: false
+        default: ''
   push:
     branches:
       - "release/**"
@@ -82,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [git-new, git-existing, paths, node, no-git, offline, locked, workflows, repeat, customized-update, customized-import, upgrade, one-click, gemini, python, stale-tools]
+        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "offline", "locked", "workflows", "repeat", "customized-update", "customized-import", "upgrade", "one-click", "gemini", "python", "stale-tools"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,7 +142,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [git-new, git-existing, paths, node, no-git, offline, workflows, repeat, customized-update, customized-import, upgrade, one-click, gemini, python, stale-tools]
+        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "offline", "locked", "workflows", "repeat", "customized-update", "customized-import", "upgrade", "one-click", "gemini", "python", "stale-tools"]') }}
+        # A locked file is a Windows behaviour.
+        exclude:
+          - scenario: locked
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
