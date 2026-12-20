@@ -3,7 +3,7 @@
 //! no console window exists anywhere: on Windows the program runs in a
 //! ConPTY pseudo console, on Linux behind a pseudo terminal pair.
 
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 

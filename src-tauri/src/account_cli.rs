@@ -2789,6 +2789,7 @@ struct ScreenFindings {
     last_lines: Vec<String>,
 }
 
+#[cfg(test)]
 fn screen_findings(provider: &str, rows: &[String]) -> ScreenFindings {
     screen_findings_with(provider, rows, true)
 }
