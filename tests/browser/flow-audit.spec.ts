@@ -129,9 +129,21 @@ test("Edit details: no repeated confidence figures, a roomy description box, and
 test("Image generation: the backend list has a disclosure arrow and no meaningless initials", async ({ page }) => {
   await openScene(page, "environments");
   const summary = page.locator("details.image-backend-details > summary");
-  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▸");
+  // The one shared disclosure arrow (src/styles.css): a small CSS chevron on ::before that turns when open.
+  const arrow = () => summary.evaluate((element) => {
+    const style = getComputedStyle(element, "::before");
+    return { content: style.content, width: style.width, borderRight: style.borderRightWidth, borderBottom: style.borderBottomWidth, transform: style.transform };
+  });
+  const closed = await arrow();
+  expect(closed.content).toBe('""');
+  expect(closed.width).toBe("7px");
+  expect(closed.borderRight).toBe("2px");
+  expect(closed.borderBottom).toBe("2px");
+  expect(closed.transform).toMatch(/^matrix\(/);
   await summary.click();
-  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▾");
+  const opened = await arrow();
+  expect(opened.transform).toMatch(/^matrix\(/);
+  expect(opened.transform).not.toBe(closed.transform);
   await expect(page.locator(".image-backend-mark")).toHaveCount(0);
   await expect(page.getByRole("radio")).toHaveCount(5);
 });
