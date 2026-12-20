@@ -718,8 +718,6 @@ select.text-input { appearance: none; -webkit-appearance: none; padding-right: 3
 
 /* 1.0.0 audit of the install flow */
 .identity-summary > p.callout { margin: 6px 18px 2px; padding: 10px 14px; }
-.image-backend-details > summary::before { content: "▸"; color: var(--muted); font-size: var(--text-caption); }
-.image-backend-details[open] > summary::before { content: "▾"; }
 .image-backend-details > summary::-webkit-details-marker { display: none; }
 .form-grid > details { grid-column: 1 / -1; }
 .proposal-editor { min-height: 44px; }
@@ -1135,3 +1133,12 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
 .multi-select-tick { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: 0 0 auto; border: 1px solid #6b7d98; border-radius: 4px; color: #0a111c; font-size: 13px; font-weight: 700; line-height: 1; }
 .multi-select-option[aria-selected="true"] .multi-select-tick { border-color: #9fb4ff; background: #9fb4ff; }
 .multi-select-hint { position: sticky; top: -4px; z-index: 1; margin: -4px -4px 2px; padding: 6px 14px; border-bottom: 1px solid #26344a; color: var(--muted-strong, #aab5c7); background: #0a111c; font-size: var(--text-caption, 12px); }
+
+/* One disclosure arrow for every fold-out in the app: the same chevron, size, colour and
+   turn everywhere, instead of the browser's small triangle or a text glyph per section. */
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary:not(.button)::before { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin: 0 10px 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; opacity: .75; vertical-align: middle; transform: translateY(-2px) rotate(-45deg); transition: transform .15s ease; }
+details[open] > summary:not(.button)::before { transform: translateY(-4px) rotate(45deg); }
+.provider-choice > summary::before { content: none !important; }
+@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
