@@ -547,7 +547,9 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{strip_terminal_sequences, Pty};
+    use super::strip_terminal_sequences;
+    #[cfg(windows)]
+    use super::Pty;
 
     /// A shell command line on a pseudo console must print through it.
     #[cfg(windows)]
