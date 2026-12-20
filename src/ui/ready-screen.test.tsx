@@ -7,6 +7,7 @@ import { Ready, ReadinessCheckList, initialState, resetCelebrations } from "../A
 import type { ReadinessReport, WizardState } from "../types";
 import { AgentLaunch } from "./agent-launch";
 import { Confetti, CONFETTI_MS } from "./Confetti";
+import confettiCss from "./confetti.css?raw";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 beforeEach(() => resetCelebrations());
@@ -151,7 +152,7 @@ describe("confetti", () => {
     const { rerender } = render(<Ready state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
     const overlay = screen.getByTestId("confetti");
     expect(overlay).toHaveAttribute("aria-hidden", "true");
-    expect(overlay).toHaveClass("confetti-overlay");
+    expect(overlay).toHaveClass("confetti");
     rerender(<Ready state={{ ...finished }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getAllByTestId("confetti")).toHaveLength(1);
     act(() => { vi.advanceTimersByTime(CONFETTI_MS + 200); });
@@ -196,7 +197,7 @@ describe("confetti", () => {
   });
 
   it("ignores the pointer", () => {
-    render(<Confetti play />);
-    expect(screen.getByTestId("confetti").querySelector("style")?.textContent).toContain("pointer-events: none");
+    // Shared Confetti keeps its styles in confetti.css (no inline styles, so the web CSP holds).
+    expect(confettiCss).toMatch(/\.confetti \{[^}]*pointer-events: none/);
   });
 });
