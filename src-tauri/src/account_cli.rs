@@ -1599,8 +1599,48 @@ fn grok_authenticate(
     Ok(())
 }
 
+/// What the card says when Google refuses the Gemini CLI for the account.
+/// Google stopped serving Gemini CLI's "Login with Google" for personal
+/// accounts (Gemini Code Assist for individuals, Google AI Pro and Ultra) on
+/// 18 June 2026 and answers every request with `IneligibleTierError` /
+/// `UNSUPPORTED_CLIENT`, whatever the CLI version. No sign-in can fix that.
+pub(crate) const GEMINI_PERSONAL_ACCOUNT_RETIRED: &str = "Google stopped serving Gemini CLI for personal Google accounts (free, Google AI Pro and Google AI Ultra) on 18 June 2026, so this Google account cannot be used here. Use a Gemini API key instead, or another assistant.";
+/// What the card says when the account needs a Google Cloud project, which
+/// the isolated Gemini CLI is never given.
+pub(crate) const GEMINI_NEEDS_CLOUD_PROJECT: &str = "This Google account needs a Google Cloud project (GOOGLE_CLOUD_PROJECT), which the Gemini account sign-in does not set. Use a Gemini API key instead, or another assistant.";
+
+/// Google's answer to a personal account on Gemini CLI, on the CLI's screen
+/// or in its error output.
+fn gemini_personal_account_refused(text: &str) -> bool {
+    // The CLI's screen wraps the message inside a box: compare the words.
+    let text = text
+        .replace(['│', '║', '┃', '|'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase();
+    [
+        "no longer supported for gemini code assist for individuals",
+        "ineligibletiererror",
+        "unsupported_client",
+        "migrate to the antigravity",
+    ]
+    .iter()
+    .any(|part| text.contains(part))
+}
+
+fn gemini_needs_cloud_project(text: &str) -> bool {
+    text.contains("GOOGLE_CLOUD_PROJECT")
+}
+
 fn classify_failure(provider: &str, text: &str) -> AppError {
     let name = provider_name(provider).unwrap_or("Provider");
+    if provider == GEMINI && gemini_personal_account_refused(text) {
+        return AppError::Credential(GEMINI_PERSONAL_ACCOUNT_RETIRED.into());
+    }
+    if provider == GEMINI && gemini_needs_cloud_project(text) {
+        return AppError::Credential(GEMINI_NEEDS_CLOUD_PROJECT.into());
+    }
     let text = text.to_ascii_lowercase();
     if [
         "not logged",
@@ -1781,6 +1821,11 @@ pub fn account_status(provider: &str, model: &str) -> AiAccountStatus {
     match checked {
         Ok(()) => status(provider, model, true, true, None),
         Err(error) => {
+            // Only the classified message: never the CLI's own output.
+            crate::paths::record_diagnostic(
+                "provider-account-check",
+                &format!("{provider}: {error}"),
+            );
             let available = matches!(
                 error,
                 AppError::Credential(_) | AppError::InvalidInput(_) | AppError::Protocol(_)
@@ -2237,6 +2282,31 @@ pub fn wait_login(provider: &str, attempt_id: &str) -> Result<AiAccountStatus, A
         || runtime(provider),
         |runtime| isolation_preflight(runtime, provider),
     )?;
+    if provider == GEMINI && !logout && gemini_credentials_exist(provider, &root.join("home")) {
+        // Gemini CLI does not sign in again while it holds a sign-in: it
+        // reuses the saved one silently and prints no sign-in page, so a
+        // helper would wait for a page that never comes. Check the saved
+        // sign-in with one tool-free request instead.
+        match gemini_saved_sign_in_check(&verified) {
+            Ok(()) => return Ok(status(provider, default_model(provider), true, true, None)),
+            Err(AppError::Credential(message))
+                if message == GEMINI_PERSONAL_ACCOUNT_RETIRED
+                    || message == GEMINI_NEEDS_CLOUD_PROJECT =>
+            {
+                crate::paths::record_diagnostic("provider-account-login", &message);
+                return Err(AppError::Credential(message));
+            }
+            Err(AppError::Credential(_)) => {
+                // Google no longer accepts the saved sign-in: remove it, so
+                // the CLI asks for a new one in the browser.
+                for name in GEMINI_CREDENTIAL_FILES {
+                    let _ = fs::remove_file(root.join("home").join(".gemini").join(name));
+                }
+            }
+            Err(error) => return Err(error),
+        }
+        check_login_attempt(provider, id)?;
+    }
     if logout && provider == GROK {
         let mut stop = || check_login_attempt(provider, id).is_err();
         let result = run(
@@ -2430,7 +2500,15 @@ pub fn run_cli_if_requested() -> Option<i32> {
     let mut report = None;
     let result = run_console_helper(&args, &mut report);
     if let Err(error) = &result {
-        let message = error.to_string();
+        let message = match error {
+            AppError::Credential(message)
+                if message == GEMINI_PERSONAL_ACCOUNT_RETIRED
+                    || message == GEMINI_NEEDS_CLOUD_PROJECT =>
+            {
+                message.clone()
+            }
+            _ => error.to_string(),
+        };
         crate::paths::record_diagnostic("provider-account-console", &message);
         if let Some(report) = report.as_mut() {
             report.fail(&message);
@@ -2609,6 +2687,16 @@ fn run_interactive(
             runtime.tree.verify()?;
             return Ok(());
         }
+        // Gemini's screen asks again after a failed sign-in, so the helper
+        // stops it and reports why rather than answering forever.
+        if signed_in_at.is_none() {
+            if let Some(message) = screen.sign_in_failed.clone() {
+                pty.terminate();
+                record_output_tail(&screen);
+                runtime.tree.verify()?;
+                return Err(AppError::Credential(message));
+            }
+        }
         if let Some(code) = pty.try_wait()? {
             runtime.tree.verify()?;
             return if code == 0 || signed_in_at.is_some() {
@@ -2713,6 +2801,28 @@ fn record_output_tail(screen: &ScreenFindings) {
         "provider-account-console",
         &format!("the sign-in program's last output: {tail}"),
     );
+}
+
+/// One tool-free request with the saved Gemini sign-in, as Check again does.
+fn gemini_saved_sign_in_check(runtime: &Runtime) -> Result<(), AppError> {
+    let root = provider_root(GEMINI)?;
+    let mut args = base_arguments(GEMINI, &root);
+    args.extend([
+        "--model".into(),
+        default_model(GEMINI).into(),
+        "--output-format".into(),
+        "json".into(),
+        "--prompt".into(),
+        "Return only OK.".into(),
+    ]);
+    let result = run(runtime, GEMINI, args, None, 60, None)?;
+    let envelope = completed_envelope(GEMINI, &result)?;
+    if response_text(GEMINI, &envelope).is_none_or(|text| text.trim().is_empty()) {
+        return Err(AppError::Protocol(
+            "account capability check returned no completed response".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn gemini_credentials_exist(provider: &str, home: &Path) -> bool {
@@ -2848,6 +2958,9 @@ struct ScreenFindings {
     browser_opened: bool,
     browser_failed: bool,
     signed_in: bool,
+    /// Gemini's "Failed to sign in. Message: …" after the browser step, as
+    /// the card should say it.
+    sign_in_failed: Option<String>,
     last_lines: Vec<String>,
 }
 
@@ -2875,6 +2988,7 @@ fn screen_findings_with(provider: &str, rows: &[String], join_wrapped: bool) -> 
         url,
         browser_failed: text.contains("Failed to open browser"),
         signed_in: text.contains("Authentication succeeded"),
+        sign_in_failed: sign_in_failure(provider, &text),
         last_lines: rows
             .iter()
             .map(|row| row.trim())
@@ -2888,6 +3002,29 @@ fn screen_findings_with(provider: &str, rows: &[String], join_wrapped: bool) -> 
             .map(|row| row.chars().take(160).collect())
             .collect(),
     }
+}
+
+/// Gemini CLI's own sign-in failure on its screen, said the card's way.
+fn sign_in_failure(provider: &str, text: &str) -> Option<String> {
+    if provider != GEMINI {
+        return None;
+    }
+    if gemini_personal_account_refused(text) {
+        return Some(GEMINI_PERSONAL_ACCOUNT_RETIRED.into());
+    }
+    if gemini_needs_cloud_project(text) {
+        return Some(GEMINI_NEEDS_CLOUD_PROJECT.into());
+    }
+    let start = text.find("Failed to sign in")?;
+    let line: String = text[start..]
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !matches!(c, '│' | '║' | '┃'))
+        .take(240)
+        .collect();
+    Some(format!("Gemini could not sign in: {}", line.trim()))
 }
 
 fn is_url_char(c: char) -> bool {
@@ -4347,6 +4484,97 @@ mod sign_in_progress_tests {
         ] {
             assert!(open_sign_in_page(url).is_err(), "would open {url:?}");
         }
+    }
+
+    /// What Gemini CLI 0.63.0 printed for a personal Google account with a
+    /// valid saved sign-in, on Windows, in December 2026 (paths shortened).
+    const PERSONAL_ACCOUNT_REFUSED: &str = "Error authenticating: IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google\n    at throwIneligibleOrProjectIdError (file:///C:/bundle/chunk-RWBXO4OP.js:311295:11)\n  ineligibleTiers: [\n    {\n      reasonCode: 'UNSUPPORTED_CLIENT',\n      tierId: 'free-tier',\n      tierName: 'Gemini Code Assist for individuals'\n    }\n  ]";
+
+    #[test]
+    fn a_personal_google_account_refused_by_google_is_said_plainly() {
+        let result = ProcessResult {
+            status_code: Some(1),
+            stdout: String::new(),
+            stderr: PERSONAL_ACCOUNT_REFUSED.into(),
+            timed_out: false,
+            stdout_truncated: false,
+            stderr_truncated: false,
+        };
+        // Before, the word "authenticating" made this "sign in to Gemini
+        // before continuing", and signing in again could never help.
+        match completed_envelope(GEMINI, &result) {
+            Err(AppError::Credential(message)) => {
+                assert_eq!(message, GEMINI_PERSONAL_ACCOUNT_RETIRED);
+                assert!(message.contains("18 June 2026"));
+                assert!(message.contains("Gemini API key"));
+                assert!(!message.contains("usage is currently limited"));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        match classify_failure(
+            GEMINI,
+            "This account requires setting the GOOGLE_CLOUD_PROJECT or GOOGLE_CLOUD_PROJECT_ID env var.",
+        ) {
+            AppError::Credential(message) => assert_eq!(message, GEMINI_NEEDS_CLOUD_PROJECT),
+            other => panic!("unexpected {other:?}"),
+        }
+        // Other providers and ordinary sign-in failures are unchanged.
+        assert!(matches!(
+            classify_failure(GROK, PERSONAL_ACCOUNT_REFUSED),
+            AppError::Credential(message) if message == "sign in to Grok before continuing"
+        ));
+        assert!(matches!(
+            classify_failure(GEMINI, "Error authenticating: invalid_grant"),
+            AppError::Credential(message) if message == "sign in to Gemini before continuing"
+        ));
+    }
+
+    #[test]
+    fn the_helper_reads_gemini_sign_in_failures_on_the_screen() {
+        let refused = rows(&[
+            "│ ✕ Failed to sign in. Message: This client is no longer supported for Gemini Code │",
+            "│ Assist for individuals. To continue using Gemini, please migrate to the       │",
+            "│ Antigravity suite of products: https://antigravity.google                       │",
+            "│ How would you like to authenticate for this project?                            │",
+        ]);
+        assert_eq!(
+            screen_findings_with(GEMINI, &refused, false)
+                .sign_in_failed
+                .as_deref(),
+            Some(GEMINI_PERSONAL_ACCOUNT_RETIRED)
+        );
+        let other = rows(&["✕ Failed to sign in. Message: Google OAuth error: access_denied."]);
+        assert_eq!(
+            screen_findings_with(GEMINI, &other, false)
+                .sign_in_failed
+                .as_deref(),
+            Some("Gemini could not sign in: Failed to sign in. Message: Google OAuth error: access_denied.")
+        );
+        let waiting = rows(&[
+            "Otherwise navigate to:",
+            LINK,
+            "Waiting for authentication...",
+        ]);
+        assert_eq!(
+            screen_findings_with(GEMINI, &waiting, false).sign_in_failed,
+            None
+        );
+        assert_eq!(
+            screen_findings_with(GROK, &refused, false).sign_in_failed,
+            None
+        );
+    }
+
+    #[test]
+    fn a_saved_gemini_sign_in_is_checked_before_any_sign_in_window() {
+        let source = include_str!("account_cli.rs");
+        let start = source.find("pub fn wait_login(").unwrap();
+        let body = &source[start..start + source[start..].find("\nfn start_console(").unwrap()];
+        let check = body.find("gemini_saved_sign_in_check(&verified)").unwrap();
+        let window = body.find("start_console(provider, id, logout)").unwrap();
+        assert!(check < window);
+        let helper = &source[source.find("fn run_interactive(").unwrap()..];
+        assert!(helper.contains("screen.sign_in_failed"));
     }
 
     #[test]

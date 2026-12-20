@@ -81,7 +81,10 @@ while (-not $test.HasExited) {
   }
   Start-Sleep -Milliseconds 300
 }
-$test.WaitForExit()
+# A browser the opener started inherits the test's redirected output and would hold it open, so WaitForExit would
+# wait for the browser. Close any browser first (its start is already in the Security log), then wait a bounded time.
+Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+if (-not $test.WaitForExit(60000)) { 'the test output did not close within 60 seconds' }
 $testExit = $test.ExitCode
 Get-Content $log, $errlog -ErrorAction SilentlyContinue | Write-Output
 'CLI OUTPUT (link values replaced by their length):'

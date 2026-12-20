@@ -614,6 +614,12 @@ fn provider_analysis_user_error(error: AppError) -> String {
             "The analysis could not be prepared safely. Your draft and scan remain unchanged; try again."
                 .into()
         }
+        AppError::Credential(message)
+            if message == crate::account_cli::GEMINI_PERSONAL_ACCOUNT_RETIRED
+                || message == crate::account_cli::GEMINI_NEEDS_CLOUD_PROJECT =>
+        {
+            message
+        }
         AppError::Credential(message) if message.contains("changed after analysis") => {
             "The setup account changed while the review was finishing. Run the review again.".into()
         }

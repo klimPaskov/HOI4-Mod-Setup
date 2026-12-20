@@ -18,6 +18,14 @@ export const SIGN_IN_HINT_MS = 10_000;
  * arrive before it ends the attempt with Try again. */
 export const SIGN_IN_WAIT_TIMEOUT_MS = 180_000;
 const PROGRESS_POLL_MS = 1_000;
+/** The start of the app's message when Google refuses Gemini CLI for the
+ * account (personal accounts since 18 June 2026, or one that needs a Google
+ * Cloud project). No sign-in can fix either: the card offers the API key. */
+export const GEMINI_ACCOUNT_REFUSED_MARKERS = ["Google stopped serving Gemini CLI for personal Google accounts", "needs a Google Cloud project (GOOGLE_CLOUD_PROJECT)"];
+
+export function geminiAccountRefused(message: string | null | undefined): boolean {
+  return Boolean(message) && GEMINI_ACCOUNT_REFUSED_MARKERS.some((marker) => message!.includes(marker));
+}
 
 export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
   state: WizardState;
@@ -184,11 +192,20 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     : error ? `${label} sign-in did not finish.`
       : signingIn && phase === "signed_in" ? `Signed in to ${label}.`
         : signingIn ? opening
-          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Checking ${label} access…`;
+          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Not signed in to ${label}.`;
+  const refusal = provider === "gemini_account" ? [failure, state.aiAccount?.error].find(geminiAccountRefused) ?? null : null;
   return <div className="provider-access" role="group" aria-label={`${label} account access`}>
     <p className="muted">Sign-in is handled by the official {label} client.</p>
+    {provider === "gemini_account" && !refusal && <p className="muted">Google ended Gemini CLI sign-in for personal Google accounts (free, Google AI Pro and Ultra) on 18 June 2026. With such an account, use a Gemini API key instead.</p>}
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
-    {desktop && <>
+    {desktop && refusal && <div className="callout review" role="alert">
+      <p>{refusal}</p>
+      <div className="button-row">
+        <button type="button" className="button secondary" onClick={onUseApi}>Use a {label} API key instead</button>
+        <button type="button" className="text-button" disabled={Boolean(action)} onClick={() => void run("check")}>Check again</button>
+      </div>
+    </div>}
+    {desktop && !refusal && <>
       <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>
       {signingIn && !error && !action && phase === "starting" && <p className="muted">Preparing the official {label} client. The first sign-in can take a minute.</p>}
       {error && <div className="callout review" role="alert">
@@ -206,6 +223,6 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
         {(windowAction || action === "login" || action === "logout") && <button type="button" className="text-button" onClick={() => void cancel()}>{windowAction === "logout" || action === "logout" ? "Cancel sign-out" : "Cancel sign-in"}</button>}
       </div>
     </>}
-    <button type="button" className="text-button" onClick={onUseApi}>Use a {label} API key instead</button>
+    {!refusal && <button type="button" className="text-button" onClick={onUseApi}>Use a {label} API key instead</button>}
   </div>;
 }
