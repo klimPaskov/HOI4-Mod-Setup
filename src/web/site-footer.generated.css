@@ -57,5 +57,5 @@ footer.hf-site-footer { --fs-btn: 18px; --fs-btn-big: 20px; --btn-h: 48px; --btn
 @media (max-width: 600px) {
   footer.hf-site-footer { --fs-title: 34px; }
 }
-footer.hf-site-footer { width: 100%; max-width: var(--content-max, 920px); margin: 32px auto 0; background: transparent; }
+footer.hf-site-footer { width: 100%; max-width: none; margin: 32px 0 0; background: transparent; }
 footer.hf-site-footer .wrap { width: 100%; margin: 0; }

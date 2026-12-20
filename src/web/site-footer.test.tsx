@@ -26,13 +26,13 @@ describe("the website footer (generated from the site source)", () => {
     expect(container.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/png/);
   });
 
-  it("scopes every style rule under the footer, fits the content column and sets no text under 12px", () => {
+  it("scopes every style rule under the footer, spans the scrolling area and sets no text under 12px", () => {
     const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
     const selectors = [...body.matchAll(/(?:^|[}\n])\s*([^{}@\n][^{}]*)\{/g)].map((m) => m[1].trim()).filter(Boolean);
     expect(selectors.length).toBeGreaterThan(10);
     for (const list of selectors) for (const s of list.split(",")) expect(s.trim().startsWith("footer.hf-site-footer")).toBe(true);
     for (const m of body.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(12);
     for (const m of body.matchAll(/--fs-[\w-]+:\s*(\d+(?:\.\d+)?)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(12);
-    expect(body).toMatch(/footer\.hf-site-footer \{ width: 100%; max-width: var\(--content-max, 920px\)/);
+    expect(body).toMatch(/footer\.hf-site-footer \{ width: 100%; max-width: none;/);
   });
 });
