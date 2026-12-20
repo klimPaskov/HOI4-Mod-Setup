@@ -2,8 +2,15 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## 1.0.0 - 2026-12-19
+## 1.0.0 - 2026-12-20
 
+- Help in the title bar opens a Help page inside the app: ask in the Discord server, watch the video tutorials, read the docs, copy diagnostics, and report a problem.
+- A failed or stuck step and the finished screen offer "Get help in Discord". Linking Discord in your account lets ChaosX Bot see where your setup stopped, but only when you turn on "Let ChaosX Bot see my setup state to help me".
+- Signed in, your projects follow you: the account keeps each project's choices, how far its setup got and a short history. "Continue on this computer" opens the project here, asks only for this computer's mod folder, and scans an existing folder instead of writing over it.
+- Copy diagnostics is a clear button on every error, on the recovery screen and on the Help page.
+- Gemini CLI installed beside its npm package is shown as found on this computer.
+- ChaosX Bot, the HOI4 Factory Discord bot, is listed with the other community links.
+- Web edition: the page ends with the HOI4 Factory website's full footer.
 - The account window has a left rail with Profile, Setup defaults, This computer (desktop app), Security and Your data. Your avatar is your profile picture, which you upload, crop and remove on the avatar itself, or one plain initial. Your Git and 3D route choices can be saved as account defaults, and on any computer where you sign in a new mod starts with them, with one line that links back to the settings. Every change shows when it is saved and can be undone.
 - New "Report tool faults" box on the Workflows step, ticked by default. When a tool fails at something that should work, your agent files an issue on that tool's GitHub page from your account, with no mod content, and tells you what it filed. Untick it to be asked first. The choice is saved in the mod's `.hoi4-agent/settings.json`, next to any settings already there, and install, rollback, repair and update all cover it. An update keeps your choice. Manage installation can change it under Add or remove parts. The web edition has the same box and puts the choice into the ZIP.
 - New "Help improve these tools" box on the Workflows step, ticked by default. It says exactly what the tools send and what they never send. Your choice is saved only when you choose Continue. When it is on, each install, update or repair sends one short anonymous report: that it was a setup run, whether it worked, your system, your coding client and how long it took. Never a path, a name or anything from your mod. Manage installation has the on and off switch, Show what was sent and Reset id. Turning it off deletes reports that were still waiting. Reset id deletes the reports of your old id from the store. When the store cannot be reached, reports wait and are tried again at later starts, and the app never waits for them. The web edition sends nothing and says that the desktop app and the tools ask for this setting.
