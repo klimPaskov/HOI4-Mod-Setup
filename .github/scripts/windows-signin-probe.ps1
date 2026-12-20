@@ -80,7 +80,7 @@ $test.WaitForExit()
 $testExit = $test.ExitCode
 Get-Content $log, $errlog -ErrorAction SilentlyContinue | Write-Output
 'CLI OUTPUT (link values replaced by their length):'
-Get-Content $env:ACCOUNT_HELPER_OUTPUT_DUMP -ErrorAction SilentlyContinue | Write-Output
+Get-Content $env:ACCOUNT_HELPER_OUTPUT_DUMP, ($env:ACCOUNT_HELPER_OUTPUT_DUMP -replace '\.txt$', '.state.txt') -ErrorAction SilentlyContinue | Write-Output
 Start-Sleep -Seconds 3
 
 $openers = @()

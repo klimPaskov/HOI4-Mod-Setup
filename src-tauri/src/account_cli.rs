@@ -2542,6 +2542,7 @@ fn run_interactive(
     let had_credentials = gemini_credentials_exist(provider, &home);
     loop {
         let chunk = pty.drain();
+        dump_state_for_probe(started, output.len(), pty.reader_end());
         if !chunk.is_empty() {
             // Windows' pseudo console asks where the cursor is and waits.
             if chunk.windows(4).any(|window| window == b"\x1b[6n") {
@@ -2661,6 +2662,24 @@ fn dump_output_for_probe(raw_bytes: usize, text: &str) {
         dump.push('\n');
     }
     let _ = fs::write(path, dump);
+}
+
+/// Debug builds only: the state of the output stream, to the probe's dump.
+fn dump_state_for_probe(started: Instant, raw_bytes: usize, reader_end: Option<String>) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let Some(path) = std::env::var_os("ACCOUNT_HELPER_OUTPUT_DUMP") else {
+        return;
+    };
+    let path = Path::new(&path).with_extension("state.txt");
+    let _ = fs::write(
+        path,
+        format!(
+            "after {:.1}s: raw bytes {raw_bytes}, output stream: {reader_end:?}\n",
+            started.elapsed().as_secs_f32()
+        ),
+    );
 }
 
 /// The files the Gemini CLI caches a Google sign-in in, in its private home.

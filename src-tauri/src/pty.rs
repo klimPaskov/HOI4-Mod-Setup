@@ -6,6 +6,7 @@
 use std::io::{self, Read};
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 
 /// A wide terminal, so the program never wraps its sign-in link over rows.
 pub(crate) const COLUMNS: u16 = 1500;
@@ -14,6 +15,7 @@ pub(crate) const ROWS: u16 = 50;
 pub(crate) struct Pty {
     inner: imp::Inner,
     output: Receiver<Vec<u8>>,
+    reader_end: Arc<Mutex<Option<String>>>,
 }
 
 impl Pty {
@@ -22,11 +24,24 @@ impl Pty {
     pub(crate) fn spawn(command: Command) -> io::Result<Self> {
         let (inner, mut reader) = imp::spawn(command)?;
         let (sender, output) = mpsc::channel();
+        let reader_end = Arc::new(Mutex::new(None));
+        let ended = Arc::clone(&reader_end);
         std::thread::spawn(move || {
             let mut buffer = [0_u8; 8192];
             loop {
                 match reader.read(&mut buffer) {
-                    Ok(0) | Err(_) => break,
+                    Ok(0) => {
+                        if let Ok(mut end) = ended.lock() {
+                            *end = Some("end of output".into());
+                        }
+                        break;
+                    }
+                    Err(error) => {
+                        if let Ok(mut end) = ended.lock() {
+                            *end = Some(format!("read error: {error}"));
+                        }
+                        break;
+                    }
                     Ok(count) => {
                         if sender.send(buffer[..count].to_vec()).is_err() {
                             break;
@@ -35,7 +50,16 @@ impl Pty {
                 }
             }
         });
-        Ok(Self { inner, output })
+        Ok(Self {
+            inner,
+            output,
+            reader_end,
+        })
+    }
+
+    /// Why the output stream ended, once it has.
+    pub(crate) fn reader_end(&self) -> Option<String> {
+        self.reader_end.lock().ok().and_then(|end| end.clone())
     }
 
     /// Everything the program printed since the last call.
@@ -515,7 +539,32 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::strip_terminal_sequences;
+    use super::{strip_terminal_sequences, Pty};
+
+    /// A shell command line on a pseudo console must print through it.
+    #[cfg(windows)]
+    #[test]
+    fn a_program_on_the_windows_pseudo_console_prints_through_it() {
+        let mut command = std::process::Command::new("C:\\Windows\\System32\\cmd.exe");
+        command.args(["/c", "echo pty-hello"]).env_clear();
+        command.env("SystemRoot", "C:\\Windows");
+        let mut pty = Pty::spawn(command).expect("the pseudo console starts");
+        let mut seen = Vec::new();
+        let started = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(15) {
+            seen.extend(pty.drain());
+            if String::from_utf8_lossy(&seen).contains("pty-hello") {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!(
+            "no output through the pseudo console: {:?}, reader: {:?}, exit: {:?}",
+            String::from_utf8_lossy(&seen),
+            pty.reader_end(),
+            pty.try_wait()
+        );
+    }
 
     #[test]
     fn strips_colour_cursor_and_title_sequences() {

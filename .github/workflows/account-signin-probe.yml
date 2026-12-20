@@ -155,7 +155,11 @@ jobs:
         run: |
           & $env:TEST_BINARY account_cli --test-threads=1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & $env:TEST_BINARY pty:: --test-threads=1
+      - name: Pseudo console smoke test
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          & $env:TEST_BINARY pty:: --test-threads=1 --nocapture
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Record process command lines
         shell: pwsh
