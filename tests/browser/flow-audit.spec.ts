@@ -184,3 +184,51 @@ test("Ready: distinct headings, no repeated \"ready\", and Close, not Finish", a
   await expect(page.getByRole("button", { name: "Finish" })).toHaveCount(0);
   await expect(page.getByText("Congratulations")).toHaveCount(0);
 });
+
+test("Recovery: a link styled as a button is the same height as the buttons beside it", async ({ page }) => {
+  await openScene(page, "recovery");
+  const heights = await page.evaluate(() => ({
+    link: document.querySelector("a.button")!.getBoundingClientRect().height,
+    buttons: Array.from(document.querySelectorAll("button.button")).map((button) => button.getBoundingClientRect().height),
+  }));
+  expect(heights.link).toBeGreaterThan(0);
+  for (const height of heights.buttons) expect(Math.abs(height - heights.link)).toBeLessThanOrEqual(0.5);
+});
+
+test("Git: a radio in a two-line choice sits on the first line of its label", async ({ page }) => {
+  await openScene(page, "git");
+  const offsets = await page.evaluate(() => Array.from(document.querySelectorAll(".radio-row")).map((row) => {
+    const input = row.querySelector("input[type=radio]")!.getBoundingClientRect();
+    const first = row.querySelector("strong")!.getBoundingClientRect();
+    return Math.abs((input.top + input.height / 2) - (first.top + first.height / 2));
+  }));
+  expect(offsets.length).toBeGreaterThan(0);
+  for (const offset of offsets) expect(offset).toBeLessThanOrEqual(1);
+});
+
+test("Empty review state: the button row keeps the panel inset instead of touching the border", async ({ page }) => {
+  await page.addInitScript(`window.__HOI4_FIXTURE_SCAN__ = { complete: true, findings: [] };`);
+  await openScene(page, "existing", `(f) => ({ recoveryEntry: false, screen: "findings", codexAnalysis: null, codexAnalysisRecord: null })`);
+  const panel = page.locator(".panel.empty-state");
+  const [panelBox, buttonBox] = await Promise.all([panel.boundingBox(), panel.locator(".button-row button").boundingBox()]);
+  expect(buttonBox!.x - panelBox!.x).toBeGreaterThanOrEqual(17);
+});
+
+test("Components: the source note uses the same inset as the panel title", async ({ page }) => {
+  await openScene(page, "components");
+  const [titleX, sourceX] = await page.evaluate(() => {
+    const title = document.querySelector(".panel .panel-title")!;
+    const source = document.querySelector(".panel > p.component-source")!;
+    const textX = (element: Element) => element.getBoundingClientRect().left + parseFloat(getComputedStyle(element).paddingLeft);
+    return [textX(title), textX(source)];
+  });
+  expect(Math.abs(sourceX - titleX)).toBeLessThanOrEqual(1);
+});
+
+test("Resolve conflicts: choice cards keep one height when they wrap", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await openScene(page, "dry-run", CONFLICTS);
+  const heights = await page.evaluate(() => Array.from(document.querySelectorAll(".conflict-choice")).map((choice) => Math.round(choice.getBoundingClientRect().height * 10) / 10));
+  expect(heights.length).toBeGreaterThan(1);
+  for (const height of heights) expect(Math.abs(height - heights[0])).toBeLessThanOrEqual(0.5);
+});

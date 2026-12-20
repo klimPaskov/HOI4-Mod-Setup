@@ -1251,3 +1251,19 @@ fieldset.update-source-options > legend { margin-bottom: var(--space-3); color: 
 .timeline-row.active .timeline-icon { margin-top: -1px; }
 /* Two paragraphs in a row inside a panel read as one block: no second top padding. */
 .panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary):not(.usage-consent) > p + p { padding-top: 0; }
+/* A link that looks like a button has the same height as a real button (the inherited line-height
+   made it 1px taller on the recovery screen). */
+a.button { line-height: 1.25; }
+/* A row of buttons directly inside a panel keeps the panel inset instead of touching its border. */
+.panel:not(.form-panel) > .button-row { margin: 0; padding: 0 var(--inset) 18px; }
+/* The source-version block in Update and repair reads like the panels above and below it. */
+.update-source-options { padding: 16px var(--inset); }
+/* The components source note and the proposal buttons keep the same inset as the panel title. */
+.panel > p.component-source { padding-inline: var(--inset); }
+.proposal-actions { padding-inline: var(--inset); }
+/* Rows inside the optional-workflow sub-panels keep the panel inset too. */
+.workflow-provider-panel > :is(.field-label, .radio-row, .workflow-resource-note, .workflow-provider-summary, .workflow-provider-fields) { padding-inline: var(--inset); }
+/* A radio in a row with two lines of copy sits on the first line, not between the lines. */
+.radio-row > input[type="radio"] { align-self: flex-start; margin-top: .5px; }
+/* Conflict choices wrapped onto two lines keep one row height, so the buttons stay the same size. */
+.conflict-choice-group { grid-auto-rows: 1fr; }
