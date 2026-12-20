@@ -8868,6 +8868,81 @@ fn agent_features(project_root: String, environment: String) -> Result<Vec<Strin
     Ok(crate::agent_launch::features_on(&root, &environment))
 }
 
+/// The `cmd.exe` argument line that opens a new console in `root` running `executable`.
+///
+/// `start` runs a batch file (an npm shim such as `gemini.cmd`) as `cmd /K "<file>" "<arg>"...`,
+/// and cmd then strips the first and the last quote of that line, so a shim with arguments never
+/// started. A batch file therefore runs through its own `cmd /d /k` with one extra pair of quotes
+/// around the whole command, which is the pair cmd strips. An executable is started directly.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn windows_terminal_start_line(
+    cmd: &Path,
+    root: &Path,
+    executable: &Path,
+    args: &[String],
+) -> String {
+    let quoted_args: String = args.iter().map(|arg| format!(" \"{arg}\"")).collect();
+    let batch = executable
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
+        });
+    if batch {
+        format!(
+            "/d /c start \"Coding agent\" /d \"{}\" \"{}\" /d /k \"\"{}\"{quoted_args}\"",
+            root.display(),
+            cmd.display(),
+            executable.display()
+        )
+    } else {
+        format!(
+            "/d /c start \"Coding agent\" /d \"{}\" \"{}\"{quoted_args}",
+            root.display(),
+            executable.display()
+        )
+    }
+}
+
+#[cfg(test)]
+mod windows_terminal_start_line_tests {
+    use super::windows_terminal_start_line;
+    use std::path::Path;
+
+    #[test]
+    fn a_batch_shim_with_arguments_gets_its_own_cmd_with_the_outer_quotes_cmd_strips() {
+        let line = windows_terminal_start_line(
+            Path::new(r"C:\Windows\System32\cmd.exe"),
+            Path::new(r"C:\mods\demo"),
+            Path::new(r"C:\npm\gemini.cmd"),
+            &[
+                "--approval-mode".into(),
+                "yolo".into(),
+                "-i".into(),
+                "Read the project instructions.".into(),
+            ],
+        );
+        assert_eq!(
+            line,
+            r#"/d /c start "Coding agent" /d "C:\mods\demo" "C:\Windows\System32\cmd.exe" /d /k ""C:\npm\gemini.cmd" "--approval-mode" "yolo" "-i" "Read the project instructions."""#
+        );
+    }
+
+    #[test]
+    fn an_executable_is_started_directly() {
+        let line = windows_terminal_start_line(
+            Path::new(r"C:\Windows\System32\cmd.exe"),
+            Path::new(r"C:\mods\demo"),
+            Path::new(r"C:\Users\me\.local\bin\claude.exe"),
+            &["--dangerously-skip-permissions".into()],
+        );
+        assert_eq!(
+            line,
+            r#"/d /c start "Coding agent" /d "C:\mods\demo" "C:\Users\me\.local\bin\claude.exe" "--dangerously-skip-permissions""#
+        );
+    }
+}
+
 /// Start an interactive command-line tool in a new terminal window whose
 /// working directory is the project folder.
 fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result<(), AppError> {
@@ -8885,12 +8960,7 @@ fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result
         let system_root = std::env::var_os("SystemRoot")
             .ok_or_else(|| AppError::Process("SystemRoot is unavailable".into()))?;
         let cmd = PathBuf::from(system_root).join("System32").join("cmd.exe");
-        let quoted_args: String = args.iter().map(|arg| format!(" \"{arg}\"")).collect();
-        let line = format!(
-            "/d /c start \"Coding agent\" /d \"{}\" \"{}\"{quoted_args}",
-            root.display(),
-            executable.display()
-        );
+        let line = windows_terminal_start_line(&cmd, root, executable, args);
         if line.contains('%') || line.contains('^') {
             return Err(AppError::Process(
                 "the project path cannot be passed to a terminal safely".into(),

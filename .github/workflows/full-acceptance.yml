@@ -160,7 +160,7 @@ jobs:
       - name: Install the runtime the app needs on a fresh Linux machine
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y xvfb xauth dbus-x11 webkit2gtk-driver libwebkit2gtk-4.1-0 xdg-utils git
+          sudo apt-get install --no-install-recommends -y xvfb xauth dbus-x11 webkit2gtk-driver libwebkit2gtk-4.1-0 xdg-utils git xterm
       # The app trusts only a dpkg-owned /usr/bin/node. The node scenario starts without one and installs the
       # NodeSource package itself during the run, as a user following the review screen would.
       - name: Add the NodeSource Node.js 24 repository
