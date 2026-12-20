@@ -317,7 +317,8 @@ async function chooseEnvironments(primary, additional = []) {
     if (additional.length || await session.has("combobox", "Main client")) await session.selectOption("Main client", CLIENT_IDS[primary] ?? primary);
   }
   await record("environments");
-  // Image generation sits on the same page since 1.0, so there is no separate step to move to.
+  // Image generation is its own step after the coding clients. Early 1.0 candidates put it on the same page,
+  // so the run moves on only when this page has no image checkbox.
   if (!await session.has("checkbox", /Install hoi4-imagegen/)) await next();
 }
 const CLIENT_IDS = { "Claude Code": "claude_code", Codex: "codex", Cursor: "cursor", OpenCode: "opencode", Qoder: "qoder", "Gemini CLI": "gemini_cli" };

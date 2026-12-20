@@ -103,18 +103,22 @@ screen links their setup guide; Aider has no MCP support.
 
 ### Choose how to make images
 
-One checkbox, **Install hoi4-imagegen**, sets up image generation. It is
-ticked by default and uses your ChatGPT sign-in: after setup, the Ready screen
-opens the sign-in in your browser by itself. Untick it to make the art
-yourself. To use something else, open **Use another backend**, for example an
-OpenAI, Gemini or fal key or a local ComfyUI server; the list comes from the
-setup package. The app stores API keys in the operating-system credential
+Image generation is its own step after the coding clients. One checkbox,
+**Install hoi4-imagegen**, sets it up. It is ticked by default and uses your
+ChatGPT sign-in: after setup, the Ready screen opens the sign-in in your
+browser by itself. Untick it to make the art yourself. To use something else,
+pick another **Picture service** in the list under it, for example an OpenAI,
+Gemini or fal key or a local ComfyUI server; the list comes from the setup
+package. The app stores API keys in the operating-system credential
 store. A project that already uses an older image provider keeps it, and
 **Update and repair** offers to move it to hoi4-imagegen.
 
 ![Choose how to make images](screenshots/16-image-generation.png)
 
-Choose instructions, skills, tools, and the offline wiki. The app adapts the
+Choose instructions, skills, tools, and the offline wiki from the list of
+parts. The recommended parts start ticked and say **Recommended** on their row;
+a part the setup assistant suggests says so on its row too, and **Use
+recommended** puts the list back to the recommended parts. The app adapts the
 guidance to your mod and fills the game and Workshop folders it finds through
 Steam. Required components stay selected. Your image choice adds or removes
 the files it needs, and the review step shows the result.

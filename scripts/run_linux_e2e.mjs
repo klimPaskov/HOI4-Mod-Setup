@@ -227,12 +227,13 @@ try {
       await session.selectOption("Main client", "claude_code");
     }
     await record("coding-environments");
-    // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+    // Image generation is its own step after the coding clients (0.9.x and 1.0). Early 1.0 candidates put it on
+    // the coding environments page in an .environments-image-generation section; the run still drives those.
     if (!await session.run("return Boolean(document.querySelector('.environments-image-generation'));")) { await next(); await at("Image generation"); }
     assert.equal(await session.isChecked("checkbox", /Install hoi4-imagegen/, { timeout: 180_000 }), true);
     await record("image-provider"); await next();
     await at("Choose what to install");
-    // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+    // 1.0 lists the part rows directly. Early 1.0 candidates kept them behind a closed "Customize parts" disclosure.
     await session.run("document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; });");
     assert.equal(await session.attribute("button", /Image provider MCP adapter/, "aria-pressed"), "false");
     assert.equal(await session.attribute("button", /hoi4-imagegen image server/, "aria-pressed"), "true");

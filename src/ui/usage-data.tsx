@@ -16,7 +16,25 @@ export function UsageParagraph() {
   return <p className="usage-paragraph">{USAGE_PARAGRAPH_LEAD} <code>{USAGE_SENT_FILE}</code> lists every report sent.</p>;
 }
 
-/** The ticked box of the setup flow. `checked` undefined means not answered yet, shown ticked. */
+/**
+ * The same paragraph, word for word, one sentence per line, so the setup step
+ * shows a short list instead of a wall of text. Its opening sentence repeats
+ * the row's title, so only screen readers get it again.
+ */
+export function UsageParagraphLines({ id }: { id?: string }) {
+  const sentences = USAGE_PARAGRAPH_LEAD.split(/(?<=\.) /);
+  const [opening, sent, ...rest] = sentences;
+  const last = rest.pop() ?? "";
+  const colon = sent.indexOf(": ");
+  return <p id={id} className="usage-paragraph usage-lines">
+    <span className="visually-hidden">{`${opening} `}</span>
+    {colon > 0 ? <><span className="usage-line">{`${sent.slice(0, colon + 1)} `}</span><span className="usage-line usage-line-list">{`${sent.slice(colon + 2)} `}</span></> : <span className="usage-line">{`${sent} `}</span>}
+    {rest.map((sentence) => <span className="usage-line" key={sentence}>{`${sentence} `}</span>)}
+    <span className="usage-line">{last} <code>{USAGE_SENT_FILE}</code> lists every report sent.</span>
+  </p>;
+}
+
+/** The ticked box of the setup flow, one row of the step's card with its switch on the right. `checked` undefined means not answered yet, shown ticked. */
 export function UsageConsentBox({ checked, onChange }: { checked: boolean | undefined; onChange: (checked: boolean) => void }) {
   const id = useId();
   const latest = useRef({ checked, onChange });
@@ -31,11 +49,10 @@ export function UsageConsentBox({ checked, onChange }: { checked: boolean | unde
     });
     return () => { active = false; };
   }, []);
-  return <section className="panel usage-consent" aria-labelledby={`${id}-title`}>
-    <label className="context-check usage-check"><input type="checkbox" checked={checked !== false} aria-describedby={`${id}-paragraph ${id}-confirm`} onChange={(event) => onChange(event.target.checked)} /><strong id={`${id}-title`}>{USAGE_DATA_TITLE}</strong></label>
-    <div id={`${id}-paragraph`}><UsageParagraph /></div>
-    <p id={`${id}-confirm`} className="muted">{USAGE_CONFIRM_LINE}</p>
-  </section>;
+  return <label className="consent-row">
+    <span className="consent-copy"><strong id={`${id}-title`}>{USAGE_DATA_TITLE}</strong><UsageParagraphLines id={`${id}-paragraph`} /><span id={`${id}-confirm`} className="consent-text muted">{USAGE_CONFIRM_LINE}</span></span>
+    <input className="switch" type="checkbox" checked={checked !== false} aria-labelledby={`${id}-title`} aria-describedby={`${id}-paragraph ${id}-confirm`} onChange={(event) => onChange(event.target.checked)} />
+  </label>;
 }
 
 /** Save the answer shown in the box. Called by the setup flow when the user continues. */

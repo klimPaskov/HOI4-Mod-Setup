@@ -237,12 +237,6 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .manifest-details > div { min-width: 0; display: grid; gap: 5px; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .manifest-details > div:last-child { border-bottom: 0; }
 .manifest-details > div > :where(strong, span, small) { min-width: 0; overflow-wrap: anywhere; }
-.component-recommendation-summary > p.muted { margin: 0; padding: 0 18px 6px; font-size: var(--text-body); }
-.component-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 18px 0; }
-.component-summary-head > .panel-title { margin: 0; padding: 0; }
-.panel > p.component-summary-list { margin: 0; padding: 8px 18px 16px; color: var(--text-soft); font-size: var(--text-body); line-height: 1.55; overflow-wrap: anywhere; }
-.component-recommendation-summary { margin: 0 18px 16px; border: 1px solid var(--line); border-radius: 10px; background: rgba(97, 132, 226, .05); }
-.component-recommendation-title { margin: 0; padding: 12px 18px 4px; color: var(--link-hover); font-size: var(--text-body); font-weight: 600; }
 .component-loading { padding: 0 18px 16px; }
 .panel > p.component-source { margin: 0; padding: 13px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-body); line-height: 1.5; overflow-wrap: anywhere; }
 .manifest-details > div > strong { color: var(--link-hover); font-size: var(--text-body); }
@@ -254,7 +248,9 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .proposal-heading span { min-width: 0; max-width: 100%; flex: 0 1 auto; color: var(--muted); font-size: var(--text-caption); overflow-wrap: anywhere; }
 .proposal-value { color: var(--text-soft) !important; }
 .proposal-actions { display: flex; justify-content: flex-end; padding: 16px; border-top: 1px solid var(--line); }
-.analysis-notes ul { margin: 0; padding: 0 32px 16px; color: var(--muted); font-size: var(--text-caption); line-height: 1.55; }
+.analysis-notes { display: grid; gap: 6px; padding: 13px 16px; border-top: 1px solid var(--line); }
+.analysis-notes > strong { color: var(--text); font-size: var(--text-body); }
+.analysis-notes ul { margin: 0; padding: 0 0 0 18px; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.55; }
 
 .brief-input { min-height: 275px; width: 100%; resize: vertical; padding: 18px; border: 1px solid #344864; border-radius: 12px; color: var(--text); background: #0a111c; font-size: var(--text-body); line-height: 1.55; }
 .description-wand { display: grid; gap: 6px; margin-top: 10px; }
@@ -339,9 +335,6 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
   .maintenance-tasks .action-tile .choice-icon { grid-row: span 2; }
   .maintenance-tasks .action-tile p { margin: 2px 0 0; }
 }
-.git-details > details:first-child { border-top: 0; }
-.environments-image-generation > .section-label { margin-top: 6px; }
-.environments-page > .stack.narrow, .environments-image-generation > .stack.narrow { width: 100%; max-width: none; margin: 0; }
 .scan-cancel { display: block; margin-top: 20px; }
 
 @keyframes scan-progress {
@@ -653,10 +646,8 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .recovery-cause strong { display: block; }
 
 .image-checkbox { margin-top: 12px; }
-.image-backend-details { margin-top: 12px; }
-.image-backend-details > summary { cursor: pointer; font-size: var(--text-body); padding: 4px 0; }
 
-/* Image generation: one switch card, facts, and the backend grid behind a disclosure. */
+/* Image generation: one switch card, facts, and the picture service grid under it. */
 .image-panel { display: grid; gap: 0; }
 .image-loading, .image-note { margin: 0; padding: 14px 20px; }
 .image-install { display: flex; align-items: center; gap: 20px; padding: 20px 20px 14px; cursor: pointer; }
@@ -673,8 +664,6 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .image-facts li { display: flex; align-items: center; gap: 8px; color: var(--text-soft); font-size: var(--text-body); }
 .image-facts li::before { content: "✓"; color: var(--green); font-weight: 700; }
 .image-off { margin: 0; padding: 0 20px 18px; font-size: var(--text-body); }
-.image-backend-details > summary { display: flex; align-items: center; gap: 12px; padding: 14px 20px; color: var(--muted-strong); font-size: var(--text-body); }
-.image-backend-current { margin-left: auto; color: var(--muted); font-size: var(--text-body); }
 .image-panel .image-backend-panel { gap: 14px; margin-top: 0; padding: 0 20px 20px; }
 .image-backend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .image-backend-option { position: relative; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid #344864; border-radius: 12px; background: #0a111c; cursor: pointer; }
@@ -720,7 +709,6 @@ select.text-input { appearance: none; -webkit-appearance: none; padding-right: 3
 
 /* 1.0.0 audit of the install flow */
 .identity-summary > p.callout { margin: 6px 18px 2px; padding: 10px 14px; }
-.image-backend-details > summary::-webkit-details-marker { display: none; }
 .form-grid > details { grid-column: 1 / -1; }
 .proposal-editor { min-height: 44px; }
 textarea.proposal-editor { min-height: 96px; resize: vertical; }
@@ -1120,8 +1108,7 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
   .video-text { padding: var(--space-2) var(--space-3); }
 }
 /* "Help improve these tools" and other per-user choices of the setup flow */
-.usage-consent, .usage-settings { display: grid; gap: 10px; }
-.usage-check { color: var(--text); font-size: inherit; }
+.usage-settings { display: grid; gap: 10px; }
 .usage-paragraph { margin: 0; color: var(--text-soft); overflow-wrap: anywhere; }
 .usage-sent { max-height: 240px; margin: 0; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -1164,3 +1151,42 @@ input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
 .input-reveal[aria-pressed="true"] { color: #9bb4ff; }
 .input-reveal:focus-visible { outline: 2px solid #9bb4ff; outline-offset: 1px; }
 .input-reveal svg { display: block; }
+
+/* Setup step composition (step layout). Each step is one content column: its
+   cards share the column's width and the row pattern of the list they are in. */
+
+/* Workflows and report choices: the switch stays on the right of its text at every width. */
+.toggle-row { flex-wrap: nowrap; }
+.toggle-row > .toggle-copy { flex: 1 1 0; }
+.consent-panel { display: grid; }
+.consent-row { min-width: 0; display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.consent-row:last-child { border-bottom: 0; }
+.consent-row:hover { background: rgba(97, 132, 226, .07); }
+.consent-copy { min-width: 0; flex: 1 1 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
+.consent-copy > strong { color: var(--text); font-size: var(--text-body); }
+.consent-text { color: var(--muted); font-size: var(--text-body); line-height: 1.45; }
+/* A switch lines up with its row's title, however long the text under it. */
+.workflows-step .toggle-row, .consent-row { align-items: flex-start; }
+.workflows-step .toggle-row > .toggle, .consent-row > .switch { margin-top: -4px; }
+.usage-paragraph.usage-lines { display: grid; gap: 4px; color: var(--muted); font-size: var(--text-body); line-height: 1.45; }
+.usage-line { display: block; }
+.usage-line-list { padding-left: 12px; border-left: 2px solid var(--line); }
+
+/* Components: the parts list is the step's content. */
+.component-list-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+.component-list-head > .panel-title { margin: 0; padding: 0; }
+.component-count { color: var(--muted-strong); font-size: var(--text-body); }
+.component-use-recommended { margin-left: auto; }
+.component-title { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.component-row small.component-reason { color: var(--muted-strong); }
+
+/* Coding clients: the Main client box stays inside its card. */
+.panel.coding-clients > .coding-main-client { width: auto; }
+
+/* Image generation: the picture service list shows under the switch. */
+.image-backend-choice { border-top: 1px solid var(--line); }
+.image-panel .image-backend-choice > .image-backend-panel { padding-top: 16px; }
+.image-backend-heading { color: var(--text); font-size: var(--text-body); font-weight: 700; }
+
+/* Git: the branch and first-commit fields show under the choice, inset like the rows above. */
+.panel > .git-details { margin: 0; padding: 16px 16px 0; border-top: 0; }

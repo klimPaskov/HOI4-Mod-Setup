@@ -11,13 +11,13 @@ import { REPORT_TOOL_FAULTS_SENTENCE, REPORT_TOOL_FAULTS_TITLE } from "./usage-c
 
 export { REPORT_TOOL_FAULTS_SENTENCE, REPORT_TOOL_FAULTS_TITLE } from "./usage-copy";
 
-/** The ticked box of the setup flow. Undefined means ticked. */
+/** The ticked box of the setup flow, one row of the step's card with its switch on the right. Undefined means ticked. */
 export function FaultReportsBox({ checked, onChange }: { checked: boolean | undefined; onChange: (checked: boolean) => void }) {
   const id = useId();
-  return <section className="panel usage-consent" aria-labelledby={`${id}-title`}>
-    <label className="context-check usage-check"><input type="checkbox" checked={checked !== false} aria-describedby={`${id}-sentence`} onChange={(event) => onChange(event.target.checked)} /><strong id={`${id}-title`}>{REPORT_TOOL_FAULTS_TITLE}</strong></label>
-    <p id={`${id}-sentence`} className="usage-paragraph">{REPORT_TOOL_FAULTS_SENTENCE}</p>
-  </section>;
+  return <label className="consent-row">
+    <span className="consent-copy"><strong id={`${id}-title`}>{REPORT_TOOL_FAULTS_TITLE}</strong><span id={`${id}-sentence`} className="consent-text">{REPORT_TOOL_FAULTS_SENTENCE}</span></span>
+    <input className="switch" type="checkbox" checked={checked !== false} aria-labelledby={`${id}-title`} aria-describedby={`${id}-sentence`} onChange={(event) => onChange(event.target.checked)} />
+  </label>;
 }
 
 /** The switch in Manage. It shows what the mod's file says now, and a change is written with the next change Manage applies. */
