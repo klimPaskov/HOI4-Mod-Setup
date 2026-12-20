@@ -96,8 +96,24 @@ describe("completion screen", () => {
     expect(screen.getByText("C:\\mods\\atlantis")).toBeInTheDocument();
     const community = screen.getByRole("list", { name: "Community" });
     const links = within(community).getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([COMMUNITY_LINKS.discord, COMMUNITY_LINKS.youtube, COMMUNITY_LINKS.kofi, COMMUNITY_LINKS.github, COMMUNITY_LINKS.discord]);
+    // The Discord cards first (Discord, ChaosX Bot, Link Discord), then YouTube, Ko-fi and GitHub: two even rows of three.
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([COMMUNITY_LINKS.discord, COMMUNITY_LINKS.discord, COMMUNITY_LINKS.youtube, COMMUNITY_LINKS.kofi, COMMUNITY_LINKS.github]);
     for (const name of ["Discord", "YouTube", "Ko-fi", "GitHub", "ChaosX Bot"]) expect(within(community).getByRole("link", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    expect(within(community).getAllByRole("listitem")).toHaveLength(6);
+    expect(community).toHaveClass("community-row-even");
+    // Link Discord is a card of the grid, with the reason as its one line; no loose buttons or sentence above the grid.
+    const link = within(community).getByRole("button", { name: "Link Discord" });
+    expect(link).toHaveAccessibleDescription("ChaosX Bot sees where you got stuck");
+    expect(within(community).getAllByRole("listitem")[2]).toContainElement(link);
+    expect(screen.queryByRole("link", { name: /^Get help in Discord/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Link your Discord account so ChaosX Bot knows where you got stuck.")).not.toBeInTheDocument();
+    expect(within(community).getByRole("link", { name: /^ChaosX Bot/ })).toHaveTextContent("Answers modding questions in Discord");
+  });
+
+  it("keeps every community card to one short line", () => {
+    render(<Ready state={finished} update={vi.fn()} onMaintenance={vi.fn()} />);
+    const community = screen.getByRole("list", { name: "Community" });
+    for (const line of community.querySelectorAll(".community-link small")) expect((line.textContent ?? "").length).toBeLessThanOrEqual(36);
   });
 
   it("gives every link and button on the completion screen an accessible name", () => {

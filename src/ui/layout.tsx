@@ -2,7 +2,7 @@
 // paths with Copy, the example first message, the client checkbox card and
 // the completion screen's frame. None of them calls the desktop runtime.
 
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 
 export interface RailItem { id: string; label: string }
 
@@ -117,25 +117,35 @@ export function ClientCheckboxCard({ label, detail, checked, disabled, lockedRea
  * The last screen's frame, in the owner's order: banner, title with the
  * success mark, the start action (the hero), the folder, the first message,
  * follow-ups, the tutorial, the community row and the readiness details.
+ *
+ * `start` as a function receives the title block, so the start action can put
+ * its button on the same row as the title (the desktop's Open in <client>).
+ * As plain content it goes under the title (the web edition's steps).
  */
-export function CompletionLayout({ banner, state, title, line, beforeStart, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; beforeStart?: ReactNode; start: ReactNode; folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode }) {
+export function CompletionLayout({ banner, state, title, line, beforeStart, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions, celebration }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; beforeStart?: ReactNode; start: ReactNode | ((head: ReactNode) => ReactNode); folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode; celebration?: ReactNode }) {
+  const head = <div className="completion-hero-head" aria-live="polite" aria-busy={state === "checking" || undefined}>
+    <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
+    <div><h2 id="completion-hero-title">{title}</h2><p>{line}</p></div>
+  </div>;
+  const inRow = typeof start === "function";
   return <div className="stack ready-screen">
+    {celebration}
     {banner}
     {/* One green hero: the result, then how to start the agent, with no box of its own. */}
-    <section className={`completion-hero ready-hero ready-banner ${state}`} aria-labelledby="completion-hero-title">
-      <div className="completion-hero-head" aria-live="polite" aria-busy={state === "checking" || undefined}>
-        <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
-        <div><h2 id="completion-hero-title">{title}</h2><p>{line}</p></div>
-      </div>
-      {beforeStart && <div className="completion-hero-before">{beforeStart}</div>}
-      <div className="ready-start">{start}</div>
+    <section className={`completion-hero ready-hero ready-banner ${state}${inRow ? " completion-hero-row" : ""}`} aria-labelledby="completion-hero-title">
+      {inRow ? <div className="ready-start">{start(head)}</div> : <>
+        {head}
+        {beforeStart && <div className="completion-hero-before">{beforeStart}</div>}
+        <div className="ready-start">{start}</div>
+      </>}
+      {inRow && beforeStart && <div className="completion-hero-before">{beforeStart}</div>}
     </section>
     {folder}
     {firstMessage}
     {followUps}
     {tutorial}
     {community && <section className="completion-community" aria-labelledby="ready-community-title">
-      <h2 className="section-label" id="ready-community-title">Community</h2>
+      <h2 className="section-label completion-section-label" id="ready-community-title">Community</h2>
       {community}
     </section>}
     <details className="panel ready-details">
@@ -144,4 +154,22 @@ export function CompletionLayout({ banner, state, title, line, beforeStart, star
       {detailsActions && <div className="button-row ready-detail-actions">{detailsActions}</div>}
     </details>
   </div>;
+}
+
+/**
+ * A long list of rows that opens on its first `initial` rows, with "Show all
+ * N <noun>" below that expands it in place. The rows past `initial` stay in
+ * the page, hidden, so a reader of the whole list (a test, the acceptance
+ * run) still finds them.
+ */
+export function ExpandableList({ items, initial = 5, noun, className, label }: { items: Array<{ key: string; node: ReactNode }>; initial?: number; noun: string; className?: string; label?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const extra = items.length - initial;
+  return <>
+    <div className={className} id={id} role="list" aria-label={label}>
+      {items.map((item, index) => <div role="listitem" key={item.key} hidden={!expanded && index >= initial}>{item.node}</div>)}
+    </div>
+    {extra > 0 && <button type="button" className="text-button expandable-list-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>{expanded ? "Show fewer" : `Show all ${items.length} ${noun}`}</button>}
+  </>;
 }

@@ -402,7 +402,10 @@ async function readinessDetails() {
   if (!opened) return "";
   return session.waitUntil(() => session.run(`
     const details = [...document.querySelectorAll("details")].find((item) => item.querySelector("summary")?.innerText.trim() === "Readiness details");
-    const rows = [...(details?.querySelectorAll(".manifest-details > div") ?? [])].map((row) => row.innerText.replace(/\\s*\\n\\s*/g, " | ").trim());
+    // The checks open on five rows; expand them all, then read label and status of every row.
+    const more = details?.querySelector(".expandable-list-toggle");
+    if (more && more.getAttribute("aria-expanded") !== "true") more.click();
+    const rows = [...(details?.querySelectorAll("[data-check-id]") ?? [])].map((row) => [row.dataset.checkLabel, row.dataset.checkStatus].filter(Boolean).join(" | "));
     return rows.length ? rows.join("\\n") : false;`), 60_000, "Readiness details rows");
 }
 // `needsReview`: the install completes, but the Ready screen must say the mod needs review (a tools install left
@@ -1578,6 +1581,11 @@ async function assertManualStart(which, label, permissions, project, where) {
 // The switch is saved through the app, and Setup 1.0.0 showed the new state only once the save returned. Wait for
 // the saved state instead of reading it right after the click (it raced on Windows: "did not become checked" while
 // the screen already said On).
+// Agent settings is a small fold-out on the hero row (and the panel on Update and repair): open it if it is closed.
+async function openAgentSettings() {
+  const opened = await session.run("const d = document.querySelector('details.agent-launch-settings, details.agent-launch-settings-menu'); return !!(d && d.open);");
+  if (!opened) await session.clickText("Agent settings");
+}
 async function setCommandPermissions(on) {
   if ((await session.isChecked("checkbox", /^Command permissions/)) !== on) {
     const element = await session.element("checkbox", /^Command permissions/);
@@ -1601,9 +1609,13 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   assert.equal(await waitForReview(false), undefined);
   await applyAndReady();
   const head = (await git(project, ["rev-parse", "HEAD"])).trim();
-  assert.match(await session.text(), new RegExp(`${label}: found on this computer\\.`), `${label} is not reported as found on the Ready screen`);
+  // The hero keeps only the row when the client was found: no not-found note, and its own data attribute says found.
+  assert.equal(await session.attribute("region", "Start the agent", "data-client-found"), "true", `${label} is not reported as found on the Ready screen`);
+  assert.ok(!(await session.text()).includes(`${label} was not found on this computer.`), `${label} is reported as not found on the Ready screen`);
+  // The permission sentence and the switch live in Agent settings, the small button on the hero row.
   const sentence = "The agent runs commands on this computer without asking each time.";
-  assert.ok((await session.text()).includes(sentence), "the command-permissions sentence is missing while the switch is on");
+  await openAgentSettings();
+  await session.waitUntil(async () => (await session.text()).includes(sentence), 30_000, "the command-permissions sentence while the switch is on");
   step(`${label} shown as found on this computer on the Ready screen`);
   // Ready screen: the start action.
   const readyMessage = await pressStart(new RegExp(`^Open in ${label}`), "ready");
@@ -1613,7 +1625,7 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   await assertManualStart("ready", label, true, project, "Ready screen");
   assert.ok(!(await session.text()).includes("Open the official install page"), "a found client is sent to the install page");
   // Command permissions: off in the Agent settings, then the action again, then on.
-  await session.clickText("Agent settings");
+  await openAgentSettings();
   await setCommandPermissions(false);
   await session.waitUntil(async () => (await session.text()).includes("The agent asks before it runs commands in this mod."), 30_000, "the off-state sentence");
   const off = Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false);
@@ -1715,7 +1727,7 @@ async function geminiMod({ name, project, launcher, official }) {
   await chooseGit("initialize");
   assert.equal(await waitForReview(false), undefined);
   await applyAndReady();
-  assert.match(await session.text(), /Gemini CLI: found on this computer\./, "Gemini CLI is not reported as found on the Ready screen");
+  assert.equal(await session.attribute("region", "Start the agent", "data-client-found"), "true", "Gemini CLI is not reported as found on the Ready screen");
   assert.ok(await session.has("button", /^Open in Gemini CLI/), "the Ready screen has no Open in Gemini CLI button");
   step("the Ready screen offers Open in Gemini CLI and reports it found");
   if (!official) {
@@ -1734,7 +1746,7 @@ async function geminiMod({ name, project, launcher, official }) {
   assert.deepEqual(first.argv, ["--approval-mode", "yolo", "-i", GEMINI_FIRST_MESSAGE], "Gemini start arguments with command permissions on");
   assert.ok(samePath(first.cwd, project), `Gemini started in ${first.cwd}, not in the mod folder ${project}`);
   step("Open started the Gemini CLI stand-in with --approval-mode yolo and the first message, in the mod folder", { argv: first.argv.slice(0, 3), cwd: first.cwd });
-  await session.clickText("Agent settings");
+  await openAgentSettings();
   await setCommandPermissions(false);
   const offMessage = await pressStart(/^Open in Gemini CLI|^Gemini CLI opened/, "ready");
   assert.equal(offMessage, "Gemini CLI opened successfully.", `unexpected start result with command permissions off: ${offMessage}`);
