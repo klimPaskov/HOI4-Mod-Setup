@@ -2552,6 +2552,7 @@ fn run_interactive(
                 output.drain(..output.len() - MAX_PTY_OUTPUT);
             }
             let text = crate::pty::strip_terminal_sequences(&output);
+            dump_output_for_probe(output.len(), &text);
             let rows: Vec<String> = text.lines().map(str::to_owned).collect();
             screen = screen_findings_with(provider, &rows, false);
             report.update(|progress| progress.observe(&screen));
@@ -2626,6 +2627,40 @@ fn run_interactive(
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Debug builds only: the sign-in probe names a file in
+/// `ACCOUNT_HELPER_OUTPUT_DUMP` to see what the CLI printed. Every long run of
+/// link characters is replaced by its length, so no link value is kept.
+fn dump_output_for_probe(raw_bytes: usize, text: &str) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let Some(path) = std::env::var_os("ACCOUNT_HELPER_OUTPUT_DUMP") else {
+        return;
+    };
+    let mut dump = format!("raw bytes: {raw_bytes}\n");
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let mut shown = String::new();
+        let mut run = String::new();
+        for c in line.chars().chain(std::iter::once(' ')) {
+            if is_url_char(c) {
+                run.push(c);
+                continue;
+            }
+            if run.len() > 24 {
+                let head: String = run.chars().take(12).collect();
+                shown.push_str(&format!("{head}<+{} chars>", run.len() - 12));
+            } else {
+                shown.push_str(&run);
+            }
+            run.clear();
+            shown.push(c);
+        }
+        dump.push_str(shown.trim_end());
+        dump.push('\n');
+    }
+    let _ = fs::write(path, dump);
 }
 
 /// The files the Gemini CLI caches a Google sign-in in, in its private home.
@@ -4067,6 +4102,11 @@ mod real_sign_in_probe {
                 .lines()
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
+            // The CLI runs on the app's own pseudo terminal now, so its link
+            // is read from the progress report, as the card reads it.
+            if let Some(url) = read_progress_file(&root, id).and_then(|progress| progress.url) {
+                urls.push(url);
+            }
             let hit = urls.iter().find(|url| match expected_host {
                 Some(host) => reqwest::Url::parse(url)
                     .ok()

@@ -19,6 +19,7 @@ $env:ACCOUNT_SIGNIN_SCRATCH = $scratch
 $env:LOCALAPPDATA = Join-Path $scratch 'local'
 $env:APPDATA = Join-Path $scratch 'roaming'
 $env:ACCOUNT_SIGNIN_RESULT = Join-Path $scratch 'result.json'
+$env:ACCOUNT_HELPER_OUTPUT_DUMP = Join-Path $scratch 'cli-output.txt'
 
 # Node.js is not on PATH: the app has to find it in its install folder, as it does on a PC where it is not on PATH.
 $nodeDirs = @(Get-Command node.exe -All -ErrorAction SilentlyContinue | ForEach-Object { (Split-Path $_.Source).TrimEnd('\') })
@@ -78,6 +79,8 @@ while (-not $test.HasExited) {
 $test.WaitForExit()
 $testExit = $test.ExitCode
 Get-Content $log, $errlog -ErrorAction SilentlyContinue | Write-Output
+'CLI OUTPUT (link values replaced by their length):'
+Get-Content $env:ACCOUNT_HELPER_OUTPUT_DUMP -ErrorAction SilentlyContinue | Write-Output
 Start-Sleep -Seconds 3
 
 $openers = @()
