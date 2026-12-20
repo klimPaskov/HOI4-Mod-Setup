@@ -47,7 +47,8 @@ function HelpView({ open, linkedName, onLink }: { open: Open; signedIn: boolean;
   };
   return <div className="discord-help" role="group" aria-label={GET_HELP.button}>
     <div className="button-row">
-      <button type="button" className="button secondary" onClick={() => open(DISCORD_INVITE)}>{GET_HELP.button}<span className="visually-hidden"> (opens in your browser)</span></button>
+      {/* A real link to the invite, opened through the app's opener so the desktop app uses the system browser. */}
+      <a className="button secondary" href={DISCORD_INVITE} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); open(DISCORD_INVITE); }}>{GET_HELP.button}<span className="visually-hidden"> (opens in your browser)</span></a>
       {linkedName === null && <button type="button" className="button secondary" disabled={busy} onClick={() => void link()}>{busy ? ACCOUNT_COPY.account.discordLinking : GET_HELP.link}</button>}
     </div>
     {linkedName === null ? <p className="muted">{GET_HELP.line}</p> : <p className="muted">{ACCOUNT_COPY.account.discordLinked(linkedName)}</p>}
