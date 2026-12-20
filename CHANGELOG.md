@@ -4,7 +4,8 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## 1.0.0 - 2026-12-20
 
-- Help in the title bar opens a Help page inside the app: ask in the Discord server or chat with ChaosX Bot on the website, watch the video tutorials, read the docs, copy diagnostics, and report a problem.
+- Help in the title bar opens a Help page inside the app: ask in the Discord server or chat with ChaosX Bot, watch the video tutorials, read the docs, copy diagnostics, and report a problem.
+- ChaosX Bot chat sits at the bottom right of the app and the web edition, with the same conversation as in Discord. It knows which step you are on and the last error code.
 - A failed or stuck step and the finished screen offer "Get help in Discord". Linking Discord in your account lets ChaosX Bot see where your setup stopped, but only when you turn on "Let ChaosX Bot see my setup state to help me".
 - Signed in, your projects follow you: the account keeps each project's choices, how far its setup got and a short history. "Continue on this computer" opens the project here, asks only for this computer's mod folder, and scans an existing folder instead of writing over it.
 - Copy diagnostics is a clear button on every error, on the recovery screen and on the Help page.

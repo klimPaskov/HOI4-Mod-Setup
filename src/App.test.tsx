@@ -135,6 +135,11 @@ function semanticAnalysisFixture() {
 }
 
 describe("HOI4 Agentic Setup wizard", () => {
+  it("shows the ChaosX Bot chat launcher on the welcome screen", async () => {
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Chat with ChaosX Bot" })).toBeInTheDocument();
+  });
+
   it("starts new projects with the Atlantis Rising example", () => {
     expect(initialState.sourceMode).toBe("latest");
     expect(initialState.pinnedRef).toBe("");

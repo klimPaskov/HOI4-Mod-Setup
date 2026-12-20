@@ -204,6 +204,13 @@ beforeAll(() => {
 });
 
 describe("web edition", () => {
+  it("shows the ChaosX Bot chat launcher on the start screen", async () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    expect(await screen.findByRole("button", { name: "Chat with ChaosX Bot" })).toBeInTheDocument();
+  });
+
   it("needs a setup assistant before the setup starts", () => {
     stubGitHub();
     const { client } = fakeCore();

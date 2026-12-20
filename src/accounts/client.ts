@@ -147,6 +147,13 @@ export class AccountsClient {
     return { ok: true, value: parse(json) };
   }
 
+  /** One authenticated call to a path under the API prefix, for the chat widget. Answers the status and the JSON body, or status 0 when the server cannot be reached. */
+  async request(method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+    const result = await this.call<unknown>(method, path, body);
+    if (result.ok) return { status: result.value === null || result.value === undefined ? 204 : 200, json: result.value };
+    if (result.error.kind === "network") return { status: 0, json: null };
+    return { status: result.error.status, json: { error: { code: result.error.code, message: result.error.message } } };
+  }
   signUp(email: string, password: string, displayName?: string): Promise<ApiResult<SignInResult>> {
     return this.call("POST", "/auth/signup", { email, password, session_token: true, ...(displayName ? { display_name: displayName } : {}) }, toSignIn, false);
   }

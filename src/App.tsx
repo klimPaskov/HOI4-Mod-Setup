@@ -15,6 +15,7 @@ import { ChoiceIcon, Metric } from "./ui/shared";
 import { Banner } from "./ui/Banner";
 import type { BannerAction } from "./ui/Banner";
 import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "./ui/community";
+import { ChaosXChatEmbed } from "./ui/chaosx/ChaosXChatEmbed";
 import { HelpPage } from "./ui/HelpPage";
 import { CopyDiagnosticsButton } from "./ui/CopyDiagnostics";
 import { describeStateMessage } from "./state-messages";
@@ -24,7 +25,7 @@ import { AccountEntry, GetHelp, useAccountSync, useSupportState } from "./ui/acc
 import { accountConfig, appendHistory, chooseContinueFolder, continueProjectState, historyEventFor } from "./accounts/continueProject";
 import { recordError } from "./accounts/supportState";
 import type { SupportError } from "./accounts/supportState";
-import { stepFailed, supportStateFromWizard } from "./accounts/supportFromWizard";
+import { osFamily, stepFailed, supportStateFromWizard } from "./accounts/supportFromWizard";
 import { assistantPreferences, assistantToApply } from "./accounts/preferences";
 import { COMPONENT_CHOICES, CODING_CLIENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PERMISSION_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, flowDefaultsPatch, optionalComponentUniverse, portraitComponentIdsFor, tickedWithAccountList, workflowUniverse } from "./accounts/flowDefaults";
 import { readChoice } from "./accounts/setupDefaults";
@@ -2172,6 +2173,7 @@ export default function App() {
         <button type="button" className="titlebar-help" onClick={() => setHelpOpen(true)}><CommunityIcon id="help" /><span>Help</span></button>
       </header>
       {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton />} />}
+      <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${state.screen}`, project_id: state.identity.projectId?.trim() || undefined, app_version: appVersion, os: osFamily(), last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
         <PhaseRail state={state} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onContinueProject={(project) => void continueOnThisComputer(project)}
           // The open mod's fault-report switch, the same one as on the Manage overview: the change is written with the next change Manage applies.
@@ -2375,8 +2377,8 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
       <div className="footer-actions">
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && banner?.kind !== "download" && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
         {showBack && <button className="button secondary" onClick={onBack}>Back</button>}
-        {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => onMaintenance("update")}>Manage installation</button>}{screen === "ready" && !manageResult && <button className="button secondary" onClick={() => void closeApp()}>Close</button>}
-        {primaryLabel && <button className="button primary" onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
+        {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => onMaintenance("update")}>Manage installation</button>}{screen === "ready" && !manageResult && <button className="button secondary" data-chaosx-avoid onClick={() => void closeApp()}>Close</button>}
+        {primaryLabel && <button className="button primary" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
       </div>
     </footer>
   </>;

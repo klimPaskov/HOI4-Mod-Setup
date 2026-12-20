@@ -1,0 +1,2 @@
+/* The bubble sits above the Account dialog (50) and the Help page (60). */
+.cx-root { z-index: 100; }

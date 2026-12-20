@@ -36,6 +36,7 @@ import { describeStateMessage } from "../state-messages";
 import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "../ui/community";
+import { ChaosXChatEmbed } from "../ui/chaosx/ChaosXChatEmbed";
 import { HelpPage } from "../ui/HelpPage";
 import { CopyDiagnosticsButton } from "../ui/CopyDiagnostics";
 import packageInfo from "../../package.json";
@@ -1197,6 +1198,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         </header>
       )}
       {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton read={webDiagnostics} />} />}
+      <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${step}`, project_id: accountDraft?.id, app_version: packageInfo.version, os: "web", last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
         <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
           summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}
@@ -1565,14 +1567,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
               </span>
             <div className="footer-actions">
               {previous && step !== "done" && <button type="button" className="button" disabled={busy !== null} onClick={() => setStep(previous)}>Back</button>}
-              {step === "start" && <button type="button" className="button primary" disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
-              {step === "describe" && <button type="button" className="button primary" disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={asMain(analyze)}>Continue</button>}
-              {step === "details" && <button type="button" className="button primary" disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={asMain(goToComponents)}>Continue</button>}
+              {step === "start" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || startProblem !== null} title={startProblem ?? undefined} onClick={asMain(startContinue)}>Continue</button>}
+              {step === "describe" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || briefProblem !== null} title={briefProblem ?? undefined} onClick={asMain(analyze)}>Continue</button>}
+              {step === "details" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || identityProblem !== null} title={identityProblem ?? undefined} onClick={asMain(goToComponents)}>Continue</button>}
               {step === "components" && (hasIntegrations
-                ? <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={() => setStep("integrations")}>Continue</button>
-                : <button type="button" className="button primary" disabled={busy !== null || !primary} onClick={asMain(prepare)}>Download and review</button>)}
-              {step === "integrations" && <button type="button" className="button primary" disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={asMain(prepare)}>Download and review</button>}
-              {step === "review" && <button type="button" className="button primary" disabled={busy !== null} onClick={asMain(download)}>Download ZIP</button>}
+                ? <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || !primary} onClick={() => setStep("integrations")}>Continue</button>
+                : <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || !primary} onClick={asMain(prepare)}>Download and review</button>)}
+              {step === "integrations" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null || integrationsProblem !== null} title={integrationsProblem ?? undefined} onClick={asMain(prepare)}>Download and review</button>}
+              {step === "review" && <button type="button" className="button primary" data-chaosx-avoid disabled={busy !== null} onClick={asMain(download)}>Download ZIP</button>}
               {step === "done" && <button type="button" className="button" onClick={startOver}>Prepare another mod</button>}
             </div>
           </footer>

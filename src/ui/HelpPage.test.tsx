@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import WebApp from "../web/WebApp";
-import { HELP_HEADINGS, HELP_LINKS, HelpPage, CHAOSX_CHAT_URL } from "./HelpPage";
+import { HELP_HEADINGS, HELP_LINKS, HelpPage } from "./HelpPage";
 
 const opened = vi.hoisted(() => ({ calls: [] as string[] }));
 vi.mock("./accounts/openUrl", async (original) => ({ ...(await original<typeof import("./accounts/openUrl")>()), openInBrowser: (url: string) => { opened.calls.push(url); } }));
@@ -24,12 +24,22 @@ describe("Help page", () => {
 
   it("links to the tutorials, the docs, the docs home, the invite and the issues", () => {
     render(<HelpPage onBack={vi.fn()} />);
-    for (const href of [HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docs, HELP_LINKS.docsHome, HELP_LINKS.issues, CHAOSX_CHAT_URL]) {
+    for (const href of [HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docs, HELP_LINKS.docsHome, HELP_LINKS.issues]) {
       const link = screen.getAllByRole("link").find((candidate) => candidate.getAttribute("href") === href);
       expect(link, href).toBeTruthy();
       fireEvent.click(link!);
     }
-    expect(opened.calls).toEqual([HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docs, HELP_LINKS.docsHome, HELP_LINKS.issues, CHAOSX_CHAT_URL]);
+    expect(opened.calls).toEqual([HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docs, HELP_LINKS.docsHome, HELP_LINKS.issues]);
+  });
+
+  it("opens the chat in the app from its button", () => {
+    const open = vi.fn();
+    window.ChaosXChat = { init: vi.fn(), open, close: vi.fn() };
+    render(<HelpPage onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Chat with ChaosX Bot" }));
+    expect(open).toHaveBeenCalled();
+    expect(opened.calls).toEqual([]);
+    delete window.ChaosXChat;
   });
 
   it("leaves out Copy diagnostics when none is given, and Back and Escape close it", () => {

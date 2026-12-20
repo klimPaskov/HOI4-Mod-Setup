@@ -5,6 +5,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { GetHelp } from "./accounts/GetHelp";
 import { DISCORD_INVITE, openInBrowser } from "./accounts/openUrl";
+import { openChaosXChat } from "./chaosx/ChaosXChatEmbed";
 import "./help-page.css";
 
 export const HELP_LINKS = {
@@ -14,9 +15,6 @@ export const HELP_LINKS = {
   docsHome: "https://docs.hoi4factory.app/",
   issues: "https://github.com/klimPaskov/HOI4-Mod-Setup/issues",
 } as const;
-
-/** The website page with the ChaosX Bot chat open. The app embeds the chat itself in a later version. */
-export const CHAOSX_CHAT_URL = "https://hoi4factory.app/?chat=open";
 
 /** The headings in the order the page shows them. */
 export const HELP_HEADINGS = ["Ask in Discord", "Watch the tutorials", "Read the docs", "Copy diagnostics", "Report a problem"] as const;
@@ -49,8 +47,8 @@ export function HelpPage({ onBack, diagnostics }: { onBack: () => void; diagnost
         <h2 id="help-ask">{HELP_HEADINGS[0]}</h2>
         <p>Join the server and ask ChaosX Bot there.</p>
         <GetHelp inviteLabel="Join the Discord server" />
-        <p>Or chat with ChaosX Bot on the HOI4 Factory website, with the same account.</p>
-        <div className="button-row"><HelpLink href={CHAOSX_CHAT_URL}>Chat with ChaosX Bot</HelpLink></div>
+        <p>Or chat with ChaosX Bot here, with the same account.</p>
+        <div className="button-row"><button type="button" className="button secondary" onClick={() => { openChaosXChat(); }}>Chat with ChaosX Bot</button></div>
       </section>
       <section className="help-item" aria-labelledby="help-tutorials">
         <h2 id="help-tutorials">{HELP_HEADINGS[1]}</h2>
