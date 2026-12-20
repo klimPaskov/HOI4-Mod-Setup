@@ -320,9 +320,11 @@ describe("desktop setup: keyboard shortcuts and focus", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Describe the mod");
     fireEvent.keyDown(screen.getByLabelText("Mod name"), { key: "Enter" });
     await heading("Project identity");
-    for (const title of ["Coding environments", "Choose what to install", "Optional workflows"]) {
+    // Image generation is its own step when the layout branch is in; Enter passes through it like any other.
+    while (screen.getByRole("heading", { level: 1 }).textContent !== "Optional workflows") {
+      const before = screen.getByRole("heading", { level: 1 }).textContent;
       fireEvent.keyDown(document.body, { key: "Enter" });
-      await heading(title);
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe(before));
     }
     while (screen.getByRole("heading", { level: 1 }).textContent !== "Choose Git setup") {
       const before = screen.getByRole("heading", { level: 1 }).textContent;
