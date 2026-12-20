@@ -321,6 +321,13 @@ async function showMaintenanceTask(tile) {
   if (await back.count()) await back.first().click();
   if (!tile) return;
   const task = page.getByRole("button", { name: new RegExp(`^${tile}`) });
+  // Since the 1.0 design a Manage flow has no "All tasks" button: its footer Back returns to the Overview.
+  for (let step = 0; step < 4 && !(await task.count()); step += 1) {
+    const footerBack = page.locator(".footer-bar").getByRole("button", { name: "Back", exact: true });
+    if (!(await footerBack.count()) || !(await footerBack.first().isEnabled())) break;
+    await footerBack.first().click();
+    await page.waitForTimeout(500);
+  }
   if (await task.count()) await task.first().click();
 }
 async function reviewProject() {

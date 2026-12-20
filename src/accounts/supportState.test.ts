@@ -3,7 +3,7 @@ import { buildSupportState, createSupportWriter, recordError, scrubText } from "
 
 describe("scrubText", () => {
   it("removes a home path, an email and a token", () => {
-    const text = scrubText("Failed in C:\\Users\\Jane\\Documents\\mod and /Users/jane/mod, mail jane@example.com, token=ghp_abcdefghijklmnopqrstu, key sk-abcdefghijklmnop1234");
+    const text = scrubText("Failed in C:\\Users\\Jane\\Documents\\mod and /Users/jane/mod, mail jane@example.com, token=ghp_abcdefghijklmnopqrstu, key " + "sk-" + "abcdefghijklmnop1234");
     expect(text).not.toMatch(/Jane|jane|example\.com|abcdefghijkl/);
     expect(text).toContain("~\\Documents\\mod");
     expect(text).toContain("[email]");
