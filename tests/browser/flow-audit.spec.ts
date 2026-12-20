@@ -129,9 +129,12 @@ test("Edit details: no repeated confidence figures, a roomy description box, and
 test("Image generation: the backend list has a disclosure arrow and no meaningless initials", async ({ page }) => {
   await openScene(page, "environments");
   const summary = page.locator("details.image-backend-details > summary");
-  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▸");
+  // One CSS chevron for every fold-out: a square drawn by its ::before, turned -45deg closed and 45deg open.
+  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toBe('""');
+  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").borderRightWidth)).toBe("2px");
+  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").transform)).toContain("-0.707");
   await summary.click();
-  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▾");
+  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").transform)).toContain("0.707");
   await expect(page.locator(".image-backend-mark")).toHaveCount(0);
   await expect(page.getByRole("radio")).toHaveCount(5);
 });
