@@ -1,5 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
+import { CopyDiagnosticsButton } from "./CopyDiagnosticsButton";
+export { CopyDiagnosticsButton };
 import { saveAccountExport, acceleratorInstall, acceleratorRemove, acceleratorStatus, applyInstallationResult, approveInstallation, checkInstallationRequirements, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
@@ -2450,21 +2452,6 @@ function PlanPreparationProgress({ startedAt, now }: { startedAt?: number; now: 
 /** A failure message, as opposed to progress or guidance text. */
 export function showDiagnosticsCopy(state: WizardState): boolean {
   return Boolean(state.transactionError && isTauriRuntime() && /could not|did not|unavailable|failed|stopped|try again|try the/i.test(state.transactionError));
-}
-
-export function CopyDiagnosticsButton() {
-  const [status, setStatus] = useState("");
-  const copy = async () => {
-    const text = await readDiagnostics();
-    if (!text) { setStatus("Diagnostics are unavailable."); return; }
-    try {
-      await navigator.clipboard.writeText(text);
-      setStatus("Diagnostics copied.");
-    } catch {
-      setStatus("Copying was blocked; the diagnostics file is listed in the message.");
-    }
-  };
-  return <> <button type="button" className="text-button" onClick={() => void copy()}>Copy diagnostics</button><span className="visually-hidden" role="status">{status}</span>{status && <span aria-hidden="true" className="muted"> {status}</span>}</>;
 }
 
 /** The footer's one short line: what to do to continue, or that the draft is saved. Problems go in the banner. */

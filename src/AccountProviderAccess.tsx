@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { cancelProviderAccountLogin, logoutProviderAccount, openProviderAccountLink, readAiAccountResult, readPendingProviderAccount, readProviderAccountProgress, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
+import { CopyDiagnosticsButton } from "./CopyDiagnosticsButton";
 import type { AiAccountStatus, ProviderLoginProgress, WizardState } from "./types";
 
-/** How long the card waits, once the provider program has started, for the
- * browser to open or a sign-in link to appear before it reports the attempt
- * as stuck. */
-export const SIGN_IN_LINK_TIMEOUT_MS = 10_000;
-/** How long the helper may take to open its window and check the provider
- * program before it has started it. */
-export const SIGN_IN_PREPARE_TIMEOUT_MS = 60_000;
+/** How long the card waits for the sign-in page to be found before it
+ * reports the attempt as stuck. */
+export const SIGN_IN_LINK_TIMEOUT_MS = 60_000;
+/** After the app opened the browser, how long before the card also offers to
+ * open the sign-in page again. */
+export const SIGN_IN_HINT_MS = 20_000;
+/** After the app opened the browser, how long it waits for the sign-in to
+ * arrive before it ends the attempt with Try again. */
+export const SIGN_IN_WAIT_TIMEOUT_MS = 180_000;
 const PROGRESS_POLL_MS = 1_000;
 
 export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
@@ -22,7 +25,9 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
   const [action, setAction] = useState<"login" | "check" | "logout" | null>(null);
   const [windowAction, setWindowAction] = useState<"login" | "logout" | null>(null);
   const [progress, setProgress] = useState<ProviderLoginProgress | null>(null);
-  const [timedOut, setTimedOut] = useState(false);
+  const [noLink, setNoLink] = useState(false);
+  const [hint, setHint] = useState(false);
+  const [waitTimedOut, setWaitTimedOut] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [linkNote, setLinkNote] = useState<string | null>(null);
   const generation = useRef(0);
@@ -77,18 +82,22 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     return () => { active = false; if (timer) clearTimeout(timer); };
   }, [windowAction, provider]);
 
-  // Each phase has its own time limit, counted from when it began, so a slow
-  // but moving helper is never reported as stuck.
+  // Every waiting stage ends: no link in a minute, a hint after twenty
+  // seconds of waiting for the browser sign-in, and an end state after three
+  // minutes. The clock of a stage starts when the stage does.
   const phase = progress?.phase ?? "starting";
+  const stage = phase === "signed_in" ? "done" : phase === "link" || phase === "browser_opened" ? "waiting" : "preparing";
   useEffect(() => {
     if (windowAction !== "login") return;
-    setTimedOut(false);
-    const preparing = phase === "starting" || phase === "console_open";
-    const deadline = setTimeout(() => setTimedOut(true), preparing ? SIGN_IN_PREPARE_TIMEOUT_MS : SIGN_IN_LINK_TIMEOUT_MS);
-    return () => clearTimeout(deadline);
-  }, [windowAction, phase]);
+    setNoLink(false); setHint(false); setWaitTimedOut(false);
+    if (stage === "done") return;
+    const timers = stage === "preparing"
+      ? [setTimeout(() => setNoLink(true), SIGN_IN_LINK_TIMEOUT_MS)]
+      : [setTimeout(() => setHint(true), SIGN_IN_HINT_MS), setTimeout(() => setWaitTimedOut(true), SIGN_IN_WAIT_TIMEOUT_MS)];
+    return () => timers.forEach(clearTimeout);
+  }, [windowAction, stage]);
 
-  const resetProgress = () => { setProgress(null); setTimedOut(false); setFailure(null); setLinkNote(null); };
+  const resetProgress = () => { setProgress(null); setNoLink(false); setHint(false); setWaitTimedOut(false); setFailure(null); setLinkNote(null); };
 
   const run = async (next: "login" | "check" | "logout") => {
     if (action) return;
@@ -147,61 +156,41 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     setWindowAction(null);
     await run("login");
   };
-  const link = windowAction === "login" ? progress?.url ?? null : null;
-  const copyLink = async () => {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setLinkNote("Link copied.");
-    } catch {
-      setLinkNote("The link could not be copied. Select it and copy it by hand.");
-    }
-  };
   const openLink = async () => {
     const attempt = attemptId.current;
     if (!attempt) return;
     const result = await openProviderAccountLink(provider, attempt);
-    setLinkNote(result.error ? `The link could not be opened: ${result.error}` : "Opened the sign-in page in your browser.");
+    setLinkNote(result.error ? `The sign-in page could not be opened: ${result.error}` : "Opened the sign-in page in your browser.");
   };
 
   const signingIn = windowAction === "login";
-  const preparing = phase === "starting" || phase === "console_open";
-  const stuck = signingIn && !failure && !link && timedOut && (progress?.capture ?? false)
-    && phase !== "browser_opened" && phase !== "signed_in";
-  const stuckText = preparing
-    ? `The ${label} sign-in window did not start within ${SIGN_IN_PREPARE_TIMEOUT_MS / 1000} seconds.`
-    : `No sign-in link appeared within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.`;
+  const site = provider === "gemini_account" ? "Google" : "xAI";
+  const link = signingIn ? progress?.url ?? null : null;
   const error = failure ? failure
-    : stuck ? `${stuckText}${progress?.message ? ` Last message: ${progress.message}` : ""}`
-      : null;
-  const opening = `Opening a sign-in window for ${label}…`;
+    : !signingIn || phase === "signed_in" ? null
+      : waitTimedOut ? `Still waiting for ${site}. Finish signing in in your browser, or try again.`
+        : noLink ? `No sign-in page opened within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.${progress?.message ? ` Last message: ${progress.message}` : ""}`
+          : null;
+  const opening = `Opening ${site} sign-in in your browser…`;
   const statusText = action === "login" ? opening : action === "check" ? `Checking ${label}…` : action === "logout" ? `Opening ${label} sign-out…`
-    : error ? `${label} sign-in did not start.`
-      : signingIn && progress?.phase === "signed_in" ? `Signed in. Close the ${label} window, then choose Check again.`
-        : signingIn && progress?.phase === "browser_opened" ? `A browser page opened for ${label} sign-in. Finish there, then choose Check again.`
-          : signingIn && link ? `If no browser page opened, open the ${label} sign-in link.`
-            : signingIn && progress?.capture === false ? state.aiAccount?.error ?? opening
-              : signingIn && phase === "console_open" ? `Checking the ${label} program…`
-                : signingIn && phase === "cli_started" ? `Starting ${label} sign-in…`
-                  : signingIn ? opening
-              : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Checking ${label} access…`;
+    : error ? `${label} sign-in did not finish.`
+      : signingIn && phase === "signed_in" ? `Signed in to ${label}.`
+        : signingIn ? opening
+          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Checking ${label} access…`;
   return <div className="provider-access" role="group" aria-label={`${label} account access`}>
     <p className="muted">Sign-in is handled by the official {label} client.</p>
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
     {desktop && <>
       <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>
-      {signingIn && progress?.capture && !error && phase !== "signed_in" && <p className="muted">A console window may open. You do not need it.</p>}
       {error && <div className="callout review" role="alert">
         <p>{error}</p>
-        <p className="muted">Copy diagnostics includes the details.</p>
-        <button type="button" className="button secondary" disabled={Boolean(action)} onClick={() => void tryAgain()}>Try again</button>
-      </div>}
-      {link && !error && <div className="provider-access-link" role="group" aria-label={`${label} sign-in link`}>
-        <input type="text" readOnly value={link} aria-label="Sign-in link" onFocus={(event) => event.currentTarget.select()} />
         <div className="button-row">
-          <button type="button" className="button secondary" onClick={() => void copyLink()}>Copy link</button>
-          <button type="button" className="button secondary" onClick={() => void openLink()}>Open link</button>
+          <button type="button" className="button secondary" disabled={Boolean(action)} onClick={() => void tryAgain()}>Try again</button>
+          <CopyDiagnosticsButton />
         </div>
+      </div>}
+      {signingIn && hint && link && !error && phase !== "signed_in" && <div className="provider-access-link">
+        <button type="button" className="text-button" onClick={() => void openLink()}>Didn't open? Open sign-in page</button>
         {linkNote && <p className="muted" role="note">{linkNote}</p>}
       </div>}
       <div className="button-row">
