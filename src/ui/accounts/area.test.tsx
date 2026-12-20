@@ -243,20 +243,23 @@ describe("AccountsHost", () => {
 });
 
 describe("review fixes", () => {
-  it("offers the server address on the desktop sign-in only, never in the web edition", async () => {
+  it("links the desktop sign-in to the server address in Settings, and the web edition to nothing", async () => {
     const desktop = await services(false);
-    const { unmount } = render(<AccountsProvider controller={desktop.controller} sync={desktop.sync}><AccountEntry edition="desktop" /></AccountsProvider>);
+    const onServerSettings = vi.fn();
+    const { unmount } = render(<AccountsProvider controller={desktop.controller} sync={desktop.sync}><AccountEntry edition="desktop" onServerSettings={onServerSettings} /></AccountsProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
-    // The address folds away under Advanced settings, closed at first, with the address in use already filled in.
-    const advanced = screen.getByText("Advanced settings").closest("details");
-    expect(advanced).not.toBeNull();
-    expect(advanced).not.toHaveAttribute("open");
-    expect(advanced).toContainElement(screen.getByLabelText("Server address"));
-    expect(screen.getByLabelText("Server address")).toHaveValue(desktop.controller.config.url);
+    // The address itself lives in Settings now: no fold-out and no field here, one small link instead.
+    expect(screen.queryByText("Advanced settings")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Server address")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Server settings" }));
+    expect(onServerSettings).toHaveBeenCalledTimes(1);
+    // Following the link closes the account window, so Settings is in front.
+    expect(screen.queryByRole("dialog", { name: "Account" })).not.toBeInTheDocument();
     unmount();
     const web = await services(false);
     render(<AccountsProvider controller={web.controller} sync={web.sync}><AccountEntry /></AccountsProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.queryByRole("button", { name: "Server settings" })).not.toBeInTheDocument();
     expect(screen.queryAllByText("Server address")).toHaveLength(0);
   });
 

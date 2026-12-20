@@ -19,6 +19,10 @@ export const COMMUNITY_LINKS = links as {
   gitDownload: string;
   /** The desktop app download page, linked from the web edition. */
   desktopDownload: string;
+  /** The product website, the setup guide and the app's own licence, for Settings' About section. */
+  website: string;
+  docs: string;
+  licence: string;
   /** The published videos Home shows. The thumbnail is a file in src/ui/videos. */
   videos: VideoLink[];
 };

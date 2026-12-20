@@ -74,6 +74,11 @@ export const DESKTOP_ONLY_COMMANDS: Record<string, string[]> = {
   "Keeps the usage report setting and its outbox in the home folder and sends the reports, which a web page cannot reach. The web edition says that the desktop app and the tools ask for it.": ["usage_data_status", "usage_data_consent", "usage_data_reset", "usage_data_sent", "usage_data_record_setup_run"],
 };
 
+/** Desktop surfaces outside the setup steps that the web edition does not have, and why. */
+export const DESKTOP_ONLY_SURFACES: Record<string, string> = {
+  "Settings screen": "It gathers what the desktop app keeps on the computer: the usage report setting in the home folder, the updater, the coding clients found on the computer, diagnostics and the account server address. The web edition chooses its assistant on its first step and keeps the synced Setup defaults on the account page.",
+};
+
 /** Components the web edition lists but cannot set up, with what it says. */
 export const DESKTOP_ONLY_COMPONENTS: Record<string, string> = {
   "workflow.3d": "needs the desktop app, which installs the programs it uses",
