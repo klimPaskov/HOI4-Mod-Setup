@@ -76,6 +76,7 @@ interface TauriCommandMap {
   remove_ai_provider_credential: { args: { provider: string }; result: boolean };
   openrouter_sign_in: { args: Record<string, never>; result: boolean };
   openrouter_sign_in_cancel: { args: Record<string, never>; result: void };
+  openrouter_sign_in_link: { args: Record<string, never>; result: string | null };
   draft_mod_description: { args: { provider: string; model: string; reasoningEffort: string; endpoint: string; note: string }; result: string };
   store_image_generation_credential: { args: { provider: string; field: string; value: string }; result: CredentialReference };
   image_generation_credential_status: { args: { provider: string; field: string }; result: CredentialReference | null };
@@ -321,6 +322,12 @@ export async function openRouterSignIn(): Promise<CommandResult<boolean>> {
 
 export async function cancelOpenRouterSignIn(): Promise<void> {
   await invokeCommandResult("openrouter_sign_in_cancel", {});
+}
+
+/** The OpenRouter sign-in page while a sign-in waits, for Copy link. */
+export async function readOpenRouterSignInLink(): Promise<string | null> {
+  const result = await invokeCommandResult("openrouter_sign_in_link", {});
+  return typeof result.value === "string" ? result.value : null;
 }
 
 /** The magic wand: the selected setup assistant's fuller version of a note. */

@@ -127,17 +127,49 @@ describe("Gemini and Grok account access", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Opening xAI sign-in in your browser…");
   });
 
-  it("offers Open sign-in page after twenty seconds without a sign-in", async () => {
+  it("shows the sign-in link with Open and Copy link after ten seconds without a sign-in", async () => {
     vi.useFakeTimers();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "browser_opened", url: LINK }) });
     await startSignIn();
-    await act(async () => { await vi.advanceTimersByTimeAsync(19_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
     expect(screen.queryByRole("button", { name: /Open sign-in page/ })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Didn't open? Open sign-in page" })); });
+    const fallback = screen.getByRole("group", { name: "Google sign-in link" });
+    expect(fallback).toHaveTextContent(LINK);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open sign-in page" })); });
     // The renderer names only the attempt: the link itself is read in the app.
     expect(openProviderAccountLink).toHaveBeenCalledWith("gemini_account", "attempt-p");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy link" })); });
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    expect(fallback).toHaveTextContent("Link copied.");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the link on the card next to Try again when the sign-in is still waiting", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "link", url: LINK }) });
+    await startSignIn();
+    await act(async () => { await vi.advanceTimersByTimeAsync(181_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("Still waiting for Google.");
+    expect(screen.getByRole("group", { name: "Google sign-in link" })).toHaveTextContent(LINK);
+  });
+
+  it("gives the client three minutes to prepare, then a minute for its sign-in page", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "starting" }) });
+    await startSignIn();
+    expect(screen.getByText(/Preparing the official Gemini client/)).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "cli_started" }) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    // The client started: its own minute starts now.
+    await act(async () => { await vi.advanceTimersByTimeAsync(58_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("No sign-in page opened within 60 seconds.");
   });
 
   it("ends in Try again and Copy diagnostics when the browser opened but no sign-in arrived in three minutes", async () => {
@@ -167,12 +199,15 @@ describe("Gemini and Grok account access", () => {
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeVisible();
   });
 
-  it("ends the same way when the helper reports nothing at all", async () => {
+  it("ends with Try again when the helper reports nothing at all for three minutes", async () => {
     vi.useFakeTimers();
     vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: null, error: undefined } as never);
     await startSignIn();
     await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
-    expect(screen.getByRole("alert")).toHaveTextContent("No sign-in page opened within 60 seconds.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("The official Gemini client did not start within 3 minutes.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeVisible();
   });
 

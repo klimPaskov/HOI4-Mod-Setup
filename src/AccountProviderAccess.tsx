@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { cancelProviderAccountLogin, logoutProviderAccount, openProviderAccountLink, readAiAccountResult, readPendingProviderAccount, readProviderAccountProgress, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
 import { CopyDiagnosticsButton } from "./CopyDiagnosticsButton";
+import { SignInLink } from "./ui/SignInLink";
 import type { AiAccountStatus, ProviderLoginProgress, WizardState } from "./types";
 
-/** How long the card waits for the sign-in page to be found before it
- * reports the attempt as stuck. */
+/** How long the helper may prepare the official client (it unpacks and
+ * verifies the whole package, which a virus scanner can slow down) before the
+ * card reports the attempt as stuck. */
+export const SIGN_IN_PREPARE_TIMEOUT_MS = 180_000;
+/** Once the client runs, how long the card waits for its sign-in page before
+ * it reports the attempt as stuck. */
 export const SIGN_IN_LINK_TIMEOUT_MS = 60_000;
-/** After the app opened the browser, how long before the card also offers to
- * open the sign-in page again. */
-export const SIGN_IN_HINT_MS = 20_000;
+/** After the sign-in page was found, how long before the card also shows its
+ * link with Open and Copy link, for a browser that did not come up. */
+export const SIGN_IN_HINT_MS = 10_000;
 /** After the app opened the browser, how long it waits for the sign-in to
  * arrive before it ends the attempt with Try again. */
 export const SIGN_IN_WAIT_TIMEOUT_MS = 180_000;
@@ -82,18 +87,19 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     return () => { active = false; if (timer) clearTimeout(timer); };
   }, [windowAction, provider]);
 
-  // Every waiting stage ends: no link in a minute, a hint after twenty
-  // seconds of waiting for the browser sign-in, and an end state after three
-  // minutes. The clock of a stage starts when the stage does.
+  // Every waiting stage ends: the client prepared within three minutes, its
+  // link within a minute after it starts, the link offered after ten seconds
+  // of waiting for the browser sign-in, and an end state after three minutes.
+  // The clock of a stage starts when the stage does.
   const phase = progress?.phase ?? "starting";
-  const stage = phase === "signed_in" ? "done" : phase === "link" || phase === "browser_opened" ? "waiting" : "preparing";
+  const stage = phase === "signed_in" ? "done" : phase === "link" || phase === "browser_opened" ? "waiting" : phase === "starting" ? "preparing" : "starting_client";
   useEffect(() => {
     if (windowAction !== "login") return;
     setNoLink(false); setHint(false); setWaitTimedOut(false);
     if (stage === "done") return;
-    const timers = stage === "preparing"
-      ? [setTimeout(() => setNoLink(true), SIGN_IN_LINK_TIMEOUT_MS)]
-      : [setTimeout(() => setHint(true), SIGN_IN_HINT_MS), setTimeout(() => setWaitTimedOut(true), SIGN_IN_WAIT_TIMEOUT_MS)];
+    const timers = stage === "preparing" ? [setTimeout(() => setNoLink(true), SIGN_IN_PREPARE_TIMEOUT_MS)]
+      : stage === "starting_client" ? [setTimeout(() => setNoLink(true), SIGN_IN_LINK_TIMEOUT_MS)]
+        : [setTimeout(() => setHint(true), SIGN_IN_HINT_MS), setTimeout(() => setWaitTimedOut(true), SIGN_IN_WAIT_TIMEOUT_MS)];
     return () => timers.forEach(clearTimeout);
   }, [windowAction, stage]);
 
@@ -169,7 +175,9 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
   const error = failure ? failure
     : !signingIn || phase === "signed_in" ? null
       : waitTimedOut ? `Still waiting for ${site}. Finish signing in in your browser, or try again.`
-        : noLink ? `No sign-in page opened within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.${progress?.message ? ` Last message: ${progress.message}` : ""}`
+        : noLink ? (stage === "preparing"
+          ? `The official ${label} client did not start within ${SIGN_IN_PREPARE_TIMEOUT_MS / 60_000} minutes. A virus scanner checking its files can cause this; try again.`
+          : `No sign-in page opened within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.`) + (progress?.message ? ` Last message: ${progress.message}` : "")
           : null;
   const opening = `Opening ${site} sign-in in your browser…`;
   const statusText = action === "login" ? opening : action === "check" ? `Checking ${label}…` : action === "logout" ? `Opening ${label} sign-out…`
@@ -182,6 +190,7 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
     {desktop && <>
       <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>
+      {signingIn && !error && !action && phase === "starting" && <p className="muted">Preparing the official {label} client. The first sign-in can take a minute.</p>}
       {error && <div className="callout review" role="alert">
         <p>{error}</p>
         <div className="button-row">
@@ -189,10 +198,7 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
           <CopyDiagnosticsButton />
         </div>
       </div>}
-      {signingIn && hint && link && !error && phase !== "signed_in" && <div className="provider-access-link">
-        <button type="button" className="text-button" onClick={() => void openLink()}>Didn't open? Open sign-in page</button>
-        {linkNote && <p className="muted" role="note">{linkNote}</p>}
-      </div>}
+      {signingIn && link && !failure && phase !== "signed_in" && (hint || waitTimedOut) && <SignInLink url={link} site={site} onOpen={() => void openLink()} note={linkNote} />}
       <div className="button-row">
         {!state.aiAccount?.authenticated && !error && <button type="button" className="button secondary" disabled={Boolean(action) || Boolean(windowAction) || Boolean(pendingMode)} aria-busy={action === "login" || undefined} onClick={() => void run("login")}>{windowAction === "login" ? "Sign-in window open" : windowAction === "logout" ? "Sign-out window open" : `Sign in to ${label}`}</button>}
         <button type="button" className="text-button" disabled={Boolean(action)} aria-busy={action === "check" || undefined} onClick={() => void run("check")}>Check again</button>

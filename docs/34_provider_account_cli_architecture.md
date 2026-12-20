@@ -57,6 +57,17 @@ The official references are [Gemini authentication](https://geminicli.com/docs/g
 [configuration](https://geminicli.com/docs/reference/configuration/), and
 [session management](https://geminicli.com/docs/cli/session-management/).
 
+The helper reads the CLI's sign-in link from its screen and hands it to the
+system opener, the same one the app uses for every link. On Windows that is
+`rundll32.exe url.dll,FileProtocolHandler <link>` with the link passed verbatim,
+never `explorer.exe`: Explorer reads its argument as a folder path, splits it at
+`,` and `=` and stops at 260 characters, so an OAuth link opens the Documents
+folder instead of the browser. The card also shows the link with Open and Copy
+link after ten seconds. Gemini CLI starts its own browser opener too (from
+inside the helper's job, with the private home's environment); the app cannot
+turn that off without switching Gemini to its paste-a-code flow, so a second
+tab with the same page can appear. Either tab completes the sign-in.
+
 Grok follows the official `grok login` and `grok logout` flow. The current
 worker uses an account-only policy, a single read-only analysis turn, and a
 private Grok home. The official references are the [CLI reference](https://docs.x.ai/build/cli/reference)

@@ -2319,6 +2319,21 @@ fn console_command(
             "LOCALAPPDATA",
             "ProgramData",
             "ProgramFiles",
+            // The helper opens the sign-in page, which may start the browser:
+            // it gets the same non-secret system settings as the app's opener.
+            "ProgramFiles(x86)",
+            "ProgramW6432",
+            "CommonProgramFiles",
+            "CommonProgramFiles(x86)",
+            "CommonProgramW6432",
+            "ALLUSERSPROFILE",
+            "PUBLIC",
+            "USERNAME",
+            "USERDOMAIN",
+            "COMPUTERNAME",
+            "OS",
+            "PROCESSOR_ARCHITECTURE",
+            "NUMBER_OF_PROCESSORS",
             "LANG",
             "LC_ALL",
             "DISPLAY",
@@ -2705,22 +2720,15 @@ fn gemini_credentials_exist(provider: &str, home: &Path) -> bool {
 }
 
 /// Hand the provider's sign-in page to the system's own opener, the same one
-/// the app uses for every other link.
+/// the app uses for every other link (on Windows the URL protocol handler,
+/// never Explorer, which opens the Documents folder for a sign-in link).
 fn open_sign_in_page(url: &str) -> Result<(), AppError> {
-    let executable = crate::process::system_browser_executable().ok_or_else(|| {
-        AppError::Process("no supported system-browser opener is available".into())
-    })?;
-    let spec = ProcessSpec {
-        executable: executable.clone(),
-        executable_sha256: Some(sha256_file(&executable)?),
-        args: vec![url.to_owned()],
-        cwd: None,
-        platform: Platform::current(),
-        environment_names: Vec::new(),
-        timeout_seconds: 10,
-        max_output_bytes: 1,
-    };
-    spec.spawn_detached(&[executable])
+    if !sign_in_url_allowed(GEMINI, url) && !sign_in_url_allowed(GROK, url) {
+        return Err(AppError::InvalidInput(
+            "only the provider's own sign-in page is opened".into(),
+        ));
+    }
+    crate::process::open_in_system_browser(url)
 }
 
 fn with_last_output(message: String, screen: &ScreenFindings) -> String {
@@ -4284,6 +4292,61 @@ mod sign_in_progress_tests {
             GEMINI,
             "https://user@accounts.google.com/"
         ));
+    }
+
+    /// The link the helper reads on the CLI's wide pseudo terminal is the one
+    /// the Windows opener gets, whole: a real Google link is longer than
+    /// Explorer's 260 characters and full of `=` and `&`, which made Explorer
+    /// open the Documents folder instead of the browser.
+    #[test]
+    fn the_link_read_from_the_screen_reaches_the_windows_opener_whole() {
+        let google = format!(
+            "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile&state={}&response_type=code&client_id=681255809395-example.apps.googleusercontent.com&redirect_uri=http%3A%2F%2F127.0.0.1%3A50111%2Foauth2callback",
+            "a".repeat(64)
+        );
+        let grok = format!(
+            "https://auth.x.ai/oauth2/authorize?client_id=c&redirect_uri=http%3A%2F%2F127.0.0.1%3A56121%2Fcallback&scope=openid,profile&state={}",
+            "d".repeat(64)
+        );
+        assert!(google.len() > 260);
+        for (provider, link, screen) in [
+            (
+                GEMINI,
+                &google,
+                rows(&[
+                    "Attempting to open authentication page in your browser.",
+                    "Otherwise navigate to:",
+                    &google,
+                    "Waiting for authentication...",
+                ]),
+            ),
+            (
+                GROK,
+                &grok,
+                rows(&["Open this URL to sign in:", &format!("  {grok}")]),
+            ),
+        ] {
+            let found = screen_findings_with(provider, &screen, false);
+            assert_eq!(found.url.as_deref(), Some(link.as_str()));
+            let opener = crate::process::opener_arguments_for(true, link).unwrap();
+            assert_eq!(
+                opener.args,
+                vec![crate::process::WINDOWS_URL_HANDLER.to_string()]
+            );
+            assert_eq!(opener.verbatim.as_deref(), Some(link.as_str()));
+        }
+    }
+
+    #[test]
+    fn only_a_provider_sign_in_page_is_handed_to_the_opener() {
+        for url in [
+            "",
+            "https://evil.test/o/oauth2/v2/auth?x=1",
+            "http://accounts.google.com/o/oauth2/v2/auth",
+            "https://accounts.google.com.evil.test/",
+        ] {
+            assert!(open_sign_in_page(url).is_err(), "would open {url:?}");
+        }
     }
 
     #[test]

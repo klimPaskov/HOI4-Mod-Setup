@@ -1083,6 +1083,7 @@ pub fn run() {
             ai_account_read,
             store_ai_provider_credential,
             openrouter_sign_in,
+            openrouter_sign_in_link,
             openrouter_sign_in_cancel,
             draft_mod_description,
             remove_ai_provider_credential,
@@ -1336,7 +1337,16 @@ async fn openrouter_sign_in() -> Result<bool, String> {
         }
         let outcome = (|| {
             let pending = crate::openrouter::PendingSignIn::start().map_err(command_error)?;
-            open_url_in_system_browser(pending.url.clone())?;
+            // The card shows the page with Copy link while the sign-in waits,
+            // in case the browser does not come up.
+            set_openrouter_sign_in_link(Some(pending.url.clone()));
+            let opened = open_url_in_system_browser(pending.url.clone());
+            if let Err(error) = &opened {
+                crate::paths::record_diagnostic(
+                    "openrouter-sign-in",
+                    &format!("the sign-in page could not be opened: {error}"),
+                );
+            }
             let key = pending.finish(&cancelled).map_err(command_error)?;
             let reference = save_ai_provider_key(&OsCredentialStore, OPENROUTER_PROVIDER_ID, &key)
                 .map_err(command_error)?;
@@ -1350,11 +1360,35 @@ async fn openrouter_sign_in() -> Result<bool, String> {
                 .is_some_and(|current| Arc::ptr_eq(current, &cancelled))
             {
                 *slot = None;
+                set_openrouter_sign_in_link(None);
             }
         }
         outcome
     })
     .await
+}
+
+fn openrouter_sign_in_link_slot() -> &'static Mutex<Option<String>> {
+    static LINK: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    LINK.get_or_init(|| Mutex::new(None))
+}
+
+fn set_openrouter_sign_in_link(link: Option<String>) {
+    if let Ok(mut slot) = openrouter_sign_in_link_slot().lock() {
+        *slot = link;
+    }
+}
+
+/// The OpenRouter sign-in page of the sign-in that is waiting, for the card's
+/// Copy link fallback. It holds no secret: the key arrives later, on the
+/// app's own local callback, and never reaches the renderer.
+#[tauri::command(async)]
+fn openrouter_sign_in_link() -> Option<String> {
+    openrouter_sign_in_link_slot()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .filter(|link| crate::process::validate_opener_target(link).is_ok())
 }
 
 #[tauri::command(async)]
@@ -1366,6 +1400,7 @@ fn openrouter_sign_in_cancel() -> Result<(), String> {
     {
         cancelled.store(true, Ordering::SeqCst);
     }
+    set_openrouter_sign_in_link(None);
     Ok(())
 }
 
@@ -2112,20 +2147,11 @@ fn tripo_signup_url() -> &'static str {
     })
 }
 
+/// Every link and file the app opens goes through the one system opener: on
+/// Windows the URL protocol handler, never Explorer, which reads a link with a
+/// query string as a folder and opens Documents instead of the browser.
 fn open_url_in_system_browser(url: String) -> Result<(), String> {
-    let executable = crate::process::system_browser_executable()
-        .ok_or_else(|| "No supported system-browser opener is available".to_string())?;
-    let spec = crate::process::ProcessSpec {
-        executable: executable.clone(),
-        executable_sha256: Some(sha256_file(&executable).map_err(command_error)?),
-        args: vec![url],
-        cwd: None,
-        platform: Platform::current(),
-        environment_names: Vec::new(),
-        timeout_seconds: 10,
-        max_output_bytes: 1,
-    };
-    spec.spawn_detached(&[executable]).map_err(command_error)
+    crate::process::open_in_system_browser(&url).map_err(command_error)
 }
 
 #[tauri::command(async)]

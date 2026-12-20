@@ -1184,10 +1184,17 @@ pub(crate) fn run_private_credential_stdio_proxy(
 /// path. Login URLs are validated by the Codex boundary before this function
 /// is used; this helper never accepts a renderer-supplied executable or PATH
 /// shim.
+///
+/// On Windows this is `rundll32.exe`, which runs the URL protocol handler
+/// (`url.dll,FileProtocolHandler`), the documented way to hand a link to the
+/// default browser. It is never `explorer.exe`: Explorer reads its argument as
+/// a folder path, splits it at commas and equals signs and stops at 260
+/// characters, so a sign-in link with a query string (every OAuth link)
+/// opens the Documents folder instead of the browser.
 pub fn system_browser_executable() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
-        reviewed_system_executable(windows_directory()?.join("explorer.exe"))
+        reviewed_system_executable(windows_directory()?.join("System32").join("rundll32.exe"))
     }
     #[cfg(target_os = "macos")]
     {
@@ -1203,6 +1210,175 @@ pub fn system_browser_executable() -> Option<PathBuf> {
     {
         None
     }
+}
+
+/// The Windows URL protocol handler entry `rundll32.exe` runs. It reads the
+/// rest of its command line, unquoted, as the link or file to open.
+pub(crate) const WINDOWS_URL_HANDLER: &str = "url.dll,FileProtocolHandler";
+/// A link or path longer than this is not handed to the opener.
+const MAX_OPENER_TARGET: usize = 8 * 1024;
+
+/// What the system opener is started with for one link or local file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OpenerArguments {
+    /// Arguments passed as ordinary, individually quoted arguments.
+    pub(crate) args: Vec<String>,
+    /// The target, appended exactly as written. The Windows protocol handler
+    /// takes the rest of its command line literally, so quoting it (as
+    /// `Command::arg` does for a path with a space) would break it.
+    pub(crate) verbatim: Option<String>,
+}
+
+/// Check one link or local file before it reaches the system opener: never
+/// empty, no surrounding blanks, no quote or control character, and either an
+/// http(s) link with a host and no blanks, or an absolute local path. Nothing
+/// that an opener could read as an option or another protocol gets through.
+pub(crate) fn validate_opener_target(target: &str) -> Result<(), AppError> {
+    let invalid = |why: &str| AppError::InvalidInput(format!("the link cannot be opened: {why}"));
+    if target.trim().is_empty() {
+        return Err(invalid("it is empty"));
+    }
+    if target.len() > MAX_OPENER_TARGET {
+        return Err(invalid("it is too long"));
+    }
+    if target.trim() != target || target.chars().any(|c| c.is_control() || c == '"') {
+        return Err(invalid("it contains a blank, quote or control character"));
+    }
+    let lower = target.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        if target.chars().any(char::is_whitespace) {
+            return Err(invalid("a web link cannot contain a blank"));
+        }
+        let parsed = reqwest::Url::parse(target).map_err(|_| invalid("it is not a web link"))?;
+        if !matches!(parsed.scheme(), "https" | "http")
+            || parsed.host_str().is_none_or(str::is_empty)
+        {
+            return Err(invalid("it is not a web link"));
+        }
+        return Ok(());
+    }
+    let bytes = target.as_bytes();
+    let windows_drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/');
+    let windows_share = target.starts_with(r"\\") && !target.starts_with(r"\\?");
+    let posix = target.starts_with('/') && !cfg!(windows);
+    if windows_drive || windows_share || posix {
+        Ok(())
+    } else {
+        Err(invalid("it is neither a web link nor a full file path"))
+    }
+}
+
+/// The opener's arguments for one target on Windows (`windows`) or on macOS
+/// and Linux, where `open` and `xdg-open` take the target as their argument.
+pub(crate) fn opener_arguments_for(
+    windows: bool,
+    target: &str,
+) -> Result<OpenerArguments, AppError> {
+    validate_opener_target(target)?;
+    Ok(if windows {
+        OpenerArguments {
+            args: vec![WINDOWS_URL_HANDLER.into()],
+            verbatim: Some(target.into()),
+        }
+    } else {
+        OpenerArguments {
+            args: vec![target.into()],
+            verbatim: None,
+        }
+    })
+}
+
+/// Open a web link or local file in the user's default browser or app, with
+/// the fixed system opener, detached, with no console window and only
+/// non-secret environment. Every sign-in page and outside link goes here.
+pub fn open_in_system_browser(target: &str) -> Result<(), AppError> {
+    let arguments = opener_arguments_for(cfg!(windows), target)?;
+    let executable = system_browser_executable().ok_or_else(|| {
+        AppError::Process("no supported system-browser opener is available".into())
+    })?;
+    let spec = ProcessSpec {
+        executable: executable.clone(),
+        executable_sha256: Some(crate::security::sha256_file(&executable)?),
+        args: arguments
+            .args
+            .iter()
+            .cloned()
+            .chain(arguments.verbatim.iter().cloned())
+            .collect(),
+        cwd: None,
+        platform: Platform::current(),
+        environment_names: Vec::new(),
+        timeout_seconds: 10,
+        max_output_bytes: 1,
+    };
+    spec.validate(std::slice::from_ref(&executable))?;
+    let mut command = Command::new(&executable);
+    command.args(&arguments.args);
+    if let Some(target) = &arguments.verbatim {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            command.raw_arg(target);
+        }
+        #[cfg(not(target_os = "windows"))]
+        command.arg(target);
+    }
+    command
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    add_safe_environment(&mut command);
+    add_opener_environment(&mut command);
+    // A browser the opener starts runs from here; the user's own folder is a
+    // better start than the app's.
+    if let Some(home) = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute() && home.is_dir())
+    {
+        command.current_dir(home);
+    }
+    configure_child_no_console_window(&mut command);
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| AppError::Process(format!("the browser could not be started: {error}")))
+}
+
+/// The non-secret system settings a browser started by the opener expects on
+/// Windows, beyond the safe set every detached tool gets.
+fn add_opener_environment(command: &mut Command) {
+    #[cfg(target_os = "windows")]
+    for name in [
+        "windir",
+        "ComSpec",
+        "PATHEXT",
+        "ProgramData",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "CommonProgramFiles",
+        "CommonProgramFiles(x86)",
+        "CommonProgramW6432",
+        "ALLUSERSPROFILE",
+        "PUBLIC",
+        "USERNAME",
+        "USERDOMAIN",
+        "COMPUTERNAME",
+        "OS",
+        "PROCESSOR_ARCHITECTURE",
+        "NUMBER_OF_PROCESSORS",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = command;
 }
 
 #[cfg(target_os = "windows")]
@@ -1841,5 +2017,171 @@ process.stdout.write(JSON.stringify(Object.fromEntries(names.map((name) => [name
             group_gone,
             "terminated process group still has live members"
         );
+    }
+
+    /// Sign-in links of the real length and shape: query strings with `=`,
+    /// `&`, `%` and `,`, and longer than Explorer's 260 characters.
+    fn sign_in_links() -> Vec<String> {
+        vec![
+            format!(
+                "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcloud-platform%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fuserinfo.profile&state={}&response_type=code&client_id=681255809395-example.apps.googleusercontent.com&redirect_uri=http%3A%2F%2F127.0.0.1%3A50111%2Foauth2callback",
+                "a".repeat(64)
+            ),
+            format!(
+                "https://auth.openai.com/oauth/authorize?response_type=code&client_id=app_example&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&scope=openid%20profile%20email%20offline_access&code_challenge={}&code_challenge_method=S256&id_token_add_organizations=true&codex_cli_simplified_flow=true&state={}&originator=codex_cli_rs",
+                "b".repeat(43),
+                "c".repeat(43)
+            ),
+            format!(
+                "https://auth.x.ai/oauth2/authorize?client_id=c&redirect_uri=http%3A%2F%2F127.0.0.1%3A56121%2Fcallback&scope=openid,profile&state={}",
+                "d".repeat(64)
+            ),
+            "https://openrouter.ai/auth?callback_url=http://localhost:3000/callback&code_challenge=abc&code_challenge_method=S256".into(),
+        ]
+    }
+
+    #[test]
+    fn windows_opens_every_sign_in_link_with_the_url_protocol_handler_and_the_link_whole() {
+        for link in sign_in_links() {
+            let opener = opener_arguments_for(true, &link).unwrap();
+            assert_eq!(opener.args, vec![WINDOWS_URL_HANDLER.to_string()]);
+            // The link is the handler's verbatim rest of the command line:
+            // never split at `=`, `&` or `,`, never quoted, never cut short.
+            assert_eq!(opener.verbatim.as_deref(), Some(link.as_str()));
+            assert!(!opener
+                .args
+                .iter()
+                .any(|arg| arg.to_ascii_lowercase().contains("explorer")));
+        }
+        assert!(sign_in_links()[0].len() > 260 && sign_in_links()[1].len() > 260);
+    }
+
+    #[test]
+    fn macos_and_linux_give_the_link_to_the_opener_as_its_one_argument() {
+        for link in sign_in_links() {
+            let opener = opener_arguments_for(false, &link).unwrap();
+            assert_eq!(opener.args, vec![link.clone()]);
+            assert_eq!(opener.verbatim, None);
+        }
+    }
+
+    #[test]
+    fn the_opener_never_gets_an_empty_option_shaped_or_foreign_target() {
+        for target in [
+            "",
+            " ",
+            "\t",
+            " https://accounts.google.com/",
+            "https://accounts.google.com/ ",
+            "https://accounts.google.com/a b",
+            "https://accounts.google.com/\nx",
+            "https://accounts.google.com/\"x",
+            "https://",
+            "-https://accounts.google.com/",
+            "--help",
+            "javascript:alert(1)",
+            "file:///C:/Windows/System32/cmd.exe",
+            "ms-settings:",
+            "relative\\folder\\page.html",
+            "page.html",
+            r"\\?\C:\page.html",
+        ] {
+            assert!(
+                opener_arguments_for(true, target).is_err(),
+                "accepted {target:?} on Windows"
+            );
+            assert!(
+                opener_arguments_for(false, target).is_err(),
+                "accepted {target:?} on macOS or Linux"
+            );
+        }
+        assert!(
+            opener_arguments_for(true, &format!("https://example.com/{}", "a".repeat(9000)))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn the_system_opener_is_never_explorer_and_every_caller_uses_the_one_opener() {
+        let source = include_str!("process.rs");
+        let start = source.find("pub fn system_browser_executable()").unwrap();
+        let body = &source[start..start + source[start..].find("\n}\n").unwrap()];
+        assert!(body.contains("rundll32.exe"));
+        assert!(!body
+            .to_ascii_lowercase()
+            .contains(concat!("explorer", ".exe")));
+        // The app's other openers go through open_in_system_browser, which
+        // checks the target and passes it to the handler verbatim.
+        for (name, caller) in [
+            ("commands.rs", include_str!("commands.rs")),
+            ("account_cli.rs", include_str!("account_cli.rs")),
+        ] {
+            assert!(
+                !caller.contains(concat!("system_browser", "_executable()")),
+                "{name} starts the system opener itself"
+            );
+            assert!(
+                caller.contains("crate::process::open_in_system_browser("),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_local_page_with_spaces_reaches_the_windows_handler_unquoted() {
+        let page = r"C:\Users\Someone\My Mods\.hoi4-agent\previews\index.html";
+        let opener = opener_arguments_for(true, page).unwrap();
+        assert_eq!(opener.verbatim.as_deref(), Some(page));
+        let share = r"\\server\share\My Mods\index.html";
+        assert_eq!(
+            opener_arguments_for(true, share)
+                .unwrap()
+                .verbatim
+                .as_deref(),
+            Some(share)
+        );
+        #[cfg(not(windows))]
+        assert_eq!(
+            opener_arguments_for(false, "/home/someone/My Mods/index.html")
+                .unwrap()
+                .args,
+            vec!["/home/someone/My Mods/index.html".to_string()]
+        );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_windows_opener_is_rundll32_from_system32_and_never_explorer() {
+        let opener = system_browser_executable().expect("rundll32.exe is part of Windows");
+        let name = opener
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        assert_eq!(name, "rundll32.exe");
+        let folder = opener
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        assert_eq!(folder, "system32");
+    }
+
+    /// Run by the account sign-in probe workflow on a disposable Windows
+    /// runner, which then checks from the Security log that rundll32.exe got
+    /// this link and a browser was started with it. It is the link the Codex
+    /// sign-in hands to the opener from the app itself, in shape and length.
+    #[cfg(target_os = "windows")]
+    #[test]
+    #[ignore = "starts the default browser; run by the account sign-in probe workflow"]
+    fn windows_opener_hands_a_long_sign_in_link_to_the_browser() {
+        let link = &sign_in_links()[1];
+        assert!(link.starts_with("https://auth.openai.com/") && link.len() > 260);
+        open_in_system_browser(link).expect("the opener starts");
+        // Let the browser start before the script reads the Security log.
+        std::thread::sleep(Duration::from_secs(8));
+        eprintln!("OPENED {} characters", link.len());
     }
 }

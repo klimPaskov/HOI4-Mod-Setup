@@ -5,11 +5,16 @@
 # given. Only the host and path of a link are printed, never its query. Writes a Markdown result to
 # $RUNNER_TEMP/probe-<RUN_NAME>.md.
 #
-# It fails unless: a system opener (explorer.exe, which is the app's own opener) was started with an
-# https://<ExpectHost>/ link, the helper reported the browser as opened within 60 seconds of the sign-in start, no
-# other opener was given a different link, and no console window (conhost, Windows Terminal, OpenConsole or a
-# console window class) became visible.
-param([string]$ExpectHost = 'accounts.google.com')
+# It fails unless: the app's own opener (rundll32.exe running the URL protocol handler) was started with an
+# https://<ExpectHost>/ link, a browser (Edge, Chrome or Firefox) was then started with that link, the helper reported
+# the browser as opened within 60 seconds of the sign-in start, explorer.exe was given no link at all (Explorer reads a
+# sign-in link as a folder and opens Documents instead of the browser), the opener was given no other link, and no
+# console window (conhost, Windows Terminal, OpenConsole or a console window class) became visible.
+#
+# -Test names another ignored test: windows_opener_hands_a_long_sign_in_link_to_the_browser opens a ChatGPT-shaped
+# sign-in link (as the Codex and OpenRouter sign-in do from the app itself) with the same checks.
+param([string]$ExpectHost = 'accounts.google.com',
+  [string]$Test = 'windows_sign_in_hands_the_provider_page_to_the_system_opener')
 $ErrorActionPreference = 'Stop'
 $name = $env:RUN_NAME
 $scratch = Join-Path $env:RUNNER_TEMP "signin-$name"
@@ -68,7 +73,7 @@ $started = Get-Date
 $log = Join-Path $scratch 'probe.log'
 $errlog = Join-Path $scratch 'probe.err.log'
 $test = Start-Process -FilePath $env:TEST_BINARY -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError $errlog `
-  -ArgumentList 'windows_sign_in_hands_the_provider_page_to_the_system_opener', '--ignored', '--nocapture', '--test-threads=1'
+  -ArgumentList $Test, '--ignored', '--nocapture', '--test-threads=1'
 $seen = @{}
 while (-not $test.HasExited) {
   foreach ($window in Get-ConsoleWindows) {
@@ -99,12 +104,13 @@ foreach ($record in $events) {
     try { $uri = [Uri]$match.Value } catch { continue }
     $openers += [pscustomobject]@{
       Process  = Split-Path $data['NewProcessName'] -Leaf
+      Parent   = if ($data['ParentProcessName']) { Split-Path $data['ParentProcessName'] -Leaf } else { '?' }
       Link     = "https://$($uri.Host)$($uri.AbsolutePath)"
       Expected = $match.Value.StartsWith("https://$ExpectHost/")
     }
   }
 }
-$openers = @($openers | Sort-Object Process, Link -Unique)
+$openers = @($openers | Sort-Object Process, Parent, Link -Unique)
 
 # Close any browser an opener started on this disposable runner before the next run.
 Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -116,15 +122,19 @@ $lines = @("#### Run: $name (test exit $testExit)", '', '```json', $result, '```
   "Visible console windows that appeared during the run: $($consoleSeen.Count)", '',
   'Processes started with a link on their command line (Security event 4688):', '')
 if ($openers.Count -eq 0) { $lines += '- none' }
-foreach ($opener in $openers) { $lines += "- $($opener.Process): $($opener.Link)" }
+foreach ($opener in $openers) { $lines += "- $($opener.Process) (started by $($opener.Parent)): $($opener.Link)" }
 foreach ($window in $consoleSeen) { $lines += "- CONSOLE WINDOW: $($window.Process) $($window.Class)" }
 $lines | Set-Content (Join-Path $env:RUNNER_TEMP "probe-$name.md")
 $lines | Write-Output
 
 if ($testExit -ne 0) { throw "the sign-in probe test failed (exit $testExit)" }
 if ($consoleSeen.Count -gt 0) { throw "a console window became visible: $($consoleSeen.Process -join ', ')" }
-$handed = @($openers | Where-Object { $_.Expected -and $_.Process -ieq 'explorer.exe' })
-if ($handed.Count -eq 0) { throw "the system opener (explorer.exe) was not started with an https://$ExpectHost/ link" }
-$wrong = @($openers | Where-Object { -not $_.Expected -and $_.Process -ieq 'explorer.exe' })
+$explorer = @($openers | Where-Object { $_.Process -ieq 'explorer.exe' })
+if ($explorer.Count -gt 0) { throw "explorer.exe was given a link, which opens the Documents folder: $($explorer.Link -join ', ')" }
+$handed = @($openers | Where-Object { $_.Expected -and $_.Process -ieq 'rundll32.exe' })
+if ($handed.Count -eq 0) { throw "the system opener (rundll32.exe) was not started with an https://$ExpectHost/ link" }
+$wrong = @($openers | Where-Object { -not $_.Expected -and $_.Process -ieq 'rundll32.exe' })
 if ($wrong.Count -gt 0) { throw "the system opener was given another link: $($wrong.Link -join ', ')" }
+$browser = @($openers | Where-Object { $_.Expected -and $_.Process -in 'msedge.exe', 'chrome.exe', 'firefox.exe' })
+if ($browser.Count -eq 0) { throw "no browser was started with the https://$ExpectHost/ link" }
 exit 0

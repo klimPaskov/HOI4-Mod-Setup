@@ -67,7 +67,9 @@ jobs:
       - name: Run the account unit tests
         if: matrix.provider == 'Gemini'
         shell: bash
-        run: '"$TEST_BINARY" account_cli --test-threads=1'
+        run: |
+          "$TEST_BINARY" account_cli --test-threads=1
+          "$TEST_BINARY" process::tests --test-threads=1
       - name: Run the real ${{ matrix.provider }} sign-in up to the provider page
         shell: bash
         env:
@@ -99,9 +101,11 @@ jobs:
   # The Windows sign-in as the user does it, on a disposable GitHub-hosted Windows runner. The app executable is built,
   # put in an install folder and started as the sign-in helper exactly as the Sign in button starts it, with Node.js
   # removed from PATH and, in one leg, Windows Terminal as the default terminal. The helper runs the pinned CLI in a
-  # pseudo console and hands the provider's sign-in page to the system opener (explorer.exe). The probe asserts that the
-  # opener received the provider's https link within 60 seconds (process creation auditing, event 4688) and that no
-  # console window (conhost, Windows Terminal, OpenConsole) became visible. Nobody signs in: the attempt is cancelled
+  # pseudo console and hands the provider's sign-in page to the system opener (rundll32.exe with the URL protocol
+  # handler; never explorer.exe, which opens the Documents folder for a sign-in link). The probe asserts that the
+  # opener received the provider's https link within 60 seconds and a browser was started with it (process creation
+  # auditing, event 4688), and that no console window (conhost, Windows Terminal, OpenConsole) became visible. A third
+  # run opens a ChatGPT-shaped sign-in link from the app itself, as the Codex and OpenRouter sign-in do. Nobody signs in: the attempt is cancelled
   # and the runner is thrown away. The installed app is the cargo-built executable in a per-user install folder, not
   # the NSIS installer.
   windows-helper:
@@ -155,6 +159,8 @@ jobs:
         run: |
           & $env:TEST_BINARY account_cli --test-threads=1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:TEST_BINARY process::tests --test-threads=1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Pseudo console smoke test
         continue-on-error: true
         shell: pwsh
@@ -186,12 +192,19 @@ jobs:
           RUN_NAME: grok
           ACCOUNT_SIGNIN_PROVIDER: grok_account
         run: ./.github/scripts/windows-signin-probe.ps1 -ExpectHost auth.x.ai
+      - name: A ChatGPT sign-in link opened by the app itself (Codex, OpenRouter)
+        id: opener
+        if: always()
+        shell: pwsh
+        env:
+          RUN_NAME: opener
+        run: ./.github/scripts/windows-signin-probe.ps1 -ExpectHost auth.openai.com -Test windows_opener_hands_a_long_sign_in_link_to_the_browser
       - name: Summary
         if: always()
         shell: pwsh
         run: |
           $out = @("### Sign-in on Windows (${{ matrix.terminal }})", "")
-          foreach ($name in 'gemini', 'grok') {
+          foreach ($name in 'gemini', 'grok', 'opener') {
             $file = Join-Path $env:RUNNER_TEMP "probe-$name.md"
             if (Test-Path $file) { $out += Get-Content $file } else { $out += "${name}: no result" }
             $out += ""
