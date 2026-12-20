@@ -370,6 +370,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .provider-choice > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; list-style: none; cursor: pointer; border-radius: inherit; }
 .provider-choice > summary::-webkit-details-marker { display: none; }
 .provider-choice[open] > summary { border-bottom: 1px solid var(--line); border-radius: 0; }
+.provider-choice[open] > summary.button { display: none; }
 .provider-choice-current { min-width: 0; display: grid; gap: 3px; }
 .provider-choice-current strong { color: var(--text); font-size: var(--text-body); }
 .provider-choice-current span { color: var(--muted); font-size: var(--text-body); }

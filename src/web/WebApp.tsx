@@ -1283,7 +1283,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Requests go only to the model server on this computer."
                       : `It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Your API key stays in this tab's memory, is sent only to ${new URL(assistantProvider.endpoint).host}, and is forgotten when you close or reload the page.`}</p></details>
                     <details className="provider-choice web-provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}>
-                    <summary className="button secondary">{assistantOpen ? "Hide" : assistantProvider.free ? "Use my own AI" : "Change"}</summary>
+                    <summary className="button secondary">{assistantProvider.free ? "Use my own AI" : "Change"}</summary>
                     <div className="provider-panel web-provider-panel">
                     <div className="form-grid">
                       <label className="field">
