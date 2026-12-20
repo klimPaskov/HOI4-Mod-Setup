@@ -23,6 +23,8 @@ export interface MultiSelectProps {
   noneText?: string;
   /** The suffix of "3 chosen". */
   chosenText?: (count: number) => string;
+  /** The line at the top of the open list. */
+  hintText?: string;
 }
 
 /** "Codex, Cursor" while it fits, otherwise "3 chosen". */
@@ -34,7 +36,7 @@ export function multiSelectSummary(options: MultiSelectOption[], value: string[]
   return labels.length <= 2 && joined.length <= 32 ? joined : chosenText(labels.length);
 }
 
-export function MultiSelect({ labelledBy, describedBy, options, value, onChange, emptyText, noneText, chosenText }: MultiSelectProps) {
+export function MultiSelect({ labelledBy, describedBy, options, value, onChange, emptyText, noneText, chosenText, hintText = "Choose any" }: MultiSelectProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -44,7 +46,7 @@ export function MultiSelect({ labelledBy, describedBy, options, value, onChange,
   const chosen = value ?? [];
 
   useEffect(() => {
-    if (open) list.current?.focus();
+    if (open) { list.current?.focus({ preventScroll: true }); list.current?.scrollIntoView?.({ block: "nearest" }); }
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -82,6 +84,7 @@ export function MultiSelect({ labelledBy, describedBy, options, value, onChange,
     </button>
     {open && <ul ref={list} className="multi-select-list" role="listbox" aria-multiselectable="true" aria-labelledby={labelledBy} tabIndex={0}
       aria-activedescendant={options[active] ? `${id}-${options[active].id}` : undefined} onKeyDown={onListKey}>
+      <li role="presentation" className="multi-select-hint" aria-hidden="true">{hintText}</li>
       {options.map((option, index) => {
         const on = chosen.includes(option.id);
         return <li key={option.id} id={`${id}-${option.id}`} role="option" aria-selected={on} className={`multi-select-option${index === active ? " active" : ""}`}

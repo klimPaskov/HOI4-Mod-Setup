@@ -14,7 +14,7 @@ describe("Help page", () => {
     render(<HelpPage onBack={vi.fn()} diagnostics={<button type="button">Copy diagnostics</button>} />);
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
     expect(headings).toEqual([...HELP_HEADINGS]);
-    expect(screen.getByText("Link Discord and ChaosX Bot will already know where you got stuck.")).toBeInTheDocument();
+    expect(screen.getByText("Link your Discord account so ChaosX Bot knows where you got stuck.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Link Discord" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeInTheDocument();
     // The problem report is the last item.

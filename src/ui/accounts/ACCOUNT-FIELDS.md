@@ -68,7 +68,7 @@ Each install screen pre-selects the account's value and stays changeable with no
 | `git_mode` | Git | `initialize`, `preserve`, `skip` (the flow's own ids. `preserve` keeps an existing repository and its remote) | How Setup prepares Git in a new mod. | built on desktop: the flow on another device pre-selects `initialize` or `skip` for a new mod (`src/setup-defaults.test.tsx`) |
 | `imagegen_route` | Image generation | A hoi4-imagegen backend id from the setup package: `chatgpt_login`, `openai`, `gemini`, `fal`, `comfyui`. A backend the loaded package does not list is ignored | Where hoi4-imagegen makes pictures. | built, desktop and web (earlier proposal `chatgpt`, `runpod`, `own_comfyui` did not match the package) |
 | `portraits_route` | Portraits | `disabled`, `local`, `runpod` (the flow's `PortraitProviderId`) | Off, ComfyUI on this computer, or RunPod. | built, desktop and web |
-| `models_3d_route` | 3D models | `mcp`, `website` (the flow's `TripoRoute`), `meshy` | Tripo's MCP server, the Tripo website, or Meshy. | built on desktop for `mcp` and `website` (`src/setup-defaults.test.tsx`), `meshy` is a proposed value |
+| `models_3d_route` | 3D models | `mcp`, `website` (the flow's `TripoRoute`), `meshy` | Tripo inside your agent, the Tripo website, or Meshy. | built on desktop for `mcp` and `website` (`src/setup-defaults.test.tsx`), `meshy` is a proposed value |
 
 ### Value labels
 
@@ -173,7 +173,7 @@ The mod's setting sits under a small "This mod" heading in the same section. Wit
 | Empty | No projects synced yet. Projects you open in HOI4 Agentic Setup while signed in appear here. | | Suggestion for the site: its line asks a signed-in Setup user to sign in to Setup. Use this one. | built |
 | Offline | Offline. This list is this computer's copy. | | | built |
 | Continue | Continue on this computer (one per project, accessible name Continue (name) on this computer) | The host asks for this computer's mod folder only. The project's `config` restores the choices as pre-selections: clients, selected components, workflows, integrations. An existing folder takes the Import existing mod path (scan, then review and dry-run), so nothing is overwritten. | Setup asks for this computer's mod folder and keeps your choices. Nothing is written until you review the changes. | built |
-| Subheading | Export | GET /account/export | One JSON file with everything HOI4 Factory holds about your account. | built |
+| Subheading | Export | GET /account/export | One file with everything HOI4 Factory holds about your account. | built |
 | Export button | Download my data | | | built |
 | Subheading | Delete account | DELETE /account | This deletes your account, your profile picture, your sessions and your synced projects and settings. Your mods on your computer are not touched. This cannot be undone. | built |
 | Open | Delete my account | | Opens the confirmation. | built |

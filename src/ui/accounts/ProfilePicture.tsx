@@ -144,6 +144,6 @@ export function ProfilePicture({ account, offline, reasonId, onSaved }: { accoun
         </div>
       </div>
     </div>}
-    {note && <AccountMessage tone={note.tone} heading={note.text} compact />}
+    {note && <div className="account-picture-note"><AccountMessage tone={note.tone} heading={note.text} compact /></div>}
   </div>;
 }

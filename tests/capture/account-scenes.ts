@@ -27,6 +27,8 @@ export interface AccountScene {
   desktopOnly?: boolean;
   /** A heading in the dialog to scroll to the top before the shot, for sections below the first screen. */
   scrollTo?: string;
+  /** The scene ends outside the dialog (Continue on this computer closes it), so the text is looked for on the page. */
+  onPage?: boolean;
   /** The text the capture expects to see before it shoots. */
   expect: string | RegExp;
 }
@@ -71,7 +73,7 @@ export const accountScenes: AccountScene[] = [
   // The ecosystem links (accounts 0.4.0): the Discord row unlinked and linked with the one ChaosX Bot switch, and Continue on this computer.
   { id: "account-discord-unlinked", kind: "signed-in", scrollTo: "Profile", expect: "Link your Discord account so ChaosX Bot knows who you are." },
   { id: "account-discord-linked-switch", kind: "discord-linked", scrollTo: "Profile", expect: "Linked as modder_1" },
-  { id: "account-continue-on-this-computer", kind: "signed-in", scrollTo: "Your data", expect: "Continue on this computer" },
+  { id: "account-continue-on-this-computer", kind: "signed-in", links: ["Continue Atlantis Rising on this computer"], onPage: true, expect: "Describe the mod" },
   { id: "account-section-computer", kind: "signed-in", desktopOnly: true, scrollTo: "This computer", expect: "This computer" },
 ];
 
@@ -181,5 +183,5 @@ export async function openAccount(page: Page, scene: AccountScene): Promise<void
     await dialog.getByRole("button", { name: scene.open }).click();
     await expect(dialog.getByRole("listbox")).toBeVisible({ timeout: 15_000 });
   }
-  await expect(dialog.getByText(scene.expect).first()).toBeVisible({ timeout: 15_000 });
+  await expect((scene.onPage ? page : dialog).getByText(scene.expect).first()).toBeVisible({ timeout: 15_000 });
 }

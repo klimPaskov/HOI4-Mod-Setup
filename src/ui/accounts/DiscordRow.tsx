@@ -63,7 +63,7 @@ export function DiscordRow({ account, offline = false, reasonId }: { account: Ac
         : <><span className="muted account-discord-help">{copy.discordHelp}</span>
           <button type="button" className="button secondary" disabled={link.busy || offline} aria-describedby={offline ? reasonId : undefined} onClick={() => void link.submit()}>{link.busy ? copy.discordLinking : copy.discordLink}</button></>}
     </span>
-    <label className="account-switch" htmlFor={switchId}>
+    <label className={`account-switch${!linked || offline ? " is-waiting" : ""}`} htmlFor={switchId}>
       <input id={switchId} type="checkbox" role="switch" checked={sharing && linked !== null} disabled={!linked || offline} aria-describedby={helpId} onChange={(event) => void toggle(event.target.checked)} />
       <span>{copy.supportSwitch}</span>
     </label>

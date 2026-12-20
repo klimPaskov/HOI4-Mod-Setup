@@ -119,7 +119,7 @@
 .account-avatar { display: inline-grid; flex: none; place-items: center; border-radius: 50%; color: var(--text-strong, #f0f4fc); background: var(--line, #26344a); font-weight: 700; line-height: 1; user-select: none; }
 .account-avatar.large { width: 56px; height: 56px; font-size: 20px; }
 .account-avatar.small { width: 24px; height: 24px; font-size: 12px; }
-.account-profile-head { display: flex; align-items: flex-start; gap: var(--space-4, 16px); }
+.account-profile-head { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; column-gap: var(--space-4, 16px); row-gap: var(--space-3, 12px); }
 .account-name { display: grid; gap: 2px; min-width: 0; }
 .account-name-label { color: var(--muted, #8a98ad); font-size: var(--text-caption, 12px); }
 .account-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
@@ -128,7 +128,7 @@
 .account-screen .button-row.account-name-actions { justify-content: flex-start; gap: var(--space-2, 8px); }
 /* The rail's Account entry carries the small avatar in place of the person icon. */
 .rail-link.account-entry .account-avatar.small { width: 24px; height: 24px; max-width: none; overflow: visible; }
-@media (max-width: 640px) { .account-profile-head { flex-direction: column; } }
+@media (max-width: 640px) { .account-profile-head { grid-template-columns: minmax(0, 1fr); } .account-profile-head > .account-profile-fields, .account-picture-menu, .account-crop, .account-picture-note { grid-column: 1; grid-row: auto; } }
 /* The account page: the site's four sections, a row of section links at the top, and subheadings inside a section. */
 .account-nav { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
 .account-nav a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid var(--field-line, #6b7d98); border-radius: 999px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); text-decoration: none; }
@@ -177,7 +177,7 @@
 .account-avatar.has-picture { overflow: hidden; }
 .account-avatar.has-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .account-picture { display: grid; gap: var(--space-2, 8px); }
-.account-crop { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4, 16px); }
+.account-crop { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4, 16px); }
 .account-crop-preview { width: 160px; height: 160px; flex: none; border-radius: 50%; border: 1px solid var(--field-line, #6b7d98); }
 .account-crop-controls { display: grid; gap: var(--space-2, 8px); flex: 1 1 200px; min-width: 0; }
 .account-crop-controls input[type="range"] { width: 100%; accent-color: var(--focus, #9bb4ff); }
@@ -187,14 +187,14 @@
 .from-account .account-link { font-size: inherit; }
 
 /* The avatar as the picture control: a pencil mark on its edge, and Upload (or Replace) and a small Remove under it. */
-.account-picture { position: relative; display: grid; justify-items: start; gap: var(--space-2, 8px); }
-.account-avatar-button { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.account-picture { display: contents; }
+.account-avatar-button { position: relative; grid-column: 1; grid-row: 1; justify-self: start; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .account-avatar-button:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 3px; }
 .account-avatar-button:disabled { cursor: not-allowed; }
 .account-avatar-edit { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--field-line, #6b7d98); border-radius: 50%; color: var(--text-strong, #f0f4fc); background: var(--surface-strong, #131d2d); }
 .account-avatar-edit svg { width: 12px; height: 12px; }
-.account-picture-menu { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
-.account-profile-fields { display: grid; gap: var(--space-3, 12px); flex: 1 1 auto; min-width: 0; }
+.account-picture-menu { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
+.account-profile-fields { grid-column: 2; grid-row: 1; display: grid; gap: var(--space-3, 12px); min-width: 0; }
 /* The This device pill sits beside the name at its own width, never stretched across the row. */
 .account-row-text .account-pill { justify-self: start; align-self: start; width: fit-content; margin-left: 0; }
 
@@ -205,3 +205,40 @@
 .account-switch input:disabled + span { color: var(--muted, #8a98ad); }
 .account-switch-help { margin: 0; font-size: var(--text-caption, 12px); }
 .discord-help { display: grid; gap: var(--space-2, 8px); }
+
+/* Round-4 fixes. */
+.account-picture-note { grid-column: 1 / -1; grid-row: 3; }
+/* The picture menu spans the card, and the crop buttons stay in one row. */
+.account-picture-menu .button { white-space: nowrap; }
+.account-crop-controls .button-row { flex-wrap: nowrap; }
+.account-crop-controls .button-row > .button { flex: 1 1 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.account-crop-controls .button-row { justify-content: stretch; }
+/* "Saved · Undo" at the size of the hint above it. */
+.account-save-state { font-size: var(--text-body, 14px); }
+.account-save-state .account-link { font-size: inherit; }
+/* Needs a connection: one size and one gap wherever it shows. */
+.account-screen .panel p.account-reason { margin: var(--space-2, 8px) 0 0; font-size: var(--text-body, 14px); line-height: 1.5; }
+.account-screen .account-form p.account-reason { margin: 0; }
+/* A disabled danger button looks like every other disabled button. */
+.account-screen .button.secondary.danger:disabled { opacity: 1; color: var(--muted-strong, #aab5c7); border-color: var(--line, #26344a); background: transparent; }
+.account-screen .button.secondary.danger:disabled:hover { background: transparent; }
+/* Subheadings: air above, and the form close under. */
+.account-screen .account-subtitle { margin-top: var(--space-4, 16px); margin-bottom: var(--space-1, 4px); }
+.account-screen .panel > h2 + .account-subtitle { margin-top: var(--space-3, 12px); }
+.account-screen .panel > h2 + .account-subtitle { margin-top: 0; }
+/* The Discord row: its text at the left, its button at the right, in both states. */
+.account-discord .account-name-row { flex-wrap: nowrap; justify-content: space-between; gap: var(--space-3, 12px); }
+.account-discord .account-name-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.account-discord .account-name-row > .button { flex: none; }
+@media (max-width: 640px) { .account-discord .account-name-row { flex-wrap: wrap; } .account-discord .account-name-row > .button { width: 100%; } }
+.account-discord-help { font-size: var(--text-body, 14px); }
+/* The ChaosX Bot switch dims with its label until Discord is linked. */
+.account-switch.is-waiting { opacity: .55; cursor: not-allowed; }
+/* Sign out buttons: one width in every row. */
+.account-list li > .button { min-width: 120px; }
+@media (max-width: 640px) { .account-list li > .button, .account-actions > .button { width: 100%; } }
+/* Get help in Discord: both buttons in one left-aligned row, the line under them. */
+.discord-help .button-row { justify-content: flex-start; }
+.account-profile-fields > p.account-reason { margin: 0; }
+.account-screen .account-subtitle + .account-form, .account-screen .account-subtitle + .account-list { margin-top: var(--space-2, 8px); }
+.account-screen .account-form + .account-subtitle, .account-screen .account-reason + .account-subtitle { margin-top: var(--space-5, 24px); }

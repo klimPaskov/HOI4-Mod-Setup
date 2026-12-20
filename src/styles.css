@@ -95,6 +95,8 @@ html { scrollbar-color: #34445c transparent; }
 .button-row > *, .footer-actions > * { min-width: 0; max-width: 100%; }
 .button { min-height: 38px; max-width: 100%; padding: 8px 16px; border: 1px solid #33445c; border-radius: 10px; color: var(--link-hover); background: #111a29; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; text-align: center; white-space: normal; }
 .button:hover { border-color: #5b79ad; background: #162238; }
+/* A link that looks like a button: no underline, the same type as the buttons beside it. */
+a.button, a.button:hover { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; color: var(--link-hover); font: inherit; font-weight: 700; text-decoration: none; }
 .button.primary { border-color: transparent; color: white; background: linear-gradient(135deg, #5e8eff, #8761f5); box-shadow: 0 8px 20px rgba(108, 102, 255, .18); }
 .button.primary:hover { filter: brightness(1.08); }
 .button:disabled { cursor: not-allowed; opacity: .45; }
@@ -1116,8 +1118,10 @@ fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space
 /* The multi-select dropdown (src/ui/MultiSelect.tsx): a button like the single-choice dropdowns, with a listbox of ticked options under it. */
 .multi-select { position: relative; }
 .multi-select-button { display: block; width: 100%; text-align: left; cursor: pointer; padding-right: 38px; background-color: #0a111c; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23aab8cc' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
-.multi-select-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 280px; overflow-y: auto; border: 1px solid #668dff; border-radius: 9px; background: #0a111c; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); outline: none; }
+.multi-select-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 220px; overflow-y: auto; border: 1px solid #668dff; border-radius: 9px; background: #0a111c; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); outline: none; }
 .multi-select-option { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 6px; color: var(--text); cursor: pointer; }
 .multi-select-option.active { background: #1a2740; }
 .multi-select-list:focus-visible .multi-select-option.active { outline: 2px solid #668dff; outline-offset: -2px; }
-.multi-select-tick { width: 16px; flex: 0 0 auto; color: #9fb4ff; font-weight: 700; }
+.multi-select-tick { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: 0 0 auto; border: 1px solid #6b7d98; border-radius: 4px; color: #0a111c; font-size: 13px; font-weight: 700; line-height: 1; }
+.multi-select-option[aria-selected="true"] .multi-select-tick { border-color: #9fb4ff; background: #9fb4ff; }
+.multi-select-hint { position: sticky; top: -4px; z-index: 1; margin: -4px -4px 2px; padding: 6px 14px; border-bottom: 1px solid #26344a; color: var(--muted-strong, #aab5c7); background: #0a111c; font-size: var(--text-caption, 12px); }

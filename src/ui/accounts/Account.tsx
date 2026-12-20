@@ -91,17 +91,22 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, fields
   // The rail follows the scroll: the current section is the last one whose heading has reached the top of the window's scroller.
   useEffect(() => {
     const ids = sectionIds.split(" ");
-    const onScroll = (event: Event) => {
-      const scroller = event.target instanceof Element ? event.target : document.scrollingElement;
-      if (!scroller || !nav.current || !scroller.contains(nav.current)) return;
-      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) { setCurrent(ids[ids.length - 1]); return; }
+    const measure = (scroller: Element) => {
+      if (!nav.current || !scroller.contains(nav.current)) return;
+      if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 && scroller.scrollTop > 0) { setCurrent(ids[ids.length - 1]); return; }
       const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
       let next = ids[0];
       for (const id of ids) { const heading = document.getElementById(id); if (heading && heading.getBoundingClientRect().top <= top + 96) next = id; }
       setCurrent(next);
     };
+    const onScroll = (event: Event) => measure(event.target instanceof Element ? event.target : document.scrollingElement ?? document.documentElement);
+    // The content can move with no scroll (a note appears above, a section grows), so measure again then.
+    const again = () => { const scroller = nav.current?.closest(".account-dialog") ?? document.scrollingElement; if (scroller) measure(scroller); };
     document.addEventListener("scroll", onScroll, true);
-    return () => document.removeEventListener("scroll", onScroll, true);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(again);
+    const body = nav.current?.closest(".account-screen");
+    if (body) observer?.observe(body);
+    return () => { document.removeEventListener("scroll", onScroll, true); observer?.disconnect(); };
   }, [sectionIds]);
 
   const jump = (id: string) => {
@@ -136,11 +141,11 @@ function AccountBody({ account, saveExport, status, onSignedOut, edition, fields
       </nav>
       <div className="account-sections">
         <Profile account={account} offline={offline} onChanged={setLast} />
-        <SetupDefaults edition={edition} fields={fields} onChanged={setLast} />
+        <SetupDefaults edition={edition} fields={fields} />
         {/* One section for what does not sync: this computer's usage sharing, and the open mod's fault reports. */}
         {desktop && <section className="panel form-panel" aria-labelledby="account-computer">
           <h2 className="panel-title" id="account-computer" tabIndex={-1}>{copy.thisComputer}</h2>
-          {thisComputer ?? <p className="muted">{copy.desktopOnly}</p>}
+          {thisComputer}
           <h3 className="account-subtitle">{copy.thisMod}</h3>
           {thisMod ?? <div className="account-verify">
             <span className="muted">{copy.noModOpen}</span>
@@ -169,14 +174,14 @@ function ago(value: string | undefined, now = Date.now()): string {
   if (minutes < 60) return `${minutes} minutes ago`;
   const hours = Math.round(minutes / 60);
   if (hours < 36) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
-  return formatDate(value);
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 // ---------- Setup defaults ----------
 
-type SaveState = { key: SetupDefaultKey; text: string; tone: "success" | "error" | "info" };
+type SaveState = { key: SetupDefaultKey; text: string; tone: "success" | "error" | "info"; undo?: () => Promise<void> };
 
-function SetupDefaults({ edition, fields, onChanged }: { edition: Edition; fields: SetupDefaultField[]; onChanged: (change: LastChange) => void }) {
+function SetupDefaults({ edition, fields }: { edition: Edition; fields: SetupDefaultField[] }) {
   const { sync } = useAccountServices();
   // Follows the sync, so a value saved on another computer shows here.
   useSyncStatus();
@@ -185,7 +190,7 @@ function SetupDefaults({ edition, fields, onChanged }: { edition: Edition; field
   const [busy, setBusy] = useState<SetupDefaultKey | null>(null);
 
   // A synced setting is saved here first and sent when the connection allows, so it never waits on the network.
-  const save = async (key: SetupDefaultKey, value: string | string[] | null, label: string) => {
+  const save = async (key: SetupDefaultKey, value: string | string[] | null) => {
     const before = sync.preferences();
     const previous = readSetupDefault(before, key, fields.find((field) => field.key === key)?.multiple);
     setBusy(key);
@@ -193,11 +198,11 @@ function SetupDefaults({ edition, fields, onChanged }: { edition: Edition; field
     const outcome = await sync.changePreferences(...changeOf(key, value));
     setBusy(null);
     if (typeof outcome !== "string") { setState({ key, text: describeError(outcome), tone: "error" }); return; }
-    setState({ key, text: outcome === "queued" ? copy.settingsQueued : copy.settingsSaved, tone: "success" });
-    onChanged({ label, undo: async () => {
+    const undo = async () => {
       const back = await sync.changePreferences(...changeOf(key, previous));
       setState(typeof back === "string" ? { key, text: copy.undone, tone: "success" } : { key, text: describeError(back), tone: "error" });
-    } });
+    };
+    setState({ key, text: outcome === "queued" ? copy.settingsQueued : copy.settingsSaved, tone: "success", undo });
   };
 
   return <section className="panel form-panel" aria-labelledby="account-settings">
@@ -205,7 +210,7 @@ function SetupDefaults({ edition, fields, onChanged }: { edition: Edition; field
     <p className="muted">{copy.settingsSupporting}</p>
     <div className="account-form">
       {fields.map((field) => <DefaultField key={field.key} field={field} value={readSetupDefault(sync.preferences(), field.key, field.multiple)} busy={busy === field.key}
-        state={state?.key === field.key ? state : null} onSave={(value) => void save(field.key, value, copy.defaults[field.key].label)} />)}
+        state={state?.key === field.key ? state : null} onSave={(value) => void save(field.key, value)} />)}
     </div>
     {edition !== "desktop" && <p className="muted account-local-settings">{copy.localSettingsWeb}</p>}
   </section>;
@@ -218,7 +223,9 @@ function DefaultField({ field, value, busy, state, onSave }: { field: SetupDefau
   const helpId = `${id}-help`;
   const stateId = `${id}-state`;
   const described = [helpId, state ? stateId : ""].filter(Boolean).join(" ");
-  const stateLine = state && <span id={stateId} className={state.tone === "error" ? "account-field-error" : "muted account-save-state"} role="status">{state.text}</span>;
+  // "Saved · Undo": the state at hint size, with Undo beside it while the change can be put back.
+  const stateLine = state && <span id={stateId} className={state.tone === "error" ? "account-field-error" : "muted account-save-state"} role="status">{state.text}
+    {state.undo && <> · <button type="button" className="account-link" onClick={() => void state.undo?.()}>{copy.undo}</button></>}</span>;
   if (field.multiple) {
     const labelId = `${id}-label`;
     return <div className="field">
@@ -264,8 +271,8 @@ function Security({ account, edition, offline, refresh, onUnreachable, onSignedO
   const nameOf = (item: SessionInfo) => item.current ? thisDeviceLabel(edition) : deviceLabel(item.user_agent) ?? copy.unknownDevice;
   // This device is always listed, so it can sign out even when the list cannot load.
   const listed = sessions ?? [];
-  const rows: SessionRow[] = listed.map((item) => ({ id: item.id, name: nameOf(item), current: item.current, line: copy.sessionLine(formatDate(item.created_at), ago(item.last_seen_at)) }));
-  if (!rows.some((row) => row.current)) rows.unshift({ id: "", name: thisDeviceLabel(edition), current: true, line: "" });
+  const rows: SessionRow[] = listed.map((item) => ({ id: item.id, name: nameOf(item), current: item.current, line: copy.sessionLine(formatDate(item.created_at), item.current ? "" : ago(item.last_seen_at), item.current) }));
+  if (!rows.some((row) => row.current)) rows.unshift({ id: "", name: thisDeviceLabel(edition), current: true, line: copy.sessionLine("", "", true) });
   rows.sort((a, b) => Number(b.current) - Number(a.current));
 
   const signOutHere = useSubmit(async () => {

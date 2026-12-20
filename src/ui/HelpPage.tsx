@@ -20,7 +20,7 @@ export const HELP_HEADINGS = ["Ask in Discord", "Watch the tutorials", "Read the
 
 /** An external link: the system browser on the desktop, a new tab on the web. */
 function HelpLink({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="external-link" href={href} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); openInBrowser(href); }}>{children}<span className="visually-hidden"> (opens in your browser)</span></a>;
+  return <a className="button secondary" href={href} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); openInBrowser(href); }}>{children}<span className="visually-hidden"> (opens in your browser)</span></a>;
 }
 
 /**
@@ -44,17 +44,18 @@ export function HelpPage({ onBack, diagnostics }: { onBack: () => void; diagnost
       <p className="muted">Pick the way that suits you. Discord is the fastest.</p>
       <section className="help-item" aria-labelledby="help-ask">
         <h2 id="help-ask">{HELP_HEADINGS[0]}</h2>
-        <p>Join the server at <HelpLink href={HELP_LINKS.discord}>{HELP_LINKS.discord}</HelpLink> and ask ChaosX Bot there.</p>
-        <GetHelp />
+        <p>Join the server and ask ChaosX Bot there.</p>
+        <GetHelp inviteLabel="Join the Discord server" />
       </section>
       <section className="help-item" aria-labelledby="help-tutorials">
         <h2 id="help-tutorials">{HELP_HEADINGS[1]}</h2>
-        <p>The video tutorials are at <HelpLink href={HELP_LINKS.tutorials}>{HELP_LINKS.tutorials}</HelpLink>.</p>
+        <p>Short videos that show the setup step by step.</p>
+        <div className="button-row"><HelpLink href={HELP_LINKS.tutorials}>Open the tutorials</HelpLink></div>
       </section>
       <section className="help-item" aria-labelledby="help-docs">
         <h2 id="help-docs">{HELP_HEADINGS[2]}</h2>
-        <p>The guide for this app is at <HelpLink href={HELP_LINKS.docs}>{HELP_LINKS.docs}</HelpLink>.</p>
-        <p>All the docs start at <HelpLink href={HELP_LINKS.docsHome}>{HELP_LINKS.docsHome}</HelpLink>.</p>
+        <p>The guide for this app, and the docs for every tool.</p>
+        <div className="button-row"><HelpLink href={HELP_LINKS.docs}>Open the setup guide</HelpLink><HelpLink href={HELP_LINKS.docsHome}>Open the docs</HelpLink></div>
       </section>
       {diagnostics && <section className="help-item" aria-labelledby="help-diagnostics">
         <h2 id="help-diagnostics">{HELP_HEADINGS[3]}</h2>
@@ -63,7 +64,8 @@ export function HelpPage({ onBack, diagnostics }: { onBack: () => void; diagnost
       </section>}
       <section className="help-item" aria-labelledby="help-report">
         <h2 id="help-report">{HELP_HEADINGS[4]}</h2>
-        <p>Found a bug? Report it at <HelpLink href={HELP_LINKS.issues}>{HELP_LINKS.issues}</HelpLink>.</p>
+        <p>Found a bug? Tell us on GitHub.</p>
+        <div className="button-row"><HelpLink href={HELP_LINKS.issues}>Report on GitHub</HelpLink></div>
       </section>
     </div>
   </div>;

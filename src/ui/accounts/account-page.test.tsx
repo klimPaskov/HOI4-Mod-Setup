@@ -85,7 +85,7 @@ describe("Account page sections", () => {
     const select = await screen.findByLabelText("Setup assistant");
     await waitFor(() => expect(select).toHaveValue("openrouter"));
     fireEvent.change(select, { target: { value: "claude" } });
-    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
     const patches = calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH").map(([, init]) => JSON.parse((init as RequestInit).body as string));
     expect(patches).toEqual([{ set: { assistant: "claude" }, remove: [] }]);
     expect(stored).toEqual({ assistant: "claude", theme: "kept" });
@@ -115,7 +115,7 @@ describe("Account page sections", () => {
     fireEvent.click(screen.getByRole("option", { name: /Cursor/ }));
     await waitFor(() => expect(stored.extra_clients).toEqual(["codex", "cursor"]));
     expect(button).toHaveTextContent("Codex, Cursor");
-    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("option", { name: /Qoder/ }));
     await waitFor(() => expect(stored.extra_clients).toEqual(["codex", "cursor", "qoder"]));
     expect(button).toHaveTextContent("3 chosen");
@@ -137,7 +137,7 @@ describe("Account page sections", () => {
   it("lists the synced projects with their mod folder and last change", async () => {
     await mount(() => undefined, <Account />);
     const list = within((await screen.findByText("Iron Dawn")).closest("ul")!);
-    expect(list.getByText(/^iron_dawn\. Synced /)).toBeInTheDocument();
+    expect(list.getByText(/^iron_dawn · Synced /)).toBeInTheDocument();
   });
 
   it("says when no project is synced yet", async () => {

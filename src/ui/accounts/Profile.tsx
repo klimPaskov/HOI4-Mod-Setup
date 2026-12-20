@@ -78,10 +78,10 @@ export function Profile({ account, offline = false, onChanged }: { account: Acco
           </div>}
         <EmailLine account={account} offline={offline} reasonId={reasonId} />
         <DiscordRow account={account} offline={offline} reasonId={reasonId} />
+        {offline && <p id={reasonId} className="muted account-reason">{copy.needsConnection}</p>}
       </div>
     </div>
     {note && <AccountMessage tone="success" heading={note} compact />}
-    {offline && <p id={reasonId} className="muted account-reason">{copy.needsConnection}</p>}
   </section>;
 }
 
