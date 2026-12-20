@@ -193,7 +193,8 @@ async function commonSetup() {
     await page.getByRole("combobox", { name: "Main client" }).selectOption("claude_code");
   }
   await record("coding-environments");
-  // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+  // Image generation is its own step after the coding clients (0.9.x and 1.0). Early 1.0 candidates put it on the
+  // coding environments page as an "Image generation" region; the run still drives those.
   if (!await page.getByRole("region", { name: "Image generation" }).count()) { await next(); await at("Image generation"); }
   // the default image route follows the published kit manifest: hoi4-imagegen once the kit offers it, GPTImage before
   const imagegenRadio = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
@@ -204,15 +205,17 @@ async function commonSetup() {
   if (fresh) {
     await expect(imageRoute === "hoi4_imagegen" ? imagegenRadio : gptimageRadio).toBeChecked();
   } else {
-    // hoi4-imagegen stays the provider; the user picks its fal backend.
-    await page.getByText("Use another backend").click();
+    // hoi4-imagegen stays the provider; the user picks its fal backend. 1.0 shows the picture services open;
+    // older builds fold them under "Use another backend" or "Use another picture service".
+    const backendDisclosure = page.locator("summary").filter({ hasText: /^Use another (backend|picture service)/ });
+    if (await backendDisclosure.count()) await backendDisclosure.first().click();
     await page.getByRole("radio", { name: /^fal(\.ai)?(\s|$)/ }).check();
   }
   await record("image-provider"); await next();
   await at("Choose what to install");
   // The image route is always hoi4-imagegen now; a backend choice does not swap the component.
   const imagegenInstalled = imageRoute === "hoi4_imagegen" || fresh;
-  // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+  // 1.0 lists the part rows directly. Early 1.0 candidates kept them behind a closed "Customize parts" disclosure.
   await page.evaluate(() => { document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; }); });
   await expect(page.getByRole("button", { name: /Image provider MCP adapter/ })).toHaveAttribute("aria-pressed", "false");
   const imageComponent = imageRoute === "hoi4_imagegen" ? /hoi4-imagegen image server/ : /GPTImage MCP source/;

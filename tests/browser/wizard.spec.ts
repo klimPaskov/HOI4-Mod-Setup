@@ -110,16 +110,17 @@ test("each coding client is listed once and any ticked client can be the main on
   await expect(clients.first()).not.toBeChecked();
 });
 
-test("image-generation setup is one checkbox, with the other backends behind a disclosure", async ({ page }) => {
+test("image-generation is its own step: one checkbox, with every picture service shown open", async ({ page }) => {
   await page.goto("/?screenshot=image-generation");
   await expect(page.getByRole("heading", { name: "Image generation" })).toBeVisible();
   const install = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
   await expect(install).toBeChecked();
   const backends = page.getByRole("radio", { name: /ChatGPT sign-in|^OpenAI|^Gemini|^fal\.ai|^ComfyUI/ });
-  // Nothing else to choose by default: the backends sit in a closed disclosure.
-  await expect(backends.first()).toBeHidden();
-  await page.getByText("Use another picture service").click();
+  // The picture service is this step's own choice: shown, with nothing to open first.
+  await expect(page.locator("main details")).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Picture service" })).toBeVisible();
   await expect(backends).toHaveCount(5);
+  for (const backend of await backends.all()) await expect(backend).toBeVisible();
   await expect(backends.first()).toBeChecked();
   await expect(page.getByText("Transparent images")).toBeVisible();
   await page.getByRole("radio", { name: /^OpenAI/ }).check();
@@ -144,7 +145,6 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
   });
   await page.goto("/?screenshot=maintenance");
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
-  await page.getByText("Use another picture service").click();
   const openAi = page.getByRole("radio", { name: /^OpenAI/ });
   await openAi.check();
   await expect(openAi).toBeChecked();
