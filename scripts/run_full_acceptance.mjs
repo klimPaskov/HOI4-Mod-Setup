@@ -1840,7 +1840,7 @@ async function scenarioPython() {
     assert.match(mcp.message, /Python is unavailable for the source-declared MCP bootstrap.*choose Repair/s);
     // Since 1.0 the Ready screen lists the checks only inside Readiness details, and a non-blocking block reads "Optional setup incomplete".
     assert.match(await readinessDetails(), /HOI4 MCP route \| (Action needed|Optional setup incomplete)/u, "the Readiness details do not show the tools as incomplete");
-    await session.clickText("Readiness details");
+    // readinessDetails() has already opened the section: a click here would close it again.
     const details = await session.waitUntil(async () => { const text = await session.text(); return /Install Python from python\.org, then choose Repair/.test(text) && text; }, 60_000, "the Python and Repair hint in Readiness details");
     step("with no Python the install completed, Ready needs review with the tools blocked and says to install Python and choose Repair", { mcp, hint: details.slice(details.indexOf("Python for HOI4 Agent Tools is missing"), details.indexOf("Python for HOI4 Agent Tools is missing") + 200) });
     assert.ok(existsSync(join(project, ".hoi4-mod-setup", "install.lock.json")), "the install did not write its lock");
