@@ -32,6 +32,9 @@ Every control earns its place: nothing decorative and nothing shown twice. Every
 | Email address | Email address | `email`, `email_verified` | Pill: Verified or Not verified. | built |
 | Verification | Check your inbox for the verification link. | POST /auth/resend-verification | Button: Send the link again. The server allows 3 in 5 minutes. 429 says: Too many emails in a short time. Wait a few minutes and try again. | built |
 
+| Discord | Discord. Unlinked: Link Discord. Linked: Linked as (username) and Unlink | POST /account/discord/start (answers `url`, opened in the system browser, or the same tab on the web), DELETE /account/discord. Account `discord` is null or `{user_id, username, linked_at}` | Unlinked: Link your Discord account so ChaosX Bot knows who you are. The scope is `identify` only. 404 says: Not available yet. Try again later. | built |
+| ChaosX Bot switch | Let ChaosX Bot see my setup state to help me | PUT /account/support-sharing `{enabled}`, account `support_sharing`. Off by default, off again after Unlink | When you ask for help in Discord, the bot can read your setup progress, chosen tools, recent errors and your agent's saved preferences. It answers you privately. Turn this off at any time. Under it: what is shared (display name, synced preferences, each synced project's name, folder name, last change and setup state) and what never is (email address, sessions and devices, picture, password or any token, the projects' settings, the anonymous usage data). The switch is disabled until Discord is linked. 409 `discord_not_linked` says: Link Discord first. Then you can turn this on. | built |
+
 There is no avatar colour choice. Clients ignore `avatar_color` and never send it. The avatar is the picture, or one plain initial in one neutral colour from the app's tokens, the same for every account.
 
 ### Profile picture: the API (accounts 0.3.0)
@@ -169,6 +172,7 @@ The mod's setting sits under a small "This mod" heading in the same section. Wit
 | Subheading | Synced projects | GET /sync/projects | Each row: name, then "mod folder. Synced (time ago)". | built |
 | Empty | No projects synced yet. Projects you open in HOI4 Agentic Setup while signed in appear here. | | Suggestion for the site: its line asks a signed-in Setup user to sign in to Setup. Use this one. | built |
 | Offline | Offline. This list is this computer's copy. | | | built |
+| Continue | Continue on this computer (one per project, accessible name Continue (name) on this computer) | The host asks for this computer's mod folder only. The project's `config` restores the choices as pre-selections: clients, selected components, workflows, integrations. An existing folder takes the Import existing mod path (scan, then review and dry-run), so nothing is overwritten. | Setup asks for this computer's mod folder and keeps your choices. Nothing is written until you review the changes. | built |
 | Subheading | Export | GET /account/export | One JSON file with everything HOI4 Factory holds about your account. | built |
 | Export button | Download my data | | | built |
 | Subheading | Delete account | DELETE /account | This deletes your account, your profile picture, your sessions and your synced projects and settings. Your mods on your computer are not touched. This cannot be undone. | built |
@@ -180,3 +184,12 @@ The mod's setting sits under a small "This mod" heading in the same section. Wit
 - Resend at the limit: the site says "Too many attempts. Wait a minute and try again." The limit is three emails in five minutes, so "Too many emails in a short time. Wait a few minutes and try again." is accurate.
 - Empty projects list: see Your data.
 - Repeat new password: see Security.
+
+## Synced project config and support state
+
+| Field | Where | Content | Status |
+|---|---|---|---|
+| Project config | PUT /sync/projects/{id} `config` | `primaryCodingEnvironment`, `additionalCodingEnvironments`, `selectedComponents`, `workflows` (mesh, superEvents, portraits, accelerator, tripoRoute), `integrations` (imageGeneration, liveTesting, git), `step`, `completed`, `history`: a list of `{event: set_up | updated | repaired, at, app_version}`, newest last, at most 20. No path, key or credential. | built |
+| Support state | PUT /sync/projects/{id}/support-state | `schema` 1, `edition`, `app_version`, `os`, `goal`, `step`, `steps_done`, `status` (in_progress, installed, failed), `components`, `clients`, `last_errors` (the last 10), `diagnostics` (the scrubbed text Copy diagnostics copies, desktop), `updated_at`. At most 32 KiB. Written while signed in, a moment after each step change and on failure, never blocking the flow. | built |
+| Scrubbing | the client, before the write | Home paths become ~, no user name, email address, token or key, and remote URLs lose their credentials. | built |
+| Anonymous usage record | unchanged | Separate from all of the above. It has its own switch (Help improve these tools) and never goes to the accounts server. | unchanged |

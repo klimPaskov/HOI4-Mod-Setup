@@ -191,7 +191,7 @@ export const ACCOUNT_COPY = {
     discordUnavailable: "Not available yet. Try again later.",
     discordUnlinked: "Discord is unlinked.",
     supportSwitch: "Let ChaosX Bot see my setup state to help me",
-    supportHelp: "When you ask for help in Discord, the bot can read your setup progress, chosen tools and recent errors. It answers you privately. Turn this off at any time.",
+    supportHelp: "When you ask for help in Discord, the bot can read your setup progress, chosen tools, recent errors and your agent's saved preferences. It answers you privately. Turn this off at any time.",
     supportNeedsLink: "Link Discord first. Then you can turn this on.",
     supportShares: "Shared when this is on: your display name, your synced preferences, and for each synced project its name, folder name, last change and setup state. Never shared: your email address, sessions and devices, picture, password or any token, the projects' settings, and the anonymous usage data.",
     supportOn: "ChaosX Bot can see your setup state.",
