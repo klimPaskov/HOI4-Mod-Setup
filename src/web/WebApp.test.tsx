@@ -1067,6 +1067,25 @@ describe("web edition, audit fixes", () => {
     expect(select.request).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: [] });
   });
 
+  it("shows the first five coding clients and the rest behind Show more, keeping a ticked one visible", async () => {
+    stubGitHub();
+    const many = ["claude_code", "codex", "cursor", "qoder", "opencode", "github_copilot", "gemini_cli", "antigravity"].map((id, index) => ({ id, display_name: `Client ${id}`, description: null, default_primary: index === 0 }));
+    const { client } = fakeCore({ preview: () => ({ ...preview, coding_environments: many }) });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Choose what to install" });
+    const group = within(screen.getByRole("group", { name: "Coding clients" }));
+    expect(group.getAllByRole("checkbox")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more clients" }));
+    expect(group.getAllByRole("checkbox")).toHaveLength(8);
+    fireEvent.click(group.getByRole("checkbox", { name: /Client antigravity/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer clients" }));
+    expect(group.getAllByRole("checkbox")).toHaveLength(6);
+    expect(group.getByRole("checkbox", { name: /Client antigravity/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Show 2 more clients" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("lists an import's Scan step, and the Manage steps for an existing setup", async () => {
     const { webRail } = await import("./rail");
     expect(webRail({ step: "start", kind: "existing", maintenance: null, hasIntegrations: true }).items.map((item) => item.label)).toEqual(["Project", "Scan", "Components", "Workflows", "Install", "Ready"]);

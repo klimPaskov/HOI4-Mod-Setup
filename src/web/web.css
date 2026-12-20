@@ -292,6 +292,7 @@
 }
 /* The client cards sit in the narrower right column, one per row. */
 .web-client-cards { grid-template-columns: minmax(0, 1fr); }
+.show-more-clients { justify-self: start; margin-top: 10px; }
 .web-shell .coding-main-client.web-field { margin-top: 0; }
 
 /* A long command or path scrolls inside its own block and never widens a screen. */

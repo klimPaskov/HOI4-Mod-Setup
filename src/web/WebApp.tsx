@@ -169,6 +169,9 @@ async function webDiagnostics(): Promise<string> {
   return [`HOI4 Agentic Setup web edition ${packageInfo.version}`, `Browser: ${navigator.userAgent}`, `Language: ${navigator.language}`, `Page: ${window.location.origin}${window.location.pathname}`].join("\n");
 }
 
+/** How many coding clients the list shows before 'Show more'. */
+const CLIENTS_SHOWN_FIRST = 5;
+
 export default function WebApp({ client: providedClient }: { client?: CoreClient }) {
   const clientRef = useRef<CoreClient | null>(providedClient ?? null);
   const client = useCallback((): CoreClient => {
@@ -183,6 +186,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const embedded = webEmbedded();
   const [accountOpenRequest, setAccountOpenRequest] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [allClientsShown, setAllClientsShown] = useState(false);
   // A link from an account mail (?reset_token= or ?verify_token=), read once on load.
   const [mailLink] = useState(() => takeMailLink());
   const [mailNotice, setMailNotice] = useState<{ tone: "success" | "error"; heading: string; body?: string } | null>(null);
@@ -1471,7 +1475,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     <FromAccount settingKey="coding_client" value={primary} also={[{ settingKey: "extra_clients", value: [...additional], offered: preview.coding_environments.map((environment) => environment.id).filter((id) => id !== primary) }]} />
                     {/* One list, as on the desktop: every ticked client gets its project files, and the main client is asked only when more than one is ticked. */}
                     <div className="coding-environment-options web-client-cards" role="group" aria-label="Coding clients">
-                      {preview.coding_environments.map((environment) => {
+                      {preview.coding_environments.filter((environment, index) => allClientsShown || index < CLIENTS_SHOWN_FIRST || environment.id === primary || additional.has(environment.id)).map((environment) => {
                         const checked = environment.id === primary || additional.has(environment.id);
                         const only = checked && additional.size === 0;
                         return <ClientCheckboxCard key={environment.id} label={environment.display_name} detail={environment.description ?? undefined} checked={checked}
@@ -1482,6 +1486,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                           onChange={(tick) => toggleClient(environment.id, tick)} />;
                       })}
                     </div>
+                    {(() => {
+                      // The long list opens on the most used clients; the rest are one click away, and a ticked client always stays visible.
+                      const hidden = preview.coding_environments.filter((environment, index) => index >= CLIENTS_SHOWN_FIRST && environment.id !== primary && !additional.has(environment.id)).length;
+                      if (!allClientsShown && hidden === 0) return null;
+                      return <button type="button" className="button secondary show-more-clients" aria-expanded={allClientsShown} onClick={() => setAllClientsShown((shown) => !shown)}>{allClientsShown ? "Show fewer clients" : `Show ${hidden} more client${hidden === 1 ? "" : "s"}`}</button>;
+                    })()}
                     {additional.size > 0 && (
                       <div className="field web-field coding-main-client">
                         <label className="field-label" htmlFor="main-coding-client">Main client</label>
