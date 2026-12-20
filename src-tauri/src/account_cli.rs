@@ -1646,6 +1646,7 @@ fn classify_failure(provider: &str, text: &str) -> AppError {
         "not logged",
         "not authenticated",
         "authentication",
+        "authenticating",
         "oauth",
         "sign in",
         "login",
