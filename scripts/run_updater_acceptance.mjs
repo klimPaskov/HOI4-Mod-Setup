@@ -120,7 +120,13 @@ async function windows() {
     const page = await waitUntil(async () => {
       const pages = browser.contexts().flatMap((context) => context.pages());
       const found = pages.find((candidate) => /tauri\.localhost/.test(candidate.url()));
-      if (!found) throw new Error(`open pages: ${pages.map((candidate) => candidate.url()).join(", ") || "none"}`);
+      if (!found) {
+        // A WebView2 that opened its window after the first connect can stay invisible to this connection: connect again.
+        const message = `open pages: ${pages.map((candidate) => candidate.url()).join(", ") || "none"}`;
+        await browser.close().catch(() => {});
+        browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+        throw new Error(message);
+      }
       return found;
     }, 60_000, "page");
     // The released app installs within seconds and then exits, so a poll can miss its short-lived titlebar text.

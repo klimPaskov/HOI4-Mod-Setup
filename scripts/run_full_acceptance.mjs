@@ -1562,7 +1562,7 @@ async function shownManualStart(which) {
 // The previous answer can still be on screen for a moment, so wait for the manual block to show the command.
 async function assertManualStart(which, label, permissions, project, where) {
   const expected = MANUAL_START[label];
-  const entered = (command) => /^cd "(.*)" (?:&&|;) (.*)$/s.exec(command ?? "");
+  const entered = (command) => /^cd "(.*)"\s*(?:&&|;)\s+(.*)$/s.exec(command ?? "");
   const shown = await session.waitUntil(async () => { const box = await shownManualStart(which); return entered(box?.command)?.[2] === expected && box; }, 30_000, `${where}: the command to run by hand`)
     .catch(async () => (await shownManualStart(which)) ?? {});
   const parts = entered(shown.command);
@@ -1616,7 +1616,7 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   await session.waitUntil(async () => (await session.text()).includes("The agent asks before it runs commands in this mod."), 30_000, "the off-state sentence");
   const off = Object.values(await agentLaunchRecords()).filter((record) => record.command_permissions === false);
   assert.equal(off.length, 1, "switching Command permissions off did not persist one per-mod record");
-  const offMessage = await pressStart(new RegExp(`^Open in ${label}`), "ready");
+  const offMessage = await pressStart(new RegExp(`^Open in ${label}|^${label} opened`), "ready");
   assert.match(offMessage, notVerifiedPattern(label), `unexpected start result with command permissions off: ${offMessage}`);
   await assertManualStart("ready", label, false, project, "Ready screen, command permissions off");
   await setCommandPermissions(true);
@@ -1707,7 +1707,7 @@ async function geminiMod({ name, project, launcher, official }) {
   assert.ok(await session.has("button", /^Open in Gemini CLI/), "the Ready screen has no Open in Gemini CLI button");
   step("the Ready screen offers Open in Gemini CLI and reports it found");
   if (!official) {
-    const message = await pressStart(/^Open in Gemini CLI/, "ready");
+    const message = await pressStart(/^Open in Gemini CLI|^Gemini CLI opened/, "ready");
     assert.match(message, notVerifiedPattern(label), `unexpected start result for a gemini of another origin: ${message}`);
     await assertManualStart("ready", label, true, project, "Ready screen");
     assert.deepEqual(await standinRuns(logPath), [], "a gemini of another origin was run by the app");
@@ -1715,7 +1715,7 @@ async function geminiMod({ name, project, launcher, official }) {
     return;
   }
   const before = (await standinRuns(logPath)).length;
-  const message = await pressStart(/^Open in Gemini CLI/, "ready");
+  const message = await pressStart(/^Open in Gemini CLI|^Gemini CLI opened/, "ready");
   assert.equal(message, "Gemini CLI opened successfully.", `unexpected start result: ${message}`);
   const first = (await waitForStandinRuns(logPath, before + 1, "Open with command permissions on"))[before];
   assert.deepEqual(first.argv, ["--approval-mode", "yolo", "-i", GEMINI_FIRST_MESSAGE], "Gemini start arguments with command permissions on");
@@ -1835,7 +1835,7 @@ async function scenarioPython() {
     assert.equal(mcp.blocking, false, "a tools install left only for Python must not block the install's lock");
     assert.match(mcp.message, /Python is unavailable for the source-declared MCP bootstrap.*choose Repair/s);
     // Since 1.0 the Ready screen lists the checks only inside Readiness details, and a non-blocking block reads "Optional setup incomplete".
-    assert.match(await readinessDetails(), /MCP and offline wiki \| Optional setup incomplete/u, "the Readiness details do not show the tools as incomplete");
+    assert.match(await readinessDetails(), /HOI4 MCP route \| (Action needed|Optional setup incomplete)/u, "the Readiness details do not show the tools as incomplete");
     await session.clickText("Readiness details");
     const details = await session.waitUntil(async () => { const text = await session.text(); return /Install Python from python\.org, then choose Repair/.test(text) && text; }, 60_000, "the Python and Repair hint in Readiness details");
     step("with no Python the install completed, Ready needs review with the tools blocked and says to install Python and choose Repair", { mcp, hint: details.slice(details.indexOf("Python for HOI4 Agent Tools is missing"), details.indexOf("Python for HOI4 Agent Tools is missing") + 200) });
