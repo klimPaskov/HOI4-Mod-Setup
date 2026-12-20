@@ -127,6 +127,16 @@ for (const viewport of VIEWPORTS) {
   test.describe(`web edition ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
+    test("the Help page", async ({ page }) => {
+      const errors = await mockServices(page, "ok");
+      await page.goto("./");
+      await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
+      await page.getByRole("button", { name: "Help" }).first().click();
+      await expect(page.getByRole("dialog", { name: "Help" })).toBeVisible();
+      await record(page, "h01", "help-page", "help-page", viewport.name, errors);
+      expect(errors).toEqual([]);
+    });
+
     test("the setup steps", async ({ page }) => {
       const errors = await mockServices(page, "ok");
       await page.goto("./");

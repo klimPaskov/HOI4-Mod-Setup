@@ -26,6 +26,8 @@ export interface CaptureScene {
   scale?: number;
   /** A heading the contact sheet puts this state under. */
   group?: string;
+  /** A window size other than the default 1280x820, for a phone-width state. */
+  size?: { width: number; height: number };
   /** Why the current UI cannot show this state. */
   skip?: string;
 }
@@ -153,6 +155,9 @@ export const captureScenes: CaptureScene[] = [
   audit("import-findings-empty", "scan-no-findings"),
   // Agent start
   { id: "agent-start-found-not-verifiable", scenario: "ready", backend: { open_in_coding_environment: claudeCommand }, patch: { primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] }, steps: [{ click: "Open in Claude Code" }] },
+  // The Help page, opened from the title bar, in the window and at a phone width
+  { id: "help-page", scenario: "welcome", steps: [{ click: "Help" }], group: "Help" },
+  { id: "help-page-narrow", scenario: "welcome", steps: [{ click: "Help" }], group: "Help", size: { width: 390, height: 844 } },
   // No state in the product
   { id: "about-licences", scenario: "welcome", skip: "The product has no About or licences view. The Third-party licences link in the side rail opens the licence file or a web page." },
 ];

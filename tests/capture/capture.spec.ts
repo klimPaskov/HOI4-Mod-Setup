@@ -38,7 +38,7 @@ captureScenes.forEach((scene, index) => {
       test.skip(true, scene.skip);
       return;
     }
-    const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: scene.scale ?? 1, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
+    const context = await browser.newContext({ viewport: scene.size ?? { width: 1280, height: 820 }, deviceScaleFactor: scene.scale ?? 1, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
     const page = await context.newPage();
     await page.addInitScript(([patch, scan, backend]) => {
       if (patch) window.__HOI4_FIXTURE_PATCH__ = patch as never;

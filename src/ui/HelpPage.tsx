@@ -42,26 +42,26 @@ export function HelpPage({ onBack, diagnostics }: { onBack: () => void; diagnost
         <h1 id="help-page-title" className="help-page-title">Help</h1>
       </div>
       <p className="muted">Pick the way that suits you. Discord is the fastest.</p>
-      <section className="panel help-item" aria-labelledby="help-ask">
+      <section className="help-item" aria-labelledby="help-ask">
         <h2 id="help-ask">{HELP_HEADINGS[0]}</h2>
         <p>Join the server at <HelpLink href={HELP_LINKS.discord}>{HELP_LINKS.discord}</HelpLink> and ask ChaosX Bot there.</p>
         <GetHelp />
       </section>
-      <section className="panel help-item" aria-labelledby="help-tutorials">
+      <section className="help-item" aria-labelledby="help-tutorials">
         <h2 id="help-tutorials">{HELP_HEADINGS[1]}</h2>
         <p>The video tutorials are at <HelpLink href={HELP_LINKS.tutorials}>{HELP_LINKS.tutorials}</HelpLink>.</p>
       </section>
-      <section className="panel help-item" aria-labelledby="help-docs">
+      <section className="help-item" aria-labelledby="help-docs">
         <h2 id="help-docs">{HELP_HEADINGS[2]}</h2>
         <p>The guide for this app is at <HelpLink href={HELP_LINKS.docs}>{HELP_LINKS.docs}</HelpLink>.</p>
         <p>All the docs start at <HelpLink href={HELP_LINKS.docsHome}>{HELP_LINKS.docsHome}</HelpLink>.</p>
       </section>
-      {diagnostics && <section className="panel help-item" aria-labelledby="help-diagnostics">
+      {diagnostics && <section className="help-item" aria-labelledby="help-diagnostics">
         <h2 id="help-diagnostics">{HELP_HEADINGS[3]}</h2>
         <p>Copy a short report of this computer and the last run, and paste it where you ask for help.</p>
         <p>{diagnostics}</p>
       </section>}
-      <section className="panel help-item" aria-labelledby="help-report">
+      <section className="help-item" aria-labelledby="help-report">
         <h2 id="help-report">{HELP_HEADINGS[4]}</h2>
         <p>Found a bug? Report it at <HelpLink href={HELP_LINKS.issues}>{HELP_LINKS.issues}</HelpLink>.</p>
       </section>
