@@ -37,6 +37,7 @@ import type { StateMessage } from "../state-messages";
 import { DESKTOP_ONLY_COMPONENTS } from "../ui/parity";
 import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "../ui/community";
 import { HelpPage } from "../ui/HelpPage";
+import { CopyDiagnosticsButton } from "../ui/CopyDiagnostics";
 import packageInfo from "../../package.json";
 import { DesktopAppLink, DesktopOnlyNote, DESKTOP_APP_URL } from "./parts/DesktopOnly";
 import { SiteBar, webEmbedded } from "./parts/SiteBar";
@@ -160,6 +161,11 @@ const WEB_SETUP_DEFAULTS = [
   { key: "imagegen_route" as const, options: IMAGEGEN_BACKEND_CHOICES },
   { key: "portraits_route" as const, options: PORTRAIT_CHOICES },
 ];
+
+/** What the web edition can report: its version, the browser and the page address without any query. */
+async function webDiagnostics(): Promise<string> {
+  return [`HOI4 Agentic Setup web edition ${packageInfo.version}`, `Browser: ${navigator.userAgent}`, `Language: ${navigator.language}`, `Page: ${window.location.origin}${window.location.pathname}`].join("\n");
+}
 
 export default function WebApp({ client: providedClient }: { client?: CoreClient }) {
   const clientRef = useRef<CoreClient | null>(providedClient ?? null);
@@ -1190,7 +1196,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <a className="web-header-link external-link" href={DESKTOP_APP_URL} target="_blank" rel="noreferrer noopener">Desktop app<span className="visually-hidden"> (opens the download page)</span></a>
         </header>
       )}
-      {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton read={webDiagnostics} />} />}
       <div className="workspace">
         <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
           summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}

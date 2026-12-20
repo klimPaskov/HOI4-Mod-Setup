@@ -32,7 +32,7 @@ describe("Help page", () => {
     expect(opened.calls).toEqual([HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docs, HELP_LINKS.docsHome, HELP_LINKS.issues]);
   });
 
-  it("leaves out Copy diagnostics when the edition has none, and Back and Escape close it", () => {
+  it("leaves out Copy diagnostics when none is given, and Back and Escape close it", () => {
     const back = vi.fn();
     render(<HelpPage onBack={back} />);
     expect(screen.queryByRole("heading", { name: "Copy diagnostics" })).toBeNull();
@@ -51,10 +51,10 @@ describe("Help page", () => {
     expect(screen.queryByRole("dialog", { name: "Help" })).toBeNull();
   });
 
-  it("opens from the web edition's Help, without diagnostics", () => {
+  it("opens from the web edition's Help, with Copy diagnostics", () => {
     render(<WebApp />);
     fireEvent.click(screen.getAllByRole("button", { name: "Help" })[0]);
     expect(screen.getByRole("dialog", { name: "Help" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Copy diagnostics" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy diagnostics" })).toHaveClass("button", "secondary");
   });
 });

@@ -16,6 +16,7 @@ import { Banner } from "./ui/Banner";
 import type { BannerAction } from "./ui/Banner";
 import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "./ui/community";
 import { HelpPage } from "./ui/HelpPage";
+import { CopyDiagnosticsButton } from "./ui/CopyDiagnostics";
 import { describeStateMessage } from "./state-messages";
 import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
@@ -2364,7 +2365,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
           <div><div className="eyebrow">{stepLabel(state)}</div><h1 id="screen-title" ref={headingRef} tabIndex={-1}>{copy.title}</h1>{copy.supporting && <p id="screen-supporting">{copy.supporting}</p>}</div>
           {copy.status && <Status label={copy.status.label} tone={copy.status.tone} />}
         </div>}
-      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}{showDiagnosticsCopy(state) && <p><CopyDiagnosticsButton /></p>}{(banner.tone === "error" || showDiagnosticsCopy(state)) && <GetHelp />}</Banner></div>}
+      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} actionsExtra={showDiagnosticsCopy(state) ? <CopyDiagnosticsButton /> : undefined} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}{(banner.tone === "error" || showDiagnosticsCopy(state)) && <GetHelp />}</Banner></div>}
       {pending && screen === "description" && <SemanticPlanningProgress stage={semanticProgressStage} startedAt={semanticProgressStartedAt} now={semanticProgressNow} />}
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
@@ -2455,20 +2456,7 @@ export function showDiagnosticsCopy(state: WizardState): boolean {
   return Boolean(state.transactionError && isTauriRuntime() && /could not|did not|unavailable|failed|stopped|try again|try the/i.test(state.transactionError));
 }
 
-export function CopyDiagnosticsButton() {
-  const [status, setStatus] = useState("");
-  const copy = async () => {
-    const text = await readDiagnostics();
-    if (!text) { setStatus("Diagnostics are unavailable."); return; }
-    try {
-      await navigator.clipboard.writeText(text);
-      setStatus("Diagnostics copied.");
-    } catch {
-      setStatus("Copying was blocked; the diagnostics file is listed in the message.");
-    }
-  };
-  return <> <button type="button" className="text-button" onClick={() => void copy()}>Copy diagnostics</button><span className="visually-hidden" role="status">{status}</span>{status && <span aria-hidden="true" className="muted"> {status}</span>}</>;
-}
+export { CopyDiagnosticsButton };
 
 /** The footer's one short line: what to do to continue, or that the draft is saved. Problems go in the banner. */
 function footerNote(screen: ScreenId, state: WizardState): string {
@@ -6032,7 +6020,6 @@ function Recovery({ state, update, onPickProjectFolder, onStartMaintenance, pend
       ? <div className="recovery-cause"><strong>What stopped setup</strong><p>{withoutOsErrorCodes(safeRecoveryFailureMessage(cause)).slice(0, 400)}</p></div>
       : transaction.recovery.project_apply_started && <div className="recovery-cause"><strong>What happened</strong><p>Setup stopped before it finished, usually because the app was closed or the computer went to sleep while files were being installed. Installing everything takes several minutes.</p></div>}
     {nextStep && <p>{nextStep}</p>}
-    {cause && <p><CopyDiagnosticsButton /></p>}
     {cause && <GetHelp />}
   </Banner><div className={`recovery-grid recovery-grid-${availableOptions.length}`}>{availableOptions.map((item) => <button type="button" key={item.id} className={`recovery-card ${state.recoveryChoice === item.id ? "selected" : ""}`} aria-pressed={state.recoveryChoice === item.id} onClick={() => update({ recoveryChoice: item.id })}><span className="choice-radio" aria-hidden="true" /><strong>{item.title}</strong><p>{item.detail}</p></button>)}</div></div>;
 }
