@@ -124,14 +124,16 @@ describe("hoi4-imagegen sign-in step", () => {
 describe("hoi4-imagegen status", () => {
   const status = (patch: Partial<ImagegenStatus>): ImagegenStatus => ({ schema: 1, version: "1.0.0", sign_in: { state: "signed_in" }, pacing: { limit: 11, configured: 11 }, fallback: { active: false }, ...patch });
 
-  it("shows the pacing and lets the user end a slowdown after a rate limit", async () => {
+  it("hides the tool's pacing and lets the user end a slowdown after a rate limit", async () => {
     vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: true, detail: "" } });
     vi.mocked(imagegenStatus).mockResolvedValue({ value: status({ pacing: { limit: 1, configured: 11, reason: "Climbing back after a rate limit." }, fallback: { active: true, kind: "rate_limit", reason: "ChatGPT asked to slow down." } }) });
     vi.mocked(imagegenEndFallback).mockResolvedValue({ value: status({}) });
     render(<ImagegenSignIn projectRoot="C:/mods/slow" />);
     expect(await screen.findByText("Slowdown after a rate limit")).toBeInTheDocument();
     expect(screen.getByText("ChatGPT asked to slow down.")).toBeInTheDocument();
-    expect(screen.getByText("Images at a time")).toBeInTheDocument();
+    // The tool's internal pacing and its log-style reason stay out of the app.
+    expect(screen.queryByText("Images at a time")).not.toBeInTheDocument();
+    expect(screen.queryByText("Climbing back after a rate limit.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "End the slowdown" }));
     await waitFor(() => expect(imagegenEndFallback).toHaveBeenCalledWith("C:/mods/slow"));
     await waitFor(() => expect(screen.queryByText("Slowdown after a rate limit")).not.toBeInTheDocument());

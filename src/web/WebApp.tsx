@@ -3,6 +3,7 @@
 // selected files from GitHub at one exact commit, verifies each against the
 // manifest, and returns a ZIP for the user to unpack.
 
+import { RevealToggle } from "../ui/RevealToggle";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, ReactNode, RefObject } from "react";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
@@ -169,6 +170,9 @@ async function webDiagnostics(): Promise<string> {
   return [`HOI4 Agentic Setup web edition ${packageInfo.version}`, `Browser: ${navigator.userAgent}`, `Language: ${navigator.language}`, `Page: ${window.location.origin}${window.location.pathname}`].join("\n");
 }
 
+/** How many coding clients the list shows before 'Show more'. */
+const CLIENTS_SHOWN_FIRST = 5;
+
 export default function WebApp({ client: providedClient }: { client?: CoreClient }) {
   const clientRef = useRef<CoreClient | null>(providedClient ?? null);
   const client = useCallback((): CoreClient => {
@@ -185,6 +189,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const embedded = webEmbedded();
   const [accountOpenRequest, setAccountOpenRequest] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [allClientsShown, setAllClientsShown] = useState(false);
   // A link from an account mail (?reset_token= or ?verify_token=), read once on load.
   const [mailLink] = useState(() => takeMailLink());
   const [mailNotice, setMailNotice] = useState<{ tone: "success" | "error"; heading: string; body?: string } | null>(null);
@@ -1348,7 +1353,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Requests go only to the model server on this computer."
                       : `It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Your API key stays in this tab's memory, is sent only to ${new URL(assistantProvider.endpoint).host}, and is forgotten when you close or reload the page.`}</p></details>
                     <details className="provider-choice web-provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}>
-                    <summary className="button secondary">{assistantOpen ? "Hide" : assistantProvider.free ? "Use my own AI" : "Change"}</summary>
+                    <summary className="button secondary">{assistantProvider.free ? "Use my own AI" : "Change"}</summary>
                     <div className="provider-panel web-provider-panel">
                     <div className="form-grid">
                       <label className="field">
@@ -1365,10 +1370,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       ) : (
                         <div className="field">
                           <label className="field-label" htmlFor="web-api-key">API key</label>
-                          {/* The same Show button as every key and password field: at the right of the input. */}
+                          {/* The same eye as every key and password field, inside the input. */}
                           <div className="input-with-action web-key-row">
-                            <input id="web-api-key" className="text-input mono" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
-                            <button type="button" className="input-action" aria-pressed={showKey} aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey((shown) => !shown)}>{showKey ? "Hide" : "Show"}</button>
+                            <span className="secret-input"><input id="web-api-key" className="text-input mono has-reveal" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setSignedIn(false); resetAnalysis(); }} />
+                            <RevealToggle shown={showKey} controls="web-api-key" label={showKey ? "Hide API key" : "Show API key"} onToggle={() => setShowKey((shown) => !shown)} /></span>
                           </div>
                         </div>
                       )}
@@ -1510,7 +1515,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
                     <FromAccount settingKey="components" value={[...optional].filter((id) => optionalOffered.includes(id))} offered={optionalOffered} also={[{ settingKey: "workflows", value: [...optional].filter((id) => workflowOffered.includes(id)), offered: workflowOffered }]} />
-                    {preview.profiles.map((item) => {
+                    {(() => {
+                      // A profile that only adds a desktop-only part (the 3D workflow) repeats that part's own row below,
+                      // so it is not offered here; with one profile left there is nothing to choose.
+                      const shown = preview.profiles.filter((item) => item.id === profileId || !item.components.some((id) => DESKTOP_ONLY_IDS.has(id)));
+                      return shown.length > 1 ? shown : [];
+                    })().map((item) => {
                       // A workflow that includes a desktop-only part cannot be built here.
                       const desktopPart = item.components.find((id) => DESKTOP_ONLY_IDS.has(id));
                       return (
@@ -1532,10 +1542,19 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   </section>
                   <section className="panel">
                     <h2 className="panel-title">Coding clients</h2>
+                    {/* The computer comes first: it decides which clients and parts are offered below. */}
+                    <label className="field web-field web-platform-field">
+                      <span className="field-label">Your computer</span>
+                      <select className="text-input" value={platform} disabled={busy !== null} onChange={(event) => changePlatform(event.target.value as Platform)}>
+                        <option value="windows">Windows</option>
+                        <option value="macos">macOS</option>
+                        <option value="linux">Linux</option>
+                      </select>
+                    </label>
                     <FromAccount settingKey="coding_client" value={primary} also={[{ settingKey: "extra_clients", value: [...additional], offered: preview.coding_environments.map((environment) => environment.id).filter((id) => id !== primary) }]} />
                     {/* One list, as on the desktop: every ticked client gets its project files, and the main client is asked only when more than one is ticked. */}
                     <div className="coding-environment-options web-client-cards" role="group" aria-label="Coding clients">
-                      {preview.coding_environments.map((environment) => {
+                      {preview.coding_environments.filter((environment, index) => allClientsShown || index < CLIENTS_SHOWN_FIRST || environment.id === primary || additional.has(environment.id)).map((environment) => {
                         const checked = environment.id === primary || additional.has(environment.id);
                         const only = checked && additional.size === 0;
                         return <ClientCheckboxCard key={environment.id} label={environment.display_name} detail={environment.description ?? undefined} checked={checked}
@@ -1546,6 +1565,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                           onChange={(tick) => toggleClient(environment.id, tick)} />;
                       })}
                     </div>
+                    {(() => {
+                      // The long list opens on the most used clients; the rest are one click away, and a ticked client always stays visible.
+                      const hidden = preview.coding_environments.filter((environment, index) => index >= CLIENTS_SHOWN_FIRST && environment.id !== primary && !additional.has(environment.id)).length;
+                      if (!allClientsShown && hidden === 0) return null;
+                      return <button type="button" className="button secondary show-more-clients" aria-expanded={allClientsShown} onClick={() => setAllClientsShown((shown) => !shown)}>{allClientsShown ? "Show fewer clients" : `Show ${hidden} more client${hidden === 1 ? "" : "s"}`}</button>;
+                    })()}
                     {additional.size > 0 && (
                       <div className="field web-field coding-main-client">
                         <label className="field-label" htmlFor="main-coding-client">Main client</label>
@@ -1555,22 +1580,11 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         <span id="main-coding-client-help" className="muted">The last screen shows how to open the mod in it.</span>
                       </div>
                     )}
-                    {preview.unavailable_coding_environments.length > 0 && (
-                      <details className="web-additional coding-environment-unavailable">
-                        <summary className="details">{`Not available (${preview.unavailable_coding_environments.length})`}</summary>
-                        <ul className="web-unavailable">
-                          {preview.unavailable_coding_environments.map((environment) => <li key={environment.id} className="muted">{environment.display_name}: {environment.reason}</li>)}
-                        </ul>
-                      </details>
-                    )}
-                    <label className="field web-field">
-                      <span className="field-label">Your computer</span>
-                      <select className="text-input" value={platform} disabled={busy !== null} onChange={(event) => changePlatform(event.target.value as Platform)}>
-                        <option value="windows">Windows</option>
-                        <option value="macos">macOS</option>
-                        <option value="linux">Linux</option>
-                      </select>
-                    </label>
+                    {(() => {
+                      // A client this system cannot run is not offered at all; only clients a newer Setup adds are named.
+                      const newer = preview.unavailable_coding_environments.filter((environment) => !/not supported on|only on (windows|macos|linux)/i.test(environment.reason));
+                      return newer.length > 0 && <p className="muted coding-environment-unavailable">{`${newer.map((environment) => environment.display_name).join(", ")} ${newer.length === 1 ? "needs" : "need"} a newer version of HOI4 Agentic Setup.`}</p>;
+                    })()}
                   </section>
                 </div>
               </Screen>

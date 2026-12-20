@@ -242,10 +242,18 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(within(clients).getByText("Gemini CLI").closest(".coding-environment-copy")).not.toHaveTextContent(/set up in the client/);
     expect(within(clients).getByText("Cline").closest(".coding-environment-copy")).toHaveTextContent("MCP is set up in the client");
     expect(within(clients).getByText("Aider").closest(".coding-environment-copy")).toHaveTextContent("No MCP support");
-    // Unavailable clients are visible behind disclosure but never selectable.
+    // A client this system cannot run is neither selectable nor listed.
     expect(screen.queryByRole("checkbox", { name: /Augment/ })).not.toBeInTheDocument();
-    const unavailable = screen.getByText("Not available (1)").closest("details")!;
-    expect(unavailable).toHaveTextContent(/Augment \(Auggie CLI\).*not supported on Windows/);
+    expect(screen.queryByText(/Augment/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not available/)).not.toBeInTheDocument();
+  });
+
+  it("mentions in one line a client that only a newer Setup can install", () => {
+    const preview = { ...formatSixPreview, unavailable_coding_environments: [{ id: "kiro", display_name: "Kiro", reason: "This client needs a newer version of HOI4 Agentic Setup." }] } as unknown as SourceManifestPreview;
+    const state = { ...initialState, manifestPreview: preview, primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] } as WizardState;
+    render(<CodingEnvironments state={state} update={vi.fn()} />);
+    expect(screen.getByText("Kiro needs a newer version of HOI4 Agentic Setup.")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Kiro/ })).not.toBeInTheDocument();
   });
 
   it("keeps the development-client selection independent from the setup assistant", () => {

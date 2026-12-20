@@ -10,6 +10,7 @@ import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
+import { RevealToggle } from "./ui/RevealToggle";
 import { DISCORD, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
 import { Banner } from "./ui/Banner";
@@ -3254,7 +3255,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
   };
   const assistantProblem = assistantProblemMessage(state);
   return <div className="home-grid welcome-screen"><StartCards mode={state.mode} choices={WELCOME_CHOICES} onChoose={chooseMode} />
-  <HomeCard className="home-assistant" labelId="home-assistant-label" label="Setup assistant" title={selectedLabel} line={state.aiProvider === "free" ? `Reads your description and fills in the mod's details for you. ${FREE_MODEL_NOTE}` : "Reads your description and fills in the mod's details for you."} action={<details className="provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary className="button secondary">{assistantOpen ? "Hide" : state.aiProvider === "free" ? "Use my own AI" : "Change"}</summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
+  <HomeCard className="home-assistant" labelId="home-assistant-label" label="Setup assistant" title={selectedLabel} line={state.aiProvider === "free" ? `Reads your description and fills in the mod's details for you. ${FREE_MODEL_NOTE}` : "Reads your description and fills in the mod's details for you."} action={<details className="provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary className="button secondary">{state.aiProvider === "free" ? "Use my own AI" : "Change"}</summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in to Claude.</p>}
     {desktopRuntime && !claudeAccount && <p className="muted" role="status">Checking Claude Code…</p>}
     {desktopRuntime && claudeAccount?.authenticated && <><p><strong>Signed in to Claude</strong></p><p className="muted">Setup analysis uses your Claude plan through Claude Code.</p>{claudeAccount.usage_limited && <p className="callout review" role="status">Claude usage is currently limited. Planning is paused until usage is available again; recovery remains available.</p>}<div className="button-row"><button type="button" className="text-button" onClick={() => void refreshClaude()}>Check again</button><button type="button" className="text-button" onClick={() => void signOutClaude()}>Sign out</button></div></>}
@@ -3976,7 +3977,7 @@ function clientGetLink(environment: CodingEnvironmentId, label: string, manifest
 
 export function CodingEnvironments({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const options = codingEnvironmentOptions(state.manifestPreview);
-  const unavailable = state.manifestPreview?.unavailable_coding_environments ?? [];
+  const unavailable = (state.manifestPreview?.unavailable_coding_environments ?? []).filter((environment) => !/not supported on|only on (windows|macos|linux)/i.test(environment.reason));
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
   // A client from the account that this manifest does not offer is dropped, so the state holds only offered clients.
   useEffect(() => {
@@ -4044,10 +4045,11 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
       <PanelTitle title="Coding clients" />
       <FromAccount settingKey="coding_client" value={selection.primary} also={[{ settingKey: "extra_clients", value: selection.additional, offered: options.map((option) => option.id).filter((id) => id !== selection.primary) }]} />
       <p className="muted">{sharedDetail ? `Each one gets: ${sharedDetail}.` : "Each client gets the project files it reads."}</p>
+      {ticked.length > 1 && <div className="field coding-main-client"><label className="field-label" htmlFor="main-coding-client">Main client</label><select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={selection.primary} onChange={(event) => chooseMain(event.target.value as CodingEnvironmentId)}>{ticked.map((id) => <option key={id} value={id}>{options.find((environment) => environment.id === id)?.label ?? id}</option>)}</select><span id="main-coding-client-help" className="muted">Setup opens the project in it when it finishes.</span></div>}
       <div className="coding-environment-options" role="group" aria-label="Coding clients">
         {[...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary))).map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
       </div>
-      {detectionKnown && <div className="coding-clients-check"><button type="button" className="text-button" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button><small className="muted">Looks for the clients again without restarting Setup.</small></div>}
+      {detectionKnown && <div className="coding-clients-check"><span className="muted">Installed a client just now? Setup can look again without restarting.</span><button type="button" className="button secondary small" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button></div>}
       {askMissing && <section className="panel coding-client-missing" role="alertdialog" aria-labelledby="coding-client-missing-title">
         <p id="coding-client-missing-title"><strong>{codingEnvironmentLabel(askMissing, state.manifestPreview)}</strong> was not found on this computer.</p>
         <p className="muted">It may still be there, for example as a portable copy, in another folder or only in a terminal, which Setup cannot see.</p>
@@ -4063,11 +4065,8 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
         </div>
       </section>}
       {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
-      {ticked.length > 1 && <div className="field coding-main-client"><label className="field-label" htmlFor="main-coding-client">Main client</label><select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={selection.primary} onChange={(event) => chooseMain(event.target.value as CodingEnvironmentId)}>{ticked.map((id) => <option key={id} value={id}>{options.find((environment) => environment.id === id)?.label ?? id}</option>)}</select><span id="main-coding-client-help" className="muted">Setup opens the project in it when it finishes.</span></div>}
-      {unavailable.length > 0 && <details className="coding-environment-unavailable">
-        <summary>{`Not available (${unavailable.length})`}</summary>
-        <ul>{unavailable.map((environment) => <li key={environment.id}><strong>{environment.display_name}</strong> <span className="muted">{environment.reason}</span></li>)}</ul>
-      </details>}
+      {/* A client that cannot run on this computer's system is simply not offered; only clients a newer Setup or setup package would add are mentioned, in one line. */}
+      {unavailable.length > 0 && <p className="muted coding-environment-unavailable">{`${unavailable.map((environment) => environment.display_name).join(", ")} ${unavailable.length === 1 ? "needs" : "need"} a newer version of HOI4 Agentic Setup.`}</p>}
     </section>
   </div>;
 }
@@ -5595,14 +5594,10 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   const signInLabel = busy ? "Waiting for the browser" : state ? IMAGEGEN_SIGN_IN_LABELS[state] : status?.signed_in ? "Signed in" : status ? "Not signed in" : "Checking";
   const signedIn = state ? state === "signed_in" : status?.signed_in === true;
   const fallback = toolStatus?.fallback?.active ? toolStatus.fallback : undefined;
-  // The limit is news only when it is below the number the user set.
-  const configured = toolStatus?.pacing?.configured;
-  const limit = typeof toolStatus?.pacing?.limit === "number" && (typeof configured !== "number" || toolStatus.pacing.limit < configured) ? toolStatus.pacing.limit : undefined;
   return <div className="ready-check-list imagegen-sign-in">
     <CheckRow label="Image sign-in" status={signInLabel} tone={signedIn ? "pass" : state === "expired" || state === "revoked" ? "review" : "muted"} />
     {state === "waiting" && imagegenClock(toolStatus?.sign_in.waiting_until) && <p className="ready-panel-note muted">hoi4-imagegen opened the ChatGPT sign-in and waits until {imagegenClock(toolStatus?.sign_in.waiting_until)}.</p>}
-    {signedIn && typeof limit === "number" && <CheckRow label="Images at a time" status={String(limit)} tone="muted" />}
-    {signedIn && toolStatus?.pacing?.reason && <p className="ready-panel-note muted">{toolStatus.pacing.reason}</p>}
+    {/* The tool's internal pacing (images at a time, its learned limit) is not shown: it is the tool's business and its wording is a developer log line. */}
     {fallback?.kind === "plan_limit" && <>
       <CheckRow label="ChatGPT plan limit" status={imagegenClock(fallback.ends_at) ? `Until ${imagegenClock(fallback.ends_at)}` : "Reached"} tone="review" />
       <p className="ready-panel-note muted">Your plan's image allowance is used up for now. Images start again {imagegenClock(fallback.ends_at) ? `at ${imagegenClock(fallback.ends_at)}` : "when the plan's window resets"}.</p>
@@ -6239,7 +6234,7 @@ function Field({ label, value, onChange, placeholder, action, onAction, mono, hi
 /** A key field that stays hidden until the user asks to see it, so a pasted key can be checked. */
 function SecretInput({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
   const [shown, setShown] = useState(false);
-  return <><input id={id} className="text-input" type={shown ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /><button type="button" className="input-action" aria-pressed={shown} aria-label={shown ? "Hide key" : "Show key"} onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</button></>;
+  return <span className="secret-input"><input id={id} className="text-input has-reveal" type={shown ? "text" : "password"} autoComplete="off" spellCheck={false} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /><RevealToggle shown={shown} controls={id} label={shown ? "Hide key" : "Show key"} onToggle={() => setShown(!shown)} /></span>;
 }
 function PanelTitle({ title }: { title: string }) { return <h2 className="panel-title">{title}</h2>; }
 function Status({ label, tone }: { label: string; tone: StatusTone }) { const symbol = tone === "pass" ? "✓" : tone === "block" || tone === "review" ? "!" : tone === "muted" ? "–" : ""; return <span className={`status status-${tone}`}>{symbol && <span className="status-symbol" aria-hidden="true">{symbol}</span>}{label}</span>; }
