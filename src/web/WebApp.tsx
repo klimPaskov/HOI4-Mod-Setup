@@ -1450,7 +1450,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
                     <FromAccount settingKey="components" value={[...optional].filter((id) => optionalOffered.includes(id))} offered={optionalOffered} also={[{ settingKey: "workflows", value: [...optional].filter((id) => workflowOffered.includes(id)), offered: workflowOffered }]} />
-                    {preview.profiles.map((item) => {
+                    {(() => {
+                      // A profile that only adds a desktop-only part (the 3D workflow) repeats that part's own row below,
+                      // so it is not offered here; with one profile left there is nothing to choose.
+                      const shown = preview.profiles.filter((item) => item.id === profileId || !item.components.some((id) => DESKTOP_ONLY_IDS.has(id)));
+                      return shown.length > 1 ? shown : [];
+                    })().map((item) => {
                       // A workflow that includes a desktop-only part cannot be built here.
                       const desktopPart = item.components.find((id) => DESKTOP_ONLY_IDS.has(id));
                       return (
