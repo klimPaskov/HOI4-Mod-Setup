@@ -157,8 +157,10 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 .choice-card p, .action-tile p, .recovery-card p { margin: 0; color: var(--muted); font-size: var(--text-body); }
 .choice-icon, .server-icon { width: 48px; height: 48px; display: inline-grid; place-items: center; border-radius: 12px; color: var(--link-hover); background: #16243d; font-size: var(--text-heading); }
 .choice-icon svg { width: 28px; height: 28px; display: block; }
-.choice-radio { position: absolute; top: 17px; right: 17px; width: 17px; height: 17px; border: 1.5px solid var(--field-line); border-radius: 50%; }
-.choice-card.selected .choice-radio, .recovery-card.selected .choice-radio { border: 5px solid #6c8dff; }
+.choice-radio { position: absolute; top: 17px; right: 17px; width: 18px; height: 18px; display: grid; place-items: center; border: 2px solid var(--field-line); border-radius: 50%; }
+.choice-radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #6c8dff; transform: scale(0); }
+.choice-card.selected .choice-radio, .recovery-card.selected .choice-radio { border-color: #6c8dff; }
+.choice-card.selected .choice-radio::after, .recovery-card.selected .choice-radio::after { transform: scale(1); }
 .section-label { margin: 22px 0 8px; letter-spacing: .06em; }
 .recent-list { display: grid; gap: 14px; min-width: 0; padding: 18px 20px; }
 .recent-list > * { min-width: 0; }
@@ -384,7 +386,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .server-icon-image { display: block; object-fit: cover; background: transparent; }
 .check-row { justify-content: space-between; }
 .radio-row { position: relative; }
-.radio-row input, .check-row input { width: 17px; height: 17px; accent-color: #7680ff; }
+.check-row input { width: 17px; height: 17px; accent-color: #7680ff; }
 .coding-environment-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 16px 16px; }
 .coding-environment-option { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 14px; border: 1px solid #344864; border-radius: 10px; background: #0a111c; cursor: pointer; }
 .coding-environment-option:has(input:checked) { border-color: #6489ff; background: #111a2b; }
@@ -1142,3 +1144,13 @@ details > summary:not(.button)::before { content: ""; display: inline-block; fle
 details[open] > summary:not(.button)::before { transform: translateY(-4px) rotate(45deg); }
 .provider-choice > summary::before { content: none !important; }
 @media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+
+/* One radio button everywhere, drawn on whole pixels and centred by grid, so the dot sits exactly in the
+   middle at every display scale (the native control drifts by a pixel at 125% and 150%). */
+input[type="radio"] { appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 0; display: inline-grid; place-content: center; border: 2px solid var(--field-line); border-radius: 50%; background: transparent; cursor: pointer; vertical-align: middle; }
+input[type="radio"]::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #7680ff; transform: scale(0); transition: transform .12s ease; }
+input[type="radio"]:checked { border-color: #7680ff; }
+input[type="radio"]:checked::before { transform: scale(1); }
+input[type="radio"]:focus-visible { outline: 2px solid #8fa6ff; outline-offset: 3px; }
+input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { input[type="radio"]::before { transition: none; } }
