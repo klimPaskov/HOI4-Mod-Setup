@@ -11,3 +11,4 @@ export { AccountArea, AccountEntry } from "./AccountArea";
 export { useAccountSync } from "./useAccountSync";
 export { Profile } from "./Profile";
 export { Avatar } from "./avatar";
+export { GetHelp } from "./GetHelp";

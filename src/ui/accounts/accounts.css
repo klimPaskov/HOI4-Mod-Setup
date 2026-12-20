@@ -197,3 +197,11 @@
 .account-profile-fields { display: grid; gap: var(--space-3, 12px); flex: 1 1 auto; min-width: 0; }
 /* The This device pill sits beside the name at its own width, never stretched across the row. */
 .account-row-text .account-pill { justify-self: start; align-self: start; width: fit-content; margin-left: 0; }
+
+/* The Discord row and the one ChaosX Bot switch. */
+.account-discord { display: grid; gap: var(--space-2, 8px); }
+.account-discord-help { flex: 1 1 220px; }
+.account-switch { display: flex; align-items: flex-start; gap: var(--space-2, 8px); cursor: pointer; }
+.account-switch input:disabled + span { color: var(--muted, #8a98ad); }
+.account-switch-help { margin: 0; font-size: var(--text-caption, 12px); }
+.discord-help { display: grid; gap: var(--space-2, 8px); }

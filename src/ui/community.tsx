@@ -51,13 +51,18 @@ export function helpUrl(config: { tutorialVideoUrl?: string; readmeUrl: string }
   return tutorialVideoUrl(config) ?? config.readmeUrl;
 }
 
+/** What ChaosX Bot is, one line, wherever the official tools are listed. */
+export const CHAOSX_BOT_LINE = "The HOI4 Factory Discord bot: answers modding questions and, if you allow it, sees where your setup got stuck.";
+
 type CommunityId = "discord" | "youtube" | "kofi" | "github";
 
-export const COMMUNITY_ENTRIES: Array<{ id: CommunityId; label: string; detail: string }> = [
+export const COMMUNITY_ENTRIES: Array<{ id: CommunityId | "chaosx"; label: string; detail: string; /** The address in the links file, when it is not the entry's own id. */ key?: CommunityId; icon?: CommunityId }> = [
   { id: "discord", label: "Discord", detail: "Ask questions and share your mod" },
   { id: "youtube", label: "YouTube", detail: "Guides and mod showcases" },
   { id: "kofi", label: "Ko-fi", detail: "Support the project" },
   { id: "github", label: "GitHub", detail: "Source code and issues" },
+  // One of the official tools: the HOI4 Factory Discord bot, reached through the Discord invite.
+  { id: "chaosx", label: "ChaosX Bot", detail: CHAOSX_BOT_LINE, key: "discord", icon: "discord" },
 ];
 
 export function CommunityIcon({ id }: { id: CommunityId | "play" | "help" }) {
@@ -83,12 +88,15 @@ export function CommunityRow({ onOpen, config = COMMUNITY_LINKS }: { onOpen?: (u
     onOpen(url);
   };
   return <ul className="community-row" aria-label="Community">
-    {COMMUNITY_ENTRIES.filter((entry) => config[entry.id]).map((entry) => <li key={entry.id}>
-      <a className="community-link" href={config[entry.id]} target="_blank" rel="noreferrer noopener" onClick={open(config[entry.id])}>
-        <CommunityIcon id={entry.id} />
+    {COMMUNITY_ENTRIES.filter((entry) => config[entry.key ?? entry.id as CommunityId]).map((entry) => {
+      const url = config[entry.key ?? entry.id as CommunityId];
+      return <li key={entry.id}>
+      <a className="community-link" href={url} target="_blank" rel="noreferrer noopener" onClick={open(url)}>
+        <CommunityIcon id={entry.icon ?? entry.id as CommunityId} />
         <span><strong>{entry.label}</strong><small>{entry.detail}</small></span>
         <span className="visually-hidden"> (opens in your browser)</span>
       </a>
-    </li>)}
+    </li>;
+    })}
   </ul>;
 }

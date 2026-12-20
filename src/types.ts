@@ -971,6 +971,8 @@ export interface WizardState {
   contextThumbnail?: { attachmentId: string; png: string };
   /** Context document IDs sent with the current analysis. */
   contextAnalysisDocumentIds?: string[];
+  /** What the account remembers of this project's runs (set up, updated, repaired), synced with its config. */
+  accountHistory?: Array<{ event: "set_up" | "updated" | "repaired"; at: string; app_version: string }>;
   draftSaved: boolean;
 }
 

@@ -1,0 +1,56 @@
+// "Get help in Discord", shown on a failed or stuck step and on the Ready
+// screen. It opens the Discord invite and offers to link Discord, so ChaosX Bot
+// already knows where the setup stopped. Signed in, Link Discord starts the
+// link; signed out, it opens the account page on hoi4factory.app.
+
+import { useState } from "react";
+import type { ApiError } from "../../accounts/client";
+import { useAccountServices, useAuthState, useMaybeAccountServices } from "./AccountsContext";
+import { ACCOUNT_COPY } from "./copy";
+import { ACCOUNT_PAGE, DISCORD_INVITE, openInBrowser } from "./openUrl";
+import { discordProblem, startDiscordLink } from "./DiscordRow";
+
+export const GET_HELP = {
+  button: "Get help in Discord",
+  line: "Link Discord and ChaosX Bot will already know where you got stuck.",
+  link: "Link Discord",
+} as const;
+
+type Open = (url: string, sameTab?: boolean) => void;
+
+/** The entry for a page that may or may not have the accounts services (a test, or a build with no account server). */
+export function GetHelp({ open = openInBrowser }: { open?: Open }) {
+  return useMaybeAccountServices() ? <GetHelpWithAccount open={open} /> : <HelpView open={open} signedIn={false} linkedName={null} onLink={async () => { open(ACCOUNT_PAGE, true); return null; }} />;
+}
+
+function GetHelpWithAccount({ open }: { open: Open }) {
+  const { controller } = useAccountServices();
+  const auth = useAuthState();
+  const signedIn = auth.status === "signed-in";
+  const linkedName = auth.status === "signed-in" ? auth.account.discord?.username ?? null : null;
+  const onLink = async () => {
+    if (!signedIn) { open(ACCOUNT_PAGE, true); return null; }
+    return startDiscordLink(controller.client, (url) => open(url, true));
+  };
+  return <HelpView open={open} signedIn={signedIn} linkedName={linkedName} onLink={onLink} />;
+}
+
+function HelpView({ open, linkedName, onLink }: { open: Open; signedIn: boolean; linkedName: string | null; onLink: () => Promise<ApiError | null> }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const link = async () => {
+    setProblem(null);
+    setBusy(true);
+    const error = await onLink();
+    setBusy(false);
+    if (error) setProblem(discordProblem(error));
+  };
+  return <div className="discord-help" role="group" aria-label={GET_HELP.button}>
+    <div className="button-row">
+      <button type="button" className="button secondary" onClick={() => open(DISCORD_INVITE)}>{GET_HELP.button}<span className="visually-hidden"> (opens in your browser)</span></button>
+      {linkedName === null && <button type="button" className="button secondary" disabled={busy} onClick={() => void link()}>{busy ? ACCOUNT_COPY.account.discordLinking : GET_HELP.link}</button>}
+    </div>
+    {linkedName === null ? <p className="muted">{GET_HELP.line}</p> : <p className="muted">{ACCOUNT_COPY.account.discordLinked(linkedName)}</p>}
+    {problem && <p className="account-field-error" role="alert">{problem}</p>}
+  </div>;
+}

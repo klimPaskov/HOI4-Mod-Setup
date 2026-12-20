@@ -10,6 +10,7 @@ import { AccountMessage, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import { ProfilePicture } from "./ProfilePicture";
 import { displayNameOf } from "./avatar";
+import { DiscordRow } from "./DiscordRow";
 
 /** The last change, which the page's Undo puts back. */
 export interface ProfileChangeNote { label: string; undo: () => Promise<void> }
@@ -76,6 +77,7 @@ export function Profile({ account, offline = false, onChanged }: { account: Acco
             {nameError && <span className="account-field-error" role="alert">{nameError}</span>}
           </div>}
         <EmailLine account={account} offline={offline} reasonId={reasonId} />
+        <DiscordRow account={account} offline={offline} reasonId={reasonId} />
       </div>
     </div>
     {note && <AccountMessage tone="success" heading={note} compact />}
