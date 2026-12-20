@@ -2559,16 +2559,28 @@ async fn account_export_save(
     Ok(true)
 }
 
+/// The folder a picker opens in: the one the interface remembered, when it is
+/// still an existing directory. Anything else leaves the choice to the system.
+fn picker_start_directory(start: Option<&str>) -> Option<PathBuf> {
+    let path = PathBuf::from(start?.trim());
+    (!path.as_os_str().is_empty() && path.is_absolute() && path.is_dir()).then_some(path)
+}
+
 #[tauri::command(async)]
-async fn pick_project_folder(app: tauri::AppHandle) -> Result<FolderSelection, String> {
+async fn pick_project_folder(
+    app: tauri::AppHandle,
+    start: Option<String>,
+) -> Result<FolderSelection, String> {
     use tauri_plugin_dialog::DialogExt;
 
-    let Some(selected) = app
+    let mut dialog = app
         .dialog()
         .file()
-        .set_title("Choose a HOI4 mod project folder")
-        .blocking_pick_folder()
-    else {
+        .set_title("Choose a HOI4 mod project folder");
+    if let Some(directory) = picker_start_directory(start.as_deref()) {
+        dialog = dialog.set_directory(directory);
+    }
+    let Some(selected) = dialog.blocking_pick_folder() else {
         return Ok(FolderSelection {
             path: None,
             launcher_descriptor_path: None,
@@ -2617,15 +2629,20 @@ async fn pick_project_folder(app: tauri::AppHandle) -> Result<FolderSelection, S
 }
 
 #[tauri::command(async)]
-async fn pick_launcher_folder(app: tauri::AppHandle) -> Result<FolderSelection, String> {
+async fn pick_launcher_folder(
+    app: tauri::AppHandle,
+    start: Option<String>,
+) -> Result<FolderSelection, String> {
     use tauri_plugin_dialog::DialogExt;
 
-    let Some(selected) = app
+    let mut dialog = app
         .dialog()
         .file()
-        .set_title("Choose the HOI4 user mod directory")
-        .blocking_pick_folder()
-    else {
+        .set_title("Choose the HOI4 user mod directory");
+    if let Some(directory) = picker_start_directory(start.as_deref()) {
+        dialog = dialog.set_directory(directory);
+    }
+    let Some(selected) = dialog.blocking_pick_folder() else {
         return Ok(FolderSelection {
             path: None,
             launcher_descriptor_path: None,
@@ -15157,5 +15174,16 @@ developer_instructions = "Work on the named files."
 
         assert_eq!(result.unwrap_err(), "Sign-out could not reach Codex.");
         assert!(ready_projects().lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn picker_start_directory_accepts_only_an_existing_absolute_folder() {
+        let temp = std::env::temp_dir();
+        assert_eq!(picker_start_directory(temp.to_str()), Some(temp.clone()));
+        assert_eq!(picker_start_directory(None), None);
+        assert_eq!(picker_start_directory(Some("  ")), None);
+        assert_eq!(picker_start_directory(Some("relative/folder")), None);
+        let missing = temp.join("hoi4-setup-picker-start-missing");
+        assert_eq!(picker_start_directory(missing.to_str()), None);
     }
 }
