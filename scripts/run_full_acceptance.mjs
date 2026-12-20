@@ -313,13 +313,14 @@ async function chooseEnvironments(primary, additional = []) {
       }
       assert.equal(await session.isChecked("checkbox", name, { scope }), true, `${label} did not stay ticked`);
     }
-    if (additional.length) await session.selectOption("Main client", CLIENT_IDS[primary] ?? primary);
+    // Claude Code stays ticked as the default Main client, so a first client other than Claude Code must be made Main too.
+    if (additional.length || await session.has("combobox", "Main client")) await session.selectOption("Main client", CLIENT_IDS[primary] ?? primary);
   }
   await record("environments");
   // Image generation sits on the same page since 1.0, so there is no separate step to move to.
   if (!await session.has("checkbox", /Install hoi4-imagegen/)) await next();
 }
-const CLIENT_IDS = { "Claude Code": "claude_code", Codex: "codex", Cursor: "cursor", OpenCode: "opencode", Qoder: "qoder" };
+const CLIENT_IDS = { "Claude Code": "claude_code", Codex: "codex", Cursor: "cursor", OpenCode: "opencode", Qoder: "qoder", "Gemini CLI": "gemini_cli" };
 async function chooseImage(install = true) {
   if (await heading() !== "Coding environments") await at("Image generation");
   await session.check("checkbox", /Install hoi4-imagegen/, install, { timeout: 180_000 });
@@ -1629,8 +1630,10 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   step("command permissions off then on persisted per mod, and an unverified client never got the bypass flag");
   // Maintenance screen: the Start the agent panel.
   await openMaintenance();
-  assert.ok(await session.has("button", new RegExp(`^Start ${label}`)), `the Update and repair screen has no Start ${label} action`);
-  const maintenanceMessage = await pressStart(new RegExp(`^Start ${label}`), "maintenance");
+  // Since 1.0 the Update and repair panel names the action "Open in <client>", as the Ready screen does.
+  const maintenanceStart = new RegExp(`^Open in ${label}|^Start ${label}`);
+  assert.ok(await session.has("button", maintenanceStart), `the Update and repair screen has no Open in ${label} action`);
+  const maintenanceMessage = await pressStart(maintenanceStart, "maintenance");
   step(`maintenance start action for ${label}`, { message: maintenanceMessage.slice(0, 400) });
   assert.match(maintenanceMessage, notVerifiedPattern(label), `unexpected maintenance start result: ${maintenanceMessage}`);
   await assertManualStart("maintenance", label, true, project, "Update and repair");

@@ -2688,7 +2688,7 @@ function canAdvanceFromScreen(
       if (!planningReady || scan.findings.length === 0) return false;
       return !state.codexAnalysis || analysisConfirmed(state);
     case "environments": {
-      const selection = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments);
+      const selection = normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, codingEnvironmentOptions(state.manifestPreview));
       return selection.primary === (state.primaryCodingEnvironment ?? "codex")
         && selection.additional.length === (state.additionalCodingEnvironments ?? []).length
         && !selection.additional.includes(selection.primary)
