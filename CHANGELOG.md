@@ -11,6 +11,8 @@ HOI4 Agentic Setup follows semantic versioning.
 - Copy diagnostics is a clear button on every error, on the recovery screen and on the Help page.
 - Account: Sign in and Create an account offer Continue with Discord, Continue with Google and Continue with GitHub above the email form, as on hoi4factory.app. The desktop app opens the sign-in page in your browser and continues by itself when you are signed in there, with Cancel and Copy link while it waits. The web edition goes to the provider's page and back.
 - Gemini and Grok sign-in: click Sign in and the sign-in page opens in your browser. No console window opens, and Node.js need not be on PATH. If nothing happens, the card says so with Try again and Copy diagnostics.
+- Sign-in pages open in your default browser on Windows again. The app handed links to Explorer, which reads a sign-in link (long, full of `=` and `&`) as a folder and opened the Documents folder instead, so the ChatGPT (Codex), Gemini, Grok and OpenRouter sign-ins never reached the browser. Links now go to Windows' URL handler. Every browser sign-in also shows its link with Open and Copy link, in case the browser does not come up.
+- Gemini and Grok sign-in give the official client three minutes to get ready (a virus scanner checking its files can slow the first start) before the card says it is stuck, then a minute for its sign-in page.
 - Gemini CLI installed beside its npm package is shown as found on this computer, and can be chosen as the main client.
 - ChaosX Bot, the HOI4 Factory Discord bot, is listed with the other community links.
 - Web edition: the page ends with the HOI4 Factory website's full footer.

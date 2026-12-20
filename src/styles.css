@@ -191,6 +191,10 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 .provider-access > p { margin: 0; overflow-wrap: anywhere; }
 .provider-access > .button-row { justify-content: flex-start; }
 .provider-access > .text-button { width: fit-content; }
+.sign-in-link { display: grid; gap: 8px; min-width: 0; }
+.sign-in-link > p { margin: 0; }
+.sign-in-link > .button-row { justify-content: flex-start; }
+.sign-in-link-text { display: block; max-height: 4.6em; overflow: auto; padding: 6px 10px; border-radius: 8px; background: #0a111c; color: var(--link-hover); font-size: 0.85em; overflow-wrap: anywhere; word-break: break-all; user-select: all; }
 .provider-help {
   width: 100%;
   max-width: 62ch;

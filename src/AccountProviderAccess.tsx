@@ -1,18 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { cancelProviderAccountLogin, logoutProviderAccount, openExternalUrlResult, openProviderAccountLink, readAiAccountResult, readPendingProviderAccount, readProviderAccountProgress, startProviderAccountLogin, waitForProviderAccountLogin } from "./lib/tauri";
 import { CopyDiagnosticsButton } from "./CopyDiagnosticsButton";
+import { SignInLink } from "./ui/SignInLink";
 import type { AiAccountStatus, ProviderLoginProgress, WizardState } from "./types";
 
-/** How long the card waits for the sign-in page to be found before it
- * reports the attempt as stuck. */
+/** How long the helper may prepare the official client (it unpacks and
+ * verifies the whole package, which a virus scanner can slow down) before the
+ * card reports the attempt as stuck. */
+export const SIGN_IN_PREPARE_TIMEOUT_MS = 180_000;
+/** Once the client runs, how long the card waits for its sign-in page before
+ * it reports the attempt as stuck. */
 export const SIGN_IN_LINK_TIMEOUT_MS = 60_000;
-/** After the app opened the browser, how long before the card also offers to
- * open the sign-in page again. */
-export const SIGN_IN_HINT_MS = 20_000;
+/** After the sign-in page was found, how long before the card also shows its
+ * link with Open and Copy link, for a browser that did not come up. */
+export const SIGN_IN_HINT_MS = 10_000;
 /** After the app opened the browser, how long it waits for the sign-in to
  * arrive before it ends the attempt with Try again. */
 export const SIGN_IN_WAIT_TIMEOUT_MS = 180_000;
 const PROGRESS_POLL_MS = 1_000;
+/** The start of the app's message when Google refuses Gemini CLI for the
+ * account (personal accounts since 18 June 2026, or one that needs a Google
+ * Cloud project). No sign-in can fix either: the card offers the API key. */
+export const GEMINI_ACCOUNT_REFUSED_MARKERS = ["Google stopped serving Gemini CLI for personal Google accounts", "needs a Google Cloud project (GOOGLE_CLOUD_PROJECT)"];
+
+export function geminiAccountRefused(message: string | null | undefined): boolean {
+  return Boolean(message) && GEMINI_ACCOUNT_REFUSED_MARKERS.some((marker) => message!.includes(marker));
+}
 
 export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
   state: WizardState;
@@ -83,18 +96,19 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     return () => { active = false; if (timer) clearTimeout(timer); };
   }, [windowAction, provider]);
 
-  // Every waiting stage ends: no link in a minute, a hint after twenty
-  // seconds of waiting for the browser sign-in, and an end state after three
-  // minutes. The clock of a stage starts when the stage does.
+  // Every waiting stage ends: the client prepared within three minutes, its
+  // link within a minute after it starts, the link offered after ten seconds
+  // of waiting for the browser sign-in, and an end state after three minutes.
+  // The clock of a stage starts when the stage does.
   const phase = progress?.phase ?? "starting";
-  const stage = phase === "signed_in" ? "done" : phase === "link" || phase === "browser_opened" ? "waiting" : "preparing";
+  const stage = phase === "signed_in" ? "done" : phase === "link" || phase === "browser_opened" ? "waiting" : phase === "starting" ? "preparing" : "starting_client";
   useEffect(() => {
     if (windowAction !== "login") return;
     setNoLink(false); setHint(false); setWaitTimedOut(false);
     if (stage === "done") return;
-    const timers = stage === "preparing"
-      ? [setTimeout(() => setNoLink(true), SIGN_IN_LINK_TIMEOUT_MS)]
-      : [setTimeout(() => setHint(true), SIGN_IN_HINT_MS), setTimeout(() => setWaitTimedOut(true), SIGN_IN_WAIT_TIMEOUT_MS)];
+    const timers = stage === "preparing" ? [setTimeout(() => setNoLink(true), SIGN_IN_PREPARE_TIMEOUT_MS)]
+      : stage === "starting_client" ? [setTimeout(() => setNoLink(true), SIGN_IN_LINK_TIMEOUT_MS)]
+        : [setTimeout(() => setHint(true), SIGN_IN_HINT_MS), setTimeout(() => setWaitTimedOut(true), SIGN_IN_WAIT_TIMEOUT_MS)];
     return () => timers.forEach(clearTimeout);
   }, [windowAction, stage]);
 
@@ -170,21 +184,33 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
   const error = failure ? failure
     : !signingIn || phase === "signed_in" ? null
       : waitTimedOut ? `Still waiting for ${site}. Finish signing in in your browser, or try again.`
-        : noLink ? `No sign-in page opened within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.${progress?.message ? ` Last message: ${progress.message}` : ""}`
+        : noLink ? (stage === "preparing"
+          ? `The official ${label} client did not start within ${SIGN_IN_PREPARE_TIMEOUT_MS / 60_000} minutes. A virus scanner checking its files can cause this; try again.`
+          : `No sign-in page opened within ${SIGN_IN_LINK_TIMEOUT_MS / 1000} seconds.`) + (progress?.message ? ` Last message: ${progress.message}` : "")
           : null;
   const opening = `Opening ${site} sign-in in your browser…`;
   const statusText = action === "login" ? opening : action === "check" ? `Checking ${label}…` : action === "logout" ? `Opening ${label} sign-out…`
     : error ? `${label} sign-in did not finish.`
       : signingIn && phase === "signed_in" ? `Signed in to ${label}.`
         : signingIn ? opening
-          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Checking ${label} access…`;
+          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Not signed in to ${label}.`;
+  const refusal = provider === "gemini_account" ? [failure, state.aiAccount?.error].find(geminiAccountRefused) ?? null : null;
   return <div className="provider-access" role="group" aria-label={`${label} account access`}>
     <p className="muted">Sign-in is handled by the official {label} client.</p>
+    {provider === "gemini_account" && !refusal && <p className="muted">Google ended Gemini CLI sign-in for personal Google accounts (free, Google AI Pro and Ultra) on 18 June 2026. With such an account, use a Gemini API key instead.</p>}
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
-    {desktop && <>
+    {desktop && refusal && <div className="callout review" role="alert">
+      <p>{refusal}</p>
+      <div className="button-row">
+        <button type="button" className="button secondary" onClick={onUseApi}>Use a {label} API key instead</button>
+        <button type="button" className="text-button" disabled={Boolean(action)} onClick={() => void run("check")}>Check again</button>
+      </div>
+    </div>}
+    {desktop && !refusal && <>
       <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>
       {/* The client was not found (or is not ready here): a warning that says so, with where to get it and Check again below. The choice stays open either way. */}
       {state.aiAccount && !state.aiAccount.available && setupUrl && <p className="muted provider-access-get"><a className="external-link" href={setupUrl} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); void openExternalUrlResult(setupUrl); }}>{`Get ${label}`}<span className="visually-hidden"> (opens the official setup page)</span></a></p>}
+      {signingIn && !error && !action && phase === "starting" && <p className="muted">Preparing the official {label} client. The first sign-in can take a minute.</p>}
       {error && <div className="callout review" role="alert">
         <p>{error}</p>
         <div className="button-row">
@@ -192,10 +218,7 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
           <CopyDiagnosticsButton />
         </div>
       </div>}
-      {signingIn && hint && link && !error && phase !== "signed_in" && <div className="provider-access-link">
-        <button type="button" className="text-button" onClick={() => void openLink()}>Didn't open? Open sign-in page</button>
-        {linkNote && <p className="muted" role="note">{linkNote}</p>}
-      </div>}
+      {signingIn && link && !failure && phase !== "signed_in" && (hint || waitTimedOut) && <SignInLink url={link} site={site} onOpen={() => void openLink()} note={linkNote} />}
       <div className="button-row">
         {!state.aiAccount?.authenticated && !error && <button type="button" className="button secondary" disabled={Boolean(action) || Boolean(windowAction) || Boolean(pendingMode)} aria-busy={action === "login" || undefined} onClick={() => void run("login")}>{windowAction === "login" ? "Sign-in window open" : windowAction === "logout" ? "Sign-out window open" : `Sign in to ${label}`}</button>}
         <button type="button" className="text-button" disabled={Boolean(action)} aria-busy={action === "check" || undefined} onClick={() => void run("check")}>Check again</button>
@@ -203,6 +226,6 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
         {(windowAction || action === "login" || action === "logout") && <button type="button" className="text-button" onClick={() => void cancel()}>{windowAction === "logout" || action === "logout" ? "Cancel sign-out" : "Cancel sign-in"}</button>}
       </div>
     </>}
-    <button type="button" className="text-button" onClick={onUseApi}>Use a {label} API key instead</button>
+    {!refusal && <button type="button" className="text-button" onClick={onUseApi}>Use a {label} API key instead</button>}
   </div>;
 }

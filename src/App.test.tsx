@@ -3097,6 +3097,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     const update = vi.fn();
     const url = "https://auth.example/login?state=opaque";
     render(<Welcome state={welcomeState({ available: true, authenticated: false, auth_mode: "chatgpt", usage_limited: false, error: "signed out" }, { available: true, auth_url: url, device_code: false })} update={update} />);
+    // The link is on the card with Copy link, for a browser that does not come up.
+    expect(screen.getByRole("group", { name: "ChatGPT sign-in link" })).toHaveTextContent(url);
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /open the chatgpt sign-in page/i }));
 
     await waitFor(() => expect(openCodexLoginUrlResult).toHaveBeenCalledWith(url));

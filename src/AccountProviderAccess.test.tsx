@@ -136,17 +136,49 @@ describe("Gemini and Grok account access", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Opening xAI sign-in in your browser…");
   });
 
-  it("offers Open sign-in page after twenty seconds without a sign-in", async () => {
+  it("shows the sign-in link with Open and Copy link after ten seconds without a sign-in", async () => {
     vi.useFakeTimers();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "browser_opened", url: LINK }) });
     await startSignIn();
-    await act(async () => { await vi.advanceTimersByTimeAsync(19_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
     expect(screen.queryByRole("button", { name: /Open sign-in page/ })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Didn't open? Open sign-in page" })); });
+    const fallback = screen.getByRole("group", { name: "Google sign-in link" });
+    expect(fallback).toHaveTextContent(LINK);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open sign-in page" })); });
     // The renderer names only the attempt: the link itself is read in the app.
     expect(openProviderAccountLink).toHaveBeenCalledWith("gemini_account", "attempt-p");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy link" })); });
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    expect(fallback).toHaveTextContent("Link copied.");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the link on the card next to Try again when the sign-in is still waiting", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "link", url: LINK }) });
+    await startSignIn();
+    await act(async () => { await vi.advanceTimersByTimeAsync(181_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("Still waiting for Google.");
+    expect(screen.getByRole("group", { name: "Google sign-in link" })).toHaveTextContent(LINK);
+  });
+
+  it("gives the client three minutes to prepare, then a minute for its sign-in page", async () => {
+    vi.useFakeTimers();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "starting" }) });
+    await startSignIn();
+    expect(screen.getByText(/Preparing the official Gemini client/)).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: progressOf({ phase: "cli_started" }) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    // The client started: its own minute starts now.
+    await act(async () => { await vi.advanceTimersByTimeAsync(58_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("No sign-in page opened within 60 seconds.");
   });
 
   it("ends in Try again and Copy diagnostics when the browser opened but no sign-in arrived in three minutes", async () => {
@@ -176,12 +208,15 @@ describe("Gemini and Grok account access", () => {
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeVisible();
   });
 
-  it("ends the same way when the helper reports nothing at all", async () => {
+  it("ends with Try again when the helper reports nothing at all for three minutes", async () => {
     vi.useFakeTimers();
     vi.mocked(readProviderAccountProgress).mockResolvedValue({ value: null, error: undefined } as never);
     await startSignIn();
     await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
-    expect(screen.getByRole("alert")).toHaveTextContent("No sign-in page opened within 60 seconds.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(screen.getByRole("alert")).toHaveTextContent("The official Gemini client did not start within 3 minutes.");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeVisible();
   });
 
@@ -198,6 +233,34 @@ describe("Gemini and Grok account access", () => {
     expect(startProviderAccountLogin).toHaveBeenCalledTimes(2);
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  const REFUSED = "Google stopped serving Gemini CLI for personal Google accounts (free, Google AI Pro and Google AI Ultra) on 18 June 2026, so this Google account cannot be used here. Use a Gemini API key instead, or another assistant.";
+
+  it("says plainly when Google refuses Gemini CLI for the account, and offers the API key instead of signing in again", async () => {
+    const onUseApi = vi.fn();
+    render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account", aiAccount: { available: true, authenticated: false, provider: "gemini_account", model: "gemini-3.8-flash", auth_mode: "provider_account", usage_limited: false, error: REFUSED } }} update={vi.fn()} desktop onUseApi={onUseApi} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("18 June 2026");
+    expect(screen.queryByRole("button", { name: "Sign in to Gemini" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use a Gemini API key instead" }));
+    expect(onUseApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends a sign-in that Google refuses for the account the same way", async () => {
+    vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: "attempt-r" });
+    vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: null, error: REFUSED });
+    render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
+    expect(screen.getByRole("alert")).toHaveTextContent("Google stopped serving Gemini CLI for personal Google accounts");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Use a Gemini API key instead" })).toBeVisible();
+  });
+
+  it("says a provider is not signed in yet instead of checking when nothing checks", () => {
+    render(<AccountProviderAccess state={{ ...initialState, aiProvider: "grok_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Not signed in to Grok.");
+    expect(screen.queryByText(/Checking Grok/)).toBeNull();
+    expect(screen.queryByText(/18 June 2026/)).toBeNull();
   });
 
   it("shows a sign-in that failed before its window opened on the card", async () => {
