@@ -180,6 +180,8 @@ export class AccountController {
 
   async signIn(email: string, password: string) { return this.adopt(await this.client.signIn(email, password)); }
   async signUp(email: string, password: string, displayName?: string) { return this.adopt(await this.client.signUp(email, password, displayName)); }
+  /** Finishes a Discord, Google or GitHub sign-in: the session is kept exactly as an email sign-in's. */
+  async redeemHandoff(handoff: string, codeVerifier: string) { return this.adopt(await this.client.redeemHandoff(handoff, codeVerifier)); }
 
   /** Signs out here even when the server cannot be reached. */
   async signOut(): Promise<void> {

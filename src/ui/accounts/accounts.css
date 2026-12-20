@@ -242,3 +242,23 @@
 .account-profile-fields > p.account-reason { margin: 0; }
 .account-screen .account-subtitle + .account-form, .account-screen .account-subtitle + .account-list { margin-top: var(--space-2, 8px); }
 .account-screen .account-form + .account-subtitle, .account-screen .account-reason + .account-subtitle { margin-top: var(--space-5, 24px); }
+
+/* Continue with Discord, Google or GitHub, above the email form: the website's buttons (hoi4factory.app/signin). */
+.social-signin { display: grid; gap: var(--space-3, 12px); }
+.social-buttons { display: grid; gap: var(--space-2, 8px); }
+.social-item { display: grid; gap: var(--space-1, 4px); }
+.account-screen .button.social-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3, 12px); width: 100%; min-height: 44px; margin: 0; padding: 10px 16px; border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; color: var(--text-strong, #f0f4fc); background: transparent; font-weight: 700; white-space: nowrap; overflow-wrap: normal; }
+.account-screen .button.social-button:hover { border-color: var(--violet, #8666ff); background: rgba(134, 102, 255, .1); }
+.account-screen .button.social-discord { min-height: 48px; border-color: transparent; color: #fff; background: #5865f2; box-shadow: 0 8px 20px -10px #5865f2; }
+.account-screen .button.social-discord:hover { border-color: transparent; background: #4752c4; }
+.account-screen .button.social-button[aria-disabled="true"] { cursor: progress; }
+.account-screen .button.social-button:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+.social-logo { flex: none; width: 20px; height: 20px; }
+.social-discord .social-logo { width: 24px; height: 24px; }
+.account-screen p.social-note { margin: 0 0 var(--space-1, 4px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); text-align: center; }
+.account-screen p.social-divider { display: flex; align-items: center; gap: var(--space-3, 12px); margin: var(--space-1, 4px) 0 0; color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
+.social-divider::before, .social-divider::after { content: ""; flex: 1; border-top: 1px solid var(--field-line, #6b7d98); opacity: .5; }
+/* Waiting for the browser: what to do, then Copy link and Cancel. */
+.social-waiting { display: grid; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.account-screen p.social-waiting-title { display: flex; align-items: center; gap: var(--space-2, 8px); color: var(--text-strong, #f0f4fc); }
+.social-waiting-actions { justify-content: flex-start; }

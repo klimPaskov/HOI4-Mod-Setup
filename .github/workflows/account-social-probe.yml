@@ -1,0 +1,37 @@
+name: Account social sign-in probe
+
+# The desktop app's Discord, Google and GitHub sign-in against the public account server, up to the provider's page:
+# a real loopback listener and PKCE challenge, POST /auth/{provider}/start, and the app's check of the provider page it
+# would open. It needs no account and no secret and opens no browser. Nobody signs in, so the consent, the redirect
+# back and the hand-over are covered by the unit tests in src-tauri/src/social_signin.rs and src/accounts/social.test.ts.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - src-tauri/src/social_signin.rs
+      - .github/workflows/account-social-probe.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-social-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Discord, Google and GitHub start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      # The sign-in module builds without the OS keyring, so no desktop libraries are needed.
+      - name: Run the sign-in unit tests and the live start probe
+        run: cargo test -p hoi4-mod-setup --lib --no-default-features social_signin -- --include-ignored --nocapture

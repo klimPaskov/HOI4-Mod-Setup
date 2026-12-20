@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useAccountServices } from "./AccountsContext";
 import { AccountMessage, LinkButton, PasswordField, TextField, describeError, requiredError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
+import { SocialSignIn } from "./SocialSignIn";
+import type { SocialAttemptFactory } from "../../accounts/social";
 
 export interface RegisterProps {
   /** Called when the account exists and the person is signed in. */
@@ -11,9 +13,11 @@ export interface RegisterProps {
   onSignInWith?: (email: string) => void;
   /** When the email already has an account: reset its password, keeping the typed email. */
   onForgotPasswordWith?: (email: string) => void;
+  /** Tests pass their own Discord, Google and GitHub attempt. */
+  socialAttempt?: SocialAttemptFactory;
 }
 
-export function Register({ onDone, onSignIn, onSignInWith, onForgotPasswordWith }: RegisterProps) {
+export function Register({ onDone, onSignIn, onSignInWith, onForgotPasswordWith, socialAttempt }: RegisterProps) {
   const { controller } = useAccountServices();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,6 +58,7 @@ export function Register({ onDone, onSignIn, onSignInWith, onForgotPasswordWith 
   return <div className="account-screen">
     <h1>{copy.title}</h1>
     <p className="muted">{copy.supporting}</p>
+    <SocialSignIn onSignedIn={onDone} createAttempt={socialAttempt} />
     <form className="account-form" onSubmit={submit} noValidate>
       <TextField label={ACCOUNT_COPY.email} type="email" autoComplete="email" value={email} onChange={setEmail} error={emailProblem ?? (touched ? requiredError(email) : null)} />
       <PasswordField label={ACCOUNT_COPY.password} autoComplete="new-password" value={password} onChange={setPassword} error={passwordProblem ?? (touched ? requiredError(password) : null)} hint={copy.passwordRule} />

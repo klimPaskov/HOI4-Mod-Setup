@@ -22,6 +22,7 @@ import { webRail } from "./rail";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
 import { AccountEntry, GetHelp, useAccountSync, useMaybeAccountServices, useSupportState } from "../ui/accounts";
+import { finishSocialReturn, setSocialNotice, takeSocialReturn } from "../accounts/social";
 import { appendHistory } from "../accounts/continueProject";
 import type { HistoryEvent } from "../accounts/continueProject";
 import { buildSupportState, recordError } from "../accounts/supportState";
@@ -199,6 +200,19 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       ? { tone: "success", heading: "Email confirmed", body: "Your account's email address is confirmed." }
       : { tone: "error", heading: "The email could not be confirmed", body: result.error.message }));
   }, [mailLink, accountServices]);
+  // The return of a Discord, Google or GitHub sign-in (?account_signin=…&handoff=…), read once on load and
+  // removed from the address. It is redeemed once the account services are ready, then the account dialog opens.
+  const [socialReturn] = useState(() => takeSocialReturn());
+  const finishingSocial = useRef(false);
+  useEffect(() => {
+    if (!socialReturn || !accountServices || finishingSocial.current) return;
+    finishingSocial.current = true;
+    void finishSocialReturn(accountServices.controller, socialReturn).then((result) => {
+      if (result.ok) void accountServices.sync.sync();
+      else if (!result.cancelled) setSocialNotice(result.message);
+      setAccountOpenRequest((count) => count + 1);
+    });
+  }, [socialReturn, accountServices]);
   const [kind, setKind] = useState<"new" | "existing" | null>(null);
   const [folder, setFolder] = useState<FolderSelection | null>(null);
   const [scan, setScan] = useState<ScanSummary | null>(null);

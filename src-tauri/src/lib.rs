@@ -46,6 +46,7 @@ pub mod scanner;
 pub use hoi4_setup_core::schemas;
 pub mod security;
 pub mod service;
+pub mod social_signin;
 pub mod source;
 pub mod transaction;
 pub mod tripo_check;

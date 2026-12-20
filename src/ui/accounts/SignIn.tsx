@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useAccountServices } from "./AccountsContext";
 import { AccountMessage, LinkButton, PasswordField, TextField, describeError, requiredError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
+import { SocialSignIn } from "./SocialSignIn";
+import type { SocialAttemptFactory } from "../../accounts/social";
 
 export interface SignInProps {
   onSignedIn?: () => void;
@@ -9,9 +11,11 @@ export interface SignInProps {
   onForgotPassword?: () => void;
   /** An email the person already typed on another screen. */
   initialEmail?: string;
+  /** Tests pass their own Discord, Google and GitHub attempt. */
+  socialAttempt?: SocialAttemptFactory;
 }
 
-export function SignIn({ onSignedIn, onRegister, onForgotPassword, initialEmail = "" }: SignInProps) {
+export function SignIn({ onSignedIn, onRegister, onForgotPassword, initialEmail = "", socialAttempt }: SignInProps) {
   const { controller } = useAccountServices();
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
@@ -28,6 +32,7 @@ export function SignIn({ onSignedIn, onRegister, onForgotPassword, initialEmail 
   return <div className="account-screen">
     <h1>{copy.title}</h1>
     <p className="muted">{copy.supporting}</p>
+    <SocialSignIn onSignedIn={onSignedIn} createAttempt={socialAttempt} />
     <form className="account-form" onSubmit={submit} noValidate>
       <TextField label={ACCOUNT_COPY.email} type="email" autoComplete="email" value={email} onChange={setEmail} error={touched ? requiredError(email) : null} />
       <PasswordField label={ACCOUNT_COPY.password} autoComplete="current-password" value={password} onChange={setPassword} error={touched ? requiredError(password) : null} />

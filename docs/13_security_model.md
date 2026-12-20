@@ -177,6 +177,26 @@ after five minutes or on cancel. The code is exchanged once over HTTPS without
 redirects, and the returned key is saved to the OS vault as the `openrouter`
 credential. The free route reads no vault entry and sends no credential.
 
+HOI4 account sign-in with Discord, Google or GitHub uses the account server's
+app flow (RFC 8252 with S256 PKCE). On the desktop, `src-tauri/src/social_signin.rs`
+binds a one-shot listener on `127.0.0.1` with a random port and a random
+`state` in the redirect address; the verifier stays in the Rust process until a
+matching redirect arrives. The page asks `POST /auth/{provider}/start` for the
+provider page, and the app opens it only when it is the provider's own HTTPS
+host (`discord.com`, `accounts.google.com`, `github.com`) with form-encoded
+characters, through the reviewed system opener with one argument and no shell.
+The listener answers only `GET /hoi4-agentic-setup/signed-in` with the right
+`Host` and exactly one matching `state`; any other request gets 404 or 400 and
+waiting continues. The first matching redirect ends the wait, the port closes
+(no replay), and the browser gets a page with `default-src 'none'` that never
+echoes the code. It stops after ten minutes, on Cancel, or when the dialog
+closes. The page then redeems the hand-over code with the verifier at
+`POST /auth/handoff` and keeps the session token exactly as an email sign-in.
+The web edition redirects its own tab: the verifier and `state` wait in this
+tab's `sessionStorage`, the return query is removed from the address on load,
+and only a return whose `state` matches a sign-in this tab started within ten
+minutes is redeemed (the saved entry is removed whatever the outcome).
+
 ## Secrets
 
 Secret values do not enter logs through debug formatting, are not copied automatically, do not enter crash reports, are not stored or hashed, are not shown in previews, and are injected only into the approved request header or the isolated, hash-verified Meshy bootstrap/route. The bootstrap removes the key before every dependency child; Blender, Git, uv, npm setup, and downloaded setup code never receive it. Blender routes declare no Meshy environment. State-bearing renderer calls blank the Meshy password draft before Tauri IPC; planning receives only the vault-backed opaque reference. The optional flattened Chat export rejects secret-shaped paths and content before staging. `workflow.super_events` has no credential or environment requirement and never creates a vault reference; its unselected state must not add Super Events-specific `AGENTS.md` guidance.

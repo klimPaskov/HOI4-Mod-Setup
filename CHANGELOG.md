@@ -9,6 +9,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - A failed or stuck step and the finished screen offer "Get help in Discord". Linking Discord in your account lets ChaosX Bot see where your setup stopped, but only when you turn on "Let ChaosX Bot see my setup state to help me".
 - Signed in, your projects follow you: the account keeps each project's choices, how far its setup got and a short history. "Continue on this computer" opens the project here, asks only for this computer's mod folder, and scans an existing folder instead of writing over it.
 - Copy diagnostics is a clear button on every error, on the recovery screen and on the Help page.
+- Account: Sign in and Create an account offer Continue with Discord, Continue with Google and Continue with GitHub above the email form, as on hoi4factory.app. The desktop app opens the sign-in page in your browser and continues by itself when you are signed in there, with Cancel and Copy link while it waits. The web edition goes to the provider's page and back.
 - Gemini and Grok sign-in: click Sign in and the sign-in page opens in your browser. No console window opens, and Node.js need not be on PATH. If nothing happens, the card says so with Try again and Copy diagnostics.
 - Gemini CLI installed beside its npm package is shown as found on this computer, and can be chosen as the main client.
 - ChaosX Bot, the HOI4 Factory Discord bot, is listed with the other community links.
