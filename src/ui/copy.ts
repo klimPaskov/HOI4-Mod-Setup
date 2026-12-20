@@ -18,3 +18,6 @@ export const WELCOME_CHOICES = {
   new: { title: "Create new mod", detail: "Start from a short description." },
   existing: { title: "Import existing mod", detail: "Scan the project without changing it." },
 } as const;
+
+/** Shown wherever the free setup model is chosen: it works, but is not yet reliable enough to recommend. */
+export const FREE_MODEL_NOTE = "The free model can be rate limited, which may stop the setup before it finishes, and it is not especially smart. For now, use your own AI login until the free model is fully reliable.";

@@ -10,7 +10,7 @@ import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
-import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
+import { DISCORD, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
 import { Banner } from "./ui/Banner";
 import type { BannerAction } from "./ui/Banner";
@@ -2371,6 +2371,8 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
       {pending && screen === "description" && <SemanticPlanningProgress stage={semanticProgressStage} startedAt={semanticProgressStartedAt} now={semanticProgressNow} />}
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
+      {/* The home screen's one way forward: a large Continue under the videos, centred, instead of a small button in the corner. */}
+      {screen === "welcome" && primaryLabel && <div className="home-continue"><button className="button primary home-continue-button" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button></div>}
     </div>
     <footer className="footer-bar" data-chaosx-avoid>
       <span className={`footer-note ${noteIsProblem ? "footer-note-problem" : ""}`} role={noteIsProblem ? "alert" : "status"}>{note}</span>
@@ -2378,7 +2380,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, pending, semanticProgres
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && banner?.kind !== "download" && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
         {showBack && <button className="button secondary" onClick={onBack}>Back</button>}
         {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => onMaintenance("update")}>Manage installation</button>}{screen === "ready" && !manageResult && <button className="button secondary" data-chaosx-avoid onClick={() => void closeApp()}>Close</button>}
-        {primaryLabel && <button className="button primary" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
+        {primaryLabel && screen !== "welcome" && <button className="button primary" data-chaosx-avoid onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
       </div>
     </footer>
   </>;
@@ -3051,7 +3053,7 @@ export function Welcome({ state, update }: { state: WizardState; update: (patch:
   };
   const assistantProblem = assistantProblemMessage(state);
   return <div className="home-grid welcome-screen"><StartCards mode={state.mode} choices={WELCOME_CHOICES} onChoose={chooseMode} />
-  <HomeCard className="home-assistant" labelId="home-assistant-label" label="Setup assistant" title={selectedLabel} line="Reads your description and fills in the mod's details for you." action={<details className="provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary className="button secondary">{assistantOpen ? "Hide" : state.aiProvider === "free" ? "Use my own AI" : "Change"}</summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
+  <HomeCard className="home-assistant" labelId="home-assistant-label" label="Setup assistant" title={selectedLabel} line={state.aiProvider === "free" ? `Reads your description and fills in the mod's details for you. ${FREE_MODEL_NOTE}` : "Reads your description and fills in the mod's details for you."} action={<details className="provider-choice" open={assistantOpen} onToggle={(event) => setAssistantOpen(event.currentTarget.open)}><summary className="button secondary">{assistantOpen ? "Hide" : state.aiProvider === "free" ? "Use my own AI" : "Change"}</summary><div className="recent-list provider-panel"><label className="field"><span className="field-label">AI provider</span><select className="text-input" value={state.aiProvider} onChange={(event) => selectProvider(event.target.value as AiProviderId)}>{profiles.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}</select></label>{isAccountCli(state.aiProvider) && <AccountProviderAccess key={state.aiProvider} state={state} update={update} desktop={desktopRuntime} onUseApi={() => selectProvider(state.aiProvider === "gemini_account" ? "gemini" : "grok")} />}{state.aiProvider === "claude_account" && <div className="provider-access" role="group" aria-label="Claude access">
     {!desktopRuntime && <p className="muted">Open the installed desktop app to sign in to Claude.</p>}
     {desktopRuntime && !claudeAccount && <p className="muted" role="status">Checking Claude Code…</p>}
     {desktopRuntime && claudeAccount?.authenticated && <><p><strong>Signed in to Claude</strong></p><p className="muted">Setup analysis uses your Claude plan through Claude Code.</p>{claudeAccount.usage_limited && <p className="callout review" role="status">Claude usage is currently limited. Planning is paused until usage is available again; recovery remains available.</p>}<div className="button-row"><button type="button" className="text-button" onClick={() => void refreshClaude()}>Check again</button><button type="button" className="text-button" onClick={() => void signOutClaude()}>Sign out</button></div></>}

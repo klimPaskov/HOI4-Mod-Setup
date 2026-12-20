@@ -793,6 +793,9 @@ small, .muted small { font-size: var(--text-caption); }
 .home-grid > .home-start { grid-column: 1 / -1; max-width: none; }
 .home-grid > .home-assistant, .home-grid > .home-manage { min-width: 0; }
 .home-grid > .tutorial-card { grid-column: 1 / -1; }
+.home-continue { display: flex; justify-content: center; margin: var(--space-5) auto 0; }
+.home-continue-button { min-width: 280px; min-height: 52px; padding: 14px 40px; font-size: 1.125rem; border-radius: 14px; }
+@media (max-width: 640px) { .home-continue-button { width: 100%; min-width: 0; } }
 .home-assistant-help { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-body); }
 .tutorial-card { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
 .tutorial-card h2 { margin: 0 0 2px; font-size: var(--text-body); }

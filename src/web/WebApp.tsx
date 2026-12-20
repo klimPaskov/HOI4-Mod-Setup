@@ -12,7 +12,7 @@ import type { CoreClient } from "./core-client";
 import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
-import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
+import { DISCORD, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
@@ -1276,7 +1276,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <>
                   <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
                     {/* On a phone the footer has room only for Continue, so the free model's privacy note sits here, where it is chosen. */}
-                    {usesAssistant && assistantProvider.free && <p className="web-card-privacy">The free model is shared. It may keep what you send.</p>}
+                    {usesAssistant && assistantProvider.free && <p className="web-card-privacy">{FREE_MODEL_NOTE} The free model is shared and may keep what you send.</p>}
                     <details className="home-card-more"><summary>How this works</summary><p>{assistantProvider.free
                       ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit. It is not the AI you build the mod with."
                       : assistantProvider.local
