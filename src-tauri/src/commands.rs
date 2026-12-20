@@ -8891,15 +8891,15 @@ fn windows_terminal_start_line(
     if batch {
         format!(
             "/d /c start \"Coding agent\" /d \"{0}\" \"{1}\" /d /k \"cd /d \"{0}\" && \"{2}\"{quoted_args}\"",
-            root.display(),
+            crate::paths::user_facing_path(root),
             cmd.display(),
-            executable.display()
+            crate::paths::user_facing_path(executable)
         )
     } else {
         format!(
             "/d /c start \"Coding agent\" /d \"{}\" \"{}\"{quoted_args}",
-            root.display(),
-            executable.display()
+            crate::paths::user_facing_path(root),
+            crate::paths::user_facing_path(executable)
         )
     }
 }
@@ -8926,6 +8926,20 @@ mod windows_terminal_start_line_tests {
             line,
             r#"/d /c start "Coding agent" /d "C:\mods\demo" "C:\Windows\System32\cmd.exe" /d /k "cd /d "C:\mods\demo" && "C:\npm\gemini.cmd" "--approval-mode" "yolo" "-i" "Read the project instructions."""#
         );
+    }
+
+    /// cmd cannot change to a verbatim `\\?\` folder, and start then falls back to C:\Windows.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_canonical_mod_folder_is_passed_without_the_verbatim_prefix() {
+        let line = windows_terminal_start_line(
+            Path::new(r"C:\Windows\System32\cmd.exe"),
+            Path::new(r"\\?\D:\a\mods\demo"),
+            Path::new(r"\\?\D:\npm\gemini.cmd"),
+            &[],
+        );
+        assert!(!line.contains(r"\\?\"), "{line}");
+        assert!(line.contains(r#"cd /d "D:\a\mods\demo""#), "{line}");
     }
 
     #[test]
