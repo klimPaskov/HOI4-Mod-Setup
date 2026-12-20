@@ -35,13 +35,17 @@ describe("ChaosXChatEmbed", () => {
   });
 
   it("sends the message with a context that holds a signature only", async () => {
-    const { calls } = setup((c) => c.method === "POST" ? { status: 200, json: { reply: "Hello", limits: {} } } : { status: 200, json: { messages: [] } });
+    // The widget keeps several chats: it lists them, starts one, then sends the message into it.
+    const { calls } = setup((c) => {
+      if (c.url.endsWith("/assistant/chats")) return c.method === "POST" ? { status: 200, json: { chat_id: "c1" } } : { status: 200, json: { chats: [], limits: {} } };
+      return c.method === "POST" ? { status: 200, json: { reply: "Hello", limits: {} } } : { status: 200, json: { messages: [] } };
+    });
     act(() => { window.ChaosXChat!.open(); });
     const box = await screen.findByLabelText("Message to ChaosX Bot");
     fireEvent.change(box, { target: { value: "my install fails" } });
     fireEvent.submit(box.closest("form")!);
-    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
-    const post = calls.find((c) => c.method === "POST")!;
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.includes("/assistant/messages"))).toBe(true));
+    const post = calls.find((c) => c.method === "POST" && c.url.includes("/assistant/messages"))!;
     expect(post.url).toContain("/api/v1/assistant/messages");
     const body = post.body as { message: string; context: Record<string, unknown> };
     expect(body.message).toBe("my install fails");

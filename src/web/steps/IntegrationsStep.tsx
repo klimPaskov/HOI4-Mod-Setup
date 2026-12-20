@@ -67,12 +67,16 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
               <summary className="details">Use another backend</summary>
             <div className="web-provider-detail">
               <span className="field-label" id="web-image-backend-label">Generate with</span>
-              <div className="radio-row" role="radiogroup" aria-labelledby="web-image-backend-label">
+              {/* The same tiles as the desktop app: name and pill on one line, one short line under it. */}
+              <div className="image-backend-grid" role="radiogroup" aria-labelledby="web-image-backend-label">
                 {backends.map((option) => (
-                  <label className="radio-option" key={option.id}>
-                    <input type="radio" name="web-image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} />
-                    <span><strong>{option.display_name}</strong>{option.default && <small>Default. Signs in with your ChatGPT account.</small>}{option.live_verified === false && <small>Untested with the real service.</small>}</span>
-                  </label>
+                  <div className="image-backend-option" key={option.id}>
+                    <input id={`web-image-backend-${option.id}`} type="radio" name="web-image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} aria-describedby={`web-image-backend-hint-${option.id}`} />
+                    <span className="image-backend-copy">
+                      <span className="image-backend-title"><label className="image-backend-name" htmlFor={`web-image-backend-${option.id}`}>{option.display_name}</label>{option.default && <span className="image-backend-pill">Default</span>}</span>
+                      <small id={`web-image-backend-hint-${option.id}`}>{option.default ? "Signs in with your ChatGPT account." : option.live_verified === false ? "Not yet tested with the real service." : "Uses your own key or server."}</small>
+                    </span>
+                  </div>
                 ))}
               </div>
               {backend && backend.credential_field && <DesktopOnlyNote className="web-needs">Its key is kept in the computer's credential store, which a browser cannot reach. Add the key later with the desktop app.</DesktopOnlyNote>}

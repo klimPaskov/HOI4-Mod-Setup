@@ -1450,7 +1450,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
                     <FromAccount settingKey="components" value={[...optional].filter((id) => optionalOffered.includes(id))} offered={optionalOffered} also={[{ settingKey: "workflows", value: [...optional].filter((id) => workflowOffered.includes(id)), offered: workflowOffered }]} />
-                    {preview.profiles.map((item) => {
+                    {(() => {
+                      // A profile that only adds a desktop-only part (the 3D workflow) repeats that part's own row below,
+                      // so it is not offered here; with one profile left there is nothing to choose.
+                      const shown = preview.profiles.filter((item) => item.id === profileId || !item.components.some((id) => DESKTOP_ONLY_IDS.has(id)));
+                      return shown.length > 1 ? shown : [];
+                    })().map((item) => {
                       // A workflow that includes a desktop-only part cannot be built here.
                       const desktopPart = item.components.find((id) => DESKTOP_ONLY_IDS.has(id));
                       return (
@@ -1472,6 +1477,15 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   </section>
                   <section className="panel">
                     <h2 className="panel-title">Coding clients</h2>
+                    {/* The computer comes first: it decides which clients and parts are offered below. */}
+                    <label className="field web-field web-platform-field">
+                      <span className="field-label">Your computer</span>
+                      <select className="text-input" value={platform} disabled={busy !== null} onChange={(event) => changePlatform(event.target.value as Platform)}>
+                        <option value="windows">Windows</option>
+                        <option value="macos">macOS</option>
+                        <option value="linux">Linux</option>
+                      </select>
+                    </label>
                     <FromAccount settingKey="coding_client" value={primary} also={[{ settingKey: "extra_clients", value: [...additional], offered: preview.coding_environments.map((environment) => environment.id).filter((id) => id !== primary) }]} />
                     {/* One list, as on the desktop: every ticked client gets its project files, and the main client is asked only when more than one is ticked. */}
                     <div className="coding-environment-options web-client-cards" role="group" aria-label="Coding clients">
@@ -1506,14 +1520,6 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                       const newer = preview.unavailable_coding_environments.filter((environment) => !/not supported on|only on (windows|macos|linux)/i.test(environment.reason));
                       return newer.length > 0 && <p className="muted coding-environment-unavailable">{`${newer.map((environment) => environment.display_name).join(", ")} ${newer.length === 1 ? "needs" : "need"} a newer version of HOI4 Agentic Setup.`}</p>;
                     })()}
-                    <label className="field web-field">
-                      <span className="field-label">Your computer</span>
-                      <select className="text-input" value={platform} disabled={busy !== null} onChange={(event) => changePlatform(event.target.value as Platform)}>
-                        <option value="windows">Windows</option>
-                        <option value="macos">macOS</option>
-                        <option value="linux">Linux</option>
-                      </select>
-                    </label>
                   </section>
                 </div>
               </Screen>
