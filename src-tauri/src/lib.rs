@@ -36,6 +36,7 @@ pub mod paths;
 pub mod portraits;
 pub mod preview_gallery;
 pub mod process;
+pub(crate) mod pty;
 mod project_profile;
 pub mod python_lookup;
 pub mod readiness;

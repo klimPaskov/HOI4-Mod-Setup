@@ -96,17 +96,14 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The Windows sign-in path as the app runs it, on a disposable GitHub-hosted Windows runner. The built app
-  # executable starts as the sign-in helper exactly as the app starts it (the same command, environment and launch
-  # flags), allocates its console, starts the pinned Gemini CLI under the runner's signed Node.js, reads the link from
-  # the CLI's screen and answers its first-run questions. The job records whether the console window existed and was
-  # shown, the link the helper read and the command line Windows saw for the browser opener (process creation
-  # auditing, event 4688). The CLI's own opener then opens the runner's default browser on Google's page. Nobody
-  # signs in: the attempt is cancelled once the opener ran, and the runner is thrown away. A first run uses the launch
-  # flag of candidate a452fac (CREATE_NO_WINDOW), presses no keys and leaves the console where it opened, as that build did.
-  #
-  # The windows-terminal leg first makes Windows Terminal the default terminal (console delegation), as "Let Windows
-  # decide" does on Windows 11, and checks that a new console opens in WindowsTerminal.exe before the probes run.
+  # The Windows sign-in as the user does it, on a disposable GitHub-hosted Windows runner. The app executable is built,
+  # put in an install folder and started as the sign-in helper exactly as the Sign in button starts it, with Node.js
+  # removed from PATH and, in one leg, Windows Terminal as the default terminal. The helper runs the pinned CLI in a
+  # pseudo console and hands the provider's sign-in page to the system opener (explorer.exe). The probe asserts that the
+  # opener received the provider's https link within 60 seconds (process creation auditing, event 4688) and that no
+  # console window (conhost, Windows Terminal, OpenConsole) became visible. Nobody signs in: the attempt is cancelled
+  # and the runner is thrown away. The installed app is the cargo-built executable in a per-user install folder, not
+  # the NSIS installer.
   windows-helper:
     name: Gemini and Grok on Windows (${{ matrix.terminal }})
     runs-on: windows-latest
@@ -136,11 +133,15 @@ jobs:
         run: |
           cargo build --manifest-path src-tauri/Cargo.toml --bin hoi4-mod-setup
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $exe = (Resolve-Path target/debug/hoi4-mod-setup.exe).Path
+          $built = (Resolve-Path target/debug/hoi4-mod-setup.exe).Path
+          $install = Join-Path $env:LOCALAPPDATA 'Programs\HOI4 Mod Setup'
+          New-Item -ItemType Directory -Force $install | Out-Null
+          $exe = Join-Path $install 'hoi4-mod-setup.exe'
+          Copy-Item $built $exe
           $bytes = [IO.File]::ReadAllBytes($exe)
           $pe = [BitConverter]::ToInt32($bytes, 0x3c)
           $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 24 + 68)
-          "app executable subsystem: $subsystem (2 = Windows GUI, 3 = console)"
+          "installed app executable $exe, subsystem: $subsystem (2 = Windows GUI, 3 = console)"
           if ($subsystem -ne 2) { throw "the app executable is not a GUI-subsystem program" }
           $lines = cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -154,6 +155,8 @@ jobs:
         run: |
           & $env:TEST_BINARY account_cli --test-threads=1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:TEST_BINARY pty:: --test-threads=1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Record process command lines
         shell: pwsh
         run: |
@@ -165,23 +168,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./.github/scripts/windows-terminal-default.ps1
-      - name: Sign-in helper as candidate a452fac ran it (CREATE_NO_WINDOW, no keys, console not fronted)
-        id: legacy
-        continue-on-error: true
+      - name: Gemini sign-in as the Sign in button starts it
+        id: gemini
         shell: pwsh
         env:
-          ACCOUNT_HELPER_LEGACY_NO_WINDOW: "1"
-          RUN_NAME: legacy
+          RUN_NAME: gemini
         run: ./.github/scripts/windows-signin-probe.ps1
-      - name: Sign-in helper as the app now starts it
-        id: fixed
-        shell: pwsh
-        env:
-          RUN_NAME: fixed
-        run: ./.github/scripts/windows-signin-probe.ps1 -RequireOpener
-      # Grok's link is read from its screen. Whether Grok starts a browser itself is recorded, not required: the card
-      # shows the link with Copy link and Open link either way.
-      - name: Grok sign-in helper as the app now starts it
+      - name: Grok sign-in as the Sign in button starts it
         id: grok
         if: always()
         shell: pwsh
@@ -193,8 +186,8 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $out = @("### Sign-in helper on Windows (${{ matrix.terminal }})", "")
-          foreach ($name in 'legacy', 'fixed', 'grok') {
+          $out = @("### Sign-in on Windows (${{ matrix.terminal }})", "")
+          foreach ($name in 'gemini', 'grok') {
             $file = Join-Path $env:RUNNER_TEMP "probe-$name.md"
             if (Test-Path $file) { $out += Get-Content $file } else { $out += "${name}: no result" }
             $out += ""
