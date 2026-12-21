@@ -1025,7 +1025,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByLabelText("Provider address")).toHaveValue("https://api.anthropic.com/v1/messages");
     expect(screen.getByLabelText("Anthropic API key")).toHaveAttribute("type", "password");
     expect(screen.getByText("Advanced")).toBeInTheDocument();
-    expect(screen.getByText(/Used only to analyze and prepare the mod/i)).toBeInTheDocument();
+    expect(screen.getByText("Only used to prepare the mod. It does not choose the AI you build the mod with.")).toBeInTheDocument();
     expect(screen.queryByText(/project follows the provider/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText("AI provider")).toHaveValue("claude");
   });

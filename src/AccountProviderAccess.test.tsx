@@ -26,15 +26,15 @@ async function startSignIn(attempt = "attempt-p") {
   vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: attempt });
   vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: pendingLogin });
   render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" })); });
 }
 
 describe("Gemini and Grok account access", () => {
   it.each(["gemini_account", "grok_account"] as const)("shows account controls without credentials for %s", (provider) => {
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: provider }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
-    expect(screen.getByRole("button", { name: /Sign in to/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Sign in with/ })).toBeEnabled();
     expect(document.querySelector('input[type="password"]')).toBeNull();
-    expect(screen.getByText(/Sign-in is handled by the official/)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Not signed in yet");
   });
 
   it("warns with a Get link and Check again when the account client is not ready, and keeps the choice open", () => {
@@ -43,7 +43,7 @@ describe("Gemini and Grok account access", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Gemini CLI is not installed");
     expect(screen.getByRole("link", { name: /Get Gemini/ })).toHaveAttribute("href", "https://geminicli.com/docs/get-started/authentication/");
     expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Sign in to Gemini" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
   });
 
   it("shows immediate pending feedback, blocks duplicates, and ignores a cancelled login result", async () => {
@@ -52,7 +52,7 @@ describe("Gemini and Grok account access", () => {
     vi.mocked(waitForProviderAccountLogin).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const update = vi.fn();
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={update} desktop onUseApi={vi.fn()} />);
-    const button = screen.getByRole("button", { name: "Sign in to Gemini" });
+    const button = screen.getByRole("button", { name: "Sign in with Google" });
     await act(async () => { fireEvent.click(button); });
     fireEvent.click(button);
     expect(button).toBeDisabled();
@@ -81,7 +81,7 @@ describe("Gemini and Grok account access", () => {
     vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: pending });
     vi.mocked(readAiAccountResult).mockResolvedValue({ value: pending });
     const { unmount } = render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" })); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Check again" })); });
     expect(screen.getByRole("button", { name: "Sign-in window open" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel sign-in" })).toBeVisible();
@@ -132,7 +132,7 @@ describe("Gemini and Grok account access", () => {
     vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: "attempt-x" });
     vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: { ...pendingLogin, provider: "grok_account" } });
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: "grok_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Grok" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in with xAI" })); });
     expect(screen.getByRole("status")).toHaveTextContent("Opening xAI sign-in in your browser…");
   });
 
@@ -241,7 +241,7 @@ describe("Gemini and Grok account access", () => {
     const onUseApi = vi.fn();
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account", aiAccount: { available: true, authenticated: false, provider: "gemini_account", model: "gemini-3.8-flash", auth_mode: "provider_account", usage_limited: false, error: REFUSED } }} update={vi.fn()} desktop onUseApi={onUseApi} />);
     expect(screen.getByRole("alert")).toHaveTextContent("18 June 2026");
-    expect(screen.queryByRole("button", { name: "Sign in to Gemini" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Use a Gemini API key instead" }));
     expect(onUseApi).toHaveBeenCalledTimes(1);
   });
@@ -250,7 +250,7 @@ describe("Gemini and Grok account access", () => {
     vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: "attempt-r" });
     vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: null, error: REFUSED });
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" })); });
     expect(screen.getByRole("alert")).toHaveTextContent("Google stopped serving Gemini CLI for personal Google accounts");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByRole("button", { name: "Use a Gemini API key instead" })).toBeVisible();
@@ -258,7 +258,7 @@ describe("Gemini and Grok account access", () => {
 
   it("says a provider is not signed in yet instead of checking when nothing checks", () => {
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: "grok_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Not signed in to Grok.");
+    expect(screen.getByRole("status")).toHaveTextContent("Not signed in yet");
     expect(screen.queryByText(/Checking Grok/)).toBeNull();
     expect(screen.queryByText(/18 June 2026/)).toBeNull();
   });
@@ -267,7 +267,7 @@ describe("Gemini and Grok account access", () => {
     vi.mocked(startProviderAccountLogin).mockResolvedValue({ value: "attempt-e" });
     vi.mocked(waitForProviderAccountLogin).mockResolvedValue({ value: null, error: "Gemini requires a verified Node.js runtime version 20 or newer" });
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account" }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Gemini" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" })); });
     expect(screen.getByRole("alert")).toHaveTextContent("verified Node.js runtime");
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeVisible();
