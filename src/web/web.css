@@ -29,7 +29,8 @@
 .web-manual-copy { flex-basis: 100%; }
 /* A stack inside a screen's stack keeps the full width. */
 .web-shell .stack > .stack { width: 100%; }
-.web-metrics { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+.web-metrics { grid-template-columns: repeat(auto-fit, minmax(120px, 200px)); }
+@media (max-width: 640px) { .web-shell .web-metrics { grid-template-columns: minmax(0, 1fr); } }
 .web-panel-text { margin: 0; padding: 0 18px 12px; }
 .web-detected { margin: 0; padding: 0 18px 14px; list-style: none; display: grid; gap: 6px; font-size: var(--text-body); }
 .web-detected .status { display: inline-flex; justify-content: flex-start; }
@@ -86,9 +87,13 @@
 .web-assistant { display: grid; gap: 12px; }
 .web-assistant p { margin: 0; }
 .web-assistant-result { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #2f4a7a; border-radius: 10px; background: #0f1a2e; font-size: var(--text-body); }
-.web-conventions { display: grid; gap: 6px; margin: 0; }
-.web-conventions div { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; gap: 8px; }
+.web-conventions { display: grid; gap: 4px; margin: 0; }
+.web-conventions div { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); column-gap: 16px; }
+.web-conventions dt { color: var(--muted-strong); font-weight: 600; }
 .web-conventions dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .web-conventions div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+}
 .web-evidence ul { margin-top: 8px; }
 
 /* Parity screens: integrations, context, findings, review, checks. */
@@ -299,6 +304,23 @@
 /* A long command or path scrolls inside its own block and never widens a screen. */
 .web-shell .stack { grid-template-columns: minmax(0, 1fr); }
 .web-shell .stack > * { min-width: 0; }
+/* On a phone the heading sentence stays compact, so the start cards sit just under it. */
+@media (max-width: 760px) {
+  .web-shell .screen-heading h1 { margin: 2px 0 0; }
+  .web-shell .screen-heading p { line-height: 1.3; }
+}
+/* A short left panel keeps its own height instead of stretching to a long list beside it. */
+.web-shell .two-column { align-items: start; }
+/* On a phone the "Already set up" card stacks its text over the button. */
+@media (max-width: 760px) {
+  .web-shell .home-manage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .web-shell .home-manage > .home-card-label,
+  .web-shell .home-manage > .home-card-title,
+  .web-shell .home-manage > .home-card-line,
+  .web-shell .home-manage > .home-card-action { grid-column: 1; grid-row: auto; }
+  .web-shell .home-manage > .home-card-action { margin-top: var(--space-3); }
+  .web-shell .home-manage > .home-card-action .button { width: 100%; }
+}
 .web-shell pre, .web-shell .command-block { max-width: 100%; overflow-x: auto; }
 .web-open-client { grid-template-columns: minmax(0, 1fr); }
 .web-open-client > *, .web-open-client .agent-launch > * { min-width: 0; }
@@ -384,4 +406,23 @@
 @media (max-width: 520px) {
   .web-page-info-row { grid-template-columns: minmax(0, 1fr); }
   .web-shell .web-network-toggle { margin-left: 0; display: block; }
+}
+
+/* The done screen: one big success mark, Download ZIP as the prominent primary
+ * action with the saved file and its size, then one Next line and the steps. */
+.ready-screen .completion-mark { width: 72px; height: 72px; flex: 0 0 72px; }
+.ready-screen .completion-mark svg { width: 40px; height: 40px; }
+.ready-screen .completion-hero > .ready-start,
+.ready-screen .completion-hero > .completion-hero-before { padding-left: calc(72px + var(--space-5)); }
+.web-done-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
+.web-done-download .button.primary { min-height: 44px; padding: 10px 22px; font-size: var(--text-title); }
+.web-zip-meta { color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
+.web-next-line { margin: 0 0 14px; color: var(--text-strong); font-size: var(--text-body); line-height: 1.5; }
+.web-next-line strong { color: var(--link-hover); }
+@media (max-width: 640px) {
+  .ready-screen .completion-mark { width: 48px; height: 48px; flex: 0 0 48px; }
+  .ready-screen .completion-mark svg { width: 26px; height: 26px; }
+  .ready-screen .completion-hero > .ready-start,
+  .ready-screen .completion-hero > .completion-hero-before { padding-left: 0; }
+  .web-done-download .button.primary { flex: 1 1 100%; }
 }

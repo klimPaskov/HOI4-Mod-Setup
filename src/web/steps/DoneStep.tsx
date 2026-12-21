@@ -8,6 +8,7 @@ import { CommunityRow, tutorialVideoUrl } from "../../ui/community";
 import { AgentLaunch } from "../../ui/agent-launch";
 import { TutorialCard } from "../../ui/home";
 import { CompletionLayout, CopyablePath, FirstMessage } from "../../ui/layout";
+import { Confetti } from "../../ui/Confetti";
 import { DesktopOnlyNote } from "../parts/DesktopOnly";
 import { OFFICIAL_INSTALL_PAGES } from "../../ui/clients";
 import { MOD_FOLDER, TERMINAL_LINE, enterAndStartCommand, startCommand } from "../next-steps";
@@ -34,6 +35,43 @@ interface Props {
   /** The main coding client, and its name. */
   clientId: string;
   clientLabel: string;
+  /** The ZIP the browser saved, shown beside the Download action. */
+  zipName?: string;
+  zipSize?: number;
+}
+
+const CELEBRATED_PREFIX = "hoi4-setup-celebrated:";
+/** Setups that already celebrated in this session, so a revisit stays calm. */
+const celebrated = new Set<string>();
+
+/** True the first time this setup finishes; false when it is shown again. */
+function claimCelebration(key: string): boolean {
+  if (celebrated.has(key)) return false;
+  celebrated.add(key);
+  try {
+    if (window.sessionStorage.getItem(CELEBRATED_PREFIX + key)) return false;
+    window.sessionStorage.setItem(CELEBRATED_PREFIX + key, "1");
+  } catch {
+    // Private browsing may refuse storage; the in-memory set still holds.
+  }
+  return true;
+}
+
+/** Forget which setups celebrated; for tests. */
+export function resetCelebrationForTests(): void {
+  for (const key of celebrated) {
+    try { window.sessionStorage.removeItem(CELEBRATED_PREFIX + key); } catch { /* nothing stored */ }
+  }
+  celebrated.clear();
+}
+
+/** A file size people can read: bytes under 1 KB, then KB and MB with no decimals past 10. */
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb >= 10 ? Math.round(kb) : Math.round(kb * 10) / 10} KB`;
+  const mb = kb / 1024;
+  return `${mb >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10} MB`;
 }
 
 const SYMBOL: Record<ReadinessCheck["state"], string> = { pass: "✓", action: "!", info: "i" };
@@ -121,7 +159,9 @@ function SystemSwitch({ platform, onChange }: { platform: Platform; onChange: (p
   );
 }
 
-export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, onPlatform, steps, onBack, onDownloadAgain, onLauncher, modName, clientId, clientLabel }: Props) {
+export default function DoneStep({ kind, removal, layout, projectId, folderName, checks, platform, onPlatform, steps, onBack, onDownloadAgain, onLauncher, modName, clientId, clientLabel, zipName, zipSize }: Props) {
+  // One burst on the mount where this setup's ZIP becomes ready, never on a revisit.
+  const [celebrate] = useState(() => !removal && claimCelebration(`${projectId || "mod"}:${zipName ?? ""}`));
   // The install steps sit in their own fold, so they count from 1.
   let next = 1;
   // The client group becomes the open-the-client panel, and "Good to know" goes last.
@@ -204,23 +244,29 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
     );
   }
   const toDo = checks.filter((check) => check.state === "action").length;
+  const zipMeta = [zipName, zipSize !== undefined ? formatSize(zipSize) : null].filter(Boolean).join(" · ");
   return (
-    <CompletionLayout
-      state="pass"
-      title={`Start building ${modName || "your mod"}`}
-      line={`Unpack the ZIP, then start ${clientLabel} in the mod and tell the agent what to build.`}
-      beforeStart={
-        <section className="web-done web-hero-unpack" aria-labelledby="web-unpack-title">
-          <div className="web-hero-download">
-            <button type="button" className="button secondary" onClick={onDownloadAgain}>Download ZIP</button>
-            <span className="muted">Your browser saved it already. Download it again here if you need to.</span>
-          </div>
-          <div className="web-unpack-head">
-            <h3 id="web-unpack-title" className="web-step-title">{`Unpack the ZIP on ${SYSTEM[platform]}`}</h3>
-            {onPlatform && <SystemSwitch platform={platform} onChange={onPlatform} />}
-          </div>
-          {unpack}
-        </section>}
+    <>
+      <Confetti play={celebrate} />
+      <CompletionLayout
+        state="pass"
+        title={`${modName || "Your mod"} is ready`}
+        line="The ZIP holds the mod folder, its setup files and the install instructions."
+        beforeStart={
+          <>
+            <div className="web-done-download">
+              <button type="button" className="button primary web-download-zip" onClick={onDownloadAgain}>Download ZIP</button>
+              {zipMeta && <span className="web-zip-meta">{zipMeta}</span>}
+            </div>
+            <p className="web-next-line"><strong>Next:</strong> {`unzip it and open it in ${clientLabel}.`}</p>
+            <section className="web-done web-hero-unpack" aria-labelledby="web-unpack-title">
+              <div className="web-unpack-head">
+                <h3 id="web-unpack-title" className="web-step-title">{`Unpack the ZIP on ${SYSTEM[platform]}`}</h3>
+                {onPlatform && <SystemSwitch platform={platform} onChange={onPlatform} />}
+              </div>
+              {unpack}
+            </section>
+          </>}
       start={<>
         {clientGroup && (
           <section className="web-open-client" aria-labelledby="open-client-title">
@@ -262,5 +308,6 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
       community={<><GetHelp /><CommunityRow /></>}
       details={<>{toDo > 0 && <p className="web-panel-text">{`${toDo} ${toDo === 1 ? "item is" : "items are"} still to do.`}</p>}{checkList}</>}
     />
+    </>
   );
 }

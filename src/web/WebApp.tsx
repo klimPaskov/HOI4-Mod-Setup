@@ -331,6 +331,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [mergeErrors, setMergeErrors] = useState<Record<string, string>>({});
   const [basesReady, setBasesReady] = useState(false);
   const [readiness, setReadiness] = useState<ReadinessCheck[]>([]);
+  const [savedZip, setSavedZip] = useState<{ name: string; size: number } | null>(null);
   const [layout, setLayout] = useState<"overlay" | "full_copy">("overlay");
   // "Report tool faults": ticked by default. Maintenance sends it only once the user changed it.
   const [reportToolFaults, setReportToolFaults] = useState(true);
@@ -1123,6 +1124,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     const name = identity.projectId || existingSetup?.project_id || folder?.name || "mod";
     const suffix = kind === "existing" ? (maintenance === "remove" ? "-without-setup" : layout === "overlay" ? "-setup" : "-with-setup") : "";
     saveBlob(bytes, `${name}${suffix}.zip`);
+    setSavedZip({ name: `${name}${suffix}.zip`, size: bytes.byteLength });
     setStep("done");
   });
 
@@ -1541,8 +1543,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "done" && (
-              <Screen phase={eyebrow} title={removal ? "Removal ZIP downloaded" : "ZIP downloaded"} sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : "Your browser saved the ZIP. Unpack it, then start the agent in the mod."} headingRef={headingRef}>
-                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} onPlatform={setPlatform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} />
+              <Screen phase={eyebrow} title={removal ? "Removal ZIP downloaded" : "ZIP downloaded"} sentence={removal ? "The ZIP lists the setup files to remove. Your mod files stay." : undefined} headingRef={headingRef}>
+                <DoneStep kind={kind === "new" ? "new" : "existing"} removal={removal} layout={layout} projectId={identity.projectId || existingSetup?.project_id || ""} folderName={kind === "existing" ? folder?.name ?? null : null} checks={readiness} platform={platform} onPlatform={setPlatform} steps={removal ? [] : nextSteps(platform, readiness)} onBack={() => setStep("review")} onDownloadAgain={download} onLauncher={kind === "existing" && !removal ? downloadLauncher : null} modName={identity.displayName.trim() || existingSetup?.project_id || folder?.name || ""} clientId={primary} clientLabel={preview?.coding_environments.find((environment) => environment.id === primary)?.display_name ?? "your coding client"} zipName={savedZip?.name} zipSize={savedZip?.size} />
               </Screen>
             )}
             {/* Where the files come from and every request this page made, in the content column. */}
