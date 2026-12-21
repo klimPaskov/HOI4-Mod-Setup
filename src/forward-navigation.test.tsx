@@ -98,6 +98,9 @@ async function reachGit() {
   next();
   await heading("Coding environments");
   next();
+  // Image generation is its own step between the coding clients and the parts list.
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe("Coding environments"));
+  if (screen.getByRole("heading", { level: 1 }).textContent === "Image generation") next();
   await heading("Choose what to install");
   next();
   await heading("Optional workflows");
