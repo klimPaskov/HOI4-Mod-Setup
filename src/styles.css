@@ -31,6 +31,8 @@
   --text-soft: #cfd8e6;
   --on-accent: #ffffff;
   --on-status: #07150f;
+  /* The one inset of everything inside a panel: titles, text, rows, fold-outs and fields share this left edge. */
+  --inset: 18px;
 }
 /* Headings and code read from the scale too, never from browser defaults. */
 h1, h2, h3, h4 { font-weight: 700; }
@@ -141,19 +143,19 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 .recovery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .panel, .choice-card, .action-tile, .recovery-card { min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
 .online-git-panel { display: grid; gap: 14px; }
-.online-git-choices > .muted, .online-git-choices > .field { margin: 0; padding: 0 16px 16px; }
+.online-git-choices > .muted, .online-git-choices > .field { margin: 0; padding: 0 var(--inset) 16px; }
 .online-git-panel .callout a { display: block; margin-top: 8px; width: fit-content; }
 .existing-setup-callout { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .existing-setup-callout p { margin: 4px 0 0; }
-.maintenance-key { display: grid; gap: 8px; max-width: 34rem; margin: 0; padding: 14px 16px; border-top: 1px solid var(--line); }
+.maintenance-key { display: grid; gap: 8px; max-width: 34rem; margin: 0; padding: 14px var(--inset); border-top: 1px solid var(--line); }
 .maintenance-key p { margin: 0; }
 .maintenance-key .input-with-action { display: flex; gap: 8px; }
 .maintenance-key .text-input { flex: 1; }
 .panel { width: 100%; overflow: hidden; }
 .panel :where(p, label, strong, small) { max-width: 100%; overflow-wrap: anywhere; }
-.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary) > p {
+.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary):not(.usage-consent) > p {
   margin: 0;
-  padding: 12px 18px 18px;
+  padding: 12px var(--inset) 18px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -162,7 +164,7 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.panel-title { margin: 0; padding: 18px 18px 8px; border: 0; color: var(--text); font-size: var(--text-title); font-weight: 700; }
+.panel-title { margin: 0; padding: 18px var(--inset) 8px; border: 0; color: var(--text); font-size: var(--text-title); font-weight: 700; }
 .form-panel > .panel-title { margin-bottom: 14px; padding: 0; }
 .choice-card { position: relative; min-width: 0; min-height: 160px; padding: 27px 20px; overflow-wrap: anywhere; text-align: left; transition: border-color .15s ease, background .15s ease; }
 .choice-card:hover, .choice-card.selected { border-color: #618aff; background: linear-gradient(135deg, rgba(25, 37, 59, .98), rgba(27, 29, 63, .92)); }
@@ -224,8 +226,8 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 .provider-panel details { min-width: 0; }
 .provider-panel details > summary { width: fit-content; }
 .provider-panel details[open] > summary { margin-bottom: 14px; }
-.list-row, .server-row, .check-row, .change-row, .component-row, .toggle-row, .radio-row, .finding-row { min-width: 0; min-height: 56px; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
-.toggle-row { min-height: 82px; gap: 16px; padding: 18px 20px; }
+.list-row, .server-row, .check-row, .change-row, .component-row, .toggle-row, .radio-row, .finding-row { min-width: 0; min-height: 56px; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 13px var(--inset); border-bottom: 1px solid var(--line); }
+.toggle-row { min-height: 82px; gap: 16px; padding: 18px var(--inset); }
 .list-row:last-child, .server-row:last-child, .check-row:last-child, .change-row:last-child, .component-row:last-child, .toggle-row:last-child, .radio-row:last-child, .finding-row:last-child { border-bottom: 0; }
 .list-row > div, .server-row > span:nth-child(2), .component-row > span:nth-child(2), .radio-row > span:nth-child(2), .finding-row > span:nth-child(2), .change-row > span:nth-child(2) { min-width: 0; flex: 1 1 12rem; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .toggle-row > .toggle-copy { min-width: 0; display: grid; flex: 1 1 auto; gap: 6px; overflow-wrap: anywhere; }
@@ -246,11 +248,11 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 .status-muted { color: var(--muted); }
 .details { color: var(--link); font-size: var(--text-caption); }
 details { border-top: 1px solid var(--line); }
-summary { padding: 13px 16px; color: var(--muted-strong); font-size: var(--text-body); list-style-position: inside; }
-details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
+summary { padding: 13px var(--inset); color: var(--muted-strong); font-size: var(--text-body); list-style-position: inside; }
+details p { margin: 0; padding: 0 var(--inset) 16px; line-height: 1.55; }
 .panel > details[open] > summary { margin-bottom: 10px; }
-.panel > details > .field { min-width: 0; margin: 0; padding: 0 16px 16px; }
-.manifest-details { display: grid; min-width: 0; padding: 0 16px 16px; }
+.panel > details > .field, .panel > details > .form-grid { min-width: 0; margin: 0; padding: 0 var(--inset) 16px; }
+.manifest-details { display: grid; min-width: 0; padding: 0 var(--inset) 16px; }
 .manifest-details > div { min-width: 0; display: grid; gap: 5px; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .manifest-details > div:last-child { border-bottom: 0; }
 .manifest-details > div > :where(strong, span, small) { min-width: 0; overflow-wrap: anywhere; }
@@ -397,7 +399,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .check-row { justify-content: space-between; }
 .radio-row { position: relative; }
 .check-row input { width: 17px; height: 17px; accent-color: #7680ff; }
-.coding-environment-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 16px 16px; }
+.coding-environment-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 var(--inset) 16px; }
 .coding-environment-option { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 14px; border: 1px solid #344864; border-radius: 10px; background: #0a111c; cursor: pointer; }
 .coding-environment-option:has(input:checked) { border-color: #6489ff; background: #111a2b; }
 .coding-environment-option:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -407,12 +409,12 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .coding-environment-copy strong, .coding-environment-copy small { display: block; min-width: 0; overflow-wrap: anywhere; }
 .coding-environment-copy strong { color: var(--text); font-size: var(--text-body); line-height: 1.35; }
 .coding-environment-copy small { color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
-.coding-environment-unavailable { margin: 0 16px 16px; }
-.panel.coding-clients > p.muted { margin: 0; padding: 0 16px 14px; font-size: var(--text-body); }
-.panel > p.coding-clients-note { margin: 0; padding: 0 16px 16px; font-size: var(--text-body); }
-.coding-main-client { margin: 0 16px 16px; padding: 14px 16px; display: grid; gap: 8px; border: 1px solid #6489ff; border-radius: 10px; background: #111a2b; }
+.coding-environment-unavailable { margin: 0 var(--inset) 16px; }
+.panel.coding-clients > p.muted { margin: 0; padding: 0 var(--inset) 14px; font-size: var(--text-body); }
+.panel > p.coding-clients-note { margin: 0; padding: 0 var(--inset) 16px; font-size: var(--text-body); }
+.coding-main-client { width: auto; margin: 0 var(--inset) 16px; padding: 14px 16px; display: grid; gap: 8px; border: 1px solid #6489ff; border-radius: 10px; background: #111a2b; }
 .coding-main-client > .field-label { color: var(--text); font-size: var(--text-body); font-weight: 700; }
-.coding-clients-check { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 16px 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.coding-clients-check { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 var(--inset) 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .coding-clients-check > .muted { min-width: 0; font-size: var(--text-body); line-height: 1.45; }
 .coding-clients-check > .button { flex: none; }
 @media (max-width: 640px) { .coding-clients-check { flex-direction: column; align-items: stretch; } }
@@ -624,7 +626,7 @@ details p { margin: 0; padding: 0 16px 16px; line-height: 1.55; }
 .context-attachments > summary .context-summary { color: var(--muted); font-weight: 400; }
 .context-attachments[open] > summary { border-bottom: 1px solid var(--line); }
 .context-attachments > summary:focus-visible { outline-offset: -3px; border-radius: 12px; }
-.context-body { min-width: 0; display: grid; gap: 16px; padding: 16px; }
+.context-body { min-width: 0; display: grid; gap: 16px; padding: 16px var(--inset); }
 .context-body > p:not(.callout) { margin: 0; padding: 0; line-height: 1.5; }
 .context-intro { font-size: var(--text-body); }
 .context-message { font-size: var(--text-caption); }
@@ -864,9 +866,9 @@ small, .muted small { font-size: var(--text-caption); }
 .client-card:not(.selected) .client-card-copy strong { color: var(--text-soft); }
 .client-card-get { margin-left: 27px; width: fit-content; font-size: var(--text-body); }
 .coding-environment-options { align-items: stretch; }
-.client-main-select { margin: 0; padding: 0 16px 16px; }
-.maintenance-environment-panel > .banner { margin: 0 16px 12px; }
-.maintenance-environment-panel > p.muted { margin: 0; padding: 0 16px 12px; }
+.client-main-select { margin: 0; padding: 0 var(--inset) 16px; }
+.maintenance-environment-panel > .banner { margin: 0 var(--inset) 12px; }
+.maintenance-environment-panel > p.muted { margin: 0; padding: 0 var(--inset) 12px; }
 
 /* Review screen */
 .metric-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
@@ -1269,3 +1271,104 @@ summary.button.agent-launch-settings-icon { width: 44px; height: 44px; min-heigh
 /* Ready: the follow-ups (image sign-in, Tripo, guides) as one card in the page's column. */
 .ready-follow-ups.panel { display: grid; padding: 0 16px; }
 .ready-follow-ups.panel > .ready-check-list:last-child { margin-bottom: 0; }
+
+/* ---- UI polish: one look for the shared pieces on every screen ---- */
+/* Every block of a step stays inside the content column, whatever the window width, even when a
+   screen renders its panels straight into the scroll area instead of inside a .stack. Zero
+   specificity, so a screen's own width or margin still wins. Consecutive blocks get the stack gap. */
+:where(.content-scroll) > * { max-width: var(--content-max); margin-inline: auto; }
+.content-scroll > :is(.panel, .stack, section, fieldset) + :is(.panel, .stack, section, fieldset) { margin-top: 18px; }
+
+/* One checkbox everywhere, drawn like the radio button: the same size, border and accent, the tick
+   centred by grid (the native box is light grey on Windows and differs per platform). */
+input[type="checkbox"]:not(.switch) { appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 0; display: inline-grid; place-content: center; border: 2px solid var(--field-line); border-radius: 5px; background: transparent; cursor: pointer; vertical-align: middle; accent-color: auto; }
+input[type="checkbox"]:not(.switch)::before { content: ""; width: 10px; height: 5px; margin: -4px 0 0 0; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) scale(0); transition: transform .12s ease; }
+input[type="checkbox"]:not(.switch):checked { border-color: #7680ff; background: #7680ff; }
+input[type="checkbox"]:not(.switch):checked::before { transform: rotate(-45deg) scale(1); }
+input[type="checkbox"]:not(.switch):focus-visible { outline: 2px solid #8fa6ff; outline-offset: 3px; }
+input[type="checkbox"]:not(.switch):disabled { opacity: .45; cursor: not-allowed; }
+input[type="checkbox"]:not(.switch):disabled:checked { opacity: 1; border-color: #4a5a85; background: #4a5a85; }
+@media (prefers-reduced-motion: reduce) { input[type="checkbox"]::before { transition: none; } }
+/* The ticks of the multi-select list read the same as the checkboxes. */
+.multi-select-tick { border: 2px solid var(--field-line); border-radius: 5px; color: #fff; font-size: var(--text-caption); }
+.multi-select-option[aria-selected="true"] .multi-select-tick { border-color: #7680ff; background: #7680ff; }
+
+/* One on/off switch: the image switch is the same size and colours as every other toggle. */
+.switch { width: 50px; height: 30px; border: 0; background: #2d3a4f; }
+.switch::after { top: 4px; left: 4px; width: 22px; height: 22px; background: #d4ddeb; }
+.switch:checked { background: linear-gradient(90deg, #5b85ff, #8760f5); }
+.switch:checked::after { transform: translateX(20px); background: #fff; }
+
+/* A text button (a link-like action) lines up with the text above and below it. */
+.text-button { padding-inline: 0; }
+
+/* A fold-out right after a list row needs no second line: the row's own border separates them. */
+.panel > :is(.list-row, .radio-row, .check-row, .toggle-row, .component-row, .finding-row, .change-row, .server-row) + details { border-top: 0; }
+.panel > .git-details { margin-top: 0; padding-top: 0; }
+
+/* Fold-outs inside a banner start at the banner's text edge, not one inset further in. */
+.banner-details > summary { padding-inline: 0; }
+
+/* The per-user settings panels (Manage): one inset for the switch, the fold-out and the buttons. */
+.usage-settings { gap: 0; }
+.usage-settings > details > p { padding-top: 0; }
+.usage-settings > .button-row { justify-content: flex-start; padding: 0 var(--inset) 18px; }
+.usage-settings > pre { margin: 0 var(--inset) 18px; }
+
+/* Installed parts on the Manage overview: the fold-out reads like every other one, its note keeps the inset. */
+.maintenance-status > details > summary { padding: 13px var(--inset); color: var(--muted-strong); font-size: var(--text-body); }
+.maintenance-status > details > p { padding: 12px var(--inset); }
+
+/* Recovery details: every value in one style. */
+.recovery-checkpoint-details .recovery-checkpoint-name { color: var(--text-strong); font-size: var(--text-caption); font-weight: 700; line-height: 1.5; }
+
+/* Paths wrap at their spaces and separators before they break inside a name. */
+.identity-summary-path { word-break: normal; overflow-wrap: anywhere; }
+/* A fact's label sits on the baseline of its value. */
+.identity-summary-facts > div { align-items: baseline; }
+
+/* The licences link lines up with the labels of the icon links above it. */
+.rail-footer .rail-licences { padding-left: calc(10px + 16px + var(--space-2)); }
+
+/* A footer with no note and no button (Home) is not drawn as an empty bar. */
+.footer-bar:has(> .footer-note:empty):has(> .footer-actions:empty) { display: none; }
+/* A long list's Show more sits under its items at the list's left edge. */
+.show-more { justify-self: start; width: fit-content; margin-top: var(--space-3); }
+/* Fields under a choice list keep the row rhythm: a gap after the last row's line, the panel inset at the sides. */
+.panel > :is(.radio-row, .check-row, .list-row) + :is(.field, .form-grid) { padding-top: 14px; }
+.online-git-choices > .form-grid { margin: 0; padding: 14px var(--inset) 16px; }
+/* A consent box (Report tool faults, Help improve these tools): the panel inset on every side, the checkbox
+   on the title's line, and the text under the title, not under the box. */
+.panel.usage-consent { gap: 8px; padding: 16px var(--inset) 18px; }
+.usage-consent > .usage-check { display: flex; align-items: center; gap: 8px; }
+.usage-consent > :not(.usage-check) { margin: 0; padding-left: 26px; line-height: 1.55; }
+/* A fold-out standing on its own in a step's column is framed like every other block there, not a bare line. */
+.stack > details:not(.panel) { border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
+/* A section title inside a Manage panel reads like every other panel title, not like a small caps label. */
+fieldset.update-source-options > legend { margin-bottom: var(--space-3); color: var(--text); font-size: var(--text-title); font-weight: 700; letter-spacing: 0; text-transform: none; }
+/* A button beside an input (Browse, Copy) has the type and border of the other secondary buttons. */
+.input-action { border-color: var(--field-line); color: var(--link-hover); font-size: var(--text-body); font-weight: 700; }
+.input-action:hover { border-color: #8ea0bd; }
+/* Install steps: a step not started yet shows an empty box like the step rail, not a gap; the running
+   step's mark sits on its title's line, not in the middle of its file path and bar. */
+.timeline-row:not(.done):not(.active) .timeline-icon { border: 1px solid #30415b; }
+.timeline-row.active { align-items: start; }
+.timeline-row.active .timeline-icon { margin-top: -1px; }
+/* Two paragraphs in a row inside a panel read as one block: no second top padding. */
+.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary):not(.usage-consent) > p + p { padding-top: 0; }
+/* A link that looks like a button has the same height as a real button (the inherited line-height
+   made it 1px taller on the recovery screen). */
+a.button { line-height: 1.25; }
+/* A row of buttons directly inside a panel keeps the panel inset instead of touching its border. */
+.panel:not(.form-panel) > .button-row { margin: 0; padding: 0 var(--inset) 18px; }
+/* The source-version block in Update and repair reads like the panels above and below it. */
+.update-source-options { padding: 16px var(--inset); }
+/* The components source note and the proposal buttons keep the same inset as the panel title. */
+.panel > p.component-source { padding-inline: var(--inset); }
+.proposal-actions { padding-inline: var(--inset); }
+/* Rows inside the optional-workflow sub-panels keep the panel inset too. */
+.workflow-provider-panel > :is(.field-label, .radio-row, .workflow-resource-note, .workflow-provider-summary, .workflow-provider-fields) { padding-inline: var(--inset); }
+/* A radio in a row with two lines of copy sits on the first line, not between the lines. */
+.radio-row > input[type="radio"] { align-self: flex-start; margin-top: .5px; }
+/* Conflict choices wrapped onto two lines keep one row height, so the buttons stay the same size. */
+.conflict-choice-group { grid-auto-rows: 1fr; }
