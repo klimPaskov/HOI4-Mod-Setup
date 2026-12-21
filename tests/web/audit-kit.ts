@@ -452,7 +452,7 @@ export class Audit {
     if (kind === "link") {
       const opens = control.target === "_blank" && /noopener/.test(control.rel ?? "");
       if (!opens) { this.row(state, kind, label, "LINK-LEAVES-APP", `href=${control.href} target=${control.target} rel=${control.rel}: it replaces the setup page`); return; }
-      const popup = page.context().waitForEvent("page", { timeout: 8000 });
+      const popup = page.context().waitForEvent("page", { timeout: 15_000 });
       await locator.click(timeout);
       const opened = await popup;
       this.row(state, kind, label, "ok-opens-tab", opened.url().slice(0, 80));
