@@ -241,7 +241,7 @@ provide the native differences:
   Windows and `~/Library/Application Support`/`~/Library/Caches` on macOS.
 
 `OsCredentialStore` uses the shared service
-`com.klimpaskov.hoi4-mod-setup`, stores only opaque references, and injects
+`com.hoops-mccann-dev.hoi4-mod-setup`, stores only opaque references, and injects
 only scoped process environment names. Windows has a bounded legacy Meshy
 credential enumeration path. macOS has no analogous discovery path; it relies
 on the stable Keychain reference. The tests cover memory-store behavior,

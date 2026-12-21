@@ -5,7 +5,7 @@
 //! secret through these commands.
 
 #[cfg(feature = "os-keyring")]
-const KEYRING_SERVICE: &str = "com.klimpaskov.hoi4-mod-setup";
+const KEYRING_SERVICE: &str = "com.hoops-mccann-dev.hoi4-mod-setup";
 const MAX_VALUE_BYTES: usize = 4096;
 
 /// The only values the account screens keep in the key store.

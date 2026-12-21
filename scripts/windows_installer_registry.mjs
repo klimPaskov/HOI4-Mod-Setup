@@ -6,13 +6,13 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-export const installLocationKey = "HKCU\\Software\\klimpaskov\\HOI4 Mod Setup";
+export const installLocationKey = "HKCU\\Software\\hoops-mccann-dev\\HOI4 Mod Setup";
 export const uninstallKey = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\HOI4 Mod Setup";
-const installLocationSubKey = "Software\\klimpaskov\\HOI4 Mod Setup";
+const installLocationSubKey = "Software\\hoops-mccann-dev\\HOI4 Mod Setup";
 const uninstallSubKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\HOI4 Mod Setup";
 const machineUninstallSubKey = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 const productName = "HOI4 Mod Setup";
-const manufacturer = "klimpaskov";
+const manufacturer = "hoops-mccann-dev";
 const missingKeyExitCode = 2;
 const missingValueExitCode = 3;
 const registryScriptTimeoutMs = 10_000;

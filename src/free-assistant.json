@@ -1,4 +1,4 @@
 {
-  "endpoint": "https://hoi4-mod-setup-free.klimpaskov1-3892.workers.dev/v1/chat/completions",
+  "endpoint": "https://hoi4-mod-setup-free.hoops-mccann-dev1-3892.workers.dev/v1/chat/completions",
   "model": "nvidia/nemotron-3.5-super-vl:free"
 }

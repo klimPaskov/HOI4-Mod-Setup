@@ -14,7 +14,7 @@ const MESHY_STABLE_REFERENCE: &str = "credential://meshy_api_key/default";
     not(any(feature = "os-keyring", target_os = "windows")),
     allow(dead_code)
 )]
-const KEYRING_SERVICE: &str = "com.klimpaskov.hoi4-mod-setup";
+const KEYRING_SERVICE: &str = "com.hoops-mccann-dev.hoi4-mod-setup";
 
 pub trait CredentialStore {
     fn save(&self, name: &str, value: &str) -> Result<CredentialReference, AppError>;
@@ -730,7 +730,7 @@ mod tests {
     fn the_credential_store_service_is_the_one_hoi4_imagegen_reads() {
         // hoi4-imagegen's keyenv::SETUP_SERVICE. Renaming it cuts every agent off
         // from the image keys saved in Setup.
-        assert_eq!(super::KEYRING_SERVICE, "com.klimpaskov.hoi4-mod-setup");
+        assert_eq!(super::KEYRING_SERVICE, "com.hoops-mccann-dev.hoi4-mod-setup");
     }
 
     #[test]

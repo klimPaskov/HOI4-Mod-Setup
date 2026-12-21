@@ -126,7 +126,7 @@ describe("completion screen", () => {
   it("reads the community addresses from community-links.json", () => {
     expect(COMMUNITY_LINKS.discord).toBe("https://discord.gg/rAXesGcT2t");
     expect(COMMUNITY_LINKS.youtube).toBe("https://www.youtube.com/@ChaosRedux");
-    expect(COMMUNITY_LINKS.kofi).toBe("https://ko-fi.com/hoopsmccann");
+    expect(COMMUNITY_LINKS.kofi).toBe("https://ko-fi.com/hoops-mccann-dev");
     expect(COMMUNITY_LINKS.github).toBe("https://github.com/hoops-mccann-dev/HOI4-Mod-Setup");
   });
 

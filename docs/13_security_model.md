@@ -291,7 +291,7 @@ from the bounded source scan, while credentials remain outside the project.
 
 Linux hosted-provider credentials use the desktop Secret Service through the
 synchronous keyring adapter with Rust cryptography. The opaque provider name is
-`linux_secret_service`; the service is `com.klimpaskov.hoi4-mod-setup`, with
+`linux_secret_service`; the service is `com.hoops-mccann-dev.hoi4-mod-setup`, with
 `target=default` and `username=<opaque credential reference>` attributes.
 A missing or locked desktop service reports unavailable. There is no plaintext,
 project-file, or environment-file fallback. The source image adapter reads the

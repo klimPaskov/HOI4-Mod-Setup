@@ -14,7 +14,7 @@ BUS = "org.freedesktop.DBus"
 SERVICE = "org.freedesktop.secrets"
 SERVICE_INTERFACE = "org.freedesktop.Secret.Service"
 COLLECTION_INTERFACE = "org.freedesktop.Secret.Collection"
-PROBE_SERVICE = "com.klimpaskov.hoi4-mod-setup.synthetic-vault-readiness"
+PROBE_SERVICE = "com.hoops-mccann-dev.hoi4-mod-setup.synthetic-vault-readiness"
 PROBE_VALUE = b"synthetic-readiness-value"
 
 
