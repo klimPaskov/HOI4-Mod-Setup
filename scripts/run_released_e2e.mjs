@@ -556,8 +556,12 @@ try {
   await launch("webview-initial"); await record("welcome");
   await page.getByRole("button", { name: fresh ? /^Create new mod/ : /^Import existing mod/ }).click();
   // Newer releases keep the free assistant's settings behind a closed disclosure.
-  const assistant = page.locator("details.provider-choice");
-  if (await assistant.count() && !(await assistant.evaluate((element) => element.open))) await page.locator("details.provider-choice > summary").click();
+  const apiKeyTile = page.getByRole("button", { name: "API key", exact: true });
+  if (await apiKeyTile.count()) await apiKeyTile.click();
+  else {
+    const assistant = page.locator("details.provider-choice");
+    if (await assistant.count() && !(await assistant.evaluate((element) => element.open))) await page.locator("details.provider-choice > summary").click();
+  }
   await page.getByRole("combobox", { name: "AI provider", exact: true }).selectOption("local");
   await page.getByLabel("Model", { exact: true }).fill("e2e-planner");
   await page.getByLabel("Local model address", { exact: true }).fill(planner.endpoint);

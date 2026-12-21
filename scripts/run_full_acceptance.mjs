@@ -249,7 +249,8 @@ async function withInstalledApp(body) {
 // ---------------------------------------------------------------- wizard steps
 async function connectLocal() {
   // Newer releases keep the free assistant's settings behind a closed disclosure.
-  await session.run("const d = document.querySelector('details.provider-choice'); if (d) d.open = true;");
+  // The Setup assistant card shows the provider select outside the free mode.
+  await session.run("const d = document.querySelector('details.provider-choice'); if (d) d.open = true; const tile = [...document.querySelectorAll('button.setup-mode-tile')].find((b) => b.textContent.includes('API key')); if (tile) tile.click();");
   await session.selectOption("AI provider", "local");
   await session.fill("Model", "e2e-planner");
   await session.fill("Local model address", planner.endpoint);
@@ -748,7 +749,7 @@ async function scenarioKeyboard() {
   planner = await startPlannerFixture({ projectName: "Keyboard Acceptance Mod" });
   await launch();
   await keyTo("Create new mod", isButton("^Create new mod")); await session.pressKeys("Enter");
-  await keyTo("the setup assistant disclosure", `el.matches('details.provider-choice > summary')`); await session.pressKeys("Enter");
+  await keyTo("the API key mode tile", `el.matches('button.setup-mode-tile') && el.textContent.includes('API key')`); await session.pressKeys("Enter");
   const select = await keyTo("AI provider", isName("select", "^AI provider$"));
   for (let i = 0; i < 20 && (await focusInfo()).value !== "local"; i += 1) await session.pressKeys("ArrowDown");
   if ((await focusInfo()).value !== "local") { keyboardFallbacks.push("AI provider: the arrow keys did not reach Local model, set by script"); await session.selectOption("AI provider", "local"); }

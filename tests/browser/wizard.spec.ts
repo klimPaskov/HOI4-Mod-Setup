@@ -3,10 +3,9 @@ import { DOCUMENTATION_SCENARIOS } from "../../src/documentation-scenarios";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 
-// The free assistant keeps its settings behind a closed disclosure.
+// The Setup assistant card shows its provider select in the account and API-key modes.
 async function openAssistant(page: Page) {
-  const assistant = page.locator("details.provider-choice");
-  if (!(await assistant.evaluate((element) => (element as HTMLDetailsElement).open))) await page.locator("details.provider-choice > summary").click();
+  if ((await page.getByLabel("AI provider").count()) === 0) await page.locator("button.setup-mode-tile").filter({ hasText: "API key" }).click();
 }
 
 const screenshotNames: Record<string, string> = {
@@ -43,6 +42,7 @@ for (const scenario of DOCUMENTATION_SCENARIOS) {
 
 test("every setup uses an AI provider; there is no manual setup choice", async ({ page }) => {
   await page.goto("/?screenshot=welcome");
+  await openAssistant(page);
   const providers = page.getByLabel("AI provider").locator("option");
   await expect(providers.first()).toBeAttached();
   await expect(page.getByLabel("AI provider").locator('option[value="none"]')).toHaveCount(0);
@@ -56,38 +56,41 @@ test("existing-project management remains available while signed out", async ({ 
   await expect(page.getByRole("button", { name: "Browse project folder", exact: true })).toBeEnabled();
 });
 
-test("the free assistant needs no choice, and its settings open on request", async ({ page }) => {
+test("the assistant card offers its three modes, and the free mode needs no choice", async ({ page }) => {
   await page.goto("/?screenshot=welcome");
-  const assistant = page.locator("details.provider-choice");
-  await expect(page.getByLabel("AI provider")).toBeHidden();
-  await expect(page.locator("details.provider-choice > summary")).toContainText("Use my own AI");
+  await expect(page.getByRole("group", { name: "Setup assistant mode" }).getByRole("button")).toHaveCount(3);
+  const free = page.locator("button.setup-mode-tile").filter({ hasText: "Free model" });
+  await free.click();
+  await expect(free).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("AI provider")).toHaveCount(0);
+  await expect(page.getByText("No account or key is needed. The free model is ready; it may be rate limited.")).toBeVisible();
   await page.getByText("How this works", { exact: true }).click();
   await expect(page.getByText(/Free models may keep what you send/)).toBeVisible();
-  await page.locator("details.provider-choice > summary").click();
+  await page.locator("button.setup-mode-tile").filter({ hasText: "API key" }).click();
   await expect(page.getByLabel("AI provider")).toBeVisible();
 });
 
 test("Claude offers the verified catalog with Haiku 5.5 as its default model", async ({ page }) => {
   await page.goto("/?screenshot=welcome");
   await openAssistant(page);
-  // The free model is the default assistant once its relay is deployed.
   await page.getByLabel("AI provider").selectOption("claude_account");
+  await page.locator("details.setup-provider-advanced > summary").click();
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("claude-haiku-5-5");
   await expect(page.getByRole("combobox", { name: "Model", exact: true }).locator("option")).toHaveCount(14);
   await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("claude-sonnet-5-5");
   await expect(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveValue("medium");
 });
 
-for (const [id, label] of [["gemini_account", "Gemini"], ["grok_account", "Grok"]]) {
+for (const [id, label, signIn] of [["gemini_account", "Gemini", "Sign in with Google"], ["grok_account", "Grok", "Sign in with xAI"]]) {
   test(`${label} account choice exposes sign-in without an API-key field`, async ({ page }) => {
     await page.goto("/?screenshot=welcome");
     await openAssistant(page);
     await page.getByLabel("AI provider").selectOption(id);
     await expect(page.getByRole("group", { name: `${label} account access` })).toBeVisible();
-    await expect(page.getByRole("button", { name: `Sign in to ${label}`, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: signIn, exact: true })).toBeVisible();
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.setViewportSize({ width: 640, height: 960 });
-    await expect(page.getByRole("button", { name: `Sign in to ${label}`, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: signIn, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

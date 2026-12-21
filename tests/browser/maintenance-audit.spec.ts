@@ -189,12 +189,6 @@ const expectedDead: Record<string, string[]> = {
   "conflict-resolved": ["button: Use newUse the new file from the kit", "button: MergeCombine both, checked before saving", "button: Keep bothSave the new file beside yours", "button: SkipChange nothing for now"],
   "recovery-picker": ["button: Choose another project"],
   "recovery-picker-chosen": ["button: Choose another project"],
-  // Signed out, Link Discord opens hoi4factory.app/account in a new tab, so the page itself stays as it was.
-  "update-pick-error": ["button: Link Discord"],
-  "update-update-error": ["button: Link Discord"],
-  "recovery-resume": ["button: Link Discord"],
-  "recovery-rollback": ["button: Link Discord"],
-  "recovery-python": ["button: Link Discord"],
 };
 
 // Regression checks for faults the audit found and fixed.

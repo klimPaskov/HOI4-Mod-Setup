@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { accountScenes, openAccount, stubAccountServer } from "../capture/account-scenes";
 
+const BASE_URL = process.env.HOI4_TEST_BASE_URL ?? "http://127.0.0.1:1421";
+
 // Checks from the 1.0.0 960x640 candidate review: the ChaosX chat panel and
 // bubble, narrow account/conflict/identity/install layouts, and the grid
 // polish on coding clients and image-generation.
@@ -17,7 +19,7 @@ async function openScene(page: Page, scene: string, patch?: string) {
 }
 
 test("ChaosX chat panel fits fully inside 960x640 and scrolls inside", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+  const context = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: BASE_URL });
   const page = await context.newPage();
   const messages = Array.from({ length: 30 }, (_, index) => ({ role: index % 2 === 0 ? "user" : "assistant", text: `Message ${index + 1}`, at: new Date().toISOString() }));
   await page.route("https://api.hoi4factory.app/**", (route) => {
@@ -69,7 +71,7 @@ test("ChaosX chat panel fits fully inside 960x640 and scrolls inside", async ({ 
 
 for (const size of [{ width: 960, height: 640 }, { width: 1280, height: 820 }]) {
   test(`the ChaosX bubble does not overlap controls at ${size.width}x${size.height}`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: size, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
+    const context = await browser.newContext({ viewport: size, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: BASE_URL });
     const page = await context.newPage();
     for (const scene of ["welcome", "ready", "components", "image-generation", "workflows"]) {
       await openScene(page, scene);
@@ -96,7 +98,7 @@ for (const size of [{ width: 960, height: 640 }, { width: 1280, height: 820 }]) 
 }
 
 test("Account sign-in at 960x640 shows its fields, Sign in and links inside the dialog", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+  const context = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: BASE_URL });
   const page = await context.newPage();
   await stubAccountServer(page, "signed-out");
   await page.goto("/?screenshot=description", { waitUntil: "domcontentloaded" });
@@ -134,7 +136,7 @@ test("Account sign-in at 960x640 shows its fields, Sign in and links inside the 
 
 for (const size of [{ width: 960, height: 640 }, { width: 1280, height: 820 }]) {
   test(`Install progress keeps the heading and panel top visible at ${size.width}x${size.height}`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: size, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+    const context = await browser.newContext({ viewport: size, reducedMotion: "reduce", baseURL: BASE_URL });
     const page = await context.newPage();
     await openScene(page, "dry-run", INSTALLING);
     expect(await page.evaluate(() => {
@@ -161,7 +163,7 @@ for (const size of [{ width: 960, height: 640 }, { width: 1280, height: 820 }]) 
 }
 
 test("Conflicts use one readable diff column at 960 and three at 1280", async ({ browser }) => {
-  const narrow = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+  const narrow = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: BASE_URL });
   const page = await narrow.newPage();
   await openScene(page, "dry-run", CONFLICTS);
   const narrowPanes = await page.evaluate(() => [...document.querySelectorAll(".diff-pane")].map((element) => { const rect = element.getBoundingClientRect(); return { left: Math.round(rect.left), width: Math.round(rect.width), top: Math.round(rect.top) }; }));
@@ -169,7 +171,7 @@ test("Conflicts use one readable diff column at 960 and three at 1280", async ({
   expect(narrowPanes[0].width).toBeGreaterThan(500);
   expect(new Set(narrowPanes.map((pane) => pane.top)).size).toBe(3);
   await narrow.close();
-  const wide = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+  const wide = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", baseURL: BASE_URL });
   const page2 = await wide.newPage();
   await openScene(page2, "dry-run", CONFLICTS);
   expect(new Set(await page2.evaluate(() => [...document.querySelectorAll(".diff-pane")].map((element) => Math.round(element.getBoundingClientRect().top)))).size).toBe(1);
@@ -177,7 +179,7 @@ test("Conflicts use one readable diff column at 960 and three at 1280", async ({
 });
 
 test("Edit details fields use one column at 960 so none is squeezed", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+  const context = await browser.newContext({ viewport: { width: 960, height: 640 }, reducedMotion: "reduce", baseURL: BASE_URL });
   const page = await context.newPage();
   await openScene(page, "identity");
   await page.locator("details.identity-edit > summary").click();
@@ -194,7 +196,7 @@ test("Edit details fields use one column at 960 so none is squeezed", async ({ b
 
 for (const size of [{ width: 1280, height: 820 }, { width: 960, height: 640 }]) {
   test(`Coding clients and picture services fill their rows evenly at ${size.width}x${size.height}`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: size, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+    const context = await browser.newContext({ viewport: size, reducedMotion: "reduce", baseURL: BASE_URL });
     const page = await context.newPage();
     for (const [scene, selector] of [["environments", ".coding-environment-options"], ["image-generation", ".image-backend-grid"]] as const) {
       await openScene(page, scene);
@@ -219,7 +221,7 @@ for (const size of [{ width: 1280, height: 820 }, { width: 960, height: 640 }]) 
 }
 
 test("Workflows: a kit without the Tripo MCP route disables the MCP choice and selects the website", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", baseURL: BASE_URL });
   const page = await context.newPage();
   await openScene(page, "workflows");
   const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
@@ -232,7 +234,7 @@ test("Workflows: a kit without the Tripo MCP route disables the MCP choice and s
 });
 
 test("MCP Integrations shows the selected server as one compact line", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: BASE_URL });
   const page = await context.newPage();
   await openScene(page, "mcp");
   const row = page.locator(".mcp-review .server-row").first();
@@ -249,7 +251,7 @@ test("MCP Integrations shows the selected server as one compact line", async ({ 
 });
 
 test("Settings sections signed out say what they hold and show no fake controls", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", baseURL: "http://127.0.0.1:1421" });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", baseURL: BASE_URL });
   const page = await context.newPage();
   await stubAccountServer(page, "signed-out");
   await page.goto("/?screenshot=description", { waitUntil: "domcontentloaded" });
