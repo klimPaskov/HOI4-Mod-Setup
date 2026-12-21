@@ -165,10 +165,15 @@ for (const scene of scenes) {
         page.context().on("page", onPage);
         try { await clickControl(page, control); } catch (error) { page.context().off("page", onPage); dead.push(`${control.label || control.kind}: click failed (${String(error).split("\n")[0]})`); continue; }
         await page.waitForTimeout(150);
-        page.context().off("page", onPage);
         clicked += 1;
+        // A button may open a page in a new tab (Link Discord signed out): that is a response.
+        // The new tab can attach a little after the snapshot on a slow runner, so give it a grace period.
+        if (opened.length === 0 && before === await snapshot(page)) {
+          const deadline = Date.now() + 1500;
+          while (opened.length === 0 && Date.now() < deadline) await page.waitForTimeout(50);
+        }
+        page.context().off("page", onPage);
         if (opened.length > 0) {
-          // A button may open a page in a new tab (Link Discord signed out, on the web edition): that is a response.
           for (const openedPage of opened) {
             await openedPage.waitForLoadState("domcontentloaded").catch(() => undefined);
             await openedPage.close();
