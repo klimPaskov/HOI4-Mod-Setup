@@ -8,7 +8,7 @@ Worker secret and never reaches the app, the web page, or this repository.
 The Worker accepts only what the app's core builds: the configured model, one
 to four system or user messages, and an optional JSON Schema response format.
 Requests are size-bounded, limited to six a minute per address, and browser
-requests must come from `https://klimpaskov.github.io`. The desktop app sends
+requests must come from `https://hoops-mccann-dev.github.io`. The desktop app sends
 no `Origin` header and is subject to the same limits.
 
 OpenRouter limits free models per account: 20 requests a minute, and 50 a

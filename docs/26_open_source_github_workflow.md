@@ -30,7 +30,7 @@ react
 desktop-app
 ```
 
-The public source repository is `klimPaskov/HOI4-Mod-Setup`. Keep public binary
+The public source repository is `hoops-mccann-dev/HOI4-Mod-Setup`. Keep public binary
 releases gated until the real `LICENSE` file, source security review, signing,
 and native-platform evidence are complete.
 
@@ -50,7 +50,7 @@ git commit -m "chore: bootstrap HOI4 Agentic Setup"
 Create the GitHub repository through the GitHub website, or use GitHub CLI only after reviewing the local commit:
 
 ```bash
-gh repo create klimPaskov/HOI4-Mod-Setup \
+gh repo create hoops-mccann-dev/HOI4-Mod-Setup \
   --public \
   --source=. \
   --remote=origin

@@ -3,7 +3,7 @@
 // requests. Every file is later checked against the manifest's SHA-256
 // evidence inside the WebAssembly core, so these helpers only fetch.
 
-export const SOURCE_OWNER = "klimPaskov";
+export const SOURCE_OWNER = "hoops-mccann-dev";
 export const SOURCE_NAME = "Agentic-HOI4-Modding";
 export const MANIFEST_PATH = "hoi4-mod-setup.manifest.json";
 

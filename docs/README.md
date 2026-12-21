@@ -30,7 +30,7 @@ requirements and architecture (there is no 24 or 25).
   The [1.0.0 acceptance checklist](development/RELEASE_1_0_ACCEPTANCE.md) gates the 1.0.0 release
 
 The workflow source is
-[`klimPaskov/Agentic-HOI4-Modding`](https://github.com/klimPaskov/Agentic-HOI4-Modding).
+[`hoops-mccann-dev/Agentic-HOI4-Modding`](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding).
 The bundled manifest and its exact source/evidence revisions are recorded in
 [`source-audit/live_repository_inventory.json`](source-audit/live_repository_inventory.json).
 It includes complete native Claude Code, Codex, Cursor, Qoder, and OpenCode

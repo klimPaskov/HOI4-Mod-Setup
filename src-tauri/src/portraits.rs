@@ -219,7 +219,7 @@ pub fn install_current_workflows(root_value: &str) -> Result<LocalPortraitInstal
     let mut downloaded: Vec<(String, String, Vec<u8>, PathBuf)> = Vec::new();
     for (filename, expected) in WORKFLOW_FILES {
         let url = format!(
-            "https://raw.githubusercontent.com/klimPaskov/comfyui-hoi4-portraits/{PORTRAIT_COMMIT}/workflows/{filename}"
+            "https://raw.githubusercontent.com/hoops-mccann-dev/comfyui-hoi4-portraits/{PORTRAIT_COMMIT}/workflows/{filename}"
         );
         let response = client.get(&url).send().map_err(|error| {
             AppError::Source(format!("download portrait workflow {filename}: {error}"))
@@ -250,7 +250,7 @@ pub fn install_current_workflows(root_value: &str) -> Result<LocalPortraitInstal
     }
     for (filename, expected) in CUSTOM_NODE_FILES {
         let url = format!(
-            "https://raw.githubusercontent.com/klimPaskov/comfyui-hoi4-portraits/{PORTRAIT_COMMIT}/custom_nodes/adaptive_portrait_crop/{filename}"
+            "https://raw.githubusercontent.com/hoops-mccann-dev/comfyui-hoi4-portraits/{PORTRAIT_COMMIT}/custom_nodes/adaptive_portrait_crop/{filename}"
         );
         let response = client.get(&url).send().map_err(|error| {
             AppError::Source(format!("download portrait custom node {filename}: {error}"))

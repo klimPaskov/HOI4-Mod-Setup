@@ -109,7 +109,7 @@ test(`curates ${signing} installers, release notes, and complete updater metadat
     assert.match(metadata.platforms["linux-x86_64-deb"].url, /\.deb$/);
     assert.notEqual(metadata.platforms["linux-x86_64-deb"].signature, metadata.platforms["linux-x86_64-appimage"].signature);
     for (const target of Object.values(metadata.platforms)) {
-      assert.match(target.url, /^https:\/\/github\.com\/klimPaskov\/HOI4-Mod-Setup\/releases\/download\/v0\.2\.0\//);
+      assert.match(target.url, /^https:\/\/github\.com\/hoops-mccann-dev\/HOI4-Mod-Setup\/releases\/download\/v0\.2\.0\//);
       assert.match(target.signature, /^signed-/);
     }
     const combined = JSON.parse(await readFile(join(input, "SBOM.cdx.json"), "utf8"));

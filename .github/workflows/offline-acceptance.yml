@@ -55,7 +55,7 @@ jobs:
       - name: Clone the kit
         shell: bash
         run: |
-          git clone -q https://github.com/klimPaskov/Agentic-HOI4-Modding.git "$RUNNER_TEMP/kit"
+          git clone -q https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding.git "$RUNNER_TEMP/kit"
           git -C "$RUNNER_TEMP/kit" checkout -q "$KIT_REF"
           echo "Setup $(git rev-parse HEAD), kit $KIT_REF at $(git -C "$RUNNER_TEMP/kit" rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Fetch crates

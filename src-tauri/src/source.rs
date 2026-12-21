@@ -1988,11 +1988,11 @@ mod tests {
         let client = HttpSourceClient::with_cache_root(PathBuf::from("unused-test-cache")).unwrap();
         assert_eq!(
             client.repo_url(""),
-            "https://api.github.com/repos/klimPaskov/Agentic-HOI4-Modding"
+            "https://api.github.com/repos/hoops-mccann-dev/Agentic-HOI4-Modding"
         );
         assert_eq!(
             client.repo_url("/branches/main"),
-            "https://api.github.com/repos/klimPaskov/Agentic-HOI4-Modding/branches/main"
+            "https://api.github.com/repos/hoops-mccann-dev/Agentic-HOI4-Modding/branches/main"
         );
     }
 
@@ -2077,7 +2077,7 @@ mod tests {
         assert!(action.parameters["release_url"]
             .as_str()
             .unwrap()
-            .starts_with("https://github.com/klimPaskov/HOI4-Live-Tools/releases/download/"));
+            .starts_with("https://github.com/hoops-mccann-dev/HOI4-Live-Tools/releases/download/"));
         assert_eq!(
             action.parameters["release_sha256"].as_str().unwrap().len(),
             64
@@ -2756,13 +2756,13 @@ mod tests {
         }
         for url in [
             "https://github.com/attacker/repository.git/info/refs?service=git-upload-pack",
-            "https://github.com/klimPaskov/Agentic-HOI4-Modding.git/info/refs?service=git-receive-pack",
-            "https://github.com/klimPaskov/Agentic-HOI4-Modding/commit/main",
-            "https://github.com/klimPaskov/Agentic-HOI4-Modding/releases/tag/v1?redirect=elsewhere",
+            "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding.git/info/refs?service=git-receive-pack",
+            "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/commit/main",
+            "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/releases/tag/v1?redirect=elsewhere",
             "https://api.github.com/repos/attacker/Agentic-HOI4-Modding",
-            "https://api.github.com/repos/klimPaskov/Agentic-HOI4-Modding-extra",
+            "https://api.github.com/repos/hoops-mccann-dev/Agentic-HOI4-Modding-extra",
             "https://raw.githubusercontent.com/attacker/Agentic-HOI4-Modding/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/hoi4-mod-setup.manifest.json",
-            "https://raw.githubusercontent.com/klimPaskov/Agentic-HOI4-Modding/main/hoi4-mod-setup.manifest.json",
+            "https://raw.githubusercontent.com/hoops-mccann-dev/Agentic-HOI4-Modding/main/hoi4-mod-setup.manifest.json",
         ] {
             assert!(!approved_source_url(&reqwest::Url::parse(url).unwrap()));
         }
@@ -2774,8 +2774,8 @@ mod tests {
         let client = HttpSourceClient::with_cache_root(cache.path().to_path_buf()).unwrap();
         for location in [
             "https://api.github.com/repos/attacker/repository",
-            "https://raw.githubusercontent.com/klimPaskov/Agentic-HOI4-Modding/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/hoi4-mod-setup.manifest.json",
-            "https://raw.githubusercontent.com/klimPaskov/Agentic-HOI4-Modding/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/another-file",
+            "https://raw.githubusercontent.com/hoops-mccann-dev/Agentic-HOI4-Modding/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/hoi4-mod-setup.manifest.json",
+            "https://raw.githubusercontent.com/hoops-mccann-dev/Agentic-HOI4-Modding/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/another-file",
         ] {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();

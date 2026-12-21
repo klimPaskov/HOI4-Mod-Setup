@@ -431,7 +431,7 @@ pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
         if id == "hoi4_live_tools"
             && ((row["supported_platforms"] != json!(["windows"])
                 && row["supported_platforms"] != json!(["windows", "macos"]))
-                || route["source_repository"] != "klimPaskov/HOI4-Live-Tools")
+                || route["source_repository"] != "hoops-mccann-dev/HOI4-Live-Tools")
         {
             return Err(invalid(
                 "HOI4 Live Tools declares Windows, or Windows and macOS, from its own repository",
@@ -458,7 +458,7 @@ pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
                 .unwrap_or_default();
             let segments = version.split('.').collect::<Vec<_>>();
             let expected_pin = format!("v{version}");
-            let expected_url = format!("https://github.com/klimPaskov/HOI4-Live-Tools/releases/download/{expected_pin}/hoi4-live-tools-{version}.zip");
+            let expected_url = format!("https://github.com/hoops-mccann-dev/HOI4-Live-Tools/releases/download/{expected_pin}/hoi4-live-tools-{version}.zip");
             if version.len() > 64
                 || segments.len() != 3
                 || segments.iter().any(|segment| {
@@ -801,7 +801,7 @@ mod selection_tests {
 
     fn offered_rows() -> Vec<Value> {
         vec![
-            json!({"id":"hoi4_live_tools","supported_platforms":["windows"],"route":{"kind":"local_install","server_id":"hoi4-live","component_id":"workflow.live_tools","source_repository":"klimPaskov/HOI4-Live-Tools","source_revision":"v1.1.0"}}),
+            json!({"id":"hoi4_live_tools","supported_platforms":["windows"],"route":{"kind":"local_install","server_id":"hoi4-live","component_id":"workflow.live_tools","source_repository":"hoops-mccann-dev/HOI4-Live-Tools","source_revision":"v1.1.0"}}),
             json!({"id":"none","supported_platforms":["windows","macos","linux"],"route":{"kind":"manual","server_id":null,"component_id":null,"source_repository":null,"source_revision":null}}),
         ]
     }

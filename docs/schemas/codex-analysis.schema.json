@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://klimpaskov.github.io/hoi4-mod-setup/schemas/codex-analysis.schema.json",
+  "$id": "https://hoops-mccann-dev.github.io/hoi4-mod-setup/schemas/codex-analysis.schema.json",
   "title": "Codex Project Analysis",
   "type": "object",
   "additionalProperties": false,

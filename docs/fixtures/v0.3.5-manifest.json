@@ -4,10 +4,10 @@
   "generated_for_revision": "7e50711580a3fa377f1acb834bb19a51128eacd2",
   "repository": {
     "provider": "github",
-    "owner": "klimPaskov",
+    "owner": "hoops-mccann-dev",
     "name": "Agentic-HOI4-Modding",
     "default_branch": "main",
-    "web_url": "https://github.com/klimPaskov/Agentic-HOI4-Modding",
+    "web_url": "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding",
     "api_base": "https://api.github.com",
     "license_evidence": "not_found"
   },

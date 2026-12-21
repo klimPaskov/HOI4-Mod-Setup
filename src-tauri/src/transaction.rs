@@ -9995,7 +9995,7 @@ mod tests {
             created_at: Some(Utc::now().to_rfc3339()),
             maintenance_mode: None,
             source: SourceIdentity {
-                repository: "klimPaskov/Agentic-HOI4-Modding".into(),
+                repository: "hoops-mccann-dev/Agentic-HOI4-Modding".into(),
                 mode: SourceMode::PinnedCommit,
                 resolved_revision: "599497ea2f93612d9094461c6fde114fc87a5c0f".into(),
                 requested_ref: None,

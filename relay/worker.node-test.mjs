@@ -4,7 +4,7 @@ import test from "node:test";
 import { checkBody, handle } from "./worker.mjs";
 
 const MODEL = "nvidia/nemotron-3.5-super-vl:free";
-const ORIGIN = "https://klimpaskov.github.io";
+const ORIGIN = "https://hoops-mccann-dev.github.io";
 const KEY = ["sk", "or", "v1", "relay-test"].join("-");
 const env = (extra = {}) => ({ OPENROUTER_API_KEY: KEY, MODEL, ALLOWED_ORIGINS: ORIGIN, ...extra });
 const body = (extra = {}) => ({

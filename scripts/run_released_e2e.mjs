@@ -33,7 +33,7 @@ let sourceBranch = null;
 // commit or one of its descendants. The walk uses the reviewed single-commit route and follows first parents.
 async function assertLatestSourceRevision(actual, label) {
   if (!candidateDirectory) return assert.equal(actual, expectedSourceRevision, label);
-  const repository = "/repos/klimPaskov/Agentic-HOI4-Modding";
+  const repository = "/repos/hoops-mccann-dev/Agentic-HOI4-Modding";
   const seen = new Set([expectedSourceRevision]);
   let sha = (await githubJson(`${repository}/commits/${encodeURIComponent(sourceBranch)}`, metadataToken)).sha;
   for (let hop = 0; hop < 60 && sha && !seen.has(sha); hop += 1) {
@@ -504,8 +504,8 @@ async function clientPackagesFlow() {
 
 try {
   if (candidateDirectory) {
-    const sourceRepository = await githubJson("/repos/klimPaskov/Agentic-HOI4-Modding", metadataToken);
-    const sourceCommit = await githubJson(`/repos/klimPaskov/Agentic-HOI4-Modding/commits/${encodeURIComponent(sourceRepository.default_branch)}`, metadataToken);
+    const sourceRepository = await githubJson("/repos/hoops-mccann-dev/Agentic-HOI4-Modding", metadataToken);
+    const sourceCommit = await githubJson(`/repos/hoops-mccann-dev/Agentic-HOI4-Modding/commits/${encodeURIComponent(sourceRepository.default_branch)}`, metadataToken);
     expectedSourceRevision = sourceCommit.sha;
     result.latestSourceAtStart = expectedSourceRevision;
     sourceBranch = sourceRepository.default_branch;
@@ -719,12 +719,12 @@ try {
         else assert.equal(updated.source.revision, expectedSourceRevision);
         assert.equal(updated.source.requested_ref ?? null, target === "pinned_commit" ? expectedSourceRevision : null);
         assert.equal(updated.source.release ?? null, null);
-        assert.equal(updated.source.repository, "klimPaskov/Agentic-HOI4-Modding");
+        assert.equal(updated.source.repository, "hoops-mccann-dev/Agentic-HOI4-Modding");
         assert.equal(updated.source.manifest_origin, "remote");
         assert.equal(updated.codex_analysis.source_revision, updated.source.revision);
         assert.equal(updated.codex_analysis.source_manifest_sha256, updated.source.manifest_sha256);
         const sourcePath = join(workRoot, `verified-${target}.json`);
-        await downloadPublic(`https://raw.githubusercontent.com/klimPaskov/Agentic-HOI4-Modding/${updated.source.revision}/hoi4-mod-setup.manifest.json`, sourcePath, 4 * 1024 * 1024, updated.source.manifest_sha256);
+        await downloadPublic(`https://raw.githubusercontent.com/hoops-mccann-dev/Agentic-HOI4-Modding/${updated.source.revision}/hoi4-mod-setup.manifest.json`, sourcePath, 4 * 1024 * 1024, updated.source.manifest_sha256);
         const manifest = JSON.parse(await readFile(sourcePath, "utf8"));
         const health = manifest.components.find((component) => component.id === "mcp.hoi4_agent_tools").validation.find((rule) => rule.parameters?.package_version);
         const mcp = updated.components.find((component) => component.id === "mcp.hoi4_agent_tools");

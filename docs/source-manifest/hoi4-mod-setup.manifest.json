@@ -4,10 +4,10 @@
   "generated_for_revision": "4ce68a2f090de9fc885b63b1398b9f8999b84fbf",
   "repository": {
     "provider": "github",
-    "owner": "klimPaskov",
+    "owner": "hoops-mccann-dev",
     "name": "Agentic-HOI4-Modding",
     "default_branch": "main",
-    "web_url": "https://github.com/klimPaskov/Agentic-HOI4-Modding",
+    "web_url": "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding",
     "api_base": "https://api.github.com",
     "license_evidence": "verified"
   },
@@ -10527,7 +10527,7 @@
               "none"
             ],
             "release_version": "1.1.0",
-            "release_url": "https://github.com/klimPaskov/HOI4-Live-Tools/releases/download/v1.1.0/hoi4-live-tools-1.1.0.zip",
+            "release_url": "https://github.com/hoops-mccann-dev/HOI4-Live-Tools/releases/download/v1.1.0/hoi4-live-tools-1.1.0.zip",
             "release_sha256": "15d6d86b3d7d6d6795bd2a9598d56d312831ff8b4f9c518a38eec522c8c623e4",
             "release_size": 1155994,
             "network_access": "Required to download the pinned HOI4 Live Tools release archive from https://github.com (checked against the pinned SHA-256 and size) and its Python dependencies (numpy, Pillow, opencv-python-headless) from https://pypi.org.",
@@ -14032,7 +14032,7 @@
           "Python 3.9 or newer",
           "Installed Hearts of Iron IV"
         ],
-        "documentation_url": "https://github.com/klimPaskov/HOI4-Live-Tools",
+        "documentation_url": "https://github.com/hoops-mccann-dev/HOI4-Live-Tools",
         "supported_platforms": [
           "windows"
         ],
@@ -14048,7 +14048,7 @@
           "kind": "local_install",
           "server_id": "hoi4-live",
           "component_id": "workflow.live_tools",
-          "source_repository": "klimPaskov/HOI4-Live-Tools",
+          "source_repository": "hoops-mccann-dev/HOI4-Live-Tools",
           "source_revision": "v1.1.0"
         },
         "guidance": [
@@ -14059,10 +14059,10 @@
         ],
         "supported_game_version": "Not pinned; verify against your installed game",
         "attribution": {
-          "author": "klimPaskov",
-          "url": "https://github.com/klimPaskov/HOI4-Live-Tools",
+          "author": "hoops-mccann-dev",
+          "url": "https://github.com/hoops-mccann-dev/HOI4-Live-Tools",
           "license": "Apache-2.0",
-          "license_url": "https://github.com/klimPaskov/HOI4-Live-Tools/blob/v1.1.0/LICENSE"
+          "license_url": "https://github.com/hoops-mccann-dev/HOI4-Live-Tools/blob/v1.1.0/LICENSE"
         }
       },
       {
@@ -14070,7 +14070,7 @@
         "display_name": "None",
         "description": "Run the requested checks yourself and report observations.",
         "requirements": [],
-        "documentation_url": "https://klimpaskov.github.io/Agentic-HOI4-Modding/",
+        "documentation_url": "https://hoops-mccann-dev.github.io/Agentic-HOI4-Modding/",
         "supported_platforms": [
           "windows",
           "macos",
@@ -14097,8 +14097,8 @@
         ],
         "supported_game_version": "User managed",
         "attribution": {
-          "author": "klimPaskov",
-          "url": "https://klimpaskov.github.io/Agentic-HOI4-Modding/",
+          "author": "hoops-mccann-dev",
+          "url": "https://hoops-mccann-dev.github.io/Agentic-HOI4-Modding/",
           "license": "Apache-2.0",
           "license_url": null
         }

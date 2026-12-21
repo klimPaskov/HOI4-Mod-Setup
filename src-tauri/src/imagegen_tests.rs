@@ -166,7 +166,7 @@ impl FakeDownloader {
 impl ReleaseDownloader for FakeDownloader {
     fn download(&self, url: &str, _size: u64) -> Result<Vec<u8>, AppError> {
         assert!(
-            url.starts_with("https://github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/"),
+            url.starts_with("https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/"),
             "only the declared release URL may be requested: {url}"
         );
         self.calls.set(self.calls.get() + 1);
@@ -878,7 +878,7 @@ fn an_edited_install_action_is_refused() {
     let (plan, _) = install_plan("0.2.0", &v1);
     for edit in [
         |action: &mut hoi4_setup_core::models::ExternalAction| {
-            action.arguments[0] = action.arguments[0].replace("klimPaskov", "someone");
+            action.arguments[0] = action.arguments[0].replace("hoops-mccann-dev", "someone");
         },
         |action: &mut hoi4_setup_core::models::ExternalAction| {
             action.arguments[3] = "../../escape/hoi4-imagegen-mcp".into();

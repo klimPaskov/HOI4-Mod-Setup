@@ -4,7 +4,7 @@ HOI4 Agentic Setup reads and writes development repositories, downloads workflow
 
 ## Reporting a vulnerability
 
-Use [GitHub private vulnerability reporting](https://github.com/klimPaskov/HOI4-Mod-Setup/security/advisories/new) (the repository's **Security** tab, then **Report a vulnerability**). It is enabled, and only the maintainers can see the report.
+Use [GitHub private vulnerability reporting](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/security/advisories/new) (the repository's **Security** tab, then **Report a vulnerability**). It is enabled, and only the maintainers can see the report.
 
 Do not open a public issue for:
 
@@ -26,7 +26,7 @@ Maintainers acknowledge a report, reproduce it in a private branch, classify aff
 
 ## Supported versions
 
-Only the latest [stable release](https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest) receives security fixes. The app updates itself on start, so reporters should reproduce on the latest version first.
+Only the latest [stable release](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest) receives security fixes. The app updates itself on start, so reporters should reproduce on the latest version first.
 
 ## Security requirements for contributions
 

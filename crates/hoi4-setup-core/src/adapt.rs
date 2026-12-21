@@ -878,7 +878,7 @@ mod three_d_route_tests {
             "enabled": false,
             "provider": "disabled",
             "provider_status": "not_selected",
-            "workflow_repository": "https://github.com/klimPaskov/comfyui-hoi4-portraits",
+            "workflow_repository": "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits",
             "workflow_branch": "main",
             "workflow_commit": "0000000000000000000000000000000000000000",
             "preferred_workflow": "source",

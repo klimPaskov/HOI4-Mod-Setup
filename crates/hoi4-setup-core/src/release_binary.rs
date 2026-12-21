@@ -22,7 +22,7 @@ pub const PROVIDER_ID: &str = "hoi4_imagegen";
 pub const COMPONENT_ID: &str = "imagegen.hoi4_imagegen";
 pub const SERVER_ID: &str = "hoi4_imagegen";
 /// The only repository a release archive may come from.
-pub const RELEASE_REPOSITORY: &str = "klimPaskov/hoi4-imagegen-mcp";
+pub const RELEASE_REPOSITORY: &str = "hoops-mccann-dev/hoi4-imagegen-mcp";
 /// Where every version is installed, one folder per version.
 pub const INSTALL_ROOT: &str = ".tools/image_generation/hoi4-imagegen";
 /// Client entries of retired image routes: GPTImage and Comfy Cloud
@@ -477,13 +477,13 @@ mod tests {
     #[test]
     fn rejects_urls_outside_the_pinned_release_download() {
         for bad in [
-            "http://github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
-            "https://evil.example/klimPaskov/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
+            "http://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
+            "https://evil.example/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
             "https://github.com/other/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
-            "https://github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/v0.2.1/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
-            "https://github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip?x=1",
-            "https://user@github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
-            "https://github.com:444/klimPaskov/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
+            "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v0.2.1/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
+            "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip?x=1",
+            "https://user@github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
+            "https://github.com:444/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
         ] {
             let mut provider = provider_fixture();
             provider["route"]["release_binary"]["targets"]["x86_64-pc-windows-msvc"]["url"] =

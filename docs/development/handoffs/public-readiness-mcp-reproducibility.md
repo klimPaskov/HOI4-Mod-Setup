@@ -39,8 +39,8 @@ differences:
 | `fast-uri` | 3.1.7 | 3.1.8 |
 
 Primary evidence: [registry artifact](https://registry.npmjs.org/hoi4-agent-tools/3.6.0),
-[v3.6.0 package](https://raw.githubusercontent.com/klimPaskov/hoi4-agent-tools/v3.6.0/package.json),
-[v3.6.0 lock](https://raw.githubusercontent.com/klimPaskov/hoi4-agent-tools/v3.6.0/package-lock.json).
+[v3.6.0 package](https://raw.githubusercontent.com/hoops-mccann-dev/hoi4-agent-tools/v3.6.0/package.json),
+[v3.6.0 lock](https://raw.githubusercontent.com/hoops-mccann-dev/hoi4-agent-tools/v3.6.0/package-lock.json).
 
 Publish a new immutable version, such as 3.6.1, with a reviewed complete bundled
 production runtime or an enforced `npm-shrinkwrap.json`. Verify that the packed
@@ -78,7 +78,7 @@ Remaining steps, each needing approval: push the branch and merge, publish 3.7.0
 
 ## 3.7.0 published; 3.8.0 owned by the HOI4 Agent Tools release session (2026-10-04)
 
-klimPaskov/hoi4-agent-tools#21 merged and `v3.7.0` was released from `84eb653`. All seven release jobs passed, and the npm registry reports `_hasShrinkwrap: true` with provenance (`dist.integrity` `sha512-VZYgDCbkgwdSvcVO1hsBgeg8g7x/B/guwyg1mO+TPSvxdFnBI0SBZhiu0j1jT3wVjXvXU5o7nksZL2xT6s2vJg==`). A Windows `npm install --global --prefix` from the registry did not emit `node_modules/.package-lock.json`, so the app's optional hidden-lock check stays optional.
+hoops-mccann-dev/hoi4-agent-tools#21 merged and `v3.7.0` was released from `84eb653`. All seven release jobs passed, and the npm registry reports `_hasShrinkwrap: true` with provenance (`dist.integrity` `sha512-VZYgDCbkgwdSvcVO1hsBgeg8g7x/B/guwyg1mO+TPSvxdFnBI0SBZhiu0j1jT3wVjXvXU5o7nksZL2xT6s2vJg==`). A Windows `npm install --global --prefix` from the registry did not emit `node_modules/.package-lock.json`, so the app's optional hidden-lock check stays optional.
 
 The separate HOI4 Agent Tools release session then reported two 3.7.0 defects and took ownership of MCP releases. First, the shrinkwrap carries the `@hono/node-server` 2.1.0 override, which is outside `@modelcontextprotocol/node`'s `^1.19.9` range, so `npm ls` fails in consumer installs. Second, GUI inspect and render refuse windows with more than 512 unresolved asset names. 3.7.0 is therefore not pinned anywhere. That session releases 3.8.0 with the fixes, still 35 tools, and updates the Agentic-HOI4-Modding bootstrap and manifest itself, including the bootstrap's own 256 MiB tree bound. The app then refreshes its bundled manifest and source-audit inventory from that exact blob and reruns `pnpm test:mcp-live`. The app's 512 MiB total-tree bound for the shrinkwrapped tree is already on the candidate.
 

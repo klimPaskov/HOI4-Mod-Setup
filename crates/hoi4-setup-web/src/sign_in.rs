@@ -52,7 +52,7 @@ mod tests {
         let random: Vec<u8> = (0..48).collect();
         let started: serde_json::Value = serde_json::from_str(
             &start(
-                "https://klimpaskov.github.io/HOI4-Mod-Setup/app/openrouter-callback.html",
+                "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/openrouter-callback.html",
                 &random,
             )
             .unwrap(),

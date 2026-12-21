@@ -20,7 +20,7 @@ Keep API keys in Windows Credential Manager, macOS Keychain or the Linux desktop
 
 ### ChatGPT sign-in through hoi4-imagegen
 
-- **Route and sign-in:** Setup installs the verified [hoi4-imagegen-mcp](https://github.com/klimPaskov/hoi4-imagegen-mcp) release for the computer's platform. `hoi4-imagegen login` opens the browser and keeps the tokens in the operating-system keychain; Setup only launches it and reads `login-status`. This replaces the retired GPTImage route.
+- **Route and sign-in:** Setup installs the verified [hoi4-imagegen-mcp](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp) release for the computer's platform. `hoi4-imagegen login` opens the browser and keeps the tokens in the operating-system keychain; Setup only launches it and reads `login-status`. This replaces the retired GPTImage route.
 - **Backends:** The image step is one checkbox that installs hoi4-imagegen (unchecked means none), with the ChatGPT sign-in as the default backend and a **Use another backend** disclosure for the others the setup package lists (currently OpenAI, Gemini, fal and ComfyUI). The choice is recorded as `route_settings.hoi4_imagegen.backend`. A project that already records an older provider keeps it; when a backend covers it, **Update and repair** offers to move it, carrying its stored key over inside the credential store without showing it.
 - **Providers:** After sign-in the ChatGPT route is the default. Optional OpenAI, Gemini, fal and ComfyUI keys are stored in Setup's credential store (service `com.klimpaskov.hoi4-mod-setup`, account `credential://image_generation_api_key/hoi4_imagegen_<field>`). `hoi4-imagegen` and `hoi4-imagegen-mcp` read them from there when the matching environment variable (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `FAL_KEY`, `COMFYUI_API_KEY`) is unset, so nothing needs exporting. After setup the Ready screen opens the sign-in by itself, once per project and session: it shows the note from `hoi4-imagegen login-risk-note` as information, runs `hoi4-imagegen login --accept-risk`, and treats a completed browser sign-in as acceptance. **Try again** is offered when it fails.
 - **Cost and limits:** The ChatGPT route uses the account's plan limits. Check the program's own `doctor` output for what is ready.
@@ -32,7 +32,7 @@ Keep API keys in Windows Credential Manager, macOS Keychain or the Linux desktop
 - **References, editing, and alpha:** The built-in tool supports generation, edits, and reference images. Its current source accepts up to five reference paths and has a transparent-background flag. A Codex issue reports transparency can fail when references are included; inspect the actual file’s alpha channel before treating it as a cutout.
 - **Limits:** The public built-in tool schema does not state a reliable maximum output size. The API fallback has its own separate sizes, models, key, and price.
 
-Sources: [hoi4-imagegen-mcp](https://github.com/klimPaskov/hoi4-imagegen-mcp) · [Codex image tool](https://github.com/openai/codex/blob/main/codex-rs/ext/image-generation/src/tool.rs) · [Codex image skill](https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/imagegen/SKILL.md) · [Codex plan access](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) · [transparency issue with references](https://github.com/openai/codex/issues/42743)
+Sources: [hoi4-imagegen-mcp](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp) · [Codex image tool](https://github.com/openai/codex/blob/main/codex-rs/ext/image-generation/src/tool.rs) · [Codex image skill](https://github.com/openai/codex/blob/main/codex-rs/skills/src/assets/samples/imagegen/SKILL.md) · [Codex plan access](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan) · [transparency issue with references](https://github.com/openai/codex/issues/42743)
 
 ## API routes and hosted MCP services
 
@@ -222,9 +222,9 @@ Sources: [Inference Providers overview](https://huggingface.co/docs/inference-pr
 - **Cost and models:** Local generation has no per-image service charge; the user supplies compatible hardware and model files. Model license terms vary.
 - **References, editing, and alpha:** ComfyUI workflows can use image references, inpainting, control nodes, and transparent output where the installed model and graph support them. The app should use the user’s workflow schema and check the actual image pixels.
 - **Limits:** Model, graph, custom-node, and hardware limits apply. There is no single ComfyUI resolution or reference count.
-- **HOI4 portrait workflow:** The user’s [ComfyUI HOI4 Portraits package](https://github.com/klimPaskov/comfyui-hoi4-portraits) is a specialized source and processing workflow for HOI4 portraits. Its published contract does not authorize text-to-image generation for fictional portraits; keep its portrait rules distinct from general art generation.
+- **HOI4 portrait workflow:** The user’s [ComfyUI HOI4 Portraits package](https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits) is a specialized source and processing workflow for HOI4 portraits. Its published contract does not authorize text-to-image generation for fictional portraits; keep its portrait rules distinct from general art generation.
 
-Sources: [Comfy-Org local MCP](https://github.com/Comfy-Org/comfy-mcp) · [HOI4 portrait workflows](https://github.com/klimPaskov/comfyui-hoi4-portraits)
+Sources: [Comfy-Org local MCP](https://github.com/Comfy-Org/comfy-mcp) · [HOI4 portrait workflows](https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits)
 
 ### Automatic1111 and Forge
 

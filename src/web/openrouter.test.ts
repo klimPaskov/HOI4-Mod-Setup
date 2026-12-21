@@ -51,7 +51,7 @@ afterEach(() => {
 
 describe("OpenRouter sign-in", () => {
   it("uses the callback page beside the app without its query", () => {
-    expect(callbackUrl("https://klimpaskov.github.io/HOI4-Mod-Setup/app/?x=1#top")).toBe("https://klimpaskov.github.io/HOI4-Mod-Setup/app/openrouter-callback.html");
+    expect(callbackUrl("https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/?x=1#top")).toBe("https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/openrouter-callback.html");
     expect(callbackUrl("http://localhost:1430/")).toBe("http://localhost:1430/openrouter-callback.html");
   });
 

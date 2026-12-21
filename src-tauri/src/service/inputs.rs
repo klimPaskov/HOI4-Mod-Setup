@@ -558,7 +558,7 @@ pub(crate) fn project_conventions_from_state(
 pub(crate) fn portrait_pipeline_from_state(
     state: &Value,
 ) -> Result<PortraitPipelineConfig, AppError> {
-    const REPOSITORY: &str = "https://github.com/klimPaskov/comfyui-hoi4-portraits";
+    const REPOSITORY: &str = "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits";
     const BRANCH: &str = "codex/portrait-pipeline";
     const COMMIT: &str = "b47222a77f2f6454704530865aa1441fad48bdd3";
     let draft = state.get("portraitPipeline");

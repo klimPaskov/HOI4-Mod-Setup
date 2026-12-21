@@ -248,7 +248,7 @@ jobs:
           timestamp-rfc3161: ${{ vars.HOI4_MOD_SETUP_WINDOWS_TIMESTAMP_URL }}
           timestamp-digest: SHA256
           description: HOI4 Agentic Setup
-          description-url: https://github.com/klimPaskov/HOI4-Mod-Setup
+          description-url: https://github.com/hoops-mccann-dev/HOI4-Mod-Setup
       - name: Sign community build as ChaosX
         if: ${{ vars.HOI4_MOD_SETUP_RELEASE_SIGNING_CONFIGURED != 'true' }}
         shell: pwsh
@@ -276,7 +276,7 @@ jobs:
             Sort-Object FullName -Descending |
             Select-Object -First 1
           if (-not $signTool) { throw "signtool.exe is unavailable on the Windows runner" }
-          & $signTool.FullName sign /fd SHA256 /f $pfxPath /p $pfxPassword /d "HOI4 Agentic Setup" /du "https://github.com/klimPaskov/HOI4-Mod-Setup" $env:WINDOWS_PACKAGE
+          & $signTool.FullName sign /fd SHA256 /f $pfxPath /p $pfxPassword /d "HOI4 Agentic Setup" /du "https://github.com/hoops-mccann-dev/HOI4-Mod-Setup" $env:WINDOWS_PACKAGE
           if ($LASTEXITCODE -ne 0) { throw "ChaosX Authenticode signing failed" }
           $certificate.Dispose()
           Remove-Variable pfxPassword -ErrorAction SilentlyContinue

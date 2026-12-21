@@ -204,7 +204,7 @@ await writeFile(resolve(inputRoot, "SBOM.cdx.json"), JSON.stringify(mergeSbomInv
 await writeFile(resolve(inputRoot, "THIRD_PARTY_NOTICES.md"), mergeThirdPartyNotices(noticeInventories), "utf8");
 
 const downloadBase = previewTag
-  ? `https://github.com/klimPaskov/HOI4-Mod-Setup/releases/download/${encodeURIComponent(previewTag)}`
+  ? `https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/download/${encodeURIComponent(previewTag)}`
   : null;
 // Public install order: Windows first, then macOS (Apple silicon, Intel), then Linux (AppImage, Debian).
 const installRank = (summary) => (summary.platform === "windows" ? 0 : summary.platform === "macos" ? (summary.architecture === "ARM64" ? 1 : 2) : summary.package.endsWith(".deb") ? 4 : 3);
@@ -227,9 +227,9 @@ await writeFile(resolve(outputRoot, "PREVIEW_RELEASE_NOTES.md"), [
   "",
   "Development previews are unsigned inspection builds; stable releases use the verified signing and updater publication gates.",
   "",
-  "Windows and macOS warn about an unknown publisher the first time. On Windows, click **More info**, then **Run anyway**. On macOS, open **System Settings**, then **Privacy & Security**, and click **Open Anyway**. The [step-by-step guide](https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/docs/RUN_ANYWAY.md) has the details.",
+  "Windows and macOS warn about an unknown publisher the first time. On Windows, click **More info**, then **Run anyway**. On macOS, open **System Settings**, then **Privacy & Security**, and click **Open Anyway**. The [step-by-step guide](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/blob/main/docs/RUN_ANYWAY.md) has the details.",
   "",
-  "The source is public under the Apache License 2.0: <https://github.com/klimPaskov/HOI4-Mod-Setup>.",
+  "The source is public under the Apache License 2.0: <https://github.com/hoops-mccann-dev/HOI4-Mod-Setup>.",
 ].join("\n") + "\n", "utf8");
 
 console.log(`Prepared ${summaries.length} user-facing installers for ${expected.size} platform targets.`);

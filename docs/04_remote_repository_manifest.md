@@ -201,7 +201,7 @@ undeclared files to a plan.
 
 When many declared files are not yet in the verified blob cache, the desktop
 app first downloads the exact commit once from
-`https://codeload.github.com/klimPaskov/Agentic-HOI4-Modding/tar.gz/<commit>`
+`https://codeload.github.com/hoops-mccann-dev/Agentic-HOI4-Modding/tar.gz/<commit>`
 instead of about 1,700 single-file requests. The download streams to a partial
 file under the cache (resumed with a `Range` request when the server allows it,
 with the same bounded retries as other source requests, and capped at 1 GiB
@@ -234,7 +234,7 @@ declares `release_binary` beside the usual route fields (`auth_method` is
   "install_root": ".tools/image_generation/hoi4-imagegen",
   "targets": {
     "x86_64-pc-windows-msvc": {
-      "url": "https://github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
+      "url": "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v0.2.0/hoi4-imagegen-v0.2.0-x86_64-pc-windows-msvc.zip",
       "sha256": "<64 lowercase hex>",
       "size": 12345678,
       "archive": "zip",
@@ -252,7 +252,7 @@ Targets are `x86_64-pc-windows-msvc` (`zip`), `aarch64-apple-darwin`,
 `aarch64-unknown-linux-gnu` (`tar.gz`). A target may be omitted; its platform
 is then reported as unsupported. Validation is strict and the app derives the
 only acceptable `url` from the version and target, so the repository must be
-`klimPaskov/hoi4-imagegen-mcp`, the host `github.com`, the path a release
+`hoops-mccann-dev/hoi4-imagegen-mcp`, the host `github.com`, the path a release
 download of `v<version>`, with no query, port or credentials. The component
 `imagegen.hoi4_imagegen` is a `generated` component with no `expected_files`;
 it exists so selection, dependency and readiness handling treat the provider

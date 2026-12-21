@@ -2051,7 +2051,7 @@ fn open_preview_gallery(project_root: String) -> Result<(), String> {
 /// Where the licence texts of the bundled third-party software are published,
 /// for a build that has no installed copy beside it (a development build).
 const THIRD_PARTY_LICENSES_ONLINE: &str =
-    "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
+    "https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
 
 /// Open the licence texts every installer carries. The path comes from the
 /// app's own resource folder, never from the renderer.
@@ -2072,13 +2072,13 @@ fn open_third_party_licenses(app: tauri::AppHandle) -> Result<(), String> {
 
 fn is_allowed_external_url(url: &str) -> bool {
     const ALLOWED_URLS: &[&str] = &[
-        "https://github.com/klimPaskov/Agentic-HOI4-Modding",
-        "https://github.com/klimPaskov/HOI4-Mod-Setup",
-        "https://github.com/klimPaskov/comfyui-hoi4-portraits",
+        "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding",
+        "https://github.com/hoops-mccann-dev/HOI4-Mod-Setup",
+        "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits",
         "https://chatgpt.com",
         "https://developers.openai.com/codex/cli",
-        "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md",
-        "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md",
+        "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md",
+        "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md",
         "https://developers.openai.com/api/docs/guides/image-generation/",
         "https://ai.google.dev/gemini-api/docs/image-generation",
         "https://fal.ai/pricing",
@@ -2104,8 +2104,8 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://docs.aws.amazon.com/bedrock/latest/userguide/stable-image-services.html",
         "https://huggingface.co/docs/inference-providers/index",
         "https://github.com/midjourney/docs/blob/main/data/faq.txt",
-        "https://github.com/klimPaskov/HOI4-Live-Tools",
-        "https://klimpaskov.github.io/Agentic-HOI4-Modding/",
+        "https://github.com/hoops-mccann-dev/HOI4-Live-Tools",
+        "https://hoops-mccann-dev.github.io/Agentic-HOI4-Modding/",
     ];
     ALLOWED_URLS.contains(&url)
         || url == tripo_signup_url()
@@ -6447,7 +6447,7 @@ fn build_maintenance_plan_blocking(
                 enabled: false,
                 provider: "disabled".into(),
                 provider_status: "not_selected".into(),
-                workflow_repository: "https://github.com/klimPaskov/comfyui-hoi4-portraits".into(),
+                workflow_repository: "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits".into(),
                 workflow_branch: "codex/portrait-pipeline".into(),
                 workflow_commit: "b47222a77f2f6454704530865aa1441fad48bdd3".into(),
                 preferred_workflow: "source".into(),
@@ -11923,7 +11923,7 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
 
     #[test]
     fn maintenance_skips_optional_components_this_platform_is_not_offered() {
-        // klimPaskov/HOI4-Mod-Setup#188: an update on macOS required action
+        // hoops-mccann-dev/HOI4-Mod-Setup#188: an update on macOS required action
         // evidence for the Windows/Linux-only HOI4 Agent Tools component.
         let mut manifest = crate::source::parse_manifest(
             include_bytes!("../../docs/source-manifest/hoi4-mod-setup.manifest.json"),
@@ -12894,16 +12894,16 @@ developer_instructions = "Work on the named files."
                 }
             }
         }
-        for url in ["https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md", "https://github.com/klimPaskov/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md"] {
+        for url in ["https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md", "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/hoi4-live-tools.md"] {
             assert!(is_allowed_external_url(url));
         }
         for url in [
             "javascript:alert(1)",
-            "https://github.com.evil.example/klimPaskov/HOI4-Live-Tools",
+            "https://github.com.evil.example/hoops-mccann-dev/HOI4-Live-Tools",
             "https://github.com/other/HOI4-Live-Tools",
-            "https://user:password@github.com/klimPaskov/HOI4-Live-Tools",
-            "https://github.com/klimPaskov/HOI4-Live-Tools/issues",
-            "http://github.com/klimPaskov/HOI4-Live-Tools",
+            "https://user:password@github.com/hoops-mccann-dev/HOI4-Live-Tools",
+            "https://github.com/hoops-mccann-dev/HOI4-Live-Tools/issues",
+            "http://github.com/hoops-mccann-dev/HOI4-Live-Tools",
         ] {
             assert!(!is_allowed_external_url(url));
         }
@@ -12912,14 +12912,14 @@ developer_instructions = "Work on the named files."
     #[test]
     fn external_link_opener_accepts_only_product_reviewed_urls() {
         assert!(is_allowed_external_url(
-            "https://github.com/klimPaskov/Agentic-HOI4-Modding"
+            "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding"
         ));
         assert!(is_allowed_external_url(
-            "https://github.com/klimPaskov/HOI4-Mod-Setup"
+            "https://github.com/hoops-mccann-dev/HOI4-Mod-Setup"
         ));
         assert!(is_allowed_external_url("https://chatgpt.com"));
         assert!(is_allowed_external_url(
-            "https://github.com/klimPaskov/comfyui-hoi4-portraits"
+            "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits"
         ));
         assert!(is_allowed_external_url(
             "https://platform.claude.com/settings/keys"
@@ -12934,7 +12934,7 @@ developer_instructions = "Work on the named files."
             "https://platform.deepseek.com/api_keys"
         ));
         assert!(!is_allowed_external_url(
-            "https://github.com/klimPaskov/Agentic-HOI4-Modding/issues"
+            "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/issues"
         ));
         assert!(!is_allowed_external_url("javascript:alert(1)"));
     }

@@ -87,11 +87,11 @@ describe("typed scanner bridge", () => {
   it("uses the typed external-link command for reviewed URLs", async () => {
     invoke.mockResolvedValue(undefined);
 
-    const result = await openExternalUrlResult("https://github.com/klimPaskov/Agentic-HOI4-Modding");
+    const result = await openExternalUrlResult("https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding");
 
     expect(result.error).toBeUndefined();
     expect(invoke).toHaveBeenCalledWith("open_external_url", {
-      url: "https://github.com/klimPaskov/Agentic-HOI4-Modding",
+      url: "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding",
     });
   });
 
@@ -197,7 +197,7 @@ describe("typed scanner bridge", () => {
       enabled: true,
       provider: "local",
       providerStatus: "needs_hardware",
-      workflowRepository: "https://github.com/klimPaskov/comfyui-hoi4-portraits",
+      workflowRepository: "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits",
       workflowBranch: "codex/portrait-pipeline",
       workflowCommit: "b47222a77f2f6454704530865aa1441fad48bdd3",
       preferredWorkflow: "source",
@@ -240,7 +240,7 @@ describe("typed scanner bridge", () => {
       modelStatus: "ready",
       huggingfaceAccessHint: true,
       message: "workflow missing",
-      canonicalRepository: "https://github.com/klimPaskov/comfyui-hoi4-portraits",
+      canonicalRepository: "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits",
       canonicalCommit: "b47222a77f2f6454704530865aa1441fad48bdd3",
       installCommand: "python scripts/install_workflows.py --comfyui-root <COMFYUI_ROOT>",
     });

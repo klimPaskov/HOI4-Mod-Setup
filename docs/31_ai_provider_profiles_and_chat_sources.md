@@ -146,7 +146,7 @@ signing in anywhere, using the maintainer's OpenRouter account.
   `response_format`. It refuses tools, streaming, other models, and other
   fields; bounds the body, each message, the schema, and the reply; limits
   each address to six requests a minute; and accepts browser requests only
-  from `https://klimpaskov.github.io`. The desktop sends no `Origin` and gets
+  from `https://hoops-mccann-dev.github.io`. The desktop sends no `Origin` and gets
   the same limits.
 - OpenRouter limits free models per account (20 a minute; 50 a day below 10
   purchased credits, 1,000 a day above), and every user of the free route

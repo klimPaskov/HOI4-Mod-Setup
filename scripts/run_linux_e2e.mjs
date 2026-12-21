@@ -132,7 +132,7 @@ async function applyAndReady(maintenance = false) {
 // time since the run started: the start commit or one of its descendants.
 async function assertLatestSourceRevision(actual, startRevision, branch) {
   if (!metadataToken) return;
-  const repo = "/repos/klimPaskov/Agentic-HOI4-Modding";
+  const repo = "/repos/hoops-mccann-dev/Agentic-HOI4-Modding";
   const seen = new Set([startRevision]);
   let sha = (await githubJson(`${repo}/commits/${encodeURIComponent(branch)}`, metadataToken)).sha;
   for (let hop = 0; hop < 60 && sha && !seen.has(sha); hop += 1) {
@@ -167,8 +167,8 @@ function appEnvironment() {
 }
 
 try {
-  const sourceRepository = await githubJson("/repos/klimPaskov/Agentic-HOI4-Modding", metadataToken);
-  const startRevision = (await githubJson(`/repos/klimPaskov/Agentic-HOI4-Modding/commits/${encodeURIComponent(sourceRepository.default_branch)}`, metadataToken)).sha;
+  const sourceRepository = await githubJson("/repos/hoops-mccann-dev/Agentic-HOI4-Modding", metadataToken);
+  const startRevision = (await githubJson(`/repos/hoops-mccann-dev/Agentic-HOI4-Modding/commits/${encodeURIComponent(sourceRepository.default_branch)}`, metadataToken)).sha;
   result.latestSourceAtStart = startRevision;
   const candidate = await verifiedCandidate(candidateDirectory, version, revision, { platform: "Linux", bundle: "appimage,deb", installer: /^packages\/deb\/[^/]+\.deb$/i });
   result.installer = { origin: "same-workflow native build", sha256: candidate.sha256, size: candidate.size, sourceRevision: candidate.sourceRevision };

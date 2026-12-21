@@ -1,22 +1,22 @@
 # Default owner
-* @klimPaskov
+* @hoops-mccann-dev
 
 # Repository governance and automation
-/.github/ @klimPaskov
-/AGENTS.md @klimPaskov
-/.agents/ @klimPaskov
-/.codex/ @klimPaskov
-/SECURITY.md @klimPaskov
-/RELEASING.md @klimPaskov
+/.github/ @hoops-mccann-dev
+/AGENTS.md @hoops-mccann-dev
+/.agents/ @hoops-mccann-dev
+/.codex/ @hoops-mccann-dev
+/SECURITY.md @hoops-mccann-dev
+/RELEASING.md @hoops-mccann-dev
 
 # High-risk implementation surfaces
-/src-tauri/ @klimPaskov
-/crates/ @klimPaskov
-/docs/schemas/ @klimPaskov
-/scripts/ @klimPaskov
+/src-tauri/ @hoops-mccann-dev
+/crates/ @hoops-mccann-dev
+/docs/schemas/ @hoops-mccann-dev
+/scripts/ @hoops-mccann-dev
 
 # ChatGPT authentication and Codex integration
-/docs/30_codex_chatgpt_authentication.md @klimPaskov
-/docs/schemas/codex-analysis.schema.json @klimPaskov
-/.agents/skills/hoi4-mod-setup-codex-integration/ @klimPaskov
-/.codex/agents/hoi4setup_codex_integration_auditor.toml @klimPaskov
+/docs/30_codex_chatgpt_authentication.md @hoops-mccann-dev
+/docs/schemas/codex-analysis.schema.json @hoops-mccann-dev
+/.agents/skills/hoi4-mod-setup-codex-integration/ @hoops-mccann-dev
+/.codex/agents/hoi4setup_codex_integration_auditor.toml @hoops-mccann-dev

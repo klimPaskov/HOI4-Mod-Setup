@@ -16,7 +16,7 @@ The repository must pin or declare tool versions before implementation depends o
 ## Clone and prepare
 
 ```bash
-git clone https://github.com/klimPaskov/HOI4-Mod-Setup.git
+git clone https://github.com/hoops-mccann-dev/HOI4-Mod-Setup.git
 cd HOI4-Mod-Setup
 corepack enable
 pnpm install --frozen-lockfile

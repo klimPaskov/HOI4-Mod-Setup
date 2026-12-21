@@ -774,7 +774,7 @@ mod tests {
             installed_at: "2026-10-18T00:00:00Z".into(),
             updated_at: None,
             source: LockSourceIdentity {
-                repository: "klimPaskov/Agentic-HOI4-Modding".into(),
+                repository: "hoops-mccann-dev/Agentic-HOI4-Modding".into(),
                 mode: SourceMode::PinnedCommit,
                 revision: "a".repeat(40),
                 requested_ref: Some("a".repeat(40)),

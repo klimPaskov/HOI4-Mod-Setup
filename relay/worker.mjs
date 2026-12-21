@@ -18,7 +18,7 @@ const MAX_REPLY_BYTES = 4 * 1024 * 1024;
 const MAX_TOKENS = 32768;
 const UPSTREAM = "https://openrouter.ai/api/v1/chat/completions";
 const ROUTE = "/v1/chat/completions";
-const APP_URL = "https://klimpaskov.github.io/HOI4-Mod-Setup/";
+const APP_URL = "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/";
 
 export default {
   async fetch(request, env) {

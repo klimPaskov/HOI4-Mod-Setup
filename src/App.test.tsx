@@ -1214,8 +1214,8 @@ describe("HOI4 Agentic Setup wizard", () => {
       },
     } as CodexAnalysisResult });
     vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: {
-      schema_version: "1.0.0", manifest_id: "source-bound", source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "c".repeat(40), manifest_sha256: "d".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      schema_version: "1.0.0", manifest_id: "source-bound", source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "c".repeat(40), manifest_sha256: "d".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [{ id: "core.skills", display_name: "Skills", category: "skill", optional: false, platforms: ["all"], source: { kind: "tree", path: ".agents/skills" }, destination: { path: ".agents/skills/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }],
       profiles: [{ id: "core", display_name: "Core", components: ["core.skills"], default: true }],
     } as unknown as SourceManifestPreview });
@@ -1247,8 +1247,8 @@ describe("HOI4 Agentic Setup wizard", () => {
   it("returns an existing project to Findings after its pinned source is edited", async () => {
     enableTauriRuntime();
     const manifest = {
-      schema_version: "1.0.0", manifest_id: "existing-source", source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      schema_version: "1.0.0", manifest_id: "existing-source", source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [{ id: "core.skills", display_name: "Skills", category: "skill", optional: false, platforms: ["all"], source: { kind: "tree", path: ".agents/skills" }, destination: { path: ".agents/skills/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }],
       profiles: [{ id: "core", display_name: "Core", components: ["core.skills"], default: true }],
     } as unknown as SourceManifestPreview;
@@ -1380,8 +1380,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     const manifest = {
       schema_version: "1.0.0",
       manifest_id: "retry",
-      source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [],
       profiles: [],
     } as unknown as SourceManifestPreview;
@@ -1413,8 +1413,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: {
       schema_version: "1.0.0",
       manifest_id: "dynamic",
-      source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [future],
       profiles: [{ id: "core", display_name: "Core", components: [future.id], default: true }],
     } as unknown as SourceManifestPreview });
@@ -1440,8 +1440,8 @@ describe("HOI4 Agentic Setup wizard", () => {
       userAgent(agent);
       vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: {
         schema_version: "1.0.0", manifest_id: "linux-guide",
-        source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-        repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+        source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+        repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
         components: [guide], profiles: [{ id: "core", display_name: "Core", components: [], default: true }],
       } as unknown as SourceManifestPreview });
       function ControlledComponents() {
@@ -1479,8 +1479,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     };
     vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: {
       schema_version: "1.0.0", manifest_id: "dynamic",
-      source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [future], profiles: [{ id: "core", display_name: "Core", components: [future.id], default: true }],
     } as unknown as SourceManifestPreview });
 
@@ -1794,7 +1794,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       enabled: false,
       provider: "disabled",
       providerStatus: "not_selected",
-      workflowRepository: "https://github.com/klimPaskov/comfyui-hoi4-portraits",
+      workflowRepository: "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits",
       workflowBranch: "codex/portrait-pipeline",
       workflowCommit: "a".repeat(40),
       preferredWorkflow: "source",
@@ -2005,7 +2005,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     rerender(<Ready state={{ ...readyState(), portraitPipeline: { enabled: true, provider: "local" } } as unknown as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
     const links = screen.getAllByRole("link", { name: "Portrait production source and setup guidance" });
     expect(links).toHaveLength(1);
-    expect(links[0]).toHaveAttribute("href", "https://github.com/klimPaskov/comfyui-hoi4-portraits");
+    expect(links[0]).toHaveAttribute("href", "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits");
     expect(screen.getByText(/Local ComfyUI: Not reported/i)).toBeInTheDocument();
   });
 
@@ -2648,8 +2648,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     const manifest = {
       schema_version: "1.0.0",
       manifest_id: "recommendation-fixture",
-      source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [{ id: "core.skills", display_name: "HOI4 Skills", description: "Workflow skills", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: ".agents/skills" }, destination: { path: ".agents/skills/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }],
       profiles: [],
     } as unknown as SourceManifestPreview;
@@ -2685,8 +2685,8 @@ describe("HOI4 Agentic Setup wizard", () => {
   it("shows every part as the step's list with a count, and nothing to open first", async () => {
     enableTauriRuntime();
     const manifest = {
-      schema_version: "1.0.0", manifest_id: "summary", source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      schema_version: "1.0.0", manifest_id: "summary", source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [{ id: "core.claude.instructions", display_name: "Project instructions", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }, { id: "core.skills", display_name: "HOI4 Skills", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }, { id: "wiki", display_name: "HOI4 wiki", description: "d", category: "skill", optional: true, platforms: ["all"], source: { kind: "tree", path: "x" }, destination: { path: "x/", ownership: "managed" }, dependencies: [], required_tools: [], environment: [], expected_files: [], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }],
       profiles: [],
     } as unknown as SourceManifestPreview;
@@ -2771,7 +2771,7 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     fireEvent.click(screen.getByRole("link", { name: /Project on GitHub/i }));
 
-    await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://github.com/klimPaskov/HOI4-Mod-Setup"));
+    await waitFor(() => expect(openExternalUrlResult).toHaveBeenCalledWith("https://github.com/hoops-mccann-dev/HOI4-Mod-Setup"));
   });
 
   it("opens the installed third-party licence texts from the sidebar", async () => {
@@ -3590,8 +3590,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     const manifest = {
       schema_version: "1.0.0",
       manifest_id: "example",
-      source: { repository: "klimPaskov/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-      repository: { provider: "github", owner: "klimPaskov", name: "Agentic-HOI4-Modding", default_branch: "main" },
+      source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+      repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
       components: [{ id: "core.skills", display_name: "Skills", description: "Workflow skills", category: "skill", optional: false, platforms: ["all"], source: { kind: "tree", path: ".agents/skills" }, destination: { path: ".agents/skills/", ownership: "managed" }, dependencies: ["core.agents"], required_tools: [], environment: [], expected_files: [{ path: ".agents/skills/example/SKILL.md", sha256: "c".repeat(64), size: 1 }], capabilities: [], validation: [], update: { strategy: "replace_if_unmodified", remove_obsolete: true, preserve_local_additions: true } }],
     } as unknown as SourceManifestPreview;
     vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: manifest });
