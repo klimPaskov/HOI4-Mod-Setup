@@ -23,7 +23,7 @@ test("only the endpoint changes in the app's free-assistant config", () => {
 });
 
 test("a suggested subdomain is a safe DNS label", () => {
-  const value = suggestSubdomain("Klim Pashkov's Account!", () => 0.5);
+  const value = suggestSubdomain("Hoops McCann's Account!", () => 0.5);
   assert.match(value, /^[a-z0-9]+(-[a-z0-9]+)*$/);
   assert.ok(value.length <= 63);
   assert.match(suggestSubdomain("", () => 0.1), /^hoi4-mod-setup-\d{4}$/);
