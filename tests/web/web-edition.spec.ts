@@ -254,11 +254,11 @@ test("the start screen fits a phone: no empty gap under the heading and no sidew
   await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
   const layout = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    return { heading: box(".screen-heading").height, card: box(".choice-card").top - box("h1").bottom, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+    return { sentenceBottom: box(".web-sentence").bottom, headingBottom: box(".screen-heading").bottom, cardTop: box(".choice-card").top, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
   });
-  expect(layout.heading).toBeLessThan(120);
-  // The heading carries the two-line privacy statement, so the first card sits about 88 px below the title. An empty gap would add far more.
-  expect(layout.card).toBeLessThan(110);
+  // The sentence stays inside the heading block and the first card follows it closely; a tall empty band under the text would push the card far down.
+  expect(layout.sentenceBottom).toBeLessThanOrEqual(layout.headingBottom + 1);
+  expect(layout.cardTop - layout.sentenceBottom).toBeLessThan(60);
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
   expect(errors).toEqual([]);
 });

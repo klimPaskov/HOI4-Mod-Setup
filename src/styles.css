@@ -1538,19 +1538,19 @@ a.button { line-height: 1.25; }
 
 /* Coding clients and picture services: an odd last card/tile spans the row so no half-empty row is left. */
 @media (min-width: 1100px) {
-  .coding-environment-options,
+  .coding-environment-options:not(.web-client-cards),
   .image-backend-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .coding-environment-options > *,
+  .coding-environment-options:not(.web-client-cards) > *,
   .image-backend-grid > * { grid-column: span 2; }
-  .coding-environment-options > :nth-child(3n+1):nth-last-child(2),
-  .coding-environment-options > :nth-child(3n+2):last-child,
+  .coding-environment-options:not(.web-client-cards) > :nth-child(3n+1):nth-last-child(2),
+  .coding-environment-options:not(.web-client-cards) > :nth-child(3n+2):last-child,
   .image-backend-grid > :nth-child(3n+1):nth-last-child(2),
   .image-backend-grid > :nth-child(3n+2):last-child { grid-column: span 3; }
-  .coding-environment-options > :nth-child(3n+1):last-child,
+  .coding-environment-options:not(.web-client-cards) > :nth-child(3n+1):last-child,
   .image-backend-grid > :nth-child(3n+1):last-child { grid-column: span 6; }
 }
 @media (max-width: 1099px) {
-  .coding-environment-options > :last-child:nth-child(odd),
+  .coding-environment-options:not(.web-client-cards) > :last-child:nth-child(odd),
   .image-backend-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
