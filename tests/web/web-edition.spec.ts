@@ -139,6 +139,14 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
     expect(zip.includes(Buffer.from(name)), name).toBe(true);
   }
   await expect(page.getByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeVisible();
+  // The ready hero: the mod's name, what the ZIP holds, Download ZIP as the primary action with its file and size.
+  await expect(page.getByRole("heading", { name: "Iron Dawn is ready" })).toBeVisible();
+  await expect(page.getByText(/The ZIP holds the mod folder/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download ZIP" })).toHaveClass(/primary/);
+  await expect(page.getByText(/^iron_dawn\.zip · \d/)).toBeVisible();
+  await expect(page.getByText(/Next: unzip it and open it in Claude Code\./)).toBeVisible();
+  // The test browser asks for reduced motion, so the celebration stays off.
+  await expect(page.getByTestId("confetti")).toHaveCount(0);
   // The checks the desktop's Ready screen shows, computed by the core, under the shared Readiness details.
   await page.getByText("Readiness details").click();
   await expect(page.getByText("descriptor.mod names the mod for the launcher.")).toBeVisible();
