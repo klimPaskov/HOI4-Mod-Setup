@@ -5700,19 +5700,22 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   const [error, setError] = useState<string>();
   const [riskNote, setRiskNote] = useState<string>();
   const running = useRef(false);
+  const toolStatusLook = useRef(0);
 
   // Releases from 1.0.0 also report pacing and any slowdown. The page looks again when the
   // window gets the focus back, since a slowdown starts and ends while Setup stays open.
   useEffect(() => {
     if (!isTauriRuntime() || !projectRoot) return;
     let active = true;
-    const look = () => void imagegenStatus(projectRoot).then((result) => { if (active) setToolStatus(result.value ?? null); });
+    const look = () => { const seq = ++toolStatusLook.current; void imagegenStatus(projectRoot).then((result) => { if (active && seq === toolStatusLook.current) setToolStatus(result.value ?? null); }); };
     look();
     window.addEventListener("focus", look);
     return () => { active = false; window.removeEventListener("focus", look); };
   }, [projectRoot, status]);
   const endSlowdown = async () => {
     setEnding(true);
+    // A status read started before the click must not bring the slowdown back.
+    toolStatusLook.current += 1;
     try {
       const result = await imagegenEndFallback(projectRoot);
       if (result.value) setToolStatus(result.value);

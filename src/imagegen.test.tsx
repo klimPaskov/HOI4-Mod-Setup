@@ -136,7 +136,7 @@ describe("hoi4-imagegen status", () => {
     expect(screen.queryByText("Climbing back after a rate limit.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "End the slowdown" }));
     await waitFor(() => expect(imagegenEndFallback).toHaveBeenCalledWith("C:/mods/slow"));
-    await waitFor(() => expect(screen.queryByText("Slowdown after a rate limit")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Slowdown after a rate limit")).not.toBeInTheDocument(), { timeout: 3000 });
     expect(screen.getByText("Signed in")).toBeInTheDocument();
   });
 

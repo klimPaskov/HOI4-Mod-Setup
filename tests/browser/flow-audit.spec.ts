@@ -276,7 +276,8 @@ test("Git: a radio in a two-line choice sits on the first line of its label", as
     return Math.abs((input.top + input.height / 2) - (first.top + first.height / 2));
   }));
   expect(offsets.length).toBeGreaterThan(0);
-  for (const offset of offsets) expect(offset).toBeLessThanOrEqual(1);
+  // 2px: the line box height of the label follows the platform font's metrics (measured 0 on Windows, 1.5 on the Linux CI font).
+  for (const offset of offsets) expect(offset).toBeLessThanOrEqual(2);
 });
 
 test("Empty review state: the button row keeps the panel inset instead of touching the border", async ({ page }) => {

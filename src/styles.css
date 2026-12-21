@@ -1192,7 +1192,7 @@ input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
 .usage-line-list { padding-left: 12px; border-left: 2px solid var(--line); }
 
 /* Components: the parts list is the step's content. */
-.component-list-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+.component-list-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 16px var(--inset) 12px; border-bottom: 1px solid var(--line); }
 .component-list-head > .panel-title { margin: 0; padding: 0; }
 .component-count { color: var(--muted-strong); font-size: var(--text-body); }
 .component-use-recommended { margin-left: auto; }
