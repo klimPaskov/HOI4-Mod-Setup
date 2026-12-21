@@ -1,68 +1,14 @@
 /* The celebration when a setup is done: one short confetti burst over the
- * page, the same in the desktop app and the web edition. It never takes a
- * click (pointer-events: none) and never plays under reduced motion. */
-.confetti {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  overflow: hidden;
-  pointer-events: none;
-  contain: strict;
+ * page, the same in the desktop app and the web edition. It lives in this
+ * stylesheet (not an inline style element) so the web edition's style-src
+ * 'self' CSP allows it, it never takes a click, and it never plays under
+ * reduced motion. */
+
+.confetti-overlay { position: fixed; inset: 0; z-index: 9999; overflow: hidden; pointer-events: none; }
+.confetti-piece { position: absolute; top: -16px; left: var(--x); width: var(--w); height: var(--h); border-radius: 2px; background: var(--c); opacity: 0; animation: confetti-fall var(--d) cubic-bezier(.2, .6, .35, 1) var(--delay) forwards; }
+@keyframes confetti-fall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--drift), 105vh, 0) rotate(var(--spin)); }
 }
-.confetti-piece {
-  position: absolute;
-  top: 34%;
-  left: 50%;
-  width: var(--cw, 8px);
-  height: var(--ch, 12px);
-  margin: calc(var(--ch, 12px) / -2) 0 0 calc(var(--cw, 8px) / -2);
-  border-radius: var(--cs, 2px);
-  background: var(--cc, #35c08c);
-  opacity: 0;
-  animation: confetti-burst 1.35s cubic-bezier(.2, .7, .3, 1) var(--cd, 0ms) 1 both;
-  will-change: transform, opacity;
-}
-@keyframes confetti-burst {
-  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(.4); }
-  35% { opacity: 1; transform: translate(var(--cx), var(--cy)) rotate(calc(var(--cr) * .4)) scale(1); }
-  100% { opacity: 0; transform: translate(calc(var(--cx) * 1.25), calc(var(--cy) + var(--cf))) rotate(var(--cr)) scale(.9); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .confetti { display: none; }
-}
-.confetti-piece:nth-child(1) { --cx: -163px; --cy: -37px; --cf: 429px; --cr: -660deg; --cd: 137ms; --cw: 6px; --ch: 6px; --cc: var(--green, #35c08c); --cs: 50%; }
-.confetti-piece:nth-child(2) { --cx: -285px; --cy: -105px; --cf: 316px; --cr: -462deg; --cd: 107ms; --cw: 6px; --ch: 10px; --cc: var(--blue, #5d89ff); --cs: 2px; }
-.confetti-piece:nth-child(3) { --cx: -205px; --cy: -69px; --cf: 475px; --cr: -354deg; --cd: 15ms; --cw: 9px; --ch: 10px; --cc: #f2c14e; --cs: 2px; }
-.confetti-piece:nth-child(4) { --cx: -124px; --cy: -82px; --cf: 483px; --cr: 454deg; --cd: 36ms; --cw: 6px; --ch: 14px; --cc: #e86a8a; --cs: 2px; }
-.confetti-piece:nth-child(5) { --cx: -249px; --cy: -143px; --cf: 307px; --cr: -430deg; --cd: 24ms; --cw: 6px; --ch: 14px; --cc: #ffffff; --cs: 2px; }
-.confetti-piece:nth-child(6) { --cx: -152px; --cy: -92px; --cf: 437px; --cr: 637deg; --cd: 80ms; --cw: 9px; --ch: 9px; --cc: #9b7bff; --cs: 50%; }
-.confetti-piece:nth-child(7) { --cx: -143px; --cy: -147px; --cf: 325px; --cr: -597deg; --cd: 62ms; --cw: 6px; --ch: 14px; --cc: var(--green, #35c08c); --cs: 2px; }
-.confetti-piece:nth-child(8) { --cx: -169px; --cy: -155px; --cf: 349px; --cr: 387deg; --cd: 18ms; --cw: 6px; --ch: 14px; --cc: var(--blue, #5d89ff); --cs: 2px; }
-.confetti-piece:nth-child(9) { --cx: -184px; --cy: -206px; --cf: 300px; --cr: 455deg; --cd: 10ms; --cw: 6px; --ch: 14px; --cc: #f2c14e; --cs: 2px; }
-.confetti-piece:nth-child(10) { --cx: -173px; --cy: -242px; --cf: 342px; --cr: 544deg; --cd: 127ms; --cw: 9px; --ch: 10px; --cc: #e86a8a; --cs: 2px; }
-.confetti-piece:nth-child(11) { --cx: -146px; --cy: -274px; --cf: 383px; --cr: -271deg; --cd: 79ms; --cw: 9px; --ch: 9px; --cc: #ffffff; --cs: 50%; }
-.confetti-piece:nth-child(12) { --cx: -128px; --cy: -271px; --cf: 350px; --cr: 421deg; --cd: 43ms; --cw: 6px; --ch: 12px; --cc: #9b7bff; --cs: 2px; }
-.confetti-piece:nth-child(13) { --cx: -134px; --cy: -244px; --cf: 294px; --cr: -443deg; --cd: 100ms; --cw: 9px; --ch: 10px; --cc: var(--green, #35c08c); --cs: 2px; }
-.confetti-piece:nth-child(14) { --cx: -84px; --cy: -195px; --cf: 332px; --cr: -659deg; --cd: 110ms; --cw: 8px; --ch: 14px; --cc: var(--blue, #5d89ff); --cs: 2px; }
-.confetti-piece:nth-child(15) { --cx: -56px; --cy: -197px; --cf: 490px; --cr: -317deg; --cd: 21ms; --cw: 7px; --ch: 10px; --cc: #f2c14e; --cs: 2px; }
-.confetti-piece:nth-child(16) { --cx: -44px; --cy: -177px; --cf: 386px; --cr: -374deg; --cd: 72ms; --cw: 6px; --ch: 6px; --cc: #e86a8a; --cs: 50%; }
-.confetti-piece:nth-child(17) { --cx: -27px; --cy: -205px; --cf: 407px; --cr: -593deg; --cd: 131ms; --cw: 6px; --ch: 12px; --cc: #ffffff; --cs: 2px; }
-.confetti-piece:nth-child(18) { --cx: 13px; --cy: -280px; --cf: 487px; --cr: 443deg; --cd: 102ms; --cw: 9px; --ch: 10px; --cc: #9b7bff; --cs: 2px; }
-.confetti-piece:nth-child(19) { --cx: 7px; --cy: -212px; --cf: 310px; --cr: -465deg; --cd: 41ms; --cw: 6px; --ch: 12px; --cc: var(--green, #35c08c); --cs: 2px; }
-.confetti-piece:nth-child(20) { --cx: 21px; --cy: -157px; --cf: 407px; --cr: -426deg; --cd: 6ms; --cw: 6px; --ch: 10px; --cc: var(--blue, #5d89ff); --cs: 2px; }
-.confetti-piece:nth-child(21) { --cx: 35px; --cy: -163px; --cf: 326px; --cr: 548deg; --cd: 93ms; --cw: 9px; --ch: 9px; --cc: #f2c14e; --cs: 50%; }
-.confetti-piece:nth-child(22) { --cx: 41px; --cy: -224px; --cf: 514px; --cr: 487deg; --cd: 79ms; --cw: 6px; --ch: 10px; --cc: #e86a8a; --cs: 2px; }
-.confetti-piece:nth-child(23) { --cx: 51px; --cy: -195px; --cf: 329px; --cr: -504deg; --cd: 5ms; --cw: 7px; --ch: 14px; --cc: #ffffff; --cs: 2px; }
-.confetti-piece:nth-child(24) { --cx: 99px; --cy: -245px; --cf: 498px; --cr: 569deg; --cd: 23ms; --cw: 8px; --ch: 14px; --cc: #9b7bff; --cs: 2px; }
-.confetti-piece:nth-child(25) { --cx: 75px; --cy: -153px; --cf: 461px; --cr: 565deg; --cd: 57ms; --cw: 7px; --ch: 10px; --cc: var(--green, #35c08c); --cs: 2px; }
-.confetti-piece:nth-child(26) { --cx: 160px; --cy: -221px; --cf: 319px; --cr: 422deg; --cd: 7ms; --cw: 6px; --ch: 6px; --cc: var(--blue, #5d89ff); --cs: 50%; }
-.confetti-piece:nth-child(27) { --cx: 103px; --cy: -141px; --cf: 417px; --cr: 468deg; --cd: 89ms; --cw: 8px; --ch: 10px; --cc: #f2c14e; --cs: 2px; }
-.confetti-piece:nth-child(28) { --cx: 110px; --cy: -144px; --cf: 311px; --cr: -487deg; --cd: 0ms; --cw: 9px; --ch: 14px; --cc: #e86a8a; --cs: 2px; }
-.confetti-piece:nth-child(29) { --cx: 175px; --cy: -187px; --cf: 477px; --cr: -705deg; --cd: 99ms; --cw: 7px; --ch: 12px; --cc: #ffffff; --cs: 2px; }
-.confetti-piece:nth-child(30) { --cx: 176px; --cy: -128px; --cf: 425px; --cr: -650deg; --cd: 101ms; --cw: 9px; --ch: 12px; --cc: #9b7bff; --cs: 2px; }
-.confetti-piece:nth-child(31) { --cx: 129px; --cy: -86px; --cf: 301px; --cr: -254deg; --cd: 38ms; --cw: 9px; --ch: 9px; --cc: var(--green, #35c08c); --cs: 50%; }
-.confetti-piece:nth-child(32) { --cx: 232px; --cy: -171px; --cf: 515px; --cr: 319deg; --cd: 140ms; --cw: 7px; --ch: 10px; --cc: var(--blue, #5d89ff); --cs: 2px; }
-.confetti-piece:nth-child(33) { --cx: 262px; --cy: -175px; --cf: 429px; --cr: -462deg; --cd: 49ms; --cw: 7px; --ch: 10px; --cc: #f2c14e; --cs: 2px; }
-.confetti-piece:nth-child(34) { --cx: 172px; --cy: -86px; --cf: 323px; --cr: 372deg; --cd: 139ms; --cw: 9px; --ch: 10px; --cc: #e86a8a; --cs: 2px; }
-.confetti-piece:nth-child(35) { --cx: 248px; --cy: -114px; --cf: 493px; --cr: 663deg; --cd: 128ms; --cw: 7px; --ch: 14px; --cc: #ffffff; --cs: 2px; }
-.confetti-piece:nth-child(36) { --cx: 219px; --cy: -76px; --cf: 487px; --cr: -551deg; --cd: 1ms; --cw: 7px; --ch: 7px; --cc: #9b7bff; --cs: 50%; }
+@media (prefers-reduced-motion: reduce) { .confetti-overlay { display: none; } }
