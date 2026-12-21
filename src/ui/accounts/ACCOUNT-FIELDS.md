@@ -1,6 +1,6 @@
 # Account settings: the one field list
 
-This file is the one source of the keys, labels and one-line help of the account settings. The desktop app, the web edition and the website (hoi4factory.app/account) all follow it. Change a label here first, then in `src/ui/accounts/copy.ts` and in the site's `account.html`.
+This file is the one source of the keys, labels and one-line help of the account settings. The desktop app, the web edition and the website (hoi4factory.app/account) all follow it. Change a label here first, then in `src/ui/accounts/copy.ts` and in the site's `src/account-prefs.js` and `account.html`.
 
 Status words in the last column:
 
@@ -57,6 +57,8 @@ A change of one setting goes as `PATCH /api/v1/sync/preferences` with `{"set": {
 
 Each install screen pre-selects the account's value and stays changeable with nothing extra asked. The screen shows one small line "Default from your account settings" with a link that opens them. A key is added only together with the flow code that reads it and a test: set on device A, synced, the flow on device B pre-selects it. The account page shows only the keys the edition's flow reads.
 
+When a key is not saved, the account page and the Settings screen show the app's own default selected and marked "(default)"; viewing them saves nothing. Picking that default again after another choice removes the key (`PATCH` with `remove`), so the app's default applies again and the stored value never holds a copy of the default. The defaults and their notes are in "Defaults when nothing is saved" under "Value labels" below. The mapping is in `src/accounts/appDefaults.ts` and in the site's `src/account-prefs.js`.
+
 | Key | Label | Values | Help line | Status |
 |---|---|---|---|---|
 | `assistant` | Setup assistant | An `AiProviderId`: `free`, `claude_account`, `codex`, `gemini_account`, `grok_account`, `claude`, `gemini`, `grok`, `kimi`, `glm`, `deepseek`, `openrouter`, `local`, `custom`. The web edition offers `free`, `openrouter`, `claude`, `gemini`, `grok`, `deepseek`, `glm`, `local` | The AI that reads your mod and suggests the setup. | built (applied on Home when nothing typed would be lost) |
@@ -70,9 +72,22 @@ Each install screen pre-selects the account's value and stays changeable with no
 | `portraits_route` | Portraits | `disabled`, `local`, `runpod` (the flow's `PortraitProviderId`) | Off, ComfyUI on this computer, or RunPod. | built, desktop and web |
 | `models_3d_route` | 3D models | `mcp`, `website` (the flow's `TripoRoute`), `meshy` | Tripo inside your agent, the Tripo website, or Meshy. | built on desktop for `mcp` and `website` (`src/setup-defaults.test.tsx`), `meshy` is a proposed value |
 
-### Value labels
+### Value labels and defaults
 
-The site shows the same label as the Settings window for every stored id. A single choice is a select. Its first entry is the empty choice, shown as "Not chosen yet": picking it removes the key (`PATCH` with `remove`), and the install flow then uses its own default. A list key (`extra_clients`, `components`, `workflows`) is a multi-select dropdown in the same style: closed it shows a summary ("Codex, Cursor", "3 chosen" when long, "None" for a saved empty list, or "Not chosen yet"), and opened it is a listbox with a tick per id, reachable by keyboard (arrow keys move, Space or Enter toggle, Escape closes). Each tick saves at once as one per-key change, with the field's save state and Undo, and clearing the last tick removes the key (except `extra_clients`, where an empty list is a real value: no other clients). An id that is stored but not offered in an edition shows as "<id> (not offered here)" and is kept.
+The site shows the same label as the Settings window for every stored id. A single choice is a select. When no key is saved it shows the app's default selected (see the table below), with one small "(default)" note beside the select, never inside the option label, so long names never clip. Picking the default (or the empty choice where an edition offers none) removes the key (`PATCH` with `remove`) and the install flow uses its own default; a stored value equal to the default is shown marked "(default)" too. A list key (`extra_clients`, `components`, `workflows`) is a multi-select dropdown in the same style: closed it shows a summary ("Codex, Cursor", "3 chosen" when long, "None" for a saved empty list, or "None (default)" when nothing is saved), and opened it is a listbox with a tick per id, reachable by keyboard (arrow keys move, Space or Enter toggle, Escape closes). Each tick saves at once as one per-key change, with the field's save state and Undo, and clearing the last tick removes the key (except `extra_clients`, where an empty list is a real value: no other clients). An id that is stored but not offered in an edition shows as "<id> (not offered here)" and is kept. Signed out, the Settings screen says the defaults are kept in an account.
+
+| Key | Default shown when nothing is saved | Note shown while at the default |
+|---|---|---|
+| `assistant` | `free` while `src/free-assistant.json` has an endpoint (`FREE_PROFILE` in `src/App.tsx`), else `claude_account` | |
+| `coding_client` | `claude_code` (`DEFAULT_PRIMARY_CODING_ENVIRONMENT` in `src/ui/clients.ts`) | Setup uses the client it finds on your computer, or Claude Code when it finds none. |
+| `extra_clients` (list) | none, shown as "None (default)" | Setup adds the other clients it finds on your computer. |
+| `agent_permissions` | `run_without_asking` | |
+| `components` (list) | none, shown as "None (default)" | |
+| `workflows` (list) | none, shown as "None (default)" | |
+| `git_mode` | `initialize` | |
+| `imagegen_route` | `chatgpt_login` (the package manifest's default backend) | |
+| `portraits_route` | `disabled` | |
+| `models_3d_route` | `mcp` | |
 
 | Key | id | Label |
 |---|---|---|

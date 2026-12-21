@@ -209,6 +209,11 @@
 .account-crop-controls .button-row { flex-wrap: nowrap; }
 .account-crop-controls .button-row > .button { flex: 1 1 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
 .account-crop-controls .button-row { justify-content: stretch; }
+/* Setup defaults: the select or multi-select and its "(default)" mark share one row, so every control lines up. */
+.account-default-control { display: flex; align-items: center; gap: var(--space-2, 8px); min-width: 0; width: 100%; }
+.account-default-control > .text-input, .account-default-control > .multi-select { flex: 1 1 0; width: auto; min-width: 0; }
+.account-default-mark { flex: 0 0 auto; min-width: 68px; color: var(--muted-strong, #aab5c7); font-size: var(--text-body, 14px); line-height: 1.35; white-space: nowrap; }
+.account-default-note { display: block; }
 /* "Saved · Undo" at the size of the hint above it. */
 .account-save-state { font-size: var(--text-body, 14px); }
 .account-save-state .account-link { font-size: inherit; }

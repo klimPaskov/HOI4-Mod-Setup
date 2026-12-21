@@ -50,8 +50,13 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 .setting-row.stacked > .setting-control > * { width: 100%; }
 
 /* Dropdowns share one width, so their right edges and left edges line up from row to row. */
-.settings-field { width: 280px; max-width: 100%; }
+.settings-field { width: 340px; max-width: 100%; }
 .settings-field .text-input, .settings-field .multi-select-button { min-height: 42px; }
+/* The select or multi-select and its "(default)" mark share one row, so every row aligns. */
+.settings-default-control { display: flex; align-items: center; gap: var(--space-2, 8px); width: 100%; min-width: 0; }
+.settings-default-control > .text-input, .settings-default-control > .multi-select { flex: 1 1 0; width: auto; min-width: 0; }
+.settings-default-mark { flex: 0 0 auto; min-width: 68px; color: var(--muted-strong, #aab5c7); font-size: var(--text-body, 14px); line-height: 1.35; white-space: nowrap; }
+.settings-default-note { display: block; margin-top: 2px; }
 .settings-switch { display: inline-flex; padding: 0; border: 0; border-radius: 999px; background: transparent; line-height: 0; }
 .settings-switch .toggle { display: block; flex: 0 0 auto; }
 .settings-switch:disabled { cursor: not-allowed; opacity: .5; }

@@ -10,6 +10,7 @@ import type { UsageDataStatus } from "../../lib/tauri";
 import type { Account } from "../../accounts/client";
 import { SETUP_DEFAULT_KEYS, readSetupDefault } from "../../accounts/setupDefaults";
 import type { SetupDefaultField, SetupDefaultKey } from "../../accounts/setupDefaults";
+import { setupDefaultAtDefault, setupDefaultChoiceToSave, setupDefaultOption, shownSetupDefault } from "../../accounts/appDefaults";
 import { ASSISTANT_PREFERENCE } from "../../accounts/preferences";
 import { useAccountServices, useAuthState, useMaybeAccountServices } from "../accounts/AccountsContext";
 import { useSetupDefaultSave } from "../accounts/Account";
@@ -118,7 +119,7 @@ function SignedInDefaults({ title, fields, onSignIn, labels }: { title?: string;
   if (auth.status !== "signed-in") {
     const names = fields.map((field) => (labels?.[field.key] ?? ACCOUNT_COPY.account.defaults[field.key].label).toLowerCase());
     return <SettingsGroup title={title}>
-      <SettingRow label="Sign in to choose defaults" help={`Choose a default ${listWords(names)} that every new mod starts from, on every computer. Each setup screen still lets you change them.`}
+      <SettingRow label="Sign in to choose defaults" help={`Defaults are kept in your account. Sign in to choose a default ${listWords(names)} that every new mod starts from, on every computer. Each setup screen still lets you change them.`}
         control={<button type="button" className="button secondary" onClick={onSignIn}>Sign in</button>} />
     </SettingsGroup>;
   }
@@ -139,23 +140,47 @@ function DefaultRows({ fields, labels }: { fields: SetupDefaultField[]; labels?:
 function DefaultRow({ field, label, value, busy, state, onSave }: { field: SetupDefaultField; label?: string; value: string | string[] | null; busy: boolean; state: ReturnType<typeof useSetupDefaultSave>["state"]; onSave: (value: string | string[] | null) => void }) {
   const copy = ACCOUNT_COPY.account;
   const words = copy.defaults[field.key];
+  const note = "note" in words ? words.note : null;
   const id = useId();
   const labelId = `${id}-label`;
   const helpId = `${id}-help`;
+  const markId = `${id}-default`;
+  const defaultOption = setupDefaultOption(field.key, field.options);
+  const atDefault = setupDefaultAtDefault(field, value, defaultOption);
   const stateLine = state && <span className={state.tone === "error" ? "account-field-error" : "muted account-save-state"} role="status">{state.text}
     {state.undo && <> · <button type="button" className="account-link" onClick={() => void state.undo?.()}>{copy.undo}</button></>}</span>;
   let control: ReactNode;
   if (field.multiple) {
-    control = <MultiSelect labelledBy={labelId} describedBy={helpId} options={field.options} value={Array.isArray(value) ? value : null} emptyText={copy.assistantNone} noneText={copy.noneChosen} chosenText={copy.countChosen} onChange={onSave} />;
+    control = <div className="settings-default-control">
+      <MultiSelect labelledBy={labelId} describedBy={helpId} options={field.options} value={Array.isArray(value) ? value : null} emptyText={copy.noneDefault} noneText={copy.noneChosen} chosenText={copy.countChosen} onChange={onSave} />
+      <span className="settings-default-mark" aria-hidden="true" />
+    </div>;
   } else {
-    const single = typeof value === "string" ? value : "";
-    const choices = [{ id: "", label: copy.assistantNone }, ...field.options];
-    if (single && !field.options.some((option) => option.id === single)) choices.push({ id: single, label: copy.assistantOther(single) });
-    control = <select className="text-input" value={single} disabled={busy} aria-labelledby={labelId} aria-describedby={helpId} onChange={(event) => onSave(event.target.value || null)}>
-      {choices.map((choice) => <option key={choice.id || "none"} value={choice.id}>{choice.label}</option>)}
-    </select>;
+    const saved = typeof value === "string" ? value : "";
+    const single = shownSetupDefault(saved || null, defaultOption);
+    // With an app default the select has no empty entry: choosing the default removes the key again.
+    const choices = defaultOption !== null ? [...field.options] : [{ id: "", label: copy.noneDefault }, ...field.options];
+    if (saved && !field.options.some((option) => option.id === saved)) choices.push({ id: saved, label: copy.assistantOther(saved) });
+    const described = [helpId, atDefault && defaultOption !== null ? markId : ""].filter(Boolean).join(" ");
+    control = <div className="settings-default-control">
+      <select className="text-input" value={single} disabled={busy} aria-labelledby={labelId} aria-describedby={described} onChange={(event) => {
+        const next = setupDefaultChoiceToSave(event.target.value, defaultOption);
+        if (next === (saved || null)) return;
+        onSave(next);
+      }}>
+        {choices.map((choice) => <option key={choice.id || "none"} value={choice.id}>{choice.label}</option>)}
+      </select>
+      {atDefault && defaultOption !== null
+        ? <span id={markId} className="settings-default-mark">{copy.defaultMark}</span>
+        : <span className="settings-default-mark" aria-hidden="true" />}
+    </div>;
   }
-  return <SettingRow label={label ?? words.label} help={<>{words.help}{stateLine && <> {stateLine}</>}</>} labelId={labelId} helpId={helpId} control={<div className="settings-field">{control}</div>} />;
+  const help = <>
+    {words.help}
+    {atDefault && note && <span className="settings-default-note">{note}</span>}
+    {stateLine && <> {stateLine}</>}
+  </>;
+  return <SettingRow label={label ?? words.label} help={help} labelId={labelId} helpId={helpId} control={<div className="settings-field">{control}</div>} />;
 }
 
 // ---------- Coding clients on this computer ----------
