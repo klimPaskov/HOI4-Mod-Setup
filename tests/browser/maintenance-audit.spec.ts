@@ -160,10 +160,20 @@ for (const scene of scenes) {
         const same = current.find((candidate) => candidate.index === control.index);
         if (!same || same.label !== control.label) continue;
         const before = await snapshot(page);
-        try { await clickControl(page, control); } catch (error) { dead.push(`${control.label || control.kind}: click failed (${String(error).split("\n")[0]})`); continue; }
+        const opened: Page[] = [];
+        const onPage = (openedPage: Page) => { opened.push(openedPage); };
+        page.context().on("page", onPage);
+        try { await clickControl(page, control); } catch (error) { page.context().off("page", onPage); dead.push(`${control.label || control.kind}: click failed (${String(error).split("\n")[0]})`); continue; }
         await page.waitForTimeout(150);
+        page.context().off("page", onPage);
         clicked += 1;
-        if (before === await snapshot(page)) dead.push(`${control.kind}: ${control.label || "(no label)"}`);
+        if (opened.length > 0) {
+          // A button may open a page in a new tab (Link Discord signed out, on the web edition): that is a response.
+          for (const openedPage of opened) {
+            await openedPage.waitForLoadState("domcontentloaded").catch(() => undefined);
+            await openedPage.close();
+          }
+        } else if (before === await snapshot(page)) dead.push(`${control.kind}: ${control.label || "(no label)"}`);
       }
     }
     results.push({ scene: scene.id, group: scene.group, controls: controls.length, clicked, dead, disabled, external, footer, errors, faults });
