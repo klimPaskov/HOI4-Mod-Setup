@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USAGE_PARAGRAPH } from "./ui/usage-copy";
-import App, { unavailableHereSentence, recoveryNextStep, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -1226,7 +1226,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Project identity" });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    await screen.findByRole("heading", { name: "Coding environments" });
+    await screen.findByRole("heading", { name: "Coding clients" });
     // Image generation is its own step again, after the coding clients.
     expect(screen.queryByRole("checkbox", { name: /Install hoi4-imagegen/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -1275,7 +1275,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     await screen.findByText("Components loaded.");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
-    expect(await screen.findByRole("heading", { name: "Confirm scan findings" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Nothing to review" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Confirm scan findings" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Optional workflows" })).not.toBeInTheDocument();
   });
 
@@ -1961,7 +1962,7 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   it("ends a managed removal with a removal summary instead of readiness checks", () => {
     render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, kept: 5 } }} update={vi.fn()} onMaintenance={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "Setup removed" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
     expect(screen.getByText("Removed 1,239 unchanged setup files and the folders they emptied.")).toBeInTheDocument();
     expect(screen.getByText("Kept 5 files you changed. Review them before deleting.")).toBeInTheDocument();
     expect(screen.queryByText("Project and descriptors")).not.toBeInTheDocument();
@@ -2572,7 +2573,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(1));
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][0]).toMatchObject({ analysis_id: "analysis-edit" });
     expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][2]).toMatchObject({ identity: expect.objectContaining({ displayName: "Iron Dawn Reforged" }) });
-    await screen.findByRole("heading", { name: "Coding environments" });
+    await screen.findByRole("heading", { name: "Coding clients" });
 
     const edits = [
       { label: "Project folder", field: "projectRoot", value: "C:\\mods\\iron_dawn_reforged" },
@@ -2585,7 +2586,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       fireEvent.change(screen.getByLabelText(edit.label), { target: { value: edit.value } });
       for (const preview of screen.getAllByRole("button", { name: "Preview" })) expect(preview, `edit ${index} ${edit.label}`).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
-      await screen.findByRole("heading", { name: "Coding environments" });
+      await screen.findByRole("heading", { name: "Coding clients" });
       await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(index + 2));
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][0]).toMatchObject({ analysis_id: "analysis-edit" });
       expect(vi.mocked(confirmCodexAnalysis).mock.calls[index + 1][2]).toMatchObject({ identity: expect.objectContaining({ [edit.field]: edit.value }) });
@@ -4123,5 +4124,103 @@ describe("retired Comfy Cloud portrait notice", () => {
     expect(container).toBeEmptyDOMElement();
     rerender(<RetiredCloudPortraitNotice portrait={{ ...portrait, enabled: true, provider: "local" }} choose={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("candidate copy polish", () => {
+  const maintenancePlan = (operations: unknown[]) => ({
+    plan_id: "copy-plan", operations, conflicts: [],
+    transaction: { stages: [], directories: [] }, external_actions: [],
+  }) as unknown as NonNullable<WizardState["plan"]>;
+
+  it("says Unchanged by this repair on a repair review, and by this update on an update review", () => {
+    const plan = maintenancePlan([{ id: "o1", component_id: "core.skills", action: "replace", destination: "AGENTS.md", local_state: "unmodified", rollback: "restore_backup" }]);
+    const { rerender } = render(<DryRun state={{ ...readyState(), maintenanceMode: "repair", plan } as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("Unchanged by this repair.")).toBeInTheDocument();
+    expect(screen.queryByText("Unchanged by this update.")).not.toBeInTheDocument();
+    rerender(<DryRun state={{ ...readyState(), maintenanceMode: "update", plan } as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("Unchanged by this update.")).toBeInTheDocument();
+    expect(screen.queryByText("Unchanged by this repair.")).not.toBeInTheDocument();
+  });
+
+  it("states the Manage result stats once and does not repeat the removal title", () => {
+    const result = { mode: "update", version: "v1.0.0", added: 3, updated: 12, removed: 0, kept: 1 } as NonNullable<WizardState["maintenanceResult"]>;
+    const heading = maintenanceResultHeading(result, "Atlantis Rising");
+    expect(heading.title).toBe("Updated to v1.0.0");
+    expect(heading.supporting).not.toMatch(/added|updated|stayed/);
+    const { unmount } = render(<Ready state={{ ...readyState(), maintenanceResult: result }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toBeInTheDocument();
+    unmount();
+    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, kept: 5 } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Setup removed" })).not.toBeInTheDocument();
+  });
+
+  it("titles an up-to-date Manage review as up to date, with no change-list claim", () => {
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, screen: "dry-run", mode: "existing", maintenanceMode: "update",
+      plan: maintenancePlan([]),
+    } as never;
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Your setup is up to date" })).toBeInTheDocument();
+    expect(screen.getByText("Nothing changes in this review.")).toBeInTheDocument();
+    expect(screen.queryByText(/These files change/)).not.toBeInTheDocument();
+    expect(screen.getByText("Nothing to apply")).toBeInTheDocument();
+  });
+
+  it("hides the Manage rail on the overview and shows it once a task is picked", () => {
+    const overview = { ...initialState, screen: "update", mode: "existing", maintenanceTask: "pick" } as WizardState;
+    expect(navigationSteps(overview).items).toEqual([]);
+    expect(navigationSteps(overview).active).toBe(-1);
+    const picked = { ...overview, maintenanceTask: "parts" } as WizardState;
+    expect(navigationSteps(picked).items.map((item) => item.label)).toEqual(["Overview", "Change parts", "Review", "Apply", "Result"]);
+  });
+
+  it("keeps one Live testing heading and one Coding clients heading on their steps", () => {
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const liveState = documentationFixture(initialState)!;
+    const { unmount } = render(<LiveTestingSetup state={liveState} update={vi.fn()} />);
+    expect(screen.queryByRole("heading", { name: "Live testing" })).not.toBeInTheDocument();
+    unmount();
+    render(<CodingEnvironments state={initialState} update={vi.fn()} />);
+    expect(screen.queryByRole("heading", { name: "Coding clients" })).not.toBeInTheDocument();
+  });
+
+  it("names the 3D workflow key status in words and shows the key name once", () => {
+    const { rerender } = render(<Mesh state={{ ...readyState(), meshKeyDraft: "", meshKeyStatus: "missing" } as WizardState} update={vi.fn()} />);
+    expect(screen.getAllByText("Meshy API key")).toHaveLength(1);
+    expect(screen.getByText("Key storage")).toBeInTheDocument();
+    expect(screen.getByText("Not stored yet")).toBeInTheDocument();
+    rerender(<Mesh state={{ ...readyState(), meshKeyDraft: "", meshKeyStatus: "present" } as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("Stored; checking…")).toBeInTheDocument();
+  });
+
+  it("shows a stopped scan as one detail in the panel, not a second Stopped heading", () => {
+    render(<Scan state={{ ...initialState, mode: "existing" } as WizardState} complete={false} error="The selected folder could not be scanned. Choose an accessible project folder." progress={{ stage: "discovering_files", filesScanned: 0, directoriesScanned: 0, bytesRead: 0 } as never} partial={false} limitsHit={[]} canCancel={false} cancellationRequested={false} onCancel={vi.fn()} onChooseFolder={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("The selected folder could not be scanned. Choose an accessible project folder.");
+    expect(screen.getByRole("button", { name: "Choose another folder" })).toBeInTheDocument();
+    expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
+    expect(screen.queryByText("Scan needs attention")).not.toBeInTheDocument();
+  });
+
+  it("humanizes a post-install failure and keeps the raw record for Details", () => {
+    expect(recoveryFailureHeadline("transaction error: post-install action mcp.hoi4_agent_tools could not use a file: Access is denied.")).toBe("A step after the install could not finish: HOI4 Agent Tools could not use a file (Access is denied).");
+    expect(recoveryFailureHeadline("transaction error: the launcher descriptor path did not match the selected project root")).toBe("Setup stopped because the project folder no longer matches the one setup prepared for.");
+    expect(recoveryFailureHeadline("readiness is blocked; success lock was not written: mcp.hoi4: Python is unavailable for the source-declared MCP bootstrap")).toBe("Setup could not finish its final checks.");
+  });
+
+  it("shows the recovery banner's plain sentence, with the technical record behind Show details", async () => {
+    const raw = "transaction error: post-install action mcp.hoi4_agent_tools could not use a file: Access is denied.";
+    vi.mocked(findInterruptedTransaction).mockResolvedValue({
+      transaction_id: "post-install-transaction", state: "interrupted", last_checkpoint: "post-install-checks",
+      recovery: { resume_allowed: false, rollback_allowed: true, discard_staging_allowed: false, project_apply_started: true, recommended_action: "rollback" },
+      error: { code: "transaction_error", message: raw, stage: "post-install checks" },
+    } as never);
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\loa" } });
+    expect(await screen.findByText("A step after the install could not finish: HOI4 Agent Tools could not use a file (Access is denied).")).toBeInTheDocument();
+    expect(screen.getByText(raw)).toBeInTheDocument();
+    expect(screen.getByText("Show details")).toBeInTheDocument();
   });
 });

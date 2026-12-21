@@ -211,7 +211,7 @@ try {
     assert.equal(planner.requests[1].correction, true);
     await record("confirmed-identity"); await next("Next");
 
-    await at("Coding environments");
+    await at("Coding clients");
     if (await session.has("radiogroup", "Primary coding environment")) {
       await session.check("radio", /^Claude Code/);
       await session.check("checkbox", /^Codex /);

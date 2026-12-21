@@ -211,7 +211,7 @@ function AgentLaunchRow(props: AgentLaunchProps) {
         <WarningIcon />
         <span>{`${clientLabel} was not found on this computer.`}</span>
         {getIt}
-        {onCheckAgain && <button type="button" className="text-button" disabled={checking} onClick={onCheckAgain}>{checking ? "Checking…" : "Check again"}</button>}
+        {onCheckAgain && <><span className="agent-launch-separator" aria-hidden="true">·</span><button type="button" className="text-button" disabled={checking} onClick={onCheckAgain}>{checking ? "Checking…" : "Check again"}</button></>}
       </p>}
     </div>}
   </section>;

@@ -44,8 +44,10 @@ describe("Ready hero", () => {
     expect(screen.queryByText(/found on this computer/)).not.toBeInTheDocument();
     // The only Check again is inside Readiness details, not in the hero.
     expect(within(row.closest(".agent-launch-hero") as HTMLElement).queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
-    // Agent settings stays reachable as a small button in the row.
+    // Agent settings stays reachable as a small button in the row, with its name and tooltip.
     expect(within(row).getByText("Agent settings", { selector: "summary *" })).toBeInTheDocument();
+    const gear = within(row).getByTitle("Agent settings");
+    expect(gear).toHaveTextContent("Agent settings");
   });
 
   it("shows one compact line with Get <client> and Check again when the client was not found", () => {
@@ -53,6 +55,8 @@ describe("Ready hero", () => {
     const below = document.querySelector(".agent-launch-below") as HTMLElement;
     expect(below).toHaveTextContent("Codex was not found on this computer.");
     expect(within(below).getByRole("link", { name: /Get Codex/ })).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
+    // A separator keeps the Get link and Check again apart.
+    expect(below.querySelector(".agent-launch-separator")).toHaveTextContent("·");
     expect(within(below).getByRole("button", { name: "Check again" })).toBeEnabled();
     // Open stays available: the client may be a copy Setup cannot see.
     expect(screen.getByRole("button", { name: /^Open in Codex/ })).toBeEnabled();
