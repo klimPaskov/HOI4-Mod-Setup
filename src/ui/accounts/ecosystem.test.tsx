@@ -76,7 +76,7 @@ describe("Get help", () => {
     await mount(() => json(200, {}), <GetHelp />, base, false);
     fireEvent.click(await screen.findByRole("link", { name: /Get help in Discord/ }));
     fireEvent.click(screen.getByRole("button", { name: "Link Discord" }));
-    expect(opened.calls).toEqual([["https://discord.gg/rAXesGcT2t", undefined], ["https://hoi4factory.app/account", true]]);
+    expect(opened.calls).toEqual([["https://discord.gg/rAXesGcT2t", undefined], ["https://hoi4factory.app/account", undefined]]);
     expect(screen.getByText("Link your Discord account so ChaosX Bot knows where you got stuck.")).toBeInTheDocument();
   });
 

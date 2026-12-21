@@ -24,7 +24,7 @@ type Open = (url: string, sameTab?: boolean) => void;
 
 /** The entry for a page that may or may not have the accounts services (a test, or a build with no account server). */
 export function GetHelp({ open = openInBrowser, inviteLabel = GET_HELP.button }: { open?: Open; inviteLabel?: string }) {
-  return useMaybeAccountServices() ? <GetHelpWithAccount open={open} inviteLabel={inviteLabel} /> : <HelpView open={open} inviteLabel={inviteLabel} signedIn={false} linkedName={null} onLink={async () => { open(ACCOUNT_PAGE, true); return null; }} />;
+  return useMaybeAccountServices() ? <GetHelpWithAccount open={open} inviteLabel={inviteLabel} /> : <HelpView open={open} inviteLabel={inviteLabel} signedIn={false} linkedName={null} onLink={async () => { open(ACCOUNT_PAGE); return null; }} />;
 }
 
 function GetHelpWithAccount({ open, inviteLabel }: { open: Open; inviteLabel: string }) {
@@ -33,7 +33,7 @@ function GetHelpWithAccount({ open, inviteLabel }: { open: Open; inviteLabel: st
   const signedIn = auth.status === "signed-in";
   const linkedName = auth.status === "signed-in" ? auth.account.discord?.username ?? null : null;
   const onLink = async () => {
-    if (!signedIn) { open(ACCOUNT_PAGE, true); return null; }
+    if (!signedIn) { open(ACCOUNT_PAGE); return null; }
     return startDiscordLink(controller.client, (url) => open(url, true));
   };
   return <HelpView open={open} inviteLabel={inviteLabel} signedIn={signedIn} linkedName={linkedName} onLink={onLink} />;
@@ -52,7 +52,7 @@ function HelpView({ open, inviteLabel, linkedName, onLink }: { open: Open; invit
   return <div className="discord-help" role="group" aria-label={GET_HELP.button}>
     <div className="button-row discord-help-row">
       {/* A real link to the invite, opened through the app's opener so the desktop app uses the system browser. */}
-      <a className="button secondary" href={DISCORD_INVITE} target="_blank" rel="noreferrer" onClick={(event) => { event.preventDefault(); open(DISCORD_INVITE); }}>{inviteLabel}<span className="visually-hidden"> (opens in your browser)</span></a>
+      <a className="button secondary" href={DISCORD_INVITE} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); open(DISCORD_INVITE); }}>{inviteLabel}<span className="visually-hidden"> (opens in your browser)</span></a>
       {linkedName === null && <button type="button" className="button secondary" disabled={busy} onClick={() => void link()}>{busy ? ACCOUNT_COPY.account.discordLinking : GET_HELP.link}</button>}
     </div>
     {linkedName === null ? <p className="muted">{GET_HELP.line}</p> : <p className="muted">{ACCOUNT_COPY.account.discordLinked(linkedName)}</p>}
@@ -67,7 +67,7 @@ function HelpView({ open, inviteLabel, linkedName, onLink }: { open: Open; invit
  * opens the account page. Once linked it says with which name.
  */
 export function LinkDiscordCard({ open = openInBrowser }: { open?: Open }) {
-  return useMaybeAccountServices() ? <LinkDiscordCardWithAccount open={open} /> : <LinkDiscordCardView linkedName={null} onLink={async () => { open(ACCOUNT_PAGE, true); return null; }} />;
+  return useMaybeAccountServices() ? <LinkDiscordCardWithAccount open={open} /> : <LinkDiscordCardView linkedName={null} onLink={async () => { open(ACCOUNT_PAGE); return null; }} />;
 }
 
 function LinkDiscordCardWithAccount({ open }: { open: Open }) {
@@ -76,7 +76,7 @@ function LinkDiscordCardWithAccount({ open }: { open: Open }) {
   const signedIn = auth.status === "signed-in";
   const linkedName = auth.status === "signed-in" ? auth.account.discord?.username ?? null : null;
   const onLink = async () => {
-    if (!signedIn) { open(ACCOUNT_PAGE, true); return null; }
+    if (!signedIn) { open(ACCOUNT_PAGE); return null; }
     return startDiscordLink(controller.client, (url) => open(url, true));
   };
   return <LinkDiscordCardView linkedName={linkedName} onLink={onLink} />;

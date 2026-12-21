@@ -118,7 +118,7 @@ export async function stubNetwork(context: BrowserContext): Promise<Net> {
   await context.route(/^https:\/\/openrouter\.ai\/api\//, (route) => answerAssistant(route, net));
   await context.route(FREE_RELAY, (route) => answerAssistant(route, net));
   // Links the page opens in a new tab land on a blank stand-in.
-  await context.route(/^https:\/\/(github\.com|openrouter\.ai|platform\.claude\.com|aistudio\.google\.com|console\.x\.ai|platform\.deepseek\.com|bigmodel\.cn|docs\.ollama\.com)\/(?!api\/)/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>stand-in</p>" }));
+  await context.route(/^https:\/\/(github\.com|openrouter\.ai|platform\.claude\.com|aistudio\.google\.com|console\.x\.ai|platform\.deepseek\.com|bigmodel\.cn|docs\.ollama\.com|hoi4factory\.app)\/(?!api\/)/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>stand-in</p>" }));
   return net;
 }
 
@@ -541,6 +541,8 @@ export class Audit {
     const modal = "[role=dialog][aria-modal=true]";
     const modalBefore = await page.locator(modal).count();
     const download = page.waitForEvent("download", { timeout: 40_000 }).then(() => true, () => false);
+    // A button may also open a page in a new tab (Link Discord signed out, on the web edition).
+    const popup = page.context().waitForEvent("page", { timeout: 5000 }).then((opened) => opened, () => null);
     await locator.click(timeout);
     await page.waitForTimeout(150);
     // A button that opens a modal dialog (the rail's Account entry) is checked for that, and the dialog must
@@ -555,6 +557,8 @@ export class Audit {
     }
     const changed = await effect(before);
     const downloaded = changed ? false : await download;
+    const opened = changed || downloaded ? null : await popup;
+    if (opened) { this.row(state, kind, label, "ok-opens-tab", opened.url().slice(0, 80)); await opened.close(); return; }
     this.row(state, kind, label, changed || downloaded ? "ok" : "DEAD", downloaded ? "download" : undefined);
     void where;
   }
