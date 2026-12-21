@@ -217,7 +217,7 @@ replacing existing bytes, and a redacted assignment at the end of a message.
   signature checks of large clients take tens of seconds. It always re-hashes
   first, never remembers a failure, and records only when the bytes are
   unchanged after the check; spawn-time hash validation is unchanged.
-- Experimental `gemini_account` and `grok_account` processes use only the
+- The `gemini_account` and `grok_account` processes use only the
   package pins in `src-tauri/resources/account-cli-pins.json` after explicit
   sign-in. Verify npm SRI, archive member, entry SHA-256, safe extraction, and
   the runtime again immediately before spawn; never run npm scripts, a package
@@ -430,6 +430,16 @@ Update this skill when credential storage, redaction, path containment, archive 
   `state`, and never echoes the code; the web callback page clears the code
   from the address bar. The resulting key follows the normal OS-vault or
   tab-memory rules.
+- HOI4 account sign-in with Discord, Google or GitHub
+  (`src-tauri/src/social_signin.rs`, `src/accounts/social.ts`): the loopback
+  listener binds only `127.0.0.1`, answers one path, checks `Host` and the
+  `state` it put in the redirect, ends on the first matching redirect and
+  closes the port; the provider URL the server returns is opened only for the
+  provider's own HTTPS host. `Outcome` and `Callback` print no code through
+  `Debug`. The web edition keeps the verifier in `sessionStorage` only across
+  its own redirect and removes it on return. Keep the unit tests for wrong
+  path, wrong state, wrong host, repeated parameters, error reasons, replay
+  and timeout.
 
 Claude Code owns Claude account sign-in, credential storage, and refresh for
 the default `claude_account` route. The app runs `claude auth login` with
@@ -440,7 +450,7 @@ terms forbid third-party Claude.ai login and credential intermediation.
 
 Codex App Server owns ChatGPT OAuth, token persistence, and refresh. The app uses managed browser login and device code only. It never reads Codex auth storage, implements an API-key fallback, accepts externally managed tokens, or persists full account identity, plan, usage, or rate-limit data. Treat approved analysis input as a disclosure surface and test redaction, root boundaries, and support bundles.
 
-Experimental Gemini/Grok account routes follow the same no-intermediation
+Gemini/Grok account routes follow the same no-intermediation
 boundary: the official CLI owns OAuth/login, token storage, refresh, and
 logout, while the app exposes only bounded capability/status results. Explicit
 sign-in prepares the pinned runtime; no pasted credential or app-owned API-key

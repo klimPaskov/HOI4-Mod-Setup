@@ -224,7 +224,8 @@
             "claude_code",
             "cursor",
             "qoder",
-            "opencode"
+            "opencode",
+            "gemini_cli"
           ]
         },
         "additional": {
@@ -236,7 +237,8 @@
               "claude_code",
               "cursor",
               "qoder",
-              "opencode"
+              "opencode",
+              "gemini_cli"
             ]
           }
         }

@@ -118,7 +118,7 @@ export async function stubNetwork(context: BrowserContext): Promise<Net> {
   await context.route(/^https:\/\/openrouter\.ai\/api\//, (route) => answerAssistant(route, net));
   await context.route(FREE_RELAY, (route) => answerAssistant(route, net));
   // Links the page opens in a new tab land on a blank stand-in.
-  await context.route(/^https:\/\/(github\.com|openrouter\.ai|platform\.claude\.com|aistudio\.google\.com|console\.x\.ai|platform\.deepseek\.com|bigmodel\.cn|docs\.ollama\.com)\/(?!api\/)/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>stand-in</p>" }));
+  await context.route(/^https:\/\/(github\.com|openrouter\.ai|platform\.claude\.com|aistudio\.google\.com|console\.x\.ai|platform\.deepseek\.com|bigmodel\.cn|docs\.ollama\.com|hoi4factory\.app)\/(?!api\/)/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>stand-in</p>" }));
   return net;
 }
 
@@ -161,6 +161,8 @@ export function readZip(zip: Buffer): TreeFile[] {
 
 /** Choose a folder the way the picker reports one, in any engine. */
 export async function chooseFolder(page: Page, name: string, files: TreeFile[]): Promise<void> {
+  // The folder input is on the folder card the Import card opens.
+  if (await page.locator("input[webkitdirectory]").count() === 0) await page.getByRole("button", { name: /Import existing mod/ }).click();
   await page.evaluate(({ folder, items }) => {
     const input = document.querySelector<HTMLInputElement>("input[webkitdirectory]")!;
     const list = items.map((item) => {
@@ -273,7 +275,7 @@ export class Audit {
   private async touch(name: string): Promise<void> {
     const found = await this.page.evaluate(() => {
       const targets = [...document.querySelectorAll<HTMLElement>(".web-shell button, .web-shell summary, .web-shell select, .web-shell textarea, .web-shell input:not([type=hidden]):not(.visually-hidden), .web-shell [role=button]")]
-        .filter((element) => element.getClientRects().length > 0 && !element.closest(".visually-hidden") && !element.closest(".web-steps"));
+        .filter((element) => element.getClientRects().length > 0 && !element.closest(".visually-hidden") && !element.closest(".phase-list"));
       const small: string[] = [];
       for (const element of targets) {
         const input = element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
@@ -328,7 +330,7 @@ export class Audit {
   }
 
   /** Tag every visible control and return what each one is. */
-  private async tag(scopes: string[]): Promise<Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean }>> {
+  private async tag(scopes: string[]): Promise<Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean; readOnly: boolean }>> {
     return this.page.evaluate(({ flowNames, selector }) => {
       const win = window as unknown as { __audit?: number };
       win.__audit ??= 0;
@@ -341,7 +343,7 @@ export class Audit {
         }
         return element.getClientRects().length > 0;
       };
-      const found: Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean }> = [];
+      const found: Array<{ n: number; kind: string; label: string; disabled: boolean; reason: string; flow: boolean; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean; readOnly: boolean }> = [];
       const problem = document.querySelector(".web-problem")?.textContent?.trim() ?? "";
       const busy = Boolean(document.querySelector(".web-progress"));
       for (const element of document.querySelectorAll<HTMLElement>(selector)) {
@@ -363,9 +365,11 @@ export class Audit {
         }
         found.push({
           n: win.__audit!, kind, label, disabled, reason,
-          flow: Boolean(element.closest(".footer-actions, .web-error-row")) || (kind === "button" && flowNames.includes(label)),
+          // The step rail moves through the flow like Back and Continue, so the scenario drives it, not the sweep.
+          flow: Boolean(element.closest(".footer-actions, .web-error-row, .phase-rail .phase-list")) || (kind === "button" && flowNames.includes(label)),
           href: element.getAttribute("href"), target: element.getAttribute("target"), rel: element.getAttribute("rel"),
           accept: element.getAttribute("accept"), dir: element.hasAttribute("webkitdirectory"), multiple: input.multiple === true,
+          readOnly: (element as HTMLInputElement | HTMLTextAreaElement).readOnly === true,
         });
       }
       return found;
@@ -436,7 +440,7 @@ export class Audit {
     await page.evaluate(() => document.querySelectorAll("[data-audit]").forEach((element) => element.removeAttribute("data-audit")));
   }
 
-  private async exercise(state: string, control: { kind: string; label: string; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean }, locator: ReturnType<Page["locator"]>, where: string): Promise<void> {
+  private async exercise(state: string, control: { kind: string; label: string; href: string | null; target: string | null; rel: string | null; accept: string | null; dir: boolean; multiple: boolean; readOnly: boolean }, locator: ReturnType<Page["locator"]>, where: string): Promise<void> {
     const page = this.page;
     const { kind, label } = control;
     const timeout = { timeout: 8000 };
@@ -448,7 +452,7 @@ export class Audit {
     if (kind === "link") {
       const opens = control.target === "_blank" && /noopener/.test(control.rel ?? "");
       if (!opens) { this.row(state, kind, label, "LINK-LEAVES-APP", `href=${control.href} target=${control.target} rel=${control.rel}: it replaces the setup page`); return; }
-      const popup = page.context().waitForEvent("page", { timeout: 8000 });
+      const popup = page.context().waitForEvent("page", { timeout: 15_000 });
       await locator.click(timeout);
       const opened = await popup;
       this.row(state, kind, label, "ok-opens-tab", opened.url().slice(0, 80));
@@ -480,6 +484,12 @@ export class Audit {
       return;
     }
     if (kind === "text" || kind === "password" || kind === "textarea" || kind === "search" || kind === "url") {
+      // A read-only field (the copy fallback holds text to select) is checked for that, not typed into.
+      if (control.readOnly) {
+        const text = await locator.inputValue();
+        this.row(state, kind, label, text.trim() ? "ok-read-only" : "DEAD", text.trim() ? "read-only text to select" : "a read-only field with nothing in it");
+        return;
+      }
       const original = await locator.inputValue();
       await locator.fill(`${original}x`, timeout);
       const typed = (await locator.inputValue()) === `${original}x`;
@@ -528,11 +538,27 @@ export class Audit {
     if (await locator.getAttribute("aria-pressed") === "true") { this.row(state, kind, label, "ok-already-chosen", "pressed"); return; }
     // A plain button: a visible change, a request, a download, or a new tab.
     const before = await this.fingerprint();
+    const modal = "[role=dialog][aria-modal=true]";
+    const modalBefore = await page.locator(modal).count();
     const download = page.waitForEvent("download", { timeout: 40_000 }).then(() => true, () => false);
+    // A button may also open a page in a new tab (Link Discord signed out, on the web edition).
+    const popup = page.context().waitForEvent("page", { timeout: 5000 }).then((opened) => opened, () => null);
     await locator.click(timeout);
     await page.waitForTimeout(150);
+    // A button that opens a modal dialog (the rail's Account entry) is checked for that, and the dialog must
+    // close again with Escape, so no person is left behind it. Its own screens have their own tests.
+    if ((await page.locator(modal).count()) > modalBefore) {
+      await page.keyboard.press("Escape");
+      await this.idle();
+      const stuck = (await page.locator(modal).count()) > modalBefore;
+      this.row(state, kind, label, stuck ? "DIALOG-STUCK" : "ok-opens-dialog", stuck ? "the dialog did not close with Escape" : "opened a dialog that closes with Escape");
+      void download;
+      return;
+    }
     const changed = await effect(before);
     const downloaded = changed ? false : await download;
+    const opened = changed || downloaded ? null : await popup;
+    if (opened) { this.row(state, kind, label, "ok-opens-tab", opened.url().slice(0, 80)); await opened.close(); return; }
     this.row(state, kind, label, changed || downloaded ? "ok" : "DEAD", downloaded ? "download" : undefined);
     void where;
   }

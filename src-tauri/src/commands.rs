@@ -48,15 +48,15 @@ use crate::service::evidence::{
 #[cfg(test)]
 use crate::service::evidence::{confirmation_values_from_state, scan_evidence_entries};
 use crate::service::inputs::{
-    ai_credential_reference, image_client_config_artifacts_with_launch,
+    agent_settings_artifact, ai_credential_reference, image_client_config_artifacts_with_launch,
     image_client_config_ownership, image_generation_config_artifact,
     image_generation_credential_field_supported, image_generation_guidance_artifact,
     image_generation_selection_from_state, imagegen_project_config_artifact,
     is_image_generation_client_config_path, manifest_external_actions,
     merge_existing_image_client_config, path_file_kind, portrait_component_ids,
     portrait_pipeline_from_state, project_conventions_from_state, project_conventions_from_value,
-    project_identity_from_state, project_root_from_state, source_request_from_state,
-    validate_analysis_source_binding, LauncherPolicy,
+    project_identity_from_state, project_root_from_state, read_project_agent_settings,
+    source_request_from_state, validate_analysis_source_binding, LauncherPolicy,
 };
 #[cfg(test)]
 use crate::service::inputs::{
@@ -614,6 +614,12 @@ fn provider_analysis_user_error(error: AppError) -> String {
             "The analysis could not be prepared safely. Your draft and scan remain unchanged; try again."
                 .into()
         }
+        AppError::Credential(message)
+            if message == crate::account_cli::GEMINI_PERSONAL_ACCOUNT_RETIRED
+                || message == crate::account_cli::GEMINI_NEEDS_CLOUD_PROJECT =>
+        {
+            message
+        }
         AppError::Credential(message) if message.contains("changed after analysis") => {
             "The setup account changed while the review was finishing. Run the review again.".into()
         }
@@ -692,9 +698,9 @@ fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
             "ready",
             match skipped {
                 Some(note) => {
-                    format!("Node.js {version} was found ({}). {note}", path.display())
+                    format!("Node.js {version} was found ({}). {note}", crate::paths::user_facing_path(path))
                 }
-                None => format!("Node.js {version} was found ({}).", path.display()),
+                None => format!("Node.js {version} was found ({}).", crate::paths::user_facing_path(path)),
             },
         ),
         McpNode::Absent if platform == Platform::Linux => (
@@ -1043,6 +1049,9 @@ pub fn run() {
         crate::claude_code::warm_executable();
         let _ = find_codex_executable();
     });
+    // Usage reports the user agreed to send wait in the outbox. Send them on
+    // their own thread; a failure keeps them for the next start.
+    crate::usage_commands::send_in_background();
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut context = tauri::generate_context!();
     // `productName` stays "HOI4 Mod Setup": the installers derive the install
@@ -1068,6 +1077,14 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            crate::account_session::account_secret_store,
+            crate::account_session::account_secret_read,
+            crate::account_session::account_secret_clear,
+            crate::social_signin::desktop::account_social_begin,
+            crate::social_signin::desktop::account_social_open,
+            crate::social_signin::desktop::account_social_wait,
+            crate::social_signin::desktop::account_social_cancel,
+            account_export_save,
             detect_coding_environments,
             app_update_check,
             app_update_install,
@@ -1076,6 +1093,7 @@ pub fn run() {
             ai_account_read,
             store_ai_provider_credential,
             openrouter_sign_in,
+            openrouter_sign_in_link,
             openrouter_sign_in_cancel,
             draft_mod_description,
             remove_ai_provider_credential,
@@ -1103,6 +1121,8 @@ pub fn run() {
             provider_account_cancel,
             provider_account_login_wait,
             provider_account_pending,
+            provider_account_progress,
+            provider_account_open_link,
             codex_account_read,
             codex_login_start,
             codex_login_wait,
@@ -1162,6 +1182,12 @@ pub fn run() {
             command_permissions_status,
             set_command_permissions,
             agent_features,
+            project_fault_reports_status,
+            crate::usage_commands::usage_data_status,
+            crate::usage_commands::usage_data_consent,
+            crate::usage_commands::usage_data_reset,
+            crate::usage_commands::usage_data_sent,
+            crate::usage_commands::usage_data_record_setup_run,
         ])
         .run(context)
         .expect("error while running HOI4 Agentic Setup");
@@ -1177,8 +1203,10 @@ fn app_info() -> Value {
     })
 }
 
-/// Coding clients whose command is on this computer's PATH. Only existence is
-/// checked, nothing is run, so setup can pre-select them without asking.
+/// Coding clients found on this computer: their command on PATH or in their
+/// installer's folder, their desktop app, or their editor extension. Only
+/// existence is checked, nothing is run, so setup can pre-select them without
+/// asking.
 #[tauri::command(async)]
 fn detect_coding_environments() -> Vec<String> {
     crate::client_detection::detect_installed()
@@ -1321,7 +1349,16 @@ async fn openrouter_sign_in() -> Result<bool, String> {
         }
         let outcome = (|| {
             let pending = crate::openrouter::PendingSignIn::start().map_err(command_error)?;
-            open_url_in_system_browser(pending.url.clone())?;
+            // The card shows the page with Copy link while the sign-in waits,
+            // in case the browser does not come up.
+            set_openrouter_sign_in_link(Some(pending.url.clone()));
+            let opened = open_url_in_system_browser(pending.url.clone());
+            if let Err(error) = &opened {
+                crate::paths::record_diagnostic(
+                    "openrouter-sign-in",
+                    &format!("the sign-in page could not be opened: {error}"),
+                );
+            }
             let key = pending.finish(&cancelled).map_err(command_error)?;
             let reference = save_ai_provider_key(&OsCredentialStore, OPENROUTER_PROVIDER_ID, &key)
                 .map_err(command_error)?;
@@ -1335,11 +1372,35 @@ async fn openrouter_sign_in() -> Result<bool, String> {
                 .is_some_and(|current| Arc::ptr_eq(current, &cancelled))
             {
                 *slot = None;
+                set_openrouter_sign_in_link(None);
             }
         }
         outcome
     })
     .await
+}
+
+fn openrouter_sign_in_link_slot() -> &'static Mutex<Option<String>> {
+    static LINK: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    LINK.get_or_init(|| Mutex::new(None))
+}
+
+fn set_openrouter_sign_in_link(link: Option<String>) {
+    if let Ok(mut slot) = openrouter_sign_in_link_slot().lock() {
+        *slot = link;
+    }
+}
+
+/// The OpenRouter sign-in page of the sign-in that is waiting, for the card's
+/// Copy link fallback. It holds no secret: the key arrives later, on the
+/// app's own local callback, and never reaches the renderer.
+#[tauri::command(async)]
+fn openrouter_sign_in_link() -> Option<String> {
+    openrouter_sign_in_link_slot()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .filter(|link| crate::process::validate_opener_target(link).is_ok())
 }
 
 #[tauri::command(async)]
@@ -1351,6 +1412,7 @@ fn openrouter_sign_in_cancel() -> Result<(), String> {
     {
         cancelled.store(true, Ordering::SeqCst);
     }
+    set_openrouter_sign_in_link(None);
     Ok(())
 }
 
@@ -1804,6 +1866,30 @@ async fn provider_account_pending(provider: String) -> Result<Option<String>, St
     .await
 }
 
+/// How far a provider sign-in attempt has come: the helper's phase, the
+/// sign-in link it read from the provider CLI, and its last message.
+#[tauri::command(async)]
+async fn provider_account_progress(
+    provider: String,
+    attempt_id: String,
+) -> Result<crate::account_cli::LoginProgress, String> {
+    run_blocking_command("provider-account-progress", move || {
+        crate::account_cli::login_progress(&provider, &attempt_id).map_err(command_error)
+    })
+    .await
+}
+
+/// Open the attempt's sign-in link in the system browser. The link is read
+/// from the helper's report here, never taken from the renderer.
+#[tauri::command(async)]
+async fn provider_account_open_link(provider: String, attempt_id: String) -> Result<(), String> {
+    run_blocking_command("provider-account-open-link", move || {
+        let url = crate::account_cli::login_link(&provider, &attempt_id).map_err(command_error)?;
+        open_url_in_system_browser(url)
+    })
+    .await
+}
+
 #[tauri::command(async)]
 async fn codex_account_read() -> CodexAccountStatus {
     run_blocking_command("codex-account-read", || {
@@ -2023,6 +2109,7 @@ fn is_allowed_external_url(url: &str) -> bool {
     ];
     ALLOWED_URLS.contains(&url)
         || url == tripo_signup_url()
+        || community_link_urls().iter().any(|link| link == url)
         || coding_environment::NATIVE_CLIENTS
             .iter()
             .filter_map(|client| client.documentation_url)
@@ -2031,6 +2118,34 @@ fn is_allowed_external_url(url: &str) -> bool {
             .iter()
             .filter_map(|profile| profile.account_url.as_deref())
             .any(|account_url| account_url == url)
+}
+
+/// The community, help and referral links, read from the renderer's one copy
+/// (src/community-links.json), so a link added there opens without a second list.
+/// The Home screen's videos are the `url` fields of its `videos` list.
+fn community_link_urls() -> &'static [String] {
+    static URLS: OnceLock<Vec<String>> = OnceLock::new();
+    URLS.get_or_init(|| {
+        serde_json::from_str::<Value>(include_str!("../../src/community-links.json"))
+            .ok()
+            .and_then(|value| value.as_object().cloned())
+            .map(|links| {
+                let videos = links
+                    .get("videos")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|video| video.get("url").and_then(Value::as_str));
+                links
+                    .values()
+                    .filter_map(Value::as_str)
+                    .chain(videos)
+                    .filter(|url| url.starts_with("https://"))
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
 }
 
 /// The one copy of the Tripo invite link, shared with the renderer.
@@ -2044,20 +2159,11 @@ fn tripo_signup_url() -> &'static str {
     })
 }
 
+/// Every link and file the app opens goes through the one system opener: on
+/// Windows the URL protocol handler, never Explorer, which reads a link with a
+/// query string as a folder and opens Documents instead of the browser.
 fn open_url_in_system_browser(url: String) -> Result<(), String> {
-    let executable = crate::process::system_browser_executable()
-        .ok_or_else(|| "No supported system-browser opener is available".to_string())?;
-    let spec = crate::process::ProcessSpec {
-        executable: executable.clone(),
-        executable_sha256: Some(sha256_file(&executable).map_err(command_error)?),
-        args: vec![url],
-        cwd: None,
-        platform: Platform::current(),
-        environment_names: Vec::new(),
-        timeout_seconds: 10,
-        max_output_bytes: 1,
-    };
-    spec.spawn_detached(&[executable]).map_err(command_error)
+    crate::process::open_in_system_browser(&url).map_err(command_error)
 }
 
 #[tauri::command(async)]
@@ -2453,16 +2559,66 @@ fn confirm_codex_analysis(
     confirm_analysis(&mut analyses, &record, &confirmed_fields, &confirmed_values)
 }
 
+/// Saves the account data export where the person chooses, through the system save dialog.
+/// Returns false when the dialog is cancelled.
 #[tauri::command(async)]
-async fn pick_project_folder(app: tauri::AppHandle) -> Result<FolderSelection, String> {
+async fn account_export_save(
+    app: tauri::AppHandle,
+    file_name: String,
+    json: String,
+) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
 
+    const MAX_EXPORT_BYTES: usize = 32 * 1024 * 1024;
+    if json.len() > MAX_EXPORT_BYTES {
+        return Err("The export is too large to save.".into());
+    }
+    let name = std::path::Path::new(&file_name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| name.ends_with(".json"))
+        .unwrap_or("hoi4-account-export.json")
+        .to_string();
     let Some(selected) = app
         .dialog()
         .file()
-        .set_title("Choose a HOI4 mod project folder")
-        .blocking_pick_folder()
+        .set_title("Save your account data")
+        .set_file_name(&name)
+        .add_filter("JSON", &["json"])
+        .blocking_save_file()
     else {
+        return Ok(false);
+    };
+    let path = selected
+        .into_path()
+        .map_err(|_| "That location cannot be used.".to_string())?;
+    std::fs::write(&path, json.as_bytes())
+        .map_err(|error| format!("The export could not be saved: {error}"))?;
+    Ok(true)
+}
+
+/// The folder a picker opens in: the one the interface remembered, when it is
+/// still an existing directory. Anything else leaves the choice to the system.
+fn picker_start_directory(start: Option<&str>) -> Option<PathBuf> {
+    let path = PathBuf::from(start?.trim());
+    (!path.as_os_str().is_empty() && path.is_absolute() && path.is_dir()).then_some(path)
+}
+
+#[tauri::command(async)]
+async fn pick_project_folder(
+    app: tauri::AppHandle,
+    start: Option<String>,
+) -> Result<FolderSelection, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Choose a HOI4 mod project folder");
+    if let Some(directory) = picker_start_directory(start.as_deref()) {
+        dialog = dialog.set_directory(directory);
+    }
+    let Some(selected) = dialog.blocking_pick_folder() else {
         return Ok(FolderSelection {
             path: None,
             launcher_descriptor_path: None,
@@ -2511,15 +2667,20 @@ async fn pick_project_folder(app: tauri::AppHandle) -> Result<FolderSelection, S
 }
 
 #[tauri::command(async)]
-async fn pick_launcher_folder(app: tauri::AppHandle) -> Result<FolderSelection, String> {
+async fn pick_launcher_folder(
+    app: tauri::AppHandle,
+    start: Option<String>,
+) -> Result<FolderSelection, String> {
     use tauri_plugin_dialog::DialogExt;
 
-    let Some(selected) = app
+    let mut dialog = app
         .dialog()
         .file()
-        .set_title("Choose the HOI4 user mod directory")
-        .blocking_pick_folder()
-    else {
+        .set_title("Choose the HOI4 user mod directory");
+    if let Some(directory) = picker_start_directory(start.as_deref()) {
+        dialog = dialog.set_directory(directory);
+    }
+    let Some(selected) = dialog.blocking_pick_folder() else {
         return Ok(FolderSelection {
             path: None,
             launcher_descriptor_path: None,
@@ -3517,7 +3678,10 @@ fn mcp_bootstrap_python() -> Result<PathBuf, McpPython> {
     let mut not_python_org = false;
     for candidate in search.candidates.into_iter().take(8) {
         if crate::python_lookup::version_hint(&candidate).is_some_and(|version| version < (3, 9)) {
-            notes.push(format!("{} is older than Python 3.9.", candidate.display()));
+            notes.push(format!(
+                "{} is older than Python 3.9.",
+                crate::paths::user_facing_path(&candidate)
+            ));
             continue;
         }
         if crate::process::validate_executable_publisher(&candidate, "Python Software Foundation")
@@ -3571,7 +3735,7 @@ fn python_requirement(check: Result<PathBuf, McpPython>) -> SetupRequirement {
     let (status, detail) = match check {
         Ok(path) => (
             "ready",
-            format!("Python from python.org was found ({}).", path.display()),
+            format!("Python from python.org was found ({}).", crate::paths::user_facing_path(&path)),
         ),
         Err(McpPython::Missing(notes)) => (
             "missing",
@@ -3600,7 +3764,7 @@ const GIT_REQUIREMENT_ID: &str = "git.project";
 
 fn git_requirement(found: Option<PathBuf>) -> SetupRequirement {
     let (status, detail) = match found {
-        Some(path) => ("ready", format!("Git was found ({}).", path.display())),
+        Some(path) => ("ready", format!("Git was found ({}).", crate::paths::user_facing_path(&path))),
         None => (
             "missing",
             "Git is not installed. Install it from git-scm.com, then choose Check again. Or go back to Choose Git setup and pick Skip Git setup, which continues without it.".to_string(),
@@ -3723,14 +3887,14 @@ fn run_reviewed_mcp_bootstrap(
             return Ok(PostInstallActionOutcome {
                 component_id: crate::mcp::COMPONENT_ID.into(),
                 state: "incomplete".into(),
-                evidence: "Python is unavailable for the source-declared MCP bootstrap".into(),
+                evidence: crate::mcp::PYTHON_MISSING_EVIDENCE.into(),
             });
         }
         Err(McpPython::PublisherNotVerified(_)) => {
             return Ok(PostInstallActionOutcome {
                 component_id: crate::mcp::COMPONENT_ID.into(),
                 state: "incomplete".into(),
-                evidence: "Python publisher validation did not pass for the MCP bootstrap".into(),
+                evidence: crate::mcp::PYTHON_PUBLISHER_EVIDENCE.into(),
             });
         }
     };
@@ -4234,6 +4398,13 @@ fn installed_mcp_target(
     let manifest = resolve_installed_manifest(lock)?;
     let target = crate::mcp::manifest_target_for_platform(&manifest, Platform::current())?;
     let expected = mcp_client_launch(&target, Platform::current())?;
+    // A new mod reviewed before any supported Node.js was installed names
+    // npm's wrapper. The bootstrap then installs Node.js, so today's launch
+    // names node.exe, yet the registration is the one Setup wrote.
+    let wrapper = (Platform::current() == Platform::Windows)
+        .then(|| crate::paths::windows_npm_prefix().ok())
+        .flatten()
+        .map(|prefix| crate::service::runtime::windows_wrapper_launch(&target, &prefix));
     let mut environments = vec![lock.primary_coding_environment.as_str()];
     environments.extend(
         lock.additional_coding_environments
@@ -4265,11 +4436,27 @@ fn installed_mcp_target(
             destination,
             1024 * 1024,
         )?;
-        if crate::mcp::client_registration(&bytes, destination)? != Some(expected.clone()) {
-            return Err(AppError::Process("a selected coding client's MCP registration differs from the locked manifest launch".into()));
+        if !registration_is_setups(
+            crate::mcp::client_registration(&bytes, destination)?,
+            &expected,
+            wrapper.as_ref(),
+        ) {
+            return Err(AppError::Process(format!(
+                "the HOI4 Agent Tools registration in {destination} differs from the launch Setup writes on this computer; Update or Repair rewrites it"
+            )));
         }
     }
     Ok(target)
+}
+
+/// Whether a client's tools registration is a launch Setup writes on this
+/// computer: today's launch, or on Windows npm's wrapper (`installed_mcp_target`).
+fn registration_is_setups(
+    found: Option<(String, Vec<String>)>,
+    expected: &(String, Vec<String>),
+    wrapper: Option<&(String, Vec<String>)>,
+) -> bool {
+    found.is_some_and(|found| &found == expected || Some(&found) == wrapper)
 }
 
 fn mcp_client_launch(
@@ -4500,7 +4687,34 @@ fn evaluate_installed_readiness(
         .map(|lock| cached_three_d_state(project_root, &lock))
         .unwrap_or(workflow_3d_state);
     detected.notes.extend(notes);
-    Ok(crate::readiness::evaluate(&detected))
+    let mut report = crate::readiness::evaluate(&detected);
+    name_failed_mcp_health(&mut report, || mcp_bootstrap_python().is_err());
+    Ok(report)
+}
+
+/// What Readiness details says when the tools could not be installed
+/// because no python.org Python was found.
+pub(crate) const MCP_PYTHON_REPAIR_MESSAGE: &str = "Python for HOI4 Agent Tools is missing, so the tools are not installed yet. Install Python from python.org, then choose Repair to finish HOI4 Agent Tools.";
+
+/// A blocked tools check names what failed, so Readiness details says why and
+/// not only that it is blocked: a missing Python (the install keeps its files
+/// and Repair finishes the tools), or else the note the health refresh wrote.
+fn name_failed_mcp_health(report: &mut ReadinessReport, python_missing: impl FnOnce() -> bool) {
+    let Some(check) = report
+        .checks
+        .iter_mut()
+        .find(|check| check.id == "mcp.hoi4" && check.status == "block")
+    else {
+        return;
+    };
+    if python_missing() {
+        check.message = Some(MCP_PYTHON_REPAIR_MESSAGE.into());
+    } else if let Some(detail) = report.notes.iter().find_map(|note| {
+        note.strip_prefix("MCP initialize health unavailable or failed: ")
+            .map(|detail| detail.chars().take(736).collect::<String>())
+    }) {
+        check.message = Some(detail);
+    }
 }
 
 #[tauri::command(async)]
@@ -5069,6 +5283,88 @@ fn append_maintenance_image_client_config_operations(
         });
     }
     Ok(())
+}
+
+/// The project's agent settings, merged with every key the file holds, so it
+/// is written even when the file changed since the install: nothing in it is
+/// lost. A prior plan operation on the same file is replaced.
+fn append_agent_settings_operation(
+    artifact: &GeneratedArtifact,
+    operations: &mut Vec<PlanOperation>,
+    prepared: &mut Vec<PreparedFile>,
+    lock: &InstallationLock,
+    root: &Path,
+) -> Result<(), AppError> {
+    let path = safe_join(root, &artifact.destination)?;
+    let local_sha = if path.is_file() {
+        Some(sha256_file(&path)?)
+    } else {
+        None
+    };
+    let previous = lock
+        .files
+        .iter()
+        .find(|file| file.path == artifact.destination && !file.external);
+    // The incoming bytes already hold every key of the current file, so a
+    // file changed since the install is no conflict to review: it is read as
+    // the base the merge was made from.
+    let local_state = if local_sha.is_some() {
+        LocalState::Unmodified
+    } else {
+        LocalState::Absent
+    };
+    operations
+        .retain(|operation| operation.external || operation.destination != artifact.destination);
+    prepared.retain(|file| file.destination != artifact.destination);
+    let operation_id = "maintenance-agent-settings".to_string();
+    operations.push(PlanOperation {
+        id: operation_id.clone(),
+        component_id: artifact.component_id.clone(),
+        ownership: Some(Ownership::Generated),
+        location_scope: Some("project".into()),
+        action: OperationAction::Generate,
+        source_path: Some(format!("generated:{}", artifact.destination)),
+        destination: artifact.destination.clone(),
+        source_sha256: Some(artifact.expected_sha256.clone()),
+        source_size: Some(artifact.content.len() as u64),
+        platform: Some(ManifestPlatform::All),
+        executable: false,
+        result_sha256: Some(artifact.expected_sha256.clone()),
+        base_sha256: previous.map(|file| file.source_sha256.clone()),
+        local_sha256: local_sha.clone(),
+        local_state,
+        resolution: None,
+        external: false,
+        rollback: if local_sha.is_some() {
+            RollbackAction::RestoreBackup
+        } else {
+            RollbackAction::RemoveCreated
+        },
+        external_parent_identity: None,
+    });
+    prepared.push(PreparedFile {
+        operation_id,
+        destination: artifact.destination.clone(),
+        bytes: artifact.content.as_bytes().to_vec(),
+        expected_sha256: artifact.expected_sha256.clone(),
+    });
+    Ok(())
+}
+
+/// Whether the mod's agent files issues for tool faults on their own, read
+/// the way the kit reads it: only an exact JSON `false` turns it off.
+#[tauri::command(async)]
+async fn project_fault_reports_status(project_root: String) -> Result<bool, String> {
+    run_blocking_command("Reading the fault report setting", move || {
+        let root = validate_project_root(Path::new(&project_root))
+            .map_err(|_| "Choose an accessible project folder.".to_string())?;
+        let existing = read_project_agent_settings(&root)
+            .map_err(|_| "The project's agent settings could not be read.".to_string())?;
+        Ok(hoi4_setup_core::agent_settings::report_tool_faults(
+            existing.as_deref(),
+        ))
+    })
+    .await
 }
 
 fn adapt_image_generation_client_config(
@@ -5830,6 +6126,7 @@ async fn build_maintenance_plan(
     update_source: Option<UpdateSourceSelection>,
     mesh_motion_library: Option<bool>,
     tripo_route: Option<String>,
+    report_tool_faults: Option<bool>,
 ) -> Result<InstallationPlan, String> {
     run_maintenance_command(move || {
         build_maintenance_plan_blocking(
@@ -5846,6 +6143,7 @@ async fn build_maintenance_plan(
             update_source,
             mesh_motion_library,
             tripo_route,
+            report_tool_faults,
         )
     })
     .await
@@ -6067,6 +6365,7 @@ fn build_maintenance_plan_blocking(
     update_source: Option<UpdateSourceSelection>,
     motion_library: Option<bool>,
     tripo_route_choice: Option<String>,
+    report_tool_faults: Option<bool>,
 ) -> Result<InstallationPlan, AppError> {
     if update_source.is_some() && mode != "update" {
         return Err(AppError::InvalidInput(
@@ -7361,7 +7660,13 @@ fn build_maintenance_plan_blocking(
                     operation.action = OperationAction::Merge;
                     operation.resolution = Some("merge".into());
                     operation.rollback = RollbackAction::RestoreBackup;
-                    bytes = merged;
+                    // The tools launch is Setup's own entry: an earlier
+                    // release's launch is replaced, never kept as an edit.
+                    bytes = crate::service::plans::carry_setup_mcp_launch(
+                        &operation.destination,
+                        merged,
+                        &bytes,
+                    );
                 }
                 crate::service::plans::MergedUpdate::NeedsReview => {
                     // The file can still be merged by hand from the
@@ -7647,6 +7952,20 @@ fn build_maintenance_plan_blocking(
                     });
                 }
             }
+        }
+    }
+    // A changed "Report tool faults" choice from Manage (D-395). Without one
+    // the file stays as it is, so an update keeps the user's value.
+    if let (Some(report), true) = (report_tool_faults, mode != "remove") {
+        if let Some(artifact) = agent_settings_artifact(&root, report)? {
+            append_agent_settings_operation(
+                &artifact,
+                &mut operations,
+                &mut prepared,
+                &lock,
+                &root,
+            )?;
+            generated_artifacts.push(artifact);
         }
     }
     if lock.flatten_chat_sources && mode != "remove" {
@@ -8383,7 +8702,10 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
             },
             Err(_) => OpenInCodexResult {
                 opened: false,
-                message: format!("Open a terminal in {} and run codex.", root.display()),
+                message: format!(
+                    "Open a terminal in {} and run codex.",
+                    crate::paths::user_facing_path(&root)
+                ),
             },
         });
     }
@@ -8408,7 +8730,8 @@ fn open_in_codex(project_root: String) -> Result<OpenInCodexResult, String> {
 }
 
 /// Start the chosen coding agent in the mod folder with its tools, skills and
-/// instructions, and send it a short first message. Claude Code and Codex start
+/// instructions, and send it a short first message. Claude Code, Codex and
+/// Gemini CLI start
 /// in a terminal window on every platform. Other clients get a clear manual
 /// instruction. The client's own trust and tool questions are never answered.
 #[tauri::command(async)]
@@ -8450,6 +8773,7 @@ fn open_in_coding_environment(
     }
     if environment == crate::coding_environment::CLAUDE_CODE
         || environment == crate::coding_environment::CODEX
+        || environment == crate::coding_environment::GEMINI_CLI
     {
         return start_agent(&root, &environment, label);
     }
@@ -8491,6 +8815,18 @@ fn start_agent(
     let permissions = agent_launch::command_permissions_enabled(&store, root);
     let executable = if environment == crate::coding_environment::CLAUDE_CODE {
         crate::claude_code::verified_executable_path().ok()
+    } else if environment == crate::coding_environment::GEMINI_CLI {
+        // The folders detection searches, so a Gemini CLI it found off PATH
+        // (for example in npm's folder) is the one that starts.
+        let search = crate::client_detection::command_search_path(
+            environment,
+            std::env::var_os("PATH").as_deref(),
+            &crate::client_detection::DesktopRoots::current(),
+        );
+        agent_launch::find_gemini_executable(
+            search.as_deref(),
+            std::env::var_os("PATHEXT").as_deref(),
+        )
     } else {
         find_codex_executable()
     };
@@ -8594,6 +8930,95 @@ fn agent_features(project_root: String, environment: String) -> Result<Vec<Strin
     Ok(crate::agent_launch::features_on(&root, &environment))
 }
 
+/// The `cmd.exe` argument line that opens a new console in `root` running `executable`.
+///
+/// `start` runs a batch file (an npm shim such as `gemini.cmd`) as `cmd /K "<file>" "<arg>"...`,
+/// and cmd then strips the first and the last quote of that line, so a shim with arguments never
+/// started. A batch file therefore runs through its own `cmd /d /k` with one extra pair of quotes
+/// around the whole command, which is the pair cmd strips. An executable is started directly.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn windows_terminal_start_line(
+    cmd: &Path,
+    root: &Path,
+    executable: &Path,
+    args: &[String],
+) -> String {
+    let quoted_args: String = args.iter().map(|arg| format!(" \"{arg}\"")).collect();
+    let batch = executable
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
+        });
+    if batch {
+        format!(
+            "/d /c start \"Coding agent\" /d \"{0}\" \"{1}\" /d /k \"cd /d \"{0}\" && \"{2}\"{quoted_args}\"",
+            crate::paths::user_facing_path(root),
+            cmd.display(),
+            crate::paths::user_facing_path(executable)
+        )
+    } else {
+        format!(
+            "/d /c start \"Coding agent\" /d \"{}\" \"{}\"{quoted_args}",
+            crate::paths::user_facing_path(root),
+            crate::paths::user_facing_path(executable)
+        )
+    }
+}
+
+#[cfg(test)]
+mod windows_terminal_start_line_tests {
+    use super::windows_terminal_start_line;
+    use std::path::Path;
+
+    #[test]
+    fn a_batch_shim_with_arguments_gets_its_own_cmd_with_the_outer_quotes_cmd_strips() {
+        let line = windows_terminal_start_line(
+            Path::new(r"C:\Windows\System32\cmd.exe"),
+            Path::new(r"C:\mods\demo"),
+            Path::new(r"C:\npm\gemini.cmd"),
+            &[
+                "--approval-mode".into(),
+                "yolo".into(),
+                "-i".into(),
+                "Read the project instructions.".into(),
+            ],
+        );
+        assert_eq!(
+            line,
+            r#"/d /c start "Coding agent" /d "C:\mods\demo" "C:\Windows\System32\cmd.exe" /d /k "cd /d "C:\mods\demo" && "C:\npm\gemini.cmd" "--approval-mode" "yolo" "-i" "Read the project instructions."""#
+        );
+    }
+
+    /// cmd cannot change to a verbatim `\\?\` folder, and start then falls back to C:\Windows.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_canonical_mod_folder_is_passed_without_the_verbatim_prefix() {
+        let line = windows_terminal_start_line(
+            Path::new(r"C:\Windows\System32\cmd.exe"),
+            Path::new(r"\\?\D:\a\mods\demo"),
+            Path::new(r"\\?\D:\npm\gemini.cmd"),
+            &[],
+        );
+        assert!(!line.contains(r"\\?\"), "{line}");
+        assert!(line.contains(r#"cd /d "D:\a\mods\demo""#), "{line}");
+    }
+
+    #[test]
+    fn an_executable_is_started_directly() {
+        let line = windows_terminal_start_line(
+            Path::new(r"C:\Windows\System32\cmd.exe"),
+            Path::new(r"C:\mods\demo"),
+            Path::new(r"C:\Users\me\.local\bin\claude.exe"),
+            &["--dangerously-skip-permissions".into()],
+        );
+        assert_eq!(
+            line,
+            r#"/d /c start "Coding agent" /d "C:\mods\demo" "C:\Users\me\.local\bin\claude.exe" "--dangerously-skip-permissions""#
+        );
+    }
+}
+
 /// Start an interactive command-line tool in a new terminal window whose
 /// working directory is the project folder.
 fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result<(), AppError> {
@@ -8611,13 +9036,10 @@ fn launch_in_terminal(root: &Path, executable: &Path, args: &[String]) -> Result
         let system_root = std::env::var_os("SystemRoot")
             .ok_or_else(|| AppError::Process("SystemRoot is unavailable".into()))?;
         let cmd = PathBuf::from(system_root).join("System32").join("cmd.exe");
-        let quoted_args: String = args.iter().map(|arg| format!(" \"{arg}\"")).collect();
-        let line = format!(
-            "/d /c start \"Coding agent\" /d \"{}\" \"{}\"{quoted_args}",
-            root.display(),
-            executable.display()
-        );
-        if line.contains('%') || line.contains('^') {
+        let line = windows_terminal_start_line(&cmd, root, executable, args);
+        // The batch form repeats the folder inside the quoted command, where cmd would read these.
+        let folder = root.display().to_string();
+        if line.contains('%') || line.contains('^') || folder.contains(['&', '|', '<', '>']) {
             return Err(AppError::Process(
                 "the project path cannot be passed to a terminal safely".into(),
             ));
@@ -8968,6 +9390,74 @@ mod tests {
             &readme,
             false
         ));
+    }
+
+    /// Issue seen in full acceptance (Windows, no Node.js): the review wrote
+    /// npm's wrapper, the bootstrap installed Node.js, and readiness then
+    /// expected the node.exe form and blocked the tools.
+    #[test]
+    fn readiness_accepts_the_wrapper_registration_written_before_node_was_installed() {
+        let node = (
+            r"C:\Users\u\AppData\Local\Programs\nodejs\node.exe".to_string(),
+            vec![
+                r"C:\Users\u\AppData\Roaming\npm\node_modules\hoi4-agent-tools\dist\index.js"
+                    .to_string(),
+            ],
+        );
+        let wrapper = (
+            r"C:\Users\u\AppData\Roaming\npm\hoi4-agent-tools.cmd".to_string(),
+            Vec::new(),
+        );
+        assert!(registration_is_setups(
+            Some(node.clone()),
+            &node,
+            Some(&wrapper)
+        ));
+        assert!(registration_is_setups(
+            Some(wrapper.clone()),
+            &node,
+            Some(&wrapper)
+        ));
+        // Off Windows there is no wrapper form, and anything else is refused.
+        assert!(!registration_is_setups(Some(wrapper.clone()), &node, None));
+        assert!(!registration_is_setups(
+            Some(("other.cmd".to_string(), Vec::new())),
+            &node,
+            Some(&wrapper)
+        ));
+        assert!(!registration_is_setups(None, &node, Some(&wrapper)));
+    }
+
+    /// Readiness details name why the tools are blocked, not only that they are.
+    #[test]
+    fn a_failed_tools_health_check_is_named_in_its_readiness_row() {
+        let detail = "the HOI4 Agent Tools registration in .mcp.json differs from the launch Setup writes on this computer; Update or Repair rewrites it";
+        let mut report = crate::readiness::evaluate(&crate::readiness::ReadinessInput {
+            selected_components: vec![crate::mcp::COMPONENT_ID.into()],
+            mcp_status: "block".into(),
+            mcp_blocking: true,
+            notes: vec![format!(
+                "MCP initialize health unavailable or failed: {detail}"
+            )],
+            ..Default::default()
+        });
+        let mut without_python = report.clone();
+        name_failed_mcp_health(&mut report, || false);
+        let row = report
+            .checks
+            .iter()
+            .find(|check| check.id == "mcp.hoi4")
+            .unwrap();
+        assert_eq!(row.status, "block");
+        assert_eq!(row.message.as_deref(), Some(detail));
+        // With no python.org Python the row says to install it and choose Repair.
+        name_failed_mcp_health(&mut without_python, || true);
+        let row = without_python
+            .checks
+            .iter()
+            .find(|check| check.id == "mcp.hoi4")
+            .unwrap();
+        assert_eq!(row.message.as_deref(), Some(MCP_PYTHON_REPAIR_MESSAGE));
     }
 
     #[test]
@@ -11828,6 +12318,26 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
         assert!(is_allowed_external_url(tripo_signup_url()));
         assert!(!is_allowed_external_url("https://studio.tripo3d.ai/"));
+        for url in [
+            "https://discord.gg/rAXesGcT2t",
+            "https://www.youtube.com/@ChaosRedux",
+            "https://ko-fi.com/klimpaskov",
+            "https://www.meshy.ai/?utm_source=meshy&utm_medium=referral-program&utm_content=PDYWQV&share_type=invite-friends",
+        ] {
+            assert!(is_allowed_external_url(url), "{url}");
+        }
+        assert!(!is_allowed_external_url("https://www.meshy.ai/"));
+    }
+
+    #[test]
+    fn the_home_videos_are_allowed_external_links() {
+        for id in ["qdFbLO92dQI", "Dd36E_NK4rQ", "4ko6f-icwDc"] {
+            let url = format!("https://www.youtube.com/watch?v={id}");
+            assert!(is_allowed_external_url(&url), "{url}");
+        }
+        assert!(!is_allowed_external_url(
+            "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+        ));
     }
 
     #[test]
@@ -12562,6 +13072,7 @@ developer_instructions = "Work on the named files."
         let error = tauri::async_runtime::block_on(build_maintenance_plan(
             "repair".into(),
             root.display().to_string(),
+            None,
             None,
             None,
             None,
@@ -13551,6 +14062,7 @@ developer_instructions = "Work on the named files."
                 mode: SourceMode::Latest,
                 selected_ref: None,
             }),
+            None,
             None,
             None,
         ))
@@ -14707,5 +15219,16 @@ developer_instructions = "Work on the named files."
 
         assert_eq!(result.unwrap_err(), "Sign-out could not reach Codex.");
         assert!(ready_projects().lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn picker_start_directory_accepts_only_an_existing_absolute_folder() {
+        let temp = std::env::temp_dir();
+        assert_eq!(picker_start_directory(temp.to_str()), Some(temp.clone()));
+        assert_eq!(picker_start_directory(None), None);
+        assert_eq!(picker_start_directory(Some("  ")), None);
+        assert_eq!(picker_start_directory(Some("relative/folder")), None);
+        let missing = temp.join("hoi4-setup-picker-start-missing");
+        assert_eq!(picker_start_directory(missing.to_str()), None);
     }
 }

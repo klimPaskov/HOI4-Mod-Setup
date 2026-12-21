@@ -95,7 +95,11 @@ async function record(name) {
   result.screenshots.push(file);
   console.log(`E2E ${scenario}: ${name}`);
 }
+const MANAGE_RESULT_TITLE = /^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/;
 async function next(name = "Next") { await page.getByRole("button", { name, exact: true }).click({ timeout: 180_000 }); }
+// The first-run finish screen: "Setup complete" since 1.0.1, "Project ready" in earlier builds. Its hero is "Start building <name>" (earlier "<name> is ready").
+const READY_TITLE = /^(Setup complete|Project ready)$/;
+const READY_HERO = /^Start building .+$| is ready$/;
 async function at(title) { await expect(heading()).toHaveText(title, { timeout: 180_000 }); }
 async function freePort() {
   const server = createServer();
@@ -149,14 +153,28 @@ async function completedTransaction(previousIds = []) {
     return journal?.state === "completed" && journal;
   }, 20 * 60_000, "real installation completion");
 }
+// Since the 1.0 design the local provider's role is named "Setup assistant" on the Update page and in the
+// review, while the provider choice still says "Local model". Older releases say "Local model" everywhere.
+const ASSISTANT = "(?:Local model|Setup assistant)";
+const REANALYSIS = new RegExp(`^Run ${ASSISTANT} reanalysis$`);
+const CONFIRM_SUGGESTIONS = new RegExp(`^Confirm ${ASSISTANT} suggestions$`);
+const SUGGESTIONS_CONFIRMED = new RegExp(`^${ASSISTANT} suggestions confirmed$`);
+// The setup Ready screen offers "Manage installation". A Manage result (after an update, repair or removal)
+// ends with "Back to overview" in the 1.0 design, which opens the same Update and repair overview.
+async function openManage() {
+  const manage = page.getByRole("button", { name: "Manage installation", exact: true });
+  const back = page.getByRole("button", { name: "Back to overview", exact: true });
+  await expect(manage.or(back).first()).toBeVisible({ timeout: 60_000 });
+  await ((await manage.count()) ? manage : back).first().click();
+}
 async function approveSuggestions() {
-  await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).click();
-  await expect(page.getByText("Local model suggestions confirmed", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: CONFIRM_SUGGESTIONS }).click();
+  await expect(page.getByText(SUGGESTIONS_CONFIRMED)).toBeVisible();
 }
 // which default image route the published kit manifest offered (set by commonSetup on a fresh install)
 let imageRoute = "hoi4_imagegen";
 async function commonSetup() {
-  await at("Coding environments");
+  await at("Coding clients");
   if (await page.getByRole("radiogroup", { name: "Primary coding environment" }).count()) {
     await page.getByRole("radiogroup", { name: "Primary coding environment" }).getByRole("radio", { name: /^Claude Code/ }).check();
     await page.getByRole("checkbox", { name: /^Codex / }).check();
@@ -175,7 +193,8 @@ async function commonSetup() {
     await page.getByRole("combobox", { name: "Main client" }).selectOption("claude_code");
   }
   await record("coding-environments");
-  // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+  // Image generation is its own step after the coding clients (0.9.x and 1.0). Early 1.0 candidates put it on the
+  // coding environments page as an "Image generation" region; the run still drives those.
   if (!await page.getByRole("region", { name: "Image generation" }).count()) { await next(); await at("Image generation"); }
   // the default image route follows the published kit manifest: hoi4-imagegen once the kit offers it, GPTImage before
   const imagegenRadio = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
@@ -186,15 +205,17 @@ async function commonSetup() {
   if (fresh) {
     await expect(imageRoute === "hoi4_imagegen" ? imagegenRadio : gptimageRadio).toBeChecked();
   } else {
-    // hoi4-imagegen stays the provider; the user picks its fal backend.
-    await page.getByText("Use another backend").click();
+    // hoi4-imagegen stays the provider; the user picks its fal backend. 1.0 shows the picture services open;
+    // older builds fold them under "Use another backend" or "Use another picture service".
+    const backendDisclosure = page.locator("summary").filter({ hasText: /^Use another (backend|picture service)/ });
+    if (await backendDisclosure.count()) await backendDisclosure.first().click();
     await page.getByRole("radio", { name: /^fal(\.ai)?(\s|$)/ }).check();
   }
   await record("image-provider"); await next();
   await at("Choose what to install");
   // The image route is always hoi4-imagegen now; a backend choice does not swap the component.
   const imagegenInstalled = imageRoute === "hoi4_imagegen" || fresh;
-  // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+  // 1.0 lists the part rows directly. Early 1.0 candidates kept them behind a closed "Customize parts" disclosure.
   await page.evaluate(() => { document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; }); });
   await expect(page.getByRole("button", { name: /Image provider MCP adapter/ })).toHaveAttribute("aria-pressed", "false");
   const imageComponent = imageRoute === "hoi4_imagegen" ? /hoi4-imagegen image server/ : /GPTImage MCP source/;
@@ -225,11 +246,13 @@ async function waitForReview(maintenance, choices = {}) {
         if (!maintenance) await done.click();
         return maintenance;
       }
-      const message = await page.locator(".conflict-actions p").innerText();
+      const message = await page.locator(".conflict-actions p").first().innerText();
       const shown = await page.locator(".diff-grid").innerText();
       const choice = Object.entries(choices).find(([path]) => shown.includes(path))?.[1] ?? "Keep current";
-      await page.getByRole("button", { name: choice, exact: true }).click();
-      await waitUntil(async () => await done.isEnabled() || await page.locator(".conflict-actions p").innerText() !== message, 30_000, "conflict decision acknowledgement");
+      // Conflict choices are `.conflict-choice` buttons that report the chosen one with aria-pressed.
+      const choiceButton = page.locator(".conflict-choice").filter({ hasText: new RegExp(`^${escapeRegExp(choice)}`) }).first();
+      await choiceButton.click();
+      await waitUntil(async () => await done.isEnabled() || await choiceButton.getAttribute("aria-pressed") === "true" || await page.locator(".conflict-actions p").first().innerText() !== message, 30_000, "conflict decision acknowledgement");
       return false;
     }
     const label = reviewedApplyLabel(title, maintenance);
@@ -257,8 +280,12 @@ async function applyAndReady(maintenance = false) {
     await next("Continue");
   }
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
-    await at("Project ready");
-    await expect(page.getByRole("heading", { name: / is ready$/ })).toBeVisible({ timeout: 90_000 });
+    // A first run ends on "Setup complete" with "Start building <name>" ("Project ready" and "<name> is ready" before 1.0.1). A Manage run ends on its result: "Updated to X" or "Repair complete".
+    if (maintenance) await expect(heading()).toHaveText(MANAGE_RESULT_TITLE, { timeout: 90_000 });
+    else {
+      await at(READY_TITLE);
+      await expect(page.getByRole("heading", { name: READY_HERO })).toBeVisible({ timeout: 90_000 });
+    }
   });
   const readiness = JSON.parse(await readFile(join(journalRoot, journal.transaction_id, "readiness-report.json"), "utf8"));
   assert.equal(readiness.core_ready, true);
@@ -280,7 +307,7 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 async function readProjectJson(path) { return JSON.parse(await readFile(inside(project, join(project, path)), "utf8")); }
 async function readLock() { return readProjectJson(".hoi4-mod-setup/install.lock.json"); }
 async function openMaintenance(target, ref) {
-  await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+  await openManage();
   await at("Update and repair");
   await showMaintenanceTask("Update everything");
   const version = page.getByRole("combobox", { name: "Target version", exact: true });
@@ -297,22 +324,39 @@ async function showMaintenanceTask(tile) {
   if (await back.count()) await back.first().click();
   if (!tile) return;
   const task = page.getByRole("button", { name: new RegExp(`^${tile}`) });
+  // Since the 1.0 design a Manage flow has no "All tasks" button: its footer Back returns to the Overview.
+  for (let step = 0; step < 4 && !(await task.count()); step += 1) {
+    const footerBack = page.locator(".footer-bar").getByRole("button", { name: "Back", exact: true });
+    if (!(await footerBack.count()) || !(await footerBack.first().isEnabled())) break;
+    await footerBack.first().click();
+    await page.waitForTimeout(500);
+  }
   if (await task.count()) await task.first().click();
 }
 async function reviewProject() {
   await showMaintenanceTask("Update everything");
   await page.getByRole("button", { name: "Scan the project", exact: true }).click();
-  await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
-  await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
+  await page.getByRole("button", { name: REANALYSIS }).click({ timeout: 180_000 });
+  await page.getByRole("button", { name: CONFIRM_SUGGESTIONS }).waitFor({ timeout: 180_000 });
   await approveSuggestions();
 }
+// Since the 1.0 design every client is a card with its own checkbox in the Coding clients group, and a Main
+// client choice appears once more than one is ticked. Older releases put the extra clients in an
+// "Additional environments" disclosure under a radio list. A card is found by its exact name, because the
+// checkbox's accessible name runs on into the card's description.
 function clientCheckbox(label) {
-  return page.locator(".maintenance-environment-panel").getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(label)}(?:\\s|$)`) });
+  const panel = page.locator(".maintenance-environment-panel");
+  const inCard = panel.locator(".client-card")
+    .filter({ has: page.locator("strong", { hasText: new RegExp(`^${escapeRegExp(label)}$`) }) })
+    .getByRole("checkbox");
+  const older = panel.getByRole("checkbox", { name: new RegExp(`^${escapeRegExp(label)}(?:\\s|$)`) });
+  return inCard.or(older).first();
 }
 async function openAdditionalClients() {
   await showMaintenanceTask("Add or remove parts");
+  await expect(page.locator(".maintenance-environment-panel")).toBeVisible({ timeout: 180_000 });
   const details = page.locator(".maintenance-environment-panel details");
-  if (!await details.evaluate((element) => element.open)) await details.locator("summary").click();
+  if (await details.count() && !await details.first().evaluate((element) => element.open)) await details.first().locator("summary").click();
 }
 async function clientPackagesFlow() {
   // 1. Move the Latest (format 5) install to the pinned format 6 source and
@@ -329,7 +373,7 @@ async function clientPackagesFlow() {
   await expect(clientCheckbox("Augment")).toHaveCount(0);
   for (const [, label] of ADDED_CLIENTS) await clientCheckbox(label).check();
   await record("clients-selected");
-  await page.getByRole("button", { name: /^Check for updates/ }).click();
+  await page.getByRole("button", { name: /^Review changes/ }).click();
   await waitForReview(true, { [kiroMcp]: "Use new" });
   const { readiness: addedReadiness } = await applyAndReady(true);
   const added = await readLock();
@@ -399,7 +443,7 @@ async function clientPackagesFlow() {
   await clientCheckbox("Kiro").uncheck();
   await clientCheckbox("GitHub Copilot (VS Code)").uncheck();
   await record("clients-deselected");
-  await page.getByRole("button", { name: /^Check for updates/ }).click();
+  await page.getByRole("button", { name: /^Review changes/ }).click();
   await waitForReview(true);
   await applyAndReady(true);
   const reduced = await readLock();
@@ -430,7 +474,7 @@ async function clientPackagesFlow() {
   const repaired = reduced.files.find((file) => !file.external && file.path === ".gemini/agents/hoi4-repo-explorer.md");
   assert.ok(repaired);
   await rm(join(project, repaired.path));
-  await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+  await openManage();
   await at("Update and repair");
   await showMaintenanceTask();
   await page.getByRole("button", { name: /^Repair installation/ }).click();
@@ -443,18 +487,19 @@ async function clientPackagesFlow() {
   const before = await readLock();
   await openMaintenance("pinned_commit", pins.candidate.sourceRevision);
   await reviewProject();
-  // Since 1.0 the coding clients live on the "Add or remove parts" task, which also has Check for updates.
+  // Since 1.0 the coding clients live on the "Add or remove parts" task, which also has Review changes.
   await showMaintenanceTask("Add or remove parts");
   await expect(page.getByText(/Installed but not in this source version:/)).toBeVisible({ timeout: 180_000 });
   await record("clients-unavailable-in-latest");
-  await page.getByRole("button", { name: /^Check for updates/ }).click();
+  await page.getByRole("button", { name: /^Review changes/ }).click();
   // The update screen shows a planning refusal as its supporting text.
   await expect(page.getByText(/not included in this setup version|cannot be installed from this setup version/i).first()).toBeVisible({ timeout: 300_000 });
   await record("clients-refused-on-latest");
   assert.deepEqual(await readLock(), before);
   result.clientsRefusedOnOlderSource = true;
   await next("Back");
-  await at("Project ready");
+  // Since 1.0 Back from a Manage task returns to the Manage overview, "Update and repair".
+  await at(/^(Setup complete|Project ready|Update and repair)$/);
 }
 
 try {
@@ -511,8 +556,12 @@ try {
   await launch("webview-initial"); await record("welcome");
   await page.getByRole("button", { name: fresh ? /^Create new mod/ : /^Import existing mod/ }).click();
   // Newer releases keep the free assistant's settings behind a closed disclosure.
-  const assistant = page.locator("details.provider-choice");
-  if (await assistant.count() && !(await assistant.evaluate((element) => element.open))) await page.locator("details.provider-choice > summary").click();
+  const apiKeyTile = page.getByRole("button", { name: "API key", exact: true });
+  if (await apiKeyTile.count()) await apiKeyTile.click();
+  else {
+    const assistant = page.locator("details.provider-choice");
+    if (await assistant.count() && !(await assistant.evaluate((element) => element.open))) await page.locator("details.provider-choice > summary").click();
+  }
   await page.getByRole("combobox", { name: "AI provider", exact: true }).selectOption("local");
   await page.getByLabel("Model", { exact: true }).fill("e2e-planner");
   await page.getByLabel("Local model address", { exact: true }).fill(planner.endpoint);
@@ -524,8 +573,8 @@ try {
     await page.getByLabel("Mod description", { exact: true }).fill("An alternative-history mod focused on diplomacy in Europe.");
     await next(); await at("Project identity");
     // Since 1.0 the identity step is a summary card: the fields sit behind "Edit details",
-    // and "Looks good" confirms the suggestions and moves on in one click.
-    const oneClickIdentity = await page.getByRole("button", { name: "Looks good", exact: true }).count() > 0;
+    // and its primary, "Next", confirms the suggestions and moves on in one click.
+    const oneClickIdentity = await page.getByText("Edit details", { exact: true }).count() > 0;
     if (oneClickIdentity) await page.getByText("Edit details", { exact: true }).click();
     await page.getByLabel("Project folder", { exact: true }).fill(project);
     await page.getByText("Launcher file location", { exact: true }).click();
@@ -537,12 +586,12 @@ try {
       assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
       assert.equal(planner.requests[1].correction, true);
     }
-    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
+    await record("confirmed-identity"); await next("Next");
   } else {
     await at(/^(Project identity|Choose the mod folder)$/); await page.getByLabel("Project folder", { exact: true }).fill(project);
     await next(); await at("Scanning project"); await next(); await at("Confirm scan findings");
     await assertOriginals(project, original, { exact: true });
-    await next("Review with Local model");
+    await next(new RegExp(`^Review with ${ASSISTANT}$`));
     await approveSuggestions();
     if (candidateDirectory) {
       const profile = planner.requests.at(-1)?.projectProfile;
@@ -624,7 +673,7 @@ try {
     assert.ok(repairFile);
     const repairPath = inside(project, join(project, repairFile.path));
     await rm(repairPath);
-    await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+    await openManage();
     await at("Update and repair");
     await showMaintenanceTask();
     await page.getByRole("button", { name: /^Repair installation/ }).click();
@@ -648,7 +697,7 @@ try {
     if (candidateDirectory) {
       // Exercise a real pin and then explicitly leave it through the native UI.
       for (const target of scenario === "new" ? ["pinned_commit", "latest"] : ["latest"]) {
-        await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+        await openManage();
         await at("Update and repair");
         await showMaintenanceTask("Update everything");
         const version = page.getByRole("combobox", { name: "Target version", exact: true });
@@ -658,10 +707,10 @@ try {
         await record(`update-${target}-target`);
         await showMaintenanceTask("Update everything");
         await page.getByRole("button", { name: "Scan the project", exact: true }).click();
-        await page.getByRole("button", { name: "Run Local model reanalysis", exact: true }).click({ timeout: 180_000 });
-        await page.getByRole("button", { name: "Confirm Local model suggestions", exact: true }).waitFor({ timeout: 180_000 });
+        await page.getByRole("button", { name: REANALYSIS }).click({ timeout: 180_000 });
+        await page.getByRole("button", { name: CONFIRM_SUGGESTIONS }).waitFor({ timeout: 180_000 });
         await approveSuggestions();
-        await page.getByRole("button", { name: /^Check for updates/ }).click();
+        await page.getByRole("button", { name: /^Review changes/ }).click();
         await waitForReview(true);
         const { journal: updateJournal, readiness: updateReadiness } = await applyAndReady(true);
         const updated = JSON.parse(await readFile(join(project, ".hoi4-mod-setup/install.lock.json"), "utf8"));
@@ -690,7 +739,7 @@ try {
         if (target === "pinned_commit") {
           const pinnedFile = updated.files.find((file) => !file.external && file.path === repairFile.path);
           await rm(repairPath);
-          await page.getByRole("button", { name: "Manage installation", exact: true }).click();
+          await openManage();
           await at("Update and repair");
           await showMaintenanceTask();
           await page.getByRole("button", { name: /^Repair installation/ }).click();
@@ -703,7 +752,11 @@ try {
       }
     }
     }
-    await next("Finish"); await at("Congratulations, you are all set!"); await record("finished");
+    // There is no Finish step: Ready keeps its hero and Close, and a Manage run ends on its result.
+    // The clients flow ends with Back from a refused Manage task, which since 1.0 lands on the
+    // Manage overview, "Update and repair" (checked at the end of clientPackagesFlow).
+    const finalTitles = `Setup complete|Project ready|${MANAGE_RESULT_TITLE.source.slice(1, -1)}${scenario === "clients" ? "|Update and repair" : ""}`;
+    await expect(heading()).toHaveText(new RegExp(`^(${finalTitles})$`)); await record("finished");
   }
   assert.ok(!result.pageErrors?.length, "The native renderer reported an uncaught error.");
   result.plannerRequests = planner?.requests ?? [];

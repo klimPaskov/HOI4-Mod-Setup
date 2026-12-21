@@ -1106,6 +1106,30 @@ mod tests {
         );
     }
 
+    /// Detection and the start agree on the native installer's launcher in
+    /// `~/.local/bin`, which is often missing from PATH: detection reports
+    /// Claude Code there, and the start searches the same file.
+    #[test]
+    fn detection_and_the_start_both_search_the_native_installer_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let launcher = home
+            .path()
+            .join(".local")
+            .join("bin")
+            .join(executable_names()[0]);
+        std::fs::create_dir_all(launcher.parent().unwrap()).unwrap();
+        std::fs::write(&launcher, b"").unwrap();
+        let roots = crate::client_detection::DesktopRoots {
+            home: Some(home.path().to_path_buf()),
+            ..Default::default()
+        };
+        let found = crate::client_detection::detect_presence(None, None, &roots);
+        assert!(found
+            .iter()
+            .any(|client| client.id == crate::coding_environment::CLAUDE_CODE && client.terminal));
+        assert!(executable_candidates(None, Some(home.path())).contains(&launcher));
+    }
+
     #[test]
     fn passthrough_environment_never_forwards_override_credentials() {
         for name in PASSTHROUGH_ENVIRONMENT {

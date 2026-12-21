@@ -1,0 +1,279 @@
+/* Account screens. Colors and spacing come from the shared tokens. */
+.account-screen { display: grid; gap: var(--space-4, 16px); max-width: 480px; }
+.account-screen.wide { max-width: 720px; }
+.account-screen h1, .account-screen h2 { margin: 0; color: var(--text-strong, #f0f4fc); }
+.account-screen h1 { font-size: var(--text-display, 24px); }
+.account-screen h2 { font-size: var(--text-title, 16px); }
+.account-form { display: grid; gap: var(--space-2, 8px); }
+.account-links { display: flex; flex-wrap: wrap; gap: var(--space-3, 12px); }
+.account-link { padding: 0; border: 0; color: var(--link, #a9bdff); background: none; text-decoration: underline; cursor: pointer; font: inherit; }
+.account-link:hover { color: var(--link-hover, #e6edff); }
+.account-field-error { color: var(--red, #e77987); font-size: var(--text-caption, 12px); }
+.account-list { display: grid; gap: var(--space-2, 8px); margin: 0; padding: 0; list-style: none; }
+.account-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2, 8px); padding: var(--space-3, 12px); border: 1px solid var(--line, #26344a); border-radius: 10px; }
+.account-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2, 8px) var(--space-4, 16px); margin: 0; }
+.account-facts dt { color: var(--muted, #8a98ad); }
+.account-facts dd { margin: 0; overflow-wrap: anywhere; }
+.sync-status-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
+.sync-status-line.is-conflict { color: var(--amber, #e9b54e); }
+.sync-status-line.is-error { color: var(--red, #e77987); }
+/* The rail's Account entry and the dialog it opens. */
+.account-entry { border: 0; background: none; cursor: pointer; font-family: inherit; text-align: left; }
+.account-entry span { overflow: hidden; max-width: 180px; text-overflow: ellipsis; white-space: nowrap; }
+/* A narrow web page hides the rail's links, but the account stays reachable. */
+@media (max-width: 760px) { .web-shell .rail-link.account-entry { display: inline-flex; margin-left: auto; } }
+/* The app stays behind the dialog, dimmed and blurred: its shape shows, its text does not read. */
+/* The card hangs from a fixed top edge, so switching screens (sign in, create account, reset password, signed in) changes only its height. */
+.account-dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; align-items: flex-start; padding: var(--account-dialog-top, clamp(24px, 10vh, 96px)) var(--space-4, 16px) var(--space-5, 24px); overflow: hidden; background: rgba(5, 8, 14, 0.85); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+/* Centred on a desktop window; a full-height sheet on a narrow screen. */
+.account-dialog { display: grid; align-content: start; gap: var(--space-4, 16px); width: min(560px, 100%); max-height: calc(100vh - var(--account-dialog-top, clamp(24px, 10vh, 96px)) - var(--space-5, 24px)); overflow: auto; padding: var(--space-4, 16px) var(--space-5, 24px) 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 12px; background: var(--surface-strong, #131d2d); box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
+/* One width for every account screen, so the card never jumps between screens. */
+/* A fade at the bottom edge shows that more follows when the card scrolls. */
+.account-dialog::after { content: ""; position: sticky; bottom: 0; display: block; height: 28px; margin: 0 calc(-1 * var(--space-5, 24px)); background: linear-gradient(to bottom, rgba(19, 29, 45, 0), var(--surface-strong, #131d2d)); pointer-events: none; }
+/* Focus starts on the first field; the ring belongs to the controls inside, never the frame. */
+.account-dialog:focus, .account-dialog:focus-visible { outline: none; }
+.account-dialog .account-screen { max-width: none; }
+.account-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); }
+.account-dialog-head .section-label { margin: 0; color: var(--link, #a9bdff); }
+.account-area { display: grid; gap: var(--space-4, 16px); }
+/* Fields: a border with at least 3:1 against the card. */
+.account-dialog .text-input { border-color: var(--field-line, #6b7d98); }
+.account-dialog .text-input:focus { border-color: var(--focus, #9bb4ff); }
+/* The primary action spans the form, with the links under it. */
+.account-form > .button-row { justify-content: stretch; margin-top: var(--space-2, 8px); }
+.account-form > .button-row > .button.primary { flex: 1 1 100%; }
+.account-form > .button-row > .button.secondary { margin-right: auto; }
+.account-screen .button:disabled { opacity: 1; color: var(--muted-strong, #aab5c7); border-color: var(--line, #26344a); background: transparent; }
+/* The link to the account server address in Settings, under the sign-in form. */
+.account-server-link { padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, #26344a); }
+.account-screen .sync-status-line { margin-top: calc(-1 * var(--space-2, 8px)); }
+/* Changed on two devices: what differs, then one line under each choice. */
+.sync-conflict { display: grid; gap: var(--space-3, 12px); }
+.sync-choices { display: grid; gap: var(--space-3, 12px); }
+.sync-choice { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; gap: var(--space-3, 12px); }
+.sync-choice-hint { padding-top: 10px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.45; overflow-wrap: break-word; }
+@media (max-width: 560px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } }
+.account-screen > p { margin: 0; }
+.account-screen > h1 + p { margin-top: calc(-1 * var(--space-2, 8px)); }
+.sync-choice > .button { width: 100%; min-height: 40px; white-space: nowrap; }
+@media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } .sync-choice-hint { padding-top: 0; } }
+.account-dialog-close { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 9px; color: var(--text, #e8edf6); background: transparent; cursor: pointer; }
+.account-dialog-close:hover { background: rgba(255, 255, 255, .06); }
+.account-dialog-close svg { width: 18px; height: 18px; }
+@media (max-width: 640px) {
+  .account-dialog-backdrop { align-items: stretch; padding: 0; }
+  .account-dialog { width: 100%; max-height: none; height: 100%; border: 0; border-radius: 0; padding: var(--space-3, 12px) var(--space-4, 16px) 0; }
+  .account-dialog::after { margin: 0 calc(-1 * var(--space-4, 16px)); }
+}
+
+/* Sync conflicts: the two versions as cards, side by side when wide and stacked when narrow. Words never break mid-word. */
+.sync-versions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3, 12px); }
+.sync-version { display: grid; grid-template-rows: subgrid; align-content: start; gap: var(--space-2, 8px); min-width: 0; padding: var(--space-3, 12px); border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.sync-version-title { margin: 0; color: var(--text, #e8edf6); font-size: var(--text-body, 14px); font-weight: 700; }
+.sync-version dl { display: contents; }
+.sync-field { display: grid; gap: 2px; min-width: 0; }
+.sync-field dt { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 600; }
+.sync-field dd { margin: 0; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.4; overflow-wrap: break-word; word-break: normal; }
+.sync-list summary { display: block; width: fit-content; padding: 0; list-style: none; white-space: nowrap; cursor: pointer; }
+.sync-list summary::-webkit-details-marker { display: none; }
+.sync-list summary:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; border-radius: 4px; }
+.sync-list-show { color: var(--link, #a9bdff); text-decoration: underline; }
+.sync-list ul { margin: var(--space-1, 4px) 0 0; padding-left: 18px; }
+@media (max-width: 640px) { .sync-versions { grid-template-columns: 1fr; } .sync-version { grid-row: auto !important; display: grid; grid-template-rows: none; } }
+/* A field with a problem: a red border and the message right under it. */
+.account-dialog .text-input[aria-invalid="true"] { border-color: var(--red, #e77987); }
+.account-field-error { display: block; font-size: var(--text-body, 14px); line-height: 1.4; }
+/* A one-line problem (a wrong password) at body size and weight, never louder than the heading. */
+.account-screen .banner.account-problem { padding: var(--space-3, 12px) var(--space-4, 16px); }
+.account-screen .banner.account-problem .banner-heading { font-size: var(--text-body, 14px); font-weight: 400; }
+.account-screen .banner .banner-heading { font-size: var(--text-body, 14px); }
+/* One full-width action, and a primary with a secondary under it. */
+.account-screen .button-row.account-full > .button, .account-screen .button-row.account-stack > .button { flex: 1 1 100%; }
+.account-screen .button-row.account-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2, 8px); }
+/* Show password: the key fields' Show button at the right of the input, with a border of at least 3:1 against the card. */
+.account-dialog .input-action { border-color: var(--field-line, #6b7d98); color: var(--text-soft, #cfd8e6); }
+.account-dialog .input-action[aria-pressed="true"] { border-color: var(--focus, #9bb4ff); }
+.account-dialog .input-action:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+/* Offline: an amber pill with a warning icon, and Try again beside it. */
+.sync-status-line.is-offline { color: var(--text-soft, #cfd8e6); }
+.sync-pill { display: inline-flex; align-items: center; gap: var(--space-2, 8px); padding: 4px 10px; border: 1px solid rgba(233, 181, 78, .7); border-radius: 999px; color: var(--amber, #e9b54e); background: rgba(233, 181, 78, .1); font-size: var(--text-body, 14px); line-height: 1.4; }
+.sync-status-line.is-error .sync-pill { border-color: rgba(231, 121, 135, .7); color: var(--red, #e77987); background: rgba(231, 121, 135, .1); }
+.sync-pill svg { flex: none; width: 16px; height: 16px; }
+/* One rhythm on every account screen: 21 px lines, 16 px between fields, 16 px from the last field to the action. */
+.account-screen p, .account-screen .muted { line-height: 1.5; }
+.account-form { gap: var(--space-4, 16px); }
+.account-form > .field, .account-form .field { margin-bottom: 0; }
+.account-form > .button-row { margin-top: 0; }
+/* Account details: actions start at the left edge like every other card, and the facts stack on a phone. */
+.account-screen .button-row.account-actions { justify-content: flex-start; margin-top: var(--space-2, 8px); }
+@media (max-width: 640px) { .account-facts { grid-template-columns: 1fr; gap: 2px; } .account-facts dd + dt { margin-top: var(--space-2, 8px); } }
+/* The component list is a plain line: no divider from the global details style. */
+.sync-version .sync-list { border-top: 0; }
+@media (max-width: 640px) { .sync-choices { gap: var(--space-4, 16px); } }
+.account-screen .button-row.account-stack > .button { margin: 0; width: 100%; }
+/* Profile: the avatar (one neutral initial, or the picture), which is also the picture control, and the display name with Edit. */
+.account-avatar { display: inline-grid; flex: none; place-items: center; border-radius: 50%; color: var(--text-strong, #f0f4fc); background: var(--line, #26344a); font-weight: 700; line-height: 1; user-select: none; }
+.account-avatar.large { width: 56px; height: 56px; font-size: 20px; }
+.account-avatar.small { width: 24px; height: 24px; font-size: 12px; }
+.account-profile-head { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; column-gap: var(--space-4, 16px); row-gap: var(--space-3, 12px); }
+.account-name { display: grid; gap: 2px; min-width: 0; }
+.account-name-label { color: var(--muted, #8a98ad); font-size: var(--text-caption, 12px); }
+.account-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
+.account-name-value { color: var(--text-strong, #f0f4fc); font-size: var(--text-title, 16px); overflow-wrap: anywhere; }
+.account-name-form { flex: 1 1 auto; min-width: 0; }
+.account-screen .button-row.account-name-actions { justify-content: flex-start; gap: var(--space-2, 8px); }
+/* The rail's Account entry carries the small avatar in place of the person icon. */
+.rail-link.account-entry .account-avatar.small { width: 24px; height: 24px; max-width: none; overflow: visible; }
+@media (max-width: 640px) { .account-profile-head { grid-template-columns: minmax(0, 1fr); } .account-profile-head > .account-profile-fields, .account-picture-menu, .account-crop, .account-picture-note { grid-column: 1; grid-row: auto; } }
+/* The account page: the site's four sections, a row of section links at the top, and subheadings inside a section. */
+.account-nav { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+.account-nav a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid var(--field-line, #6b7d98); border-radius: 999px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); text-decoration: none; }
+.account-nav a:hover { color: var(--text-strong, #f0f4fc); background: rgba(255, 255, 255, .06); }
+.account-nav a:focus-visible, .account-screen h2[tabindex="-1"]:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+.account-screen h2[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+.account-screen h2[id] { scroll-margin-top: var(--space-4, 16px); }
+.account-screen .account-subtitle { margin: var(--space-2, 8px) 0 0; color: var(--text, #e8edf6); font-size: var(--text-body, 14px); font-weight: 700; }
+.account-screen .panel > h2 + .account-subtitle { margin-top: 0; }
+/* The email address with its state as a pill, and the date the account was made. */
+.account-email { display: grid; gap: 2px; min-width: 0; }
+.account-email-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px); }
+.account-email-value { color: var(--text, #e8edf6); overflow-wrap: anywhere; }
+.account-pill { display: inline-flex; align-items: center; margin-left: var(--space-2, 8px); padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--text-caption, 12px); font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.account-email-row .account-pill { margin-left: 0; }
+.account-pill.ok { border-color: rgba(72, 211, 154, .6); color: var(--green, #48d39a); background: rgba(72, 211, 154, .1); }
+.account-pill.warn { border-color: rgba(233, 181, 78, .7); color: var(--amber, #e9b54e); background: rgba(233, 181, 78, .1); }
+.account-verify { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px) var(--space-3, 12px); margin-top: var(--space-2, 8px); color: var(--text-soft, #cfd8e6); }
+/* Devices and projects: the name and a muted line, the action at the right, stacking on a phone. */
+.account-row-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+.account-row-text strong { color: var(--text, #e8edf6); }
+.account-row-line { font-size: var(--text-caption, 12px); }
+.account-reason { margin: 0; font-size: var(--text-caption, 12px); }
+.account-local-settings { display: grid; gap: var(--space-2, 8px); padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, #26344a); }
+.account-delete { padding: var(--space-3, 12px); border: 1px solid rgba(231, 121, 135, .55); border-radius: 10px; }
+.account-delete > p { margin: 0; }
+@media (max-width: 640px) { .account-list li > .button { width: 100%; } }
+/* The settings window: a left rail beside the sections, wider than the sign-in card. On a phone the rail wraps above them. */
+.account-dialog:has(.account-settings-layout) { width: min(880px, 100%); }
+.account-settings-layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: start; gap: var(--space-4, 16px); }
+.account-settings-layout > .account-nav { position: sticky; top: 0; flex-direction: column; flex-wrap: nowrap; }
+.account-settings-layout > .account-nav a { border-color: transparent; border-radius: 8px; }
+.account-settings-layout > .account-nav a[aria-current="true"] { border-color: var(--field-line, #6b7d98); color: var(--text-strong, #f0f4fc); background: rgba(255, 255, 255, .06); font-weight: 600; }
+.account-sections { display: grid; gap: var(--space-4, 16px); min-width: 0; }
+@media (max-width: 720px) {
+  .account-settings-layout { grid-template-columns: minmax(0, 1fr); }
+  .account-settings-layout > .account-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .account-settings-layout > .account-nav a { border-color: var(--field-line, #6b7d98); border-radius: 999px; }
+}
+/* Undo of the last change, one line under the heading. */
+.account-undo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 8px) var(--space-3, 12px); color: var(--text-soft, #cfd8e6); }
+.account-save-state { font-size: var(--text-caption, 12px); }
+.account-choice-list { display: grid; gap: var(--space-2, 8px); margin: 0; padding: 0; border: 0; min-width: 0; }
+.account-choice-list legend { padding: 0; margin-bottom: var(--space-1, 4px); }
+/* The profile picture: the avatar shows it, and the crop editor has a square preview and its sliders. */
+.account-avatar.has-picture { overflow: hidden; }
+.account-avatar.has-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.account-picture { display: grid; gap: var(--space-2, 8px); }
+.account-crop { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4, 16px); }
+.account-crop-preview { width: 160px; height: 160px; flex: none; border-radius: 50%; border: 1px solid var(--field-line, #6b7d98); }
+.account-crop-controls { display: grid; gap: var(--space-2, 8px); flex: 1 1 200px; min-width: 0; }
+.account-crop-controls input[type="range"] { width: 100%; accent-color: var(--focus, #9bb4ff); }
+.account-crop-controls input[type="range"]:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+/* "Default from your account settings" on an install screen: one small line with its link. */
+.from-account { margin: 0 0 var(--space-2, 8px); font-size: var(--text-caption, 12px); }
+.from-account .account-link { font-size: inherit; }
+
+/* The avatar as the picture control: a pencil mark on its edge, and Upload (or Replace) and a small Remove under it. */
+.account-picture { display: contents; }
+.account-avatar-button { position: relative; grid-column: 1; grid-row: 1; justify-self: start; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.account-avatar-button:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 3px; }
+.account-avatar-button:disabled { cursor: not-allowed; }
+.account-avatar-edit { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--field-line, #6b7d98); border-radius: 50%; color: var(--text-strong, #f0f4fc); background: var(--surface-strong, #131d2d); }
+.account-avatar-edit svg { width: 12px; height: 12px; }
+.account-picture-menu { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
+.account-profile-fields { grid-column: 2; grid-row: 1; display: grid; gap: var(--space-3, 12px); min-width: 0; }
+/* The This device pill sits beside the name at its own width, never stretched across the row. */
+.account-row-text .account-pill { justify-self: start; align-self: start; width: fit-content; margin-left: 0; }
+
+/* The Discord row and the one ChaosX Bot switch. */
+.account-discord { display: grid; gap: var(--space-2, 8px); }
+.account-discord-help { flex: 1 1 220px; }
+.account-switch { display: flex; align-items: flex-start; gap: var(--space-2, 8px); cursor: pointer; }
+.account-switch input:disabled + span { color: var(--muted, #8a98ad); }
+.account-switch-help { margin: 0; font-size: var(--text-caption, 12px); }
+.discord-help { display: grid; gap: var(--space-2, 8px); }
+
+/* Round-4 fixes. */
+.account-picture-note { grid-column: 1 / -1; grid-row: 3; }
+/* The picture menu spans the card, and the crop buttons stay in one row. */
+.account-picture-menu .button { white-space: nowrap; }
+.account-crop-controls .button-row { flex-wrap: nowrap; }
+.account-crop-controls .button-row > .button { flex: 1 1 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.account-crop-controls .button-row { justify-content: stretch; }
+/* Setup defaults: the select or multi-select and its "(default)" mark share one row, so every control lines up. */
+.account-default-control { display: flex; align-items: center; gap: var(--space-2, 8px); min-width: 0; width: 100%; }
+.account-default-control > .text-input, .account-default-control > .multi-select { flex: 1 1 0; width: auto; min-width: 0; }
+.account-default-mark { flex: 0 0 auto; min-width: 68px; color: var(--muted-strong, #aab5c7); font-size: var(--text-body, 14px); line-height: 1.35; white-space: nowrap; }
+.account-default-note { display: block; }
+/* "Saved · Undo" at the size of the hint above it. */
+.account-save-state { font-size: var(--text-body, 14px); }
+.account-save-state .account-link { font-size: inherit; }
+/* Needs a connection: one size and one gap wherever it shows. */
+.account-screen .panel p.account-reason { margin: var(--space-2, 8px) 0 0; font-size: var(--text-body, 14px); line-height: 1.5; }
+.account-screen .account-form p.account-reason { margin: 0; }
+/* A disabled danger button looks like every other disabled button. */
+.account-screen .button.secondary.danger:disabled { opacity: 1; color: var(--muted-strong, #aab5c7); border-color: var(--line, #26344a); background: transparent; }
+.account-screen .button.secondary.danger:disabled:hover { background: transparent; }
+/* Subheadings: air above, and the form close under. */
+.account-screen .account-subtitle { margin-top: var(--space-4, 16px); margin-bottom: var(--space-1, 4px); }
+.account-screen .panel > h2 + .account-subtitle { margin-top: var(--space-3, 12px); }
+.account-screen .panel > h2 + .account-subtitle { margin-top: 0; }
+/* The Discord row: its text at the left, its button at the right, in both states. */
+.account-discord .account-name-row { flex-wrap: nowrap; justify-content: space-between; gap: var(--space-3, 12px); }
+.account-discord .account-name-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.account-discord .account-name-row > .button { flex: none; }
+@media (max-width: 640px) { .account-discord .account-name-row { flex-wrap: wrap; } .account-discord .account-name-row > .button { width: 100%; } }
+.account-discord-help { font-size: var(--text-body, 14px); }
+/* The ChaosX Bot switch dims with its label until Discord is linked. */
+.account-switch.is-waiting { opacity: .55; cursor: not-allowed; }
+/* Sign out buttons: one width in every row. */
+.account-list li > .button { min-width: 120px; }
+@media (max-width: 640px) { .account-list li > .button, .account-actions > .button { width: 100%; } }
+/* Get help in Discord: both buttons in one left-aligned row, the line under them. */
+.discord-help .button-row { justify-content: flex-start; }
+.account-profile-fields > p.account-reason { margin: 0; }
+.account-screen .account-subtitle + .account-form, .account-screen .account-subtitle + .account-list { margin-top: var(--space-2, 8px); }
+.account-screen .account-form + .account-subtitle, .account-screen .account-reason + .account-subtitle { margin-top: var(--space-5, 24px); }
+
+/* Continue with Discord, Google or GitHub, above the email form: the website's buttons (hoi4factory.app/signin). */
+.social-signin { display: grid; gap: var(--space-3, 12px); }
+.social-buttons { display: grid; gap: var(--space-2, 8px); }
+.social-item { display: grid; gap: var(--space-1, 4px); }
+.account-screen .button.social-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3, 12px); width: 100%; min-height: 44px; margin: 0; padding: 10px 16px; border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; color: var(--text-strong, #f0f4fc); background: transparent; font-weight: 700; white-space: nowrap; overflow-wrap: normal; }
+.account-screen .button.social-button:hover { border-color: var(--violet, #8666ff); background: rgba(134, 102, 255, .1); }
+.account-screen .button.social-discord { min-height: 48px; border-color: transparent; color: #fff; background: #5865f2; box-shadow: 0 8px 20px -10px #5865f2; }
+.account-screen .button.social-discord:hover { border-color: transparent; background: #4752c4; }
+.account-screen .button.social-button[aria-disabled="true"] { cursor: progress; }
+.account-screen .button.social-button:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+.social-logo { flex: none; width: 20px; height: 20px; }
+.social-discord .social-logo { width: 24px; height: 24px; }
+.account-screen p.social-note { margin: 0 0 var(--space-1, 4px); color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); text-align: center; }
+.account-screen p.social-divider { display: flex; align-items: center; gap: var(--space-3, 12px); margin: var(--space-1, 4px) 0 0; color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
+.social-divider::before, .social-divider::after { content: ""; flex: 1; border-top: 1px solid var(--field-line, #6b7d98); opacity: .5; }
+/* Waiting for the browser: what to do, then Copy link and Cancel. */
+.social-waiting { display: grid; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.account-screen p.social-waiting-title { display: flex; align-items: center; gap: var(--space-2, 8px); color: var(--text-strong, #f0f4fc); }
+.social-waiting-actions { justify-content: flex-start; }
+
+/* Short windows: start the card closer to the top and keep a clearly visible scrollbar so more of the form shows. */
+@media (max-height: 700px) {
+  .account-dialog-backdrop { --account-dialog-top: 16px; }
+  .account-dialog { gap: var(--space-3, 12px); padding-top: var(--space-3, 12px); }
+  .account-dialog .account-area, .account-dialog .account-screen { gap: var(--space-3, 12px); }
+  .account-dialog .social-buttons { gap: 6px; }
+}
+/* The dialog scrolls inside its box; a stable gutter and a visible thumb show there is more below and keep the fields inside the card. */
+.account-dialog { scrollbar-gutter: stable; overscroll-behavior: contain; }
+.account-dialog::-webkit-scrollbar { width: 10px; }
+.account-dialog::-webkit-scrollbar-track { border-left: 1px solid #1e2b3d; background: #0b1220; }
+.account-dialog::-webkit-scrollbar-thumb { border: 2px solid var(--surface-strong, #131d2d); border-radius: 999px; background: var(--field-line, #6b7d98); }
+.account-dialog::-webkit-scrollbar-thumb:hover { background: var(--link, #a9bdff); }

@@ -59,11 +59,11 @@ choose **Check**. Gemini uses the reviewed OpenAI-compatible endpoint and
 Grok uses the reviewed Responses endpoint; use **Other provider** only for a
 deliberately different HTTPS host.
 
-## Experimental Gemini or Grok account sign-in is unavailable
+## Gemini or Grok account sign-in is unavailable
 
 > Complete sign-in in the provider terminal, close it, then choose Check again.
 
-**Cause:** The experimental account route delegates sign-in, token storage,
+**Cause:** The account route delegates sign-in, token storage,
 refresh, and logout to the official provider CLI in an app-private home. It
 does not accept pasted credentials. The package is downloaded only after the
 explicit sign-in action and is checked against its pinned integrity values.
@@ -71,8 +71,10 @@ explicit sign-in action and is checked against its pinned integrity values.
 **Fix:** Finish the provider's own terminal sign-in, close that terminal, and
 choose **Check again**. If the app says the route is unavailable on this
 computer, use the hosted API-key profile instead; macOS is not supported by the
-current experimental terminal worker. The account option is experimental: it
-has not yet been tested end to end with real accounts.
+current terminal worker. On Windows the card shows the sign-in link when the
+browser does not open: choose **Open link** or **Copy link**. When sign-in
+cannot start, the card shows the reason and **Try again**, and **Copy
+diagnostics** includes the details.
 
 ## Codex cannot be found
 
@@ -226,7 +228,7 @@ Keep the verified backup until recovery finishes.
 If another Node.js version is installed (the newest LTS, 26, is not supported yet), the review screen lists it and Install stops before any file changes. Install Node.js 24 LTS from [nodejs.org](https://nodejs.org/en/download), or uninstall the other version, then choose **Check again**.
 On Linux, Setup does not install Node.js. The review screen lists the Node.js at `/usr/bin/node`, and Install stops before any file changes when it is missing or older than 22.19. Install Node.js 24 with your package manager so it is at `/usr/bin/node` (Ubuntu and Debian need the [NodeSource](https://github.com/nodesource/distributions) Node.js 24 repository first), then choose **Check again**. See the [Linux guide](LINUX.md).
 Use **Manage an existing project**, choose **Repair installation**, and review the changes before applying them so the bootstrap can run again.
-Afterward, use **Refresh checks** on **Project ready**, or **Check integration** if offered.
+Afterward, use **Refresh checks** on **Setup complete**, or **Check integration** if offered.
 
 ## MCP is unavailable on macOS
 

@@ -175,14 +175,25 @@ pub fn mcp_client_launch(
         // registration keeps npm's wrapper, which the review already reports.
         match crate::mcp::resolve_windows_node() {
             Ok(node) => Ok(windows_node_launch(target, &node, &prefix)),
-            Err(_) => Ok((
-                crate::paths::user_facing_path(&prefix.join(&target.target)),
-                vec![],
-            )),
+            Err(_) => Ok(windows_wrapper_launch(target, &prefix)),
         }
     } else {
         Ok((target.target.clone(), vec![]))
     }
+}
+
+/// The Windows registration that names npm's wrapper under the npm prefix.
+/// It is written when no supported Node.js existed at review: the bootstrap
+/// then installs one, which the wrapper finds. Readiness accepts it, and an
+/// update writes the `node.exe` form (`carry_setup_mcp_launch`).
+pub(crate) fn windows_wrapper_launch(
+    target: &crate::mcp::VerifiedMcpTarget,
+    npm_prefix: &Path,
+) -> (String, Vec<String>) {
+    (
+        crate::paths::user_facing_path(&npm_prefix.join(&target.target)),
+        vec![],
+    )
 }
 
 /// The Windows registration that names the resolved `node.exe` and the

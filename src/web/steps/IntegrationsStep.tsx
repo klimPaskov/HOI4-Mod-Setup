@@ -2,6 +2,7 @@
 // choices, minus anything only the desktop can install or store.
 
 import type { ImageChoice, ImageProvider, LiveTestingProvider, PortraitChoice } from "../protocol";
+import { DesktopAppLink, DesktopOnlyNote } from "../parts/DesktopOnly";
 import { imageSettingLabel, NO_IMAGE_PROVIDER, RETIRED_CLOUD_PORTRAIT_NOTICE } from "../integrations";
 
 interface Props {
@@ -62,27 +63,31 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
             </label>
           )}
           {imagegen && usingImagegen && legacy.length === 0 && backends.length > 0 && (
-            <details className="web-additional" open={Boolean(backend && !backend.default)}>
-              <summary className="details">Use another backend</summary>
-            <div className="web-provider-detail">
-              <span className="field-label" id="web-image-backend-label">Generate with</span>
-              <div className="radio-row" role="radiogroup" aria-labelledby="web-image-backend-label">
-                {backends.map((option) => (
-                  <label className="radio-option" key={option.id}>
-                    <input type="radio" name="web-image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} />
-                    <span><strong>{option.display_name}</strong>{option.default && <small>Default. Signs in with your ChatGPT account.</small>}{option.live_verified === false && <small>Untested with the real service.</small>}</span>
+            // The backend is a choice of this step, so it is shown, not folded away.
+            <div className="web-additional">
+              <div className="web-provider-detail">
+                <span className="field-label" id="web-image-backend-label">Generate with</span>
+                {/* The same tiles as the desktop app: name and pill on one line, one short line under it. */}
+                <div className="image-backend-grid" role="radiogroup" aria-labelledby="web-image-backend-label">
+                  {backends.map((option) => (
+                    <div className="image-backend-option" key={option.id}>
+                      <input id={`web-image-backend-${option.id}`} type="radio" name="web-image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} aria-describedby={`web-image-backend-hint-${option.id}`} />
+                      <span className="image-backend-copy">
+                        <span className="image-backend-title"><label className="image-backend-name" htmlFor={`web-image-backend-${option.id}`}>{option.display_name}</label>{option.default && <span className="image-backend-pill">Default</span>}</span>
+                        <small id={`web-image-backend-hint-${option.id}`}>{option.default ? "Signs in with your ChatGPT account." : option.live_verified === false ? "Not yet tested with the real service." : "Uses your own key or server."}</small>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {backend && backend.credential_field && <DesktopOnlyNote className="web-needs">Its key is kept in the computer's credential store, which a browser cannot reach. Add the key later with the desktop app.</DesktopOnlyNote>}
+                {backend?.settings.map((setting) => (
+                  <label className="field" key={setting.key}>
+                    <span className="field-label">{imageSettingLabel(setting.key)}{setting.required ? "" : " (optional)"}</span>
+                    <input className="text-input mono" value={image.route_settings[imagegen.id]?.[setting.key] ?? ""} placeholder={setting.default ?? undefined} onChange={(event) => setSetting(imagegen.id, setting.key, event.target.value.trim())} />
                   </label>
                 ))}
               </div>
-              {backend && backend.credential_field && <p className="status-review web-needs"><span className="status-symbol" aria-hidden="true">!</span> Its key is read from the operating-system credential store. A browser cannot save it there; add it later with the desktop app.</p>}
-              {backend?.settings.map((setting) => (
-                <label className="field" key={setting.key}>
-                  <span className="field-label">{imageSettingLabel(setting.key)}{setting.required ? "" : " (optional)"}</span>
-                  <input className="text-input mono" value={image.route_settings[imagegen.id]?.[setting.key] ?? ""} placeholder={setting.default ?? undefined} onChange={(event) => setSetting(imagegen.id, setting.key, event.target.value.trim())} />
-                </label>
-              ))}
             </div>
-            </details>
           )}
           {legacy.map((provider) => {
             const target = provider.replaced_by ? backends.find((option) => option.id === provider.replaced_by?.backend) : undefined;
@@ -154,7 +159,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
             </label>
             <label className="radio-row web-disabled-choice">
               <input type="radio" name="live-testing-provider" disabled checked={false} onChange={() => undefined} />
-              {liveTools.display_name} <span className="muted">— desktop app only</span>
+              <span>{liveTools.display_name}<span className="web-desktop-only web-row-note">Needs the desktop app, which installs a program that tests the running game. <DesktopAppLink /></span></span>
             </label>
           </div>
         </section>

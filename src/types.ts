@@ -311,6 +311,18 @@ export interface AiAccountStatus {
   error?: string | null;
 }
 
+/** How far a Gemini or Grok sign-in attempt has come (`account_cli::LoginProgress`). */
+export interface ProviderLoginProgress {
+  phase: "starting" | "cli_started" | "link" | "browser_opened" | "signed_in" | "completed" | "failed";
+  /** The provider's own sign-in page, read from the CLI's screen. */
+  url?: string | null;
+  /** The helper's last message: a failure, or why the browser did not open. */
+  message?: string | null;
+  /** Whether the helper reads the CLI's screen, so a link is expected. */
+  capture: boolean;
+  updated: number;
+}
+
 export interface CodexLoginStart {
     available: boolean;
     login_id?: string | null;
@@ -846,6 +858,8 @@ export interface WizardState {
   finished?: boolean;
   mode: "new" | "existing";
   recoveryEntry?: boolean;
+  /** True when Recovery was opened from the Manage overview, so the rail shows Overview as a step already passed. */
+  recoveryFromOverview?: boolean;
   identity: ProjectIdentity;
   /** Fields the user explicitly changed; generated conventions stay live elsewhere. */
   identityOverrides?: IdentityGeneratedField[];
@@ -886,6 +900,8 @@ export interface WizardState {
   meshSelected: boolean;
   /** The Tripo route under the 3D toggle. Unset means the MCP route, the default. */
   tripoRoute?: TripoRoute;
+  /** Setup defaults that came from the signed-in account (see src/accounts/flowDefaults.ts), so their screens can say so and a revisit does not apply them again. */
+  accountDefaultKeys?: string[];
   /** The project folder whose installed Tripo route was read, so a later read never overrides a choice. */
   tripoRouteReadFor?: string;
   /** The 3D workflow's humanoid motion library sub-step; unset means ticked. */
@@ -909,6 +925,14 @@ export interface WizardState {
   maintenanceMode?: "update" | "repair" | "reinstall" | "remove";
   /** Set after a managed removal commits, in place of a readiness report. */
   removalSummary?: { removed: number; kept: number };
+  /** Which Manage task the overview opened: the task list, Update, or the parts to add or remove. */
+  maintenanceTask?: "pick" | "update" | "parts";
+  /** The "Help improve these tools" box. Undefined until shown or answered, which the box shows ticked. Saved only when the user continues. */
+  shareUsageData?: boolean;
+  /** The "Report tool faults" box (D-395), written to the mod's .hoi4-agent/settings.json. A new setup treats undefined as ticked. In Manage, undefined leaves the file as it is. */
+  reportToolFaults?: boolean;
+  /** What a finished Manage run changed, so its result stays in the Manage flow. */
+  maintenanceResult?: MaintenanceResult;
   maintenanceCodexAnalysisRecord?: CodexAnalysisRecord;
   maintenanceEvidenceReady?: boolean;
   existingInstallationDetected?: boolean;
@@ -942,7 +966,15 @@ export interface WizardState {
   contextThumbnail?: { attachmentId: string; png: string };
   /** Context document IDs sent with the current analysis. */
   contextAnalysisDocumentIds?: string[];
+  /** What the account remembers of this project's runs (set up, updated, repaired), synced with its config. */
+  accountHistory?: Array<{ event: "set_up" | "updated" | "repaired"; at: string; app_version: string }>;
   draftSaved: boolean;
+  /**
+   * Setup screens already reached, each with the inputs it was reached with
+   * (forwardSignature in App.tsx). After Back, the step rail and Return to
+   * reopen a later screen only while its recorded inputs still match.
+   */
+  visitedScreens?: Partial<Record<ScreenId, string>>;
 }
 
 export interface AcceleratorStatus {
@@ -951,4 +983,15 @@ export interface AcceleratorStatus {
   reason: string;
   version: string | null;
   installed_version: string | null;
+}
+
+/** The outcome of an applied Update, Repair, Reinstall or Remove, shown in the Manage flow. */
+export interface MaintenanceResult {
+  mode: "update" | "repair" | "reinstall" | "remove";
+  /** The release, tag or short commit the setup now matches, when known. */
+  version?: string;
+  added: number;
+  updated: number;
+  removed: number;
+  kept: number;
 }

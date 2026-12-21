@@ -7,6 +7,11 @@ import { BROWSER_PROVIDERS, FREE_PROVIDER } from "./assistant";
 import { createCoreClient } from "./core-client";
 import type { CoreClient } from "./core-client";
 import type { CoreOperations, ExistingSetup, Operation, SourcePreview, WorkerMessage } from "./protocol";
+import { AccountController, MemorySessionStore } from "../accounts/session";
+import { ServerConfig } from "../accounts/config";
+import { MemorySyncStore, SyncEngine } from "../accounts/sync";
+import { server as accountServer, json as accountJson } from "../accounts/sync-fixture";
+import { AccountsProvider } from "../ui/accounts";
 
 const COMMIT = "0b124ad9d3121fda5eb3cc5ff365f74a28db0f8f";
 
@@ -171,10 +176,16 @@ async function describeNewMod() {
   expect(await screen.findByRole("heading", { name: "Project identity" })).toBeInTheDocument();
 }
 
+/** The folder input, which the Import card opens. */
+function folderInput(container: HTMLElement): HTMLInputElement {
+  if (!container.querySelector("input[type=file]")) fireEvent.click(within(container).getByRole("button", { name: /Import existing mod/ }));
+  return container.querySelector<HTMLInputElement>("input[type=file]")!;
+}
+
 function pickFolder(container: HTMLElement) {
   const file = new File(["name=\"Demo Mod\""], "descriptor.mod");
   Object.defineProperty(file, "webkitRelativePath", { value: "demo_mod/descriptor.mod" });
-  fireEvent.change(container.querySelector<HTMLInputElement>("input[type=file]")!, { target: { files: [file] } });
+  fireEvent.change(folderInput(container), { target: { files: [file] } });
 }
 
 function scanWithSetup(): CoreOperations["scan"]["result"] {
@@ -193,6 +204,13 @@ beforeAll(() => {
 });
 
 describe("web edition", () => {
+  it("shows the ChaosX Bot chat launcher on the start screen", async () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    expect(await screen.findByRole("button", { name: "Chat with ChaosX Bot" })).toBeInTheDocument();
+  });
+
   it("needs a setup assistant before the setup starts", () => {
     stubGitHub();
     const { client } = fakeCore();
@@ -282,7 +300,10 @@ describe("web edition", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Primary")).toHaveValue("claude_code");
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Codex/ })).not.toBeChecked();
+    // With one client ticked there is no main client to choose.
+    expect(screen.queryByLabelText("Main client")).toBeNull();
     // The assistant's recommendation is preselected.
     expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).toBeChecked();
     expect(screen.getByText(/Recommended by Claude/)).toBeInTheDocument();
@@ -299,12 +320,12 @@ describe("web edition", () => {
     expect(select.request.selectedComponents).not.toContain("workflow.3d");
 
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    expect(await screen.findByRole("heading", { name: "Your ZIP is ready" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeInTheDocument();
     expect(click).toHaveBeenCalled();
     const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
     expect(zip.decisions).toEqual({ "README.md": "keep" });
     // The checks the desktop's Ready screen would show.
-    expect(screen.getByText("HOI4 Agent Tools")).toBeInTheDocument();
+    expect(screen.getByText("HOI4 Agent Tools", { ignore: "script, style, .video-subtitle" })).toBeInTheDocument();
     expect(screen.getAllByText("To do").length).toBeGreaterThan(0);
     const hosts = (vi.mocked(fetch).mock.calls as unknown as Array<[string]>).map(([url]) => new URL(url).host);
     expect(new Set(hosts)).toEqual(new Set(["api.github.com", "raw.githubusercontent.com", "api.anthropic.com"]));
@@ -351,7 +372,7 @@ describe("web edition", () => {
 
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.find((call) => call.op === "export")!.args).toMatchObject({ existing: true, request: { identity: { projectId: "demo_mod" } } });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "README.md": "replace" }, layout: "full_copy" });
     // An existing mod can get its launcher file.
@@ -426,7 +447,7 @@ describe("web edition", () => {
     expect(screen.getByText(/Left alone \(1\)/)).toBeInTheDocument();
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.some((call) => call.op === "exportRemoval")).toBe(true);
     expect(calls.some((call) => call.op === "select")).toBe(false);
   });
@@ -455,7 +476,8 @@ describe("web edition", () => {
     await screen.findByRole("heading", { name: "Existing setup found" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Primary")).toHaveValue("codex");
+    expect(screen.getByLabelText("Main client")).toHaveValue("codex");
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     await screen.findByRole("heading", { name: "Review changes" });
     expect(calls.some((call) => call.op === "fetchBases")).toBe(true);
@@ -465,7 +487,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Merge" }));
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "CLAUDE.md": "merge" } });
     const exported = calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"];
     expect(exported.request.maintenance).toBe("update");
@@ -508,7 +530,7 @@ describe("web edition", () => {
     expect(screen.getAllByRole("radio", { name: "Keep mine" }).every((radio) => (radio as HTMLInputElement).checked)).toBe(true);
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     expect(calls.find((call) => call.op === "zip")!.args).toMatchObject({ decisions: { "descriptor.mod": "keep", "README.md": "keep", "thumbnail.png": "keep" } });
   });
 
@@ -557,7 +579,7 @@ describe("web edition", () => {
     const file = new File(["x"], "locked.txt");
     Object.defineProperty(file, "webkitRelativePath", { value: "demo_mod/common/locked.txt" });
     Object.defineProperty(file, "arrayBuffer", { value: () => Promise.reject(new Error("The requested file could not be read.")) });
-    fireEvent.change(container.querySelector<HTMLInputElement>("input[type=file]")!, { target: { files: [file] } });
+    fireEvent.change(folderInput(container), { target: { files: [file] } });
     expect(await screen.findByRole("alert")).toHaveTextContent("common/locked.txt could not be read");
   });
 
@@ -566,12 +588,13 @@ describe("web edition", () => {
     const { client } = fakeCore({ scan: () => ({ findings: [], detected: [], descriptor: null, stats: null, issues: [] }) });
     const { container } = render(<WebApp client={client} />);
     pickFolder(container);
-    expect(await screen.findByText(/could not be read. The setup offers a new one/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /descriptor.mod could not be read/ })).toBeInTheDocument();
+    expect(screen.getByText(/The setup offers a new one/)).toBeInTheDocument();
     cleanup();
     const other = render(<WebApp client={fakeCore({ scan: () => ({ findings: [], detected: [], descriptor: null, stats: null, issues: [] }) }).client} />);
     const file = new File(["x"], "events.txt");
     Object.defineProperty(file, "webkitRelativePath", { value: "mods/events/events.txt" });
-    fireEvent.change(other.container.querySelector<HTMLInputElement>("input[type=file]")!, { target: { files: [file] } });
+    fireEvent.change(folderInput(other.container), { target: { files: [file] } });
     expect(await screen.findByText(/no descriptor.mod at its top level/)).toBeInTheDocument();
   });
 
@@ -595,7 +618,7 @@ describe("web edition", () => {
     await existingToReview({ export: () => [entry("AGENTS.md", "core.agents", "create")] });
     stubDownloads();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    await screen.findByRole("heading", { name: "Your ZIP is ready" });
+    await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Prepare another mod" }));
     expect(screen.getByRole("heading", { name: "Start a mod project" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Scan result" })).toBeNull();
@@ -619,7 +642,8 @@ describe("web edition", () => {
     expect(screen.queryByText("Codex image generation")).toBeNull();
     expect(screen.queryByText(/More image providers/)).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
-    expect(screen.getByText(/A browser cannot save it there/)).toBeInTheDocument();
+    expect(screen.getByText(/credential store, which a browser cannot reach/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Get the desktop app/ }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("radio", { name: "ComfyUI on this computer" }));
     // The browser cannot install a server, so live testing offers HOI4 Live Tools as a desktop-only choice.
     expect(screen.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
@@ -810,7 +834,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     expect(await screen.findByText(/AGENTS.md repeats CLAUDE.md/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download ZIP" }));
-    expect(await screen.findByRole("heading", { name: "Your ZIP is ready" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeInTheDocument();
 
     const zip = calls.find((call) => call.op === "zip")!.args as CoreOperations["zip"]["args"];
     expect(zip.nextSteps).toContain("## Next steps");
@@ -864,6 +888,7 @@ describe("web edition", () => {
     try {
       const { client } = fakeCore();
       render(<WebApp client={client} />);
+      fireEvent.click(screen.getByRole("button", { name: /Import existing mod/ }));
       expect(screen.queryByText("Choose folder")).toBeNull();
       expect(screen.getByText(/This browser cannot open a folder/)).toBeInTheDocument();
     } finally {
@@ -936,20 +961,139 @@ describe("web edition, audit fixes", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
-  it("keeps the step list at seven steps from the first screen to the Integrations step", async () => {
+  it("names the steps as the desktop does, keeps their number fixed, and marks the current one", async () => {
     stubGitHub();
     const { client } = fakeCore({ preview: () => integrationsPreview });
     render(<WebApp client={client} />);
-    expect(steps()).toHaveLength(7);
+    const names = () => steps().map((item) => item.textContent?.replace(/^[0-9✓]+/, "").replace(" (done)", ""));
+    expect(names()).toEqual(["Project", "Components", "Workflows", "Install", "Ready"]);
+    // Home is the start, not a step.
+    expect(steps().some((item) => item.getAttribute("aria-current") === "step")).toBe(false);
+    // The compact step line is there on Home too, counted from the same list.
+    expect(screen.getByText("Start: 5 steps follow")).toBeInTheDocument();
     await describeNewMod();
-    expect(steps()).toHaveLength(7);
+    expect(steps()).toHaveLength(5);
+    expect(screen.getByText("Step 1 of 5: Project")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
-    expect(steps()).toHaveLength(7);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
-    expect(steps()).toHaveLength(7);
-    expect(screen.getByText("Step 5 of 7: Integrations")).toBeInTheDocument();
+    expect(steps()).toHaveLength(5);
+    expect(screen.getByText("Step 3 of 5: Workflows")).toBeInTheDocument();
+    // The eyebrow above the title is the rail's current step.
+    expect(document.querySelector(".eyebrow")).toHaveTextContent("WORKFLOWS");
+  });
+
+  it("ends the page with the source and privacy rows, a labelled request list, and no Help strip", () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    const info = screen.getByRole("region", { name: "About this page" });
+    expect(info.parentElement?.lastElementChild).toBe(info);
+    expect(within(info).getByText("Source")).toBeInTheDocument();
+    expect(within(info).getByText("Privacy")).toBeInTheDocument();
+    expect(within(info).getByText(/^What this page sent: \d+ requests?$/)).toBeInTheDocument();
+    const toggle = within(info).getByRole("button", { name: "Show the list" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const list = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(list).not.toBeNull();
+    expect(list).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Hide the list");
+    expect(list).toBeVisible();
+    expect(within(list as HTMLElement).getByText(/Your mod files are never sent/)).toBeInTheDocument();
+    // The old strip is gone: no Help heading, no summary toggle, and the website link is not repeated.
+    expect(screen.queryByRole("heading", { name: "Help" })).toBeNull();
+    expect(screen.queryByText(/What this page sent \(/)).toBeNull();
+    expect(within(info).queryByRole("link", { name: /hoi4factory\.app/ })).toBeNull();
+    // Outside the website build there is no site footer.
+    expect(document.querySelector("footer.hf-site-footer")).toBeNull();
+  });
+
+  it("ends with the website's own footer on hoi4factory.app/setup/, and renders nothing after it", () => {
+    vi.stubEnv("VITE_WEB_EMBEDDED", "1");
+    try {
+      stubGitHub();
+      const { client } = fakeCore();
+      render(<WebApp client={client} />);
+      const footer = document.querySelector("footer.hf-site-footer") as HTMLElement;
+      expect(footer).not.toBeNull();
+      // The last element of the scrolling content, right after the page's own rows.
+      expect(footer.parentElement?.classList.contains("content-scroll")).toBe(true);
+      expect(footer.nextElementSibling).toBeNull();
+      expect(footer.previousElementSibling).toBe(screen.getByRole("region", { name: "About this page" }));
+      const nav = within(footer).getByRole("navigation", { name: "Footer" });
+      expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual(expect.arrayContaining(["Docs", "Releases", "Showcase", "Community", "Discord (opens in a new tab)", "Sign in"]));
+      for (const a of footer.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/|mailto:)/);
+      // No link appears twice between the page's rows and the footer.
+      const bottom = [...document.querySelectorAll(".web-page-info a, footer.hf-site-footer a")].map((a) => a.getAttribute("href"));
+      expect(new Set(bottom).size).toBe(bottom.length);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("links the third-party licence texts from the rail and from the page's source row, as the desktop sidebar does", () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    const links = screen.getAllByRole("link", { name: /^Third-party licences/ });
+    expect(links.length).toBe(2);
+    for (const link of links) expect(link).toHaveAttribute("href", expect.stringContaining("THIRD_PARTY_LICENSES.txt"));
+    expect(links.some((link) => link.classList.contains("rail-licences"))).toBe(true);
+  });
+
+  it("picks coding clients as checkbox cards, keeps one ticked and asks for the main one only with two", async () => {
+    stubGitHub();
+    const { client, calls } = fakeCore();
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose what to install" })).toBeInTheDocument();
+    const claude = screen.getByRole("checkbox", { name: /Claude Code/ });
+    expect(claude).toBeChecked();
+    expect(claude).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Codex/ }));
+    expect(screen.getByLabelText("Main client")).toHaveValue("claude_code");
+    fireEvent.change(screen.getByLabelText("Main client"), { target: { value: "codex" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Claude Code/ }));
+    expect(screen.getByRole("checkbox", { name: /Codex/ })).toBeChecked();
+    expect(screen.queryByLabelText("Main client")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Continue|Download and review/ }));
+    if (screen.queryByRole("heading", { name: "Choose integrations" })) fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    await screen.findByRole("heading", { name: "Review changes" });
+    const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
+    expect(select.request).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: [] });
+  });
+
+  it("shows the first five coding clients and the rest behind Show more, keeping a ticked one visible", async () => {
+    stubGitHub();
+    const many = ["claude_code", "codex", "cursor", "qoder", "opencode", "github_copilot", "gemini_cli", "antigravity"].map((id, index) => ({ id, display_name: `Client ${id}`, description: null, default_primary: index === 0 }));
+    const { client } = fakeCore({ preview: () => ({ ...preview, coding_environments: many }) });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Choose what to install" });
+    const group = within(screen.getByRole("group", { name: "Coding clients" }));
+    expect(group.getAllByRole("checkbox")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more clients" }));
+    expect(group.getAllByRole("checkbox")).toHaveLength(8);
+    fireEvent.click(group.getByRole("checkbox", { name: /Client antigravity/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer clients" }));
+    expect(group.getAllByRole("checkbox")).toHaveLength(6);
+    expect(group.getByRole("checkbox", { name: /Client antigravity/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Show 2 more clients" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("lists an import's Scan step, and the Manage steps for an existing setup", async () => {
+    const { webRail } = await import("./rail");
+    expect(webRail({ step: "start", kind: "existing", maintenance: null, hasIntegrations: true }).items.map((item) => item.label)).toEqual(["Project", "Scan", "Components", "Workflows", "Install", "Ready"]);
+    expect(webRail({ step: "details", kind: "existing", maintenance: null, hasIntegrations: true }).active).toBe(1);
+    const update = webRail({ step: "components", kind: "existing", maintenance: "update", hasIntegrations: true });
+    expect(update).toMatchObject({ manage: true, active: 1 });
+    expect(update.items.map((item) => item.label)).toEqual(["Overview", "Update", "Review", "Result"]);
+    expect(webRail({ step: "review", kind: "existing", maintenance: "remove", hasIntegrations: true }).items.map((item) => item.label)).toEqual(["Overview", "Review", "Result"]);
   });
 
   it("summarises the ZIP of a new mod and leaves out counters that mean nothing for it", async () => {
@@ -987,6 +1131,9 @@ describe("web edition, audit fixes", () => {
     expect(field).toHaveAttribute("type", "password");
     const toggle = screen.getByRole("button", { name: "Show API key" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
+    // The same eye as the desktop key fields and the account password fields, inside the input.
+    expect(toggle).toHaveClass("input-reveal");
+    expect(toggle.closest(".secret-input")).toContainElement(field);
     fireEvent.click(toggle);
     expect(field).toHaveAttribute("type", "text");
     expect(field).toHaveValue("sk-ant-secret");
@@ -999,7 +1146,7 @@ describe("web edition, audit fixes", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
     const { default: DoneStep } = await import("./steps/DoneStep");
     const { nextSteps } = await import("./next-steps");
-    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} />);
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={[{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }]} platform="linux" steps={nextSteps("linux", [{ id: "mcp.hoi4_agent_tools", label: "Tools", state: "action", detail: "" }])} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="cursor" clientLabel="Cursor" />);
     const copyButtons = screen.getAllByRole("button", { name: "Copy" });
     expect(copyButtons.length).toBeGreaterThan(0);
     const block = copyButtons[copyButtons.length - 1].parentElement!;
@@ -1008,6 +1155,34 @@ describe("web edition, audit fixes", () => {
     expect(written[0]).toBe(block.querySelector("code")!.textContent);
     expect(written[0]).toContain("export PATH");
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("ends on the shared completion screen: the client command, the folder, the first message, the community and the checks", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { written.push(text); } }, configurable: true });
+    const { default: DoneStep } = await import("./steps/DoneStep");
+    const { nextSteps } = await import("./next-steps");
+    const checks = [{ id: "client.claude_code", label: "Claude Code", state: "action" as const, detail: "Open the folder." }];
+    render(<DoneStep kind="new" removal={false} layout="overlay" projectId="iron_dawn" folderName={null} checks={checks} platform="macos" steps={nextSteps("macos", checks)} onBack={() => undefined} onDownloadAgain={() => undefined} onLauncher={null} modName="Iron Dawn" clientId="claude_code" clientLabel="Claude Code" />);
+    expect(screen.getByRole("heading", { name: "Iron Dawn is ready" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download ZIP" })).toHaveClass("primary");
+    expect(screen.getByRole("heading", { name: "Start Claude Code in the mod" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Install Claude Code/ })).toHaveAttribute("href", "https://code.claude.com/docs/en/setup");
+    fireEvent.click(screen.getByRole("button", { name: "Copy command" }));
+    // One command enters the mod folder and starts the client, in the shell of the visitor's system.
+    await waitFor(() => expect(written).toEqual(['cd "$HOME/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn" && claude']));
+    fireEvent.click(screen.getByRole("button", { name: "Copy mod folder" }));
+    await waitFor(() => expect(written[1]).toBe("~/Documents/Paradox Interactive/Hearts of Iron IV/mod/iron_dawn"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the first message" }));
+    await waitFor(() => expect(written).toHaveLength(3));
+    expect(screen.getByText(/The desktop app can open Claude Code/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Get the desktop app/ })).toHaveAttribute("href", expect.stringContaining("/releases/latest"));
+    expect(within(screen.getByRole("list", { name: "Community" })).getByRole("link", { name: /^Discord/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Videos" })).toBeInTheDocument();
+    expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
+    // The checks are there, folded under Readiness details.
+    expect(screen.getByText("Readiness details")).toBeInTheDocument();
+    expect(screen.getByText("1 item is still to do.")).toBeInTheDocument();
   });
 
   it("keeps Continue off, and says why, when a source version is chosen without its commit or release", () => {
@@ -1036,5 +1211,83 @@ describe("web edition wording", () => {
     expect(componentName("image_generation.guidance")).toBe("Image generation guide");
     expect(componentName("core.skills", { "core.skills": "HOI4 workflow skills" })).toBe("HOI4 workflow skills");
     expect(componentName("runtime.new_client.config")).toBe("Runtime new client config");
+  });
+});
+
+describe("web edition: Setup defaults from the account", () => {
+  // Device A sets the keys on the account server, then this page (device B) signs in and syncs them.
+  async function deviceB(changes: Record<string, unknown>) {
+    const account = accountServer();
+    const a = account.device();
+    await a.init(); await a.sync();
+    expect(await a.changePreferences(changes)).toBe("saved");
+    const store = new MemorySessionStore();
+    await store.saveToken("tok");
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => url.endsWith("/auth/me")
+      ? accountJson(200, { account: { id: "a", email: "me@example.test", email_verified: true } })
+      : account.fetchImpl(url, init ?? {}));
+    const controller = new AccountController({ store, config: new ServerConfig("https://accounts.example.test"), fetchImpl: fetchImpl as never });
+    const sync = new SyncEngine({ client: controller.client, store: new MemorySyncStore(), isSignedIn: () => controller.state.status === "signed-in" });
+    await controller.start();
+    await sync.init();
+    await sync.sync();
+    return { controller, sync };
+  }
+  const withoutRecommendation = {
+    assistantReply: () => ({ analysis: { analysis_id: "f2a1c1de-0000-4000-8000-000000000000", project_summary: "A mod.", proposals: [
+      { key: "display_name", value: "Iron Dawn", confidence: 0.9, reason: "", evidence_refs: [] },
+      { key: "project_id", value: "suggested_id", confidence: 0.9, reason: "", evidence_refs: [] },
+      { key: "primary_namespace", value: "suggested_ns", confidence: 0.9, reason: "", evidence_refs: [] },
+    ], component_recommendations: [], warnings: [] } }),
+  } as Partial<Answers>;
+
+  it("pre-selects the coding clients, the workflows, the picture service and the portrait route, each with its one line, and stays changeable", async () => {
+    stubGitHub();
+    const { controller, sync } = await deviceB({ coding_client: "codex", extra_clients: ["claude_code"], workflows: ["workflow.super_events"], imagegen_route: "openai", portraits_route: "runpod" });
+    const { client, calls } = fakeCore({ preview: () => integrationsPreview, ...withoutRecommendation });
+    render(<AccountsProvider controller={controller} sync={sync}><WebApp client={client} /></AccountsProvider>);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Choose what to install" });
+    expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Codex/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
+    expect(screen.getByLabelText("Main client")).toHaveValue("codex");
+    expect(screen.getAllByText(/^Default from your account settings/)).toHaveLength(2);
+    // Another choice here removes the line of what it changed.
+    fireEvent.click(screen.getByRole("checkbox", { name: /Super Events workflow/ }));
+    expect(screen.getAllByText(/^Default from your account settings/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Super Events workflow/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "OpenAI" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /RunPod/ })).toBeChecked();
+    expect(screen.getAllByText(/^Default from your account settings/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("radio", { name: /ChatGPT sign-in/ }));
+    expect(screen.queryByText(/Default from your account settings/)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
+    expect(screen.getByText(/^Default from your account settings/)).toBeInTheDocument();
+    const portraits = screen.getByRole("radiogroup", { name: "Portrait provider" });
+    fireEvent.click(within(portraits).getByRole("radio", { name: "Off" }));
+    expect(screen.queryByText(/Default from your account settings/)).toBeNull();
+    fireEvent.click(within(portraits).getByRole("radio", { name: /RunPod/ }));
+    stubDownloads();
+    fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
+    await screen.findByRole("heading", { name: "Review changes" });
+    const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
+    expect(select.request).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["claude_code"], portrait: { provider: "runpod" } });
+    expect(select.request.imageGeneration?.route_settings).toEqual({ hoi4_imagegen: { backend: "openai" } });
+  });
+
+  it("signed out, the same flow starts from its own defaults and shows no line", async () => {
+    stubGitHub();
+    const { client } = fakeCore({ preview: () => integrationsPreview, ...withoutRecommendation });
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Choose what to install" });
+    expect(screen.getByRole("checkbox", { name: /Claude Code/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Super Events workflow/ })).not.toBeChecked();
+    expect(screen.queryByText(/Default from your account settings/)).toBeNull();
   });
 });

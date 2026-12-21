@@ -1,0 +1,35 @@
+name: Usage store live check
+
+# The one live check of the improvement loop sender, run by hand. It posts one
+# valid usage-record/1 test record to the live store under a fresh random
+# install id, checks the store accepted it, then deletes that install id and
+# checks the delete. It needs no secret: POST and DELETE take no credential.
+# Every other usage report test runs offline in the ordinary Rust tests.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: usage-store-live
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: Post and delete one test record
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      # Without the default features the library needs no keyring, D-Bus or
+      # desktop libraries, and the sender is the same code.
+      - name: Run the live store check
+        run: cargo test -p hoi4-mod-setup --no-default-features --test usage_live -- --ignored --nocapture

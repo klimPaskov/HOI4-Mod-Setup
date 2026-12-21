@@ -26,7 +26,7 @@ test("Git: the remote fields sit under the push choice and a missing URL says wh
 
 test("API keys stay hidden until Show is chosen, and the field says what to paste", async ({ page }) => {
   await openScene(page, "welcome");
-  await page.locator("details.provider-choice > summary").click();
+  await page.locator("button.setup-mode-tile").filter({ hasText: "API key" }).click();
   await page.getByLabel("AI provider").selectOption("claude");
   const key = page.getByLabel(/API key$/).first();
   await expect(key).toHaveAttribute("type", "password");
@@ -40,8 +40,7 @@ test("API keys stay hidden until Show is chosen, and the field says what to past
 });
 
 test("the image backend key field offers Show beside Store", async ({ page }) => {
-  await openScene(page, "environments");
-  await page.getByText("Use another backend").click();
+  await openScene(page, "image-generation");
   await page.getByRole("radio", { name: /^OpenAI/ }).check();
   const key = page.getByLabel("OpenAI API key");
   await expect(key).toHaveAttribute("type", "password");
@@ -57,10 +56,14 @@ test("Resolve file conflicts: the disabled Review changes button says what to do
 });
 
 test("the heading label above each title is the sidebar step it belongs to", async ({ page }) => {
-  for (const [scene, label] of [["welcome", "PROJECT"], ["workflows", "WORKFLOWS"], ["dry-run", "REVIEW AND INSTALL"], ["ready", "READY"], ["git", "GIT"], ["components", "COMPONENTS"]]) {
+  // Home is the start, not a step: its eyebrow names the app and no step is active.
+  await openScene(page, "welcome");
+  await expect(page.locator(".screen-heading .eyebrow")).toHaveText("HOI4 Agentic Setup");
+  await expect(page.locator(".phase-item.active")).toHaveCount(0);
+  for (const [scene, label] of [["workflows", "Workflows"], ["dry-run", "Install"], ["ready", "Ready"], ["git", "Git"], ["components", "Components"], ["image-generation", "Components"]]) {
     await openScene(page, scene);
     await expect(page.locator(".screen-heading .eyebrow")).toHaveText(label);
-    await expect(page.locator(".phase-item.active")).toContainText(new RegExp(label, "i"));
+    await expect(page.locator(".phase-item.active")).toContainText(label);
   }
 });
 
@@ -74,7 +77,8 @@ test("the sidebar link names the project, not the app a second time", async ({ p
 test("the free assistant is ready, so Continue and the first Next are not blocked", async ({ page }) => {
   await openScene(page, "welcome");
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
-  await expect(page.locator(".footer-note")).toContainText("Choose Continue to begin");
+  // Home says what to do in its cards, so the footer note is empty.
+  await expect(page.locator(".footer-note")).toHaveText("");
   await expect(page.getByRole("button", { name: "Manage an existing project" })).toHaveClass(/button/);
   await openScene(page, "components");
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
@@ -121,14 +125,38 @@ test("Edit details: no repeated confidence figures, a roomy description box, and
   expect((await summary.boundingBox())!.width).toBeGreaterThan((await panel.boundingBox())!.width * 0.6);
 });
 
-test("Image generation: the backend list has a disclosure arrow and no meaningless initials", async ({ page }) => {
-  await openScene(page, "environments");
-  const summary = page.locator("details.image-backend-details > summary");
-  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▸");
-  await summary.click();
-  expect(await summary.evaluate((element) => getComputedStyle(element, "::before").content)).toContain("▾");
+test("Image generation: its own step, the picture services shown open with no meaningless initials", async ({ page }) => {
+  await openScene(page, "image-generation");
+  await expect(page.locator("#screen-title")).toHaveText("Image generation");
+  await expect(page.locator("main details")).toHaveCount(0);
   await expect(page.locator(".image-backend-mark")).toHaveCount(0);
-  await expect(page.getByRole("radio")).toHaveCount(5);
+  const services = page.getByRole("radiogroup", { name: "Picture service" }).getByRole("radio");
+  await expect(services).toHaveCount(5);
+  for (const service of await services.all()) await expect(service).toBeVisible();
+  // The coding clients page no longer carries the picture choice.
+  await openScene(page, "environments");
+  await expect(page.getByRole("checkbox", { name: /Install hoi4-imagegen/ })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Picture service" })).toHaveCount(0);
+});
+
+test("Shared disclosure arrow: a CSS chevron on every fold-out that turns when open", async ({ page }) => {
+  await openScene(page, "identity");
+  const summary = page.locator("details.identity-edit > summary");
+  // The one shared disclosure arrow (src/styles.css): a small CSS chevron on ::before that turns when open.
+  const arrow = () => summary.evaluate((element) => {
+    const style = getComputedStyle(element, "::before");
+    return { content: style.content, width: style.width, borderRight: style.borderRightWidth, borderBottom: style.borderBottomWidth, transform: style.transform };
+  });
+  const closed = await arrow();
+  expect(closed.content).toBe('""');
+  expect(closed.width).toBe("7px");
+  expect(closed.borderRight).toBe("2px");
+  expect(closed.borderBottom).toBe("2px");
+  expect(closed.transform).toMatch(/^matrix\(/);
+  await summary.click();
+  const opened = await arrow();
+  expect(opened.transform).toMatch(/^matrix\(/);
+  expect(opened.transform).not.toBe(closed.transform);
 });
 
 test("Optional workflows: portrait providers are described in plain words", async ({ page }) => {
@@ -167,9 +195,114 @@ test("Installing: the running step is scrolled into view above the footer", asyn
   }).toBe(true);
 });
 
-test("Ready: the finished screen tells the user they can close the window and says it once", async ({ page }) => {
+test("Ready: distinct headings, no repeated \"ready\", and Close, not Finish", async ({ page }) => {
   await openScene(page, "ready");
-  await expect(page.locator(".screen-heading .status")).toHaveCount(0);
-  await openScene(page, "ready", `(f) => ({ finished: true })`);
-  await expect(page.getByText("You can close this window now.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Setup complete" })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: /^Start building / })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: /\bready\b/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish" })).toHaveCount(0);
+  await expect(page.getByText("Congratulations")).toHaveCount(0);
+});
+
+test("Components: the parts list is the step, visible without opening anything", async ({ page }) => {
+  await openScene(page, "components");
+  const list = page.getByRole("region", { name: "Parts" });
+  await expect(list).toBeVisible();
+  await expect(list.getByText(/^\d+ of \d+ parts selected$/)).toBeVisible();
+  const rows = list.locator("button.component-row");
+  expect(await rows.count()).toBeGreaterThanOrEqual(5);
+  for (const row of await rows.all()) {
+    await expect(row).toBeVisible();
+    expect(await row.evaluate((element) => element.closest("details") === null)).toBe(true);
+  }
+  // A part the setup recommends says so on its own row; no run-on summary line, no second box.
+  await expect(list.locator("button.component-row", { hasText: "Recommended" }).first()).toBeVisible();
+  await expect(page.getByText("Customize parts")).toHaveCount(0);
+  await expect(page.getByText("Setup assistant recommendations")).toHaveCount(0);
+  await expect(page.locator(".component-summary-list")).toHaveCount(0);
+});
+
+test("Optional workflows: the report choices share the workflows column and switch rows", async ({ page }) => {
+  await openScene(page, "workflows");
+  const cards = page.locator(".workflows-step > .panel");
+  await expect(cards).toHaveCount(2);
+  const [workflowsCard, reportsCard] = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
+  // Same column: the same left edge and width as the workflows card.
+  expect(Math.abs(reportsCard!.x - workflowsCard!.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(reportsCard!.width - workflowsCard!.width)).toBeLessThanOrEqual(1);
+  const workflowSwitch = await page.locator(".workflows-step .toggle-row .toggle").first().boundingBox();
+  for (const name of ["Report tool faults", "Help improve these tools"]) {
+    const box = page.getByRole("checkbox", { name });
+    await expect(box).toBeChecked();
+    const control = (await box.boundingBox())!;
+    const title = (await page.locator(".consent-row strong", { hasText: name }).boundingBox())!;
+    // The switch sits on the right like the workflow switches, level with its title.
+    expect(Math.abs(control.x + control.width - (workflowSwitch!.x + workflowSwitch!.width))).toBeLessThanOrEqual(3);
+    expect(Math.abs(control.y + control.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(6);
+  }
+  // Every workflow switch stays on its row's first line, to the right of the text, however long the text is.
+  for (const row of await page.locator(".workflows-step .toggle-row").all()) {
+    const [rowBox, copy, toggle] = await Promise.all([row.boundingBox(), row.locator(".toggle-copy").boundingBox(), row.locator(".toggle").boundingBox()]);
+    expect(toggle!.x).toBeGreaterThan(copy!.x + copy!.width - 1);
+    expect(toggle!.y - rowBox!.y).toBeLessThan(40);
+  }
+  // The privacy paragraph is short lines, not one block.
+  expect(await page.locator(".usage-paragraph .usage-line").count()).toBeGreaterThanOrEqual(4);
+});
+
+test("Git: the branch and first-commit fields show without a fold-out", async ({ page }) => {
+  await openScene(page, "git");
+  await expect(page.getByLabel("Default branch")).toBeVisible();
+  await expect(page.getByLabel("Initial commit")).toBeVisible();
+  await expect(page.getByText("Branch and first commit")).toHaveCount(0);
+});
+
+test("Recovery: a link styled as a button is the same height as the buttons beside it", async ({ page }) => {
+  await openScene(page, "recovery");
+  const heights = await page.evaluate(() => ({
+    link: document.querySelector("a.button")!.getBoundingClientRect().height,
+    buttons: Array.from(document.querySelectorAll("button.button")).map((button) => button.getBoundingClientRect().height),
+  }));
+  expect(heights.link).toBeGreaterThan(0);
+  for (const height of heights.buttons) expect(Math.abs(height - heights.link)).toBeLessThanOrEqual(0.5);
+});
+
+test("Git: a radio in a two-line choice sits on the first line of its label", async ({ page }) => {
+  await openScene(page, "git");
+  const offsets = await page.evaluate(() => Array.from(document.querySelectorAll(".radio-row")).map((row) => {
+    const input = row.querySelector("input[type=radio]")!.getBoundingClientRect();
+    const first = row.querySelector("strong")!.getBoundingClientRect();
+    return Math.abs((input.top + input.height / 2) - (first.top + first.height / 2));
+  }));
+  expect(offsets.length).toBeGreaterThan(0);
+  // 2px: the line box height of the label follows the platform font's metrics (measured 0 on Windows, 1.5 on the Linux CI font).
+  for (const offset of offsets) expect(offset).toBeLessThanOrEqual(2);
+});
+
+test("Empty review state: the button row keeps the panel inset instead of touching the border", async ({ page }) => {
+  await page.addInitScript(`window.__HOI4_FIXTURE_SCAN__ = { complete: true, findings: [] };`);
+  await openScene(page, "existing", `(f) => ({ recoveryEntry: false, screen: "findings", codexAnalysis: null, codexAnalysisRecord: null })`);
+  const panel = page.locator(".panel.empty-state");
+  const [panelBox, buttonBox] = await Promise.all([panel.boundingBox(), panel.locator(".button-row button").boundingBox()]);
+  expect(buttonBox!.x - panelBox!.x).toBeGreaterThanOrEqual(17);
+});
+
+test("Components: the source note uses the same inset as the panel title", async ({ page }) => {
+  await openScene(page, "components");
+  const [titleX, sourceX] = await page.evaluate(() => {
+    const title = document.querySelector(".panel .panel-title")!;
+    const source = document.querySelector(".panel > p.component-source")!;
+    const textX = (element: Element) => element.getBoundingClientRect().left + parseFloat(getComputedStyle(element).paddingLeft);
+    return [textX(title), textX(source)];
+  });
+  expect(Math.abs(sourceX - titleX)).toBeLessThanOrEqual(1);
+});
+
+test("Resolve conflicts: choice cards keep one height when they wrap", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await openScene(page, "dry-run", CONFLICTS);
+  const heights = await page.evaluate(() => Array.from(document.querySelectorAll(".conflict-choice")).map((choice) => Math.round(choice.getBoundingClientRect().height * 10) / 10));
+  expect(heights.length).toBeGreaterThan(1);
+  for (const height of heights) expect(Math.abs(height - heights[0])).toBeLessThanOrEqual(0.5);
 });

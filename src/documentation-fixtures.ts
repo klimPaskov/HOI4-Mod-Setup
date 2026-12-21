@@ -1,6 +1,7 @@
 import sourceManifest from "../docs/source-manifest/hoi4-mod-setup.manifest.json";
 import type { CodexAnalysis, CodexAnalysisRecord, InstallationPlan, ManifestComponentPreview, ReadinessReport, SemanticConventions, SourceManifestPreview, WizardState } from "./types";
 
+import { setupFilePaths } from "./documentation-paths";
 import { DOCUMENTATION_SCENARIOS, type DocumentationScenario } from "./documentation-scenarios";
 export { DOCUMENTATION_SCENARIOS } from "./documentation-scenarios";
 
@@ -183,18 +184,20 @@ function fixtureImageGeneration(): NonNullable<SourceManifestPreview["image_gene
   };
 }
 
+const MOD_DESCRIPTION = "An Atlantis total conversion with a new Atlantic island, naval expansion, custom units, national focuses, and original mechanics.";
+
 const semanticAnalysis: CodexAnalysis = {
   schema_version: "1.0.0",
   analysis_id: "documentation-semantic-analysis",
   mode: "new_project_identity",
   input_sha256: "documentation-input",
-  project_summary: "An island-focused total conversion with naval and political systems.",
+  project_summary: MOD_DESCRIPTION,
   proposals: [
     ["display_name", "Atlantis Rising"],
     ["project_id", "atlantis_rising"],
     ["script_prefix", "atr"],
     ["primary_namespace", "atr"],
-    ["project_description", "An island-focused total conversion with naval and political systems."],
+    ["project_description", MOD_DESCRIPTION],
     ["descriptor_tags", ["Alternative History", "National Focuses", "Gameplay"]],
     ["folder_profile", ["common", "events", "gfx", "interface", "localisation/english"]],
     ["agents_profile", "default"],
@@ -258,21 +261,10 @@ const plan: InstallationPlan = {
   source,
   ai_provider: "claude_account",
   ai_model: "claude-haiku-5-5",
-  selected_components: ["core.claude.instructions", "core.agents", "core.skills", "core.subagents", "runtime.agent_sync", "runtime.claude", "runtime.claude.mcp", "mcp.hoi4_agent_tools", "docs.mcp_integration", "wiki.snapshot", "workflow.super_events", "workflow.live_testing", "workflow.portraits.router", ...portraitComponentIds],
+  selected_components: ["core.claude.instructions", "core.agents", "core.skills", "core.subagents", "runtime.agent_sync", "runtime.claude", "runtime.claude.mcp", "mcp.hoi4_agent_tools", "docs.mcp_integration", "wiki.snapshot", "workflow.super_events", "workflow.live_testing"],
   wiki_required_pages: ["Hearts of Iron 4 Wiki", "Modding"],
   git_setup: { mode: "initialize", branch: "main", initial_commit: true, remote_name: "origin", push_approved: false },
-    optional_workflows: { "workflow.3d": "not_selected", "workflow.super_events": "selected_pending", "workflow.portraits": "selected_pending" },
-    portrait_pipeline: {
-      enabled: true,
-      provider: "runpod",
-      provider_status: "needs_runpod",
-      workflow_repository: "https://github.com/klimPaskov/comfyui-hoi4-portraits",
-      workflow_branch: "codex/portrait-pipeline",
-      workflow_commit: "b47222a77f2f6454704530865aa1441fad48bdd3",
-      preferred_workflow: "source",
-      runpod_workspace: "/workspace/comfyui-hoi4-portraits",
-      mcp_registered: false,
-    },
+    optional_workflows: { "workflow.3d": "not_selected", "workflow.super_events": "selected_pending" },
   operations,
   conflicts: [],
   external_actions: [],
@@ -299,16 +291,14 @@ const readiness: ReadinessReport = {
     ["codex.agents", "Project instructions", "pass"],
     ["skills.core", "Skills", "pass"],
     ["subagents.core", "Subagents", "pass"],
-    ["coding.environments", "Coding environments", "pass"],
+    ["coding.environments", "Coding clients", "pass"],
     ["mcp.hoi4", "HOI4 Agent Tools", "pass"],
     ["wiki.coverage", "Offline wiki", "pass"],
     ["git.project", "Git", "pass"],
     ["hashes.managed", "Installed files", "pass"],
     ["conflicts.resolved", "File conflicts", "pass"],
     ["dependencies.core", "Required tools", "pass"],
-    ["workflow.3d", "3D models workflow", "not_selected"],
     ["workflow.super_events", "Super Events workflow", "pass"],
-    ["workflow.portraits", "Portrait production", "warn"],
   ].map(([id, label, status]) => ({ id, label, status, blocking: false, message: status === "pass" ? "Ready" : status === "warn" ? "RunPod setup still required" : "Not selected" })),
   codex: { authenticated_during_setup: true, analysis_status: "confirmed", confirmed_field_count: 9 },
 };
@@ -330,7 +320,7 @@ export function documentationFixture(base: WizardState): WizardState {
   const common: WizardState = {
     ...base,
     identity,
-    description: "An Atlantis total conversion with a new Atlantic island, naval expansion, custom units, national focuses, and original mechanics.",
+    description: MOD_DESCRIPTION,
     projectPathStatus: "ready",
     projectPathMessage: "The project folder and launcher file were found automatically.",
     codexAccount: { available: true, authenticated: true, auth_mode: "chatgpt", usage_limited: false },
@@ -383,7 +373,7 @@ export function documentationFixture(base: WizardState): WizardState {
   if (scenario === "mcp") return { ...common, screen: "mcp", meshSelected: true, meshKeyStatus: "present", selectedComponents: [...common.selectedComponents, "workflow.3d"] };
   if (scenario === "git") return { ...common, screen: "git", gitOnlineAction: "create_public_github", gitHubRepository: "atlantis-rising" };
   if (scenario === "dry-run") return { ...common, screen: "dry-run", plan, superEventsSelected: true };
-  if (scenario === "ready") return { ...common, screen: "ready", plan, readiness, superEventsSelected: true, portraitPipeline: runpodPortrait, installedSuperEventsState: "ready", selectedComponents: [...common.selectedComponents, ...portraitComponentIds] };
+  if (scenario === "ready") return { ...common, screen: "ready", plan, readiness, superEventsSelected: true, installedSuperEventsState: "ready", selectedComponents: [...common.selectedComponents, "workflow.super_events"] };
   if (scenario === "maintenance") return { ...common, screen: "update", mode: "existing", plan, readiness, selectedComponents: [...common.selectedComponents, "workflow.live_testing"], existingInstallationDetected: true, installedWorkflow3dState: "not_selected", installedSuperEventsState: "ready", superEventsSelected: true };
   if (scenario === "recovery") {
     const stageIds = ["preflight", "repository source resolution", "selective download", "checksum verification", "dry-run review", "backup", "staging", "validation", "apply", "post-install checks", "readiness report", "rollback record"];
@@ -403,7 +393,7 @@ export function documentationFixture(base: WizardState): WizardState {
         updated_at: "2026-08-09T12:03:00Z",
         last_checkpoint: "validation",
         stages: stageIds.map((id, index) => ({ id, status: index < 7 ? "complete" : index === 7 ? "active" : "pending" })),
-        operations: Array.from({ length: 1146 }, (_, index) => ({ id: `op-${index + 1}`, status: "staged", destination: index === 1145 ? identity.launcherDescriptorPath : `prepared/file-${index + 1}.txt`, external: index === 1145 })),
+            operations: setupFilePaths(1145).map((path, index) => ({ id: `op-${index + 1}`, status: "staged", destination: `${identity.projectRoot}\\${path.replace(/\//g, "\\")}`, action: "create" as const, external: false })).concat([{ id: "op-1146", status: "staged", destination: identity.launcherDescriptorPath, action: "create" as const, external: true }]),
         recovery: { resume_allowed: true, rollback_allowed: false, discard_staging_allowed: true, project_apply_started: false, recommended_action: "resume" },
         error: { code: "transaction_error", message: "Launcher descriptor path did not match the selected project root.", stage: "validation" },
       },

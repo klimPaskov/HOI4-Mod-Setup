@@ -3,10 +3,9 @@ import { DOCUMENTATION_SCENARIOS } from "../../src/documentation-scenarios";
 import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 
-// The free assistant keeps its settings behind a closed disclosure.
+// The Setup assistant card shows its provider select in the account and API-key modes.
 async function openAssistant(page: Page) {
-  const assistant = page.locator("details.provider-choice");
-  if (!(await assistant.evaluate((element) => (element as HTMLDetailsElement).open))) await page.locator("details.provider-choice > summary").click();
+  if ((await page.getByLabel("AI provider").count()) === 0) await page.locator("button.setup-mode-tile").filter({ hasText: "API key" }).click();
 }
 
 const screenshotNames: Record<string, string> = {
@@ -43,6 +42,7 @@ for (const scenario of DOCUMENTATION_SCENARIOS) {
 
 test("every setup uses an AI provider; there is no manual setup choice", async ({ page }) => {
   await page.goto("/?screenshot=welcome");
+  await openAssistant(page);
   const providers = page.getByLabel("AI provider").locator("option");
   await expect(providers.first()).toBeAttached();
   await expect(page.getByLabel("AI provider").locator('option[value="none"]')).toHaveCount(0);
@@ -56,37 +56,41 @@ test("existing-project management remains available while signed out", async ({ 
   await expect(page.getByRole("button", { name: "Browse project folder", exact: true })).toBeEnabled();
 });
 
-test("the free assistant needs no choice, and its settings open on request", async ({ page }) => {
+test("the assistant card offers its three modes, and the free mode needs no choice", async ({ page }) => {
   await page.goto("/?screenshot=welcome");
-  const assistant = page.locator("details.provider-choice");
-  await expect(page.getByLabel("AI provider")).toBeHidden();
-  await expect(page.locator("details.provider-choice > summary")).toContainText("Use my own AI");
+  await expect(page.getByRole("group", { name: "Setup assistant mode" }).getByRole("button")).toHaveCount(3);
+  const free = page.locator("button.setup-mode-tile").filter({ hasText: "Free model" });
+  await free.click();
+  await expect(free).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("AI provider")).toHaveCount(0);
+  await expect(page.getByText("No account or key is needed. The free model is ready; it may be rate limited.")).toBeVisible();
+  await page.getByText("How this works", { exact: true }).click();
   await expect(page.getByText(/Free models may keep what you send/)).toBeVisible();
-  await page.locator("details.provider-choice > summary").click();
+  await page.locator("button.setup-mode-tile").filter({ hasText: "API key" }).click();
   await expect(page.getByLabel("AI provider")).toBeVisible();
 });
 
 test("Claude offers the verified catalog with Haiku 5.5 as its default model", async ({ page }) => {
   await page.goto("/?screenshot=welcome");
   await openAssistant(page);
-  // The free model is the default assistant once its relay is deployed.
   await page.getByLabel("AI provider").selectOption("claude_account");
+  await page.locator("details.setup-provider-advanced > summary").click();
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("claude-haiku-5-5");
   await expect(page.getByRole("combobox", { name: "Model", exact: true }).locator("option")).toHaveCount(14);
   await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("claude-sonnet-5-5");
   await expect(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveValue("medium");
 });
 
-for (const [id, label] of [["gemini_account", "Gemini"], ["grok_account", "Grok"]]) {
+for (const [id, label, signIn] of [["gemini_account", "Gemini", "Sign in with Google"], ["grok_account", "Grok", "Sign in with xAI"]]) {
   test(`${label} account choice exposes sign-in without an API-key field`, async ({ page }) => {
     await page.goto("/?screenshot=welcome");
     await openAssistant(page);
     await page.getByLabel("AI provider").selectOption(id);
     await expect(page.getByRole("group", { name: `${label} account access` })).toBeVisible();
-    await expect(page.getByRole("button", { name: `Sign in to ${label}`, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: signIn, exact: true })).toBeVisible();
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await page.setViewportSize({ width: 640, height: 960 });
-    await expect(page.getByRole("button", { name: `Sign in to ${label}`, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: signIn, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
@@ -109,16 +113,17 @@ test("each coding client is listed once and any ticked client can be the main on
   await expect(clients.first()).not.toBeChecked();
 });
 
-test("image-generation setup is one checkbox, with the other backends behind a disclosure", async ({ page }) => {
+test("image-generation is its own step: one checkbox, with every picture service shown open", async ({ page }) => {
   await page.goto("/?screenshot=image-generation");
   await expect(page.getByRole("heading", { name: "Image generation" })).toBeVisible();
   const install = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
   await expect(install).toBeChecked();
   const backends = page.getByRole("radio", { name: /ChatGPT sign-in|^OpenAI|^Gemini|^fal\.ai|^ComfyUI/ });
-  // Nothing else to choose by default: the backends sit in a closed disclosure.
-  await expect(backends.first()).toBeHidden();
-  await page.getByText("Use another backend").click();
+  // The picture service is this step's own choice: shown, with nothing to open first.
+  await expect(page.locator("main details")).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Picture service" })).toBeVisible();
   await expect(backends).toHaveCount(5);
+  for (const backend of await backends.all()) await expect(backend).toBeVisible();
   await expect(backends.first()).toBeChecked();
   await expect(page.getByText("Transparent images")).toBeVisible();
   await page.getByRole("radio", { name: /^OpenAI/ }).check();
@@ -143,12 +148,11 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
   });
   await page.goto("/?screenshot=maintenance");
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
-  await page.getByText("Use another backend").click();
   const openAi = page.getByRole("radio", { name: /^OpenAI/ });
   await openAi.check();
   await expect(openAi).toBeChecked();
 
-  await page.getByRole("button", { name: "Review these changes" }).click();
+  await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByRole("alert")).toContainText("captured by browser test");
 
   const call = await page.evaluate(() =>
@@ -169,12 +173,14 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
 test("pre-apply recovery presents details and safe choices", async ({ page }) => {
   await page.goto("/?screenshot=recovery");
   await expect(page.locator("#screen-title")).toBeVisible();
-  // The cause is visible without opening Details, and said only once.
-  const cause = page.getByText("Launcher descriptor path did not match the selected project root.", { exact: true });
+  // The plain sentence is visible without opening Details; the raw record stays under Show details, said once.
+  const raw = page.getByText("Launcher descriptor path did not match the selected project root.", { exact: true });
   await expect(page.getByText("What stopped setup", { exact: true })).toBeVisible();
-  await expect(page.locator(".recovery-cause").getByText("Launcher descriptor path did not match the selected project root.", { exact: true })).toBeVisible();
-  await page.getByText("Details", { exact: true }).click();
-  await expect(cause).toHaveCount(1);
+  await expect(page.locator(".recovery-cause")).toHaveText(/Setup stopped because the project folder no longer matches/);
+  await expect(raw).toHaveCount(1);
+  await page.getByText("Show details", { exact: true }).click();
+  await expect(raw).toBeVisible();
+  await expect(raw).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
 });
 
@@ -215,7 +221,7 @@ test(`maintenance sends the changed live testing provider on ${platform}`, async
     // The source lists HOI4 Live Tools for Windows only.
     await expect(liveProviders.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
   }
-  await page.getByRole("button", { name: "Review these changes" }).click();
+  await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByRole("alert")).toContainText("captured live testing request");
   const call = await page.evaluate(() => (window as unknown as { __HOI4_TEST_COMMANDS__: Array<{ command: string; args: Record<string, unknown> }> }).__HOI4_TEST_COMMANDS__.find((entry) => entry.command === "build_maintenance_plan"));
   expect(call?.args.liveTesting).toEqual({ provider: platform === "windows" ? "hoi4_live_tools" : "none" });
@@ -230,11 +236,7 @@ test("the live testing step offers HOI4 Live Tools and Off only", async ({ page 
   await expect(page.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
   await page.screenshot({ path: "artifacts/linux-live-testing.png" });
   await expect(page.getByRole("textbox")).toHaveCount(0);
-  // The only checkbox is the experimental accelerator, which has no release to install yet.
-  await expect(page.getByRole("checkbox")).toHaveCount(1);
-  await expect(page.getByRole("checkbox", { name: /Engine Accelerator.*Experimental/ })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: /Engine Accelerator/ })).not.toBeChecked();
-  await expect(page.getByText("Not available yet for Linux")).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
 });
 
@@ -265,11 +267,10 @@ test("the change review shows only the counts that apply", async ({ page }) => {
   await expect(page.getByText("10 files · 5 folders")).toBeVisible();
 });
 
-test("Ready offers one main action and one way to Update and repair", async ({ page }) => {
+test("Ready offers one main action and a Close button", async ({ page }) => {
   await page.goto("/?screenshot=ready");
   await expect(page.locator(".button.primary")).toHaveCount(1);
-  await expect(page.locator(".ready-banner .button.primary")).toHaveCount(1);
+  await expect(page.locator(".button.primary")).toContainText(/^Open in .* ↗/);
   await expect(page.getByRole("button", { name: "Update and repair", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Manage installation", exact: true })).toBeVisible();
-  await expect(page.getByText("RunPod: set up later")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
 });

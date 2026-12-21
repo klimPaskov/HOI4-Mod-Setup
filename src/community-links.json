@@ -1,0 +1,39 @@
+{
+  "tutorialVideoUrl": "",
+  "readmeUrl": "https://github.com/klimPaskov/HOI4-Mod-Setup",
+  "discord": "https://discord.gg/rAXesGcT2t",
+  "youtube": "https://www.youtube.com/@ChaosRedux",
+  "kofi": "https://ko-fi.com/klimpaskov",
+  "github": "https://github.com/klimPaskov/HOI4-Mod-Setup",
+  "meshyReferral": "https://www.meshy.ai/?utm_source=meshy&utm_medium=referral-program&utm_content=PDYWQV&share_type=invite-friends",
+  "pythonDownload": "https://www.python.org/downloads/",
+  "nodeDownload": "https://nodejs.org/en/download",
+  "gitDownload": "https://git-scm.com/downloads",
+  "desktopDownload": "https://github.com/klimPaskov/HOI4-Mod-Setup/releases/latest",
+  "website": "https://hoi4factory.app",
+  "docs": "https://docs.hoi4factory.app/hoi4-agentic-setup/",
+  "licence": "https://github.com/klimPaskov/HOI4-Mod-Setup/blob/main/LICENSE",
+  "videos": [
+    {
+      "url": "https://www.youtube.com/watch?v=qdFbLO92dQI",
+      "title": "One App, All HOI4 Tools",
+      "subtitle": "HOI4 Agentic Setup",
+      "thumbnail": "video-setup.webp",
+      "alt": "Video thumbnail: One App, All HOI4 Tools, about HOI4 Agentic Setup"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=Dd36E_NK4rQ",
+      "title": "HOI4 Agent Tools demo",
+      "subtitle": "HOI4 Agent Tools",
+      "thumbnail": "video-agent-tools.webp",
+      "alt": "Video thumbnail: HOI4 Agent Tools demo"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=4ko6f-icwDc",
+      "title": "HOI4 Imagegen trailer",
+      "subtitle": "HOI4 Imagegen",
+      "thumbnail": "video-imagegen.webp",
+      "alt": "Video thumbnail: HOI4 Imagegen trailer"
+    }
+  ]
+}

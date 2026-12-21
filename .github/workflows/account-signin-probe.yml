@@ -1,0 +1,231 @@
+name: Account sign-in probe
+
+# The real Gemini and Grok account sign-in flow of the app, run by hand on a disposable Linux runner up to the
+# provider's sign-in page. It needs no account and no secret and opens no browser: the pinned package is downloaded and
+# integrity-checked, the private home and settings are prepared, the sign-in process is started, the sign-in link the
+# CLI prints is captured, the attempt is cancelled and the cleanup is checked. Nobody signs in, so the part after the
+# Google or xAI page (the consent, the token, the first model answer) is not covered. The maintainer's own sign-in
+# covers that.
+on:
+  workflow_dispatch:
+  # A branch for probe runs of a change before it reaches the default branch.
+  push:
+    branches: [probe/gemini-win, probe/gemini-wt]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-signin-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: Gemini
+            test: gemini_sign_in_reaches_the_google_page_and_cancels_cleanly
+            stop_host: accounts.google.com
+          - provider: Grok
+            test: grok_sign_in_prints_its_link_and_cancels_cleanly
+            stop_host: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - name: Install the native build dependencies
+        run: bash scripts/install_linux_dependencies.sh
+      # The app trusts only a dpkg-owned /usr/bin/node for the Gemini runtime, so install Node.js the way Debian
+      # packages it, from NodeSource, as the full acceptance workflow does.
+      - name: Install Node.js 24 from NodeSource
+        run: |
+          curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/nodesource.gpg
+          gpg --show-keys --with-colons /usr/share/keyrings/nodesource.gpg | grep -q '^fpr:::::::::6F71F525282841EEDAF851B42F59B5F99B1BE0B4:' || { echo "NodeSource key fingerprint changed" >&2; exit 1; }
+          echo "deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
+          sudo apt-get update
+          if dpkg -S /usr/bin/node 2>/dev/null; then sudo apt-get remove -y nodejs; fi
+          sudo apt-get install --no-install-recommends -y nodejs
+          dpkg -S /usr/bin/node
+          /usr/bin/node --version
+      - name: Build the test binary
+        shell: bash
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json > "$RUNNER_TEMP/build.json"
+          binary=$(jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .target.name == "hoi4_mod_setup" and .executable != null) | .executable' "$RUNNER_TEMP/build.json" | tail -n 1)
+          test -x "$binary"
+          echo "TEST_BINARY=$binary" >> "$GITHUB_ENV"
+      - name: Run the account unit tests
+        if: matrix.provider == 'Gemini'
+        shell: bash
+        run: |
+          "$TEST_BINARY" account_cli --test-threads=1
+          "$TEST_BINARY" process::tests --test-threads=1
+      - name: Run the real ${{ matrix.provider }} sign-in up to the provider page
+        shell: bash
+        env:
+          TEST_NAME: ${{ matrix.test }}
+          STOP_HOST: ${{ matrix.stop_host }}
+        run: |
+          set -o pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/signin-XXXXXX")
+          mkdir -p "$scratch/home" "$scratch/data" "$scratch/config" "$scratch/cache"
+          export HOME="$scratch/home" XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache"
+          export ACCOUNT_SIGNIN_SCRATCH="$scratch" ACCOUNT_SIGNIN_URL_FILE="$scratch/urls.txt"
+          export TERM=xterm-256color
+          stop=()
+          if [ -n "$STOP_HOST" ]; then stop=(--stop-host "$STOP_HOST"); fi
+          python3 scripts/account_signin_pty.py --url-file "$ACCOUNT_SIGNIN_URL_FILE" "${stop[@]}" --timeout 900 -- \
+            "$TEST_BINARY" "$TEST_NAME" --ignored --nocapture --test-threads=1 | tee "$RUNNER_TEMP/probe.log"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.provider }} sign-in probe"
+            echo
+            echo '```'
+            tr -d '\r' < "$RUNNER_TEMP/probe.log" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -E "downloaded and verified|every link the CLI printed|SIGN-IN LINK|test result|panicked" || echo "no result lines"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The Windows sign-in as the user does it, on a disposable GitHub-hosted Windows runner. The app executable is built,
+  # put in an install folder and started as the sign-in helper exactly as the Sign in button starts it, with Node.js
+  # removed from PATH and, in one leg, Windows Terminal as the default terminal. The helper runs the pinned CLI in a
+  # pseudo console and hands the provider's sign-in page to the system opener (rundll32.exe with the URL protocol
+  # handler; never explorer.exe, which opens the Documents folder for a sign-in link). The probe asserts that the
+  # opener received the provider's https link within 60 seconds and a browser was started with it (process creation
+  # auditing, event 4688), and that no console window (conhost, Windows Terminal, OpenConsole) became visible. A third
+  # run opens a ChatGPT-shaped sign-in link from the app itself, as the Codex and OpenRouter sign-in do. Nobody signs in: the attempt is cancelled
+  # and the runner is thrown away. The installed app is the cargo-built executable in a per-user install folder, not
+  # the NSIS installer.
+  windows-helper:
+    name: Gemini and Grok on Windows (${{ matrix.terminal }})
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        terminal: [console-host, windows-terminal]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - name: Check the runner's Node.js
+        shell: pwsh
+        run: |
+          $node = (Get-Command node.exe).Source
+          & $node --version
+          $signature = Get-AuthenticodeSignature $node
+          "$node signature: $($signature.Status) $($signature.SignerCertificate.Subject)"
+      - name: Build the app executable and the test binary
+        shell: pwsh
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml --bin hoi4-mod-setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $built = (Resolve-Path target/debug/hoi4-mod-setup.exe).Path
+          $install = Join-Path $env:LOCALAPPDATA 'Programs\HOI4 Mod Setup'
+          New-Item -ItemType Directory -Force $install | Out-Null
+          $exe = Join-Path $install 'hoi4-mod-setup.exe'
+          Copy-Item $built $exe
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          $subsystem = [BitConverter]::ToUInt16($bytes, $pe + 24 + 68)
+          "installed app executable $exe, subsystem: $subsystem (2 = Windows GUI, 3 = console)"
+          if ($subsystem -ne 2) { throw "the app executable is not a GUI-subsystem program" }
+          $lines = cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = $lines | ForEach-Object { try { $_ | ConvertFrom-Json } catch { $null } } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.target.name -eq 'hoi4_mod_setup' -and $_.executable } |
+            Select-Object -Last 1
+          "ACCOUNT_HELPER_EXE=$exe" >> $env:GITHUB_ENV
+          "TEST_BINARY=$($test.executable)" >> $env:GITHUB_ENV
+      - name: Run the account unit tests
+        shell: pwsh
+        run: |
+          & $env:TEST_BINARY account_cli --test-threads=1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:TEST_BINARY process::tests --test-threads=1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Pseudo console smoke test
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          & $env:TEST_BINARY pty:: --test-threads=1 --nocapture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Record process command lines
+        shell: pwsh
+        run: |
+          reg add "HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit" /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
+          auditpol /set /subcategory:"Process Creation" /success:enable
+      - name: Make Windows Terminal the default terminal
+        if: matrix.terminal == 'windows-terminal'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/windows-terminal-default.ps1
+      - name: Gemini sign-in as the Sign in button starts it
+        id: gemini
+        shell: pwsh
+        env:
+          RUN_NAME: gemini
+        run: ./.github/scripts/windows-signin-probe.ps1
+      - name: Grok sign-in as the Sign in button starts it
+        id: grok
+        if: always()
+        shell: pwsh
+        env:
+          RUN_NAME: grok
+          ACCOUNT_SIGNIN_PROVIDER: grok_account
+        run: ./.github/scripts/windows-signin-probe.ps1 -ExpectHost auth.x.ai
+      - name: A ChatGPT sign-in link opened by the app itself (Codex, OpenRouter)
+        id: opener
+        if: always()
+        shell: pwsh
+        env:
+          RUN_NAME: opener
+        run: ./.github/scripts/windows-signin-probe.ps1 -ExpectHost auth.openai.com -Test windows_opener_hands_a_long_sign_in_link_to_the_browser
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: |
+          $out = @("### Sign-in on Windows (${{ matrix.terminal }})", "")
+          foreach ($name in 'gemini', 'grok', 'opener') {
+            $file = Join-Path $env:RUNNER_TEMP "probe-$name.md"
+            if (Test-Path $file) { $out += Get-Content $file } else { $out += "${name}: no result" }
+            $out += ""
+          }
+          $out | Add-Content $env:GITHUB_STEP_SUMMARY
+
+  windows-clippy:
+    name: Clippy on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal --component clippy --component rustfmt
+          rustup default 1.90.0
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        if: always()
+        run: cargo clippy -p hoi4-mod-setup --all-targets --all-features -- -D warnings

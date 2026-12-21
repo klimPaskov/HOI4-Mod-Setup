@@ -82,6 +82,7 @@ async function fakeAssistant(page: Page): Promise<void> {
 
 /** Choose the Claude API route the tests mock. */
 async function useClaude(page: Page): Promise<void> {
+  if (!(await page.getByLabel("AI provider").isVisible())) await page.getByText("Use my own AI").click();
   await page.getByLabel("AI provider").selectOption("claude");
   await page.getByLabel("API key", { exact: true }).fill("sk-ant-test");
 }
@@ -112,7 +113,7 @@ test("the assistant fills a new mod and it reaches the component choice with the
   await expect(page.getByLabel(/Event namespace/)).toHaveValue("ecm");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Choose what to install" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByLabel("Primary")).not.toHaveValue("");
+  await expect(page.getByRole("group", { name: "Coding clients" }).getByRole("checkbox", { checked: true }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -137,9 +138,17 @@ test("a new mod downloads verified files and produces a ZIP", async ({ page, bro
   for (const name of ["iron_dawn.mod", "iron_dawn/descriptor.mod", "iron_dawn/thumbnail.png", "iron_dawn/.hoi4-mod-setup/install.lock.json", "iron_dawn/.hoi4-mod-setup/state.json", "iron_dawn/AGENTS.md"]) {
     expect(zip.includes(Buffer.from(name)), name).toBe(true);
   }
-  await expect(page.getByRole("heading", { name: "Your ZIP is ready" })).toBeVisible();
-  // The checks the desktop's Ready screen shows, computed by the core.
-  await expect(page.getByRole("heading", { name: "Checks" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /ZIP downloaded$/, level: 1 })).toBeVisible();
+  // The ready hero: the mod's name, what the ZIP holds, Download ZIP as the primary action with its file and size.
+  await expect(page.getByRole("heading", { name: "Iron Dawn is ready" })).toBeVisible();
+  await expect(page.getByText(/The ZIP holds the mod folder/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download ZIP" })).toHaveClass(/primary/);
+  await expect(page.getByText(/^iron_dawn\.zip · \d/)).toBeVisible();
+  await expect(page.getByText(/Next: unzip it and open it in Claude Code\./)).toBeVisible();
+  // The test browser asks for reduced motion, so the celebration stays off.
+  await expect(page.getByTestId("confetti")).toHaveCount(0);
+  // The checks the desktop's Ready screen shows, computed by the core, under the shared Readiness details.
+  await page.getByText("Readiness details").click();
   await expect(page.getByText("descriptor.mod names the mod for the launcher.")).toBeVisible();
   const hosts = (page as Page & { hosts?: Set<string> }).hosts!;
   const external = [...hosts].filter((host) => !host.startsWith("127.0.0.1"));
@@ -171,7 +180,9 @@ test("checkboxes sit beside their labels, and the ZIP page gives the Linux steps
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download ZIP" }).click();
   await download;
-  await expect(page.getByText("~/.local/share/Paradox Interactive/Hearts of Iron IV/mod/")).toBeVisible();
+  // The done screen names the full folder of this mod, so match its Linux base.
+  await expect(page.getByText(/^~\/\.local\/share\/Paradox Interactive\/Hearts of Iron IV\/mod\/\S+$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy mod folder" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -206,6 +217,7 @@ test("filling in by hand is offered only after the assistant fails", async ({ pa
 test("an existing mod folder is scanned in the browser", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Folder upload with webkitdirectory is a Chromium-only Playwright feature.");
   const errors = await prepare(page);
+  await page.getByRole("button", { name: /Import existing mod/ }).click();
   await page.locator("input[type=file]").first().setInputFiles(GOLDEN_MOD);
   await expect(page.getByRole("heading", { name: "event-chain-mod" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("ecm_crisis").first()).toBeVisible();
@@ -242,10 +254,11 @@ test("the start screen fits a phone: no empty gap under the heading and no sidew
   await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
   const layout = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    return { heading: box(".screen-heading").height, card: box(".choice-card").top - box("h1").bottom, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+    return { sentenceBottom: box(".web-sentence").bottom, headingBottom: box(".screen-heading").bottom, cardTop: box(".choice-card").top, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
   });
-  expect(layout.heading).toBeLessThan(120);
-  expect(layout.card).toBeLessThan(80);
+  // The sentence stays inside the heading block and the first card follows it closely; a tall empty band under the text would push the card far down.
+  expect(layout.sentenceBottom).toBeLessThanOrEqual(layout.headingBottom + 1);
+  expect(layout.cardTop - layout.sentenceBottom).toBeLessThan(60);
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
   expect(errors).toEqual([]);
 });

@@ -124,12 +124,30 @@ def assert_linux_fuzz_dependencies(workflow: dict) -> None:
             raise SystemExit(f"Linux fuzz compilation is missing prerequisite {package}")
 
 
+def assert_full_acceptance(workflow: dict) -> None:
+    if workflow.get("permissions") != {"contents": "read"}:
+        raise SystemExit("full acceptance must run with read-only repository permissions")
+    for job_name, job in workflow["jobs"].items():
+        if job.get("environment") or job.get("permissions"):
+            raise SystemExit(f"full-acceptance.yml:{job_name} must not receive an environment or extra permissions")
+        for step in job.get("steps", []):
+            uses = str(step.get("uses", ""))
+            if uses and re.fullmatch(r"[^@]+@[0-9a-f]{40}", uses) is None:
+                raise SystemExit(f"full-acceptance.yml:{job_name} uses an unpinned action: {uses}")
+            if uses.startswith("actions/checkout@") and step.get("with", {}).get("persist-credentials") is not False:
+                raise SystemExit(f"full-acceptance.yml:{job_name} checkout must not persist credentials")
+    condition = workflow["jobs"]["build"].get("if", "")
+    if "github.event.pull_request.head.repo.full_name == github.repository" not in condition:
+        raise SystemExit("full acceptance must not build fork pull requests")
+
+
 def main() -> None:
     preview = load_workflow("development-preview.yml")
     release = load_workflow("release.yml")
     ci = load_workflow("ci.yml")
     assert_candidate_acceptance(ci, load_workflow("released-app-e2e.yml"))
     assert_linux_fuzz_dependencies(ci)
+    assert_full_acceptance(load_workflow("full-acceptance.yml"))
     assert_linux_native_gate("ci.yml", ci, "desktop-e2e")
     assert_linux_native_gate("development-preview.yml", preview, "build")
     assert_linux_native_gate("release.yml", release, "build-unsigned")

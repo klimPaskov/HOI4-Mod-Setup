@@ -1,6 +1,7 @@
+import { launcherPickerStart, projectPickerStart, rememberLauncherFolder, rememberProjectFolder } from "./recent-folders";
 import { findingDisplayValue, findingLabel } from "../findings";
 import type { AcceleratorStatus, AgentSetupResult, SetupRequirement, TripoMcpCheck, TripoRoute } from "../types";
-import type { AiAccountStatus, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult, AgentStartResult } from "../types";
+import type { AiAccountStatus, ProviderLoginProgress, AiAnalysisRequest, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodexAccountStatus, CodexAnalysisConfirmationValues, CodexAnalysisRecord, CodexAnalysisRequest, CodexAnalysisResult, CodexLoginStart, CodingEnvironmentId, ConflictPreview, ContextDocument, ContextImage, ContextPick, CredentialReference, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, LocalPortraitInstallResult, OpenInCodexResult, ProjectLocationCheck, ReadinessReport, ScanProgress, ScanSnapshot, SourceManifestPreview, SuggestedProjectPaths, TransactionJournal, UpdateSourceSelection, WizardState, WorkflowHealthResult, AgentStartResult } from "../types";
 
 interface RawScanFinding {
   id: string;
@@ -76,6 +77,7 @@ interface TauriCommandMap {
   remove_ai_provider_credential: { args: { provider: string }; result: boolean };
   openrouter_sign_in: { args: Record<string, never>; result: boolean };
   openrouter_sign_in_cancel: { args: Record<string, never>; result: void };
+  openrouter_sign_in_link: { args: Record<string, never>; result: string | null };
   draft_mod_description: { args: { provider: string; model: string; reasoningEffort: string; endpoint: string; note: string }; result: string };
   store_image_generation_credential: { args: { provider: string; field: string; value: string }; result: CredentialReference };
   image_generation_credential_status: { args: { provider: string; field: string }; result: CredentialReference | null };
@@ -107,6 +109,8 @@ interface TauriCommandMap {
   provider_account_cancel: { args: { provider: AiProviderId; attemptId: string }; result: void };
   provider_account_login_wait: { args: { provider: AiProviderId; attemptId: string }; result: AiAccountStatus };
   provider_account_pending: { args: { provider: AiProviderId }; result: string | null };
+  provider_account_progress: { args: { provider: AiProviderId; attemptId: string }; result: ProviderLoginProgress };
+  provider_account_open_link: { args: { provider: AiProviderId; attemptId: string }; result: void };
   open_codex_login_url: { args: { url: string }; result: void };
   open_external_url: { args: { url: string }; result: void };
   preview_gallery_page: { args: { projectRoot: string }; result: string | null };
@@ -115,8 +119,9 @@ interface TauriCommandMap {
   codex_logout: { args: Record<string, never>; result: void };
   codex_analyze: { args: { request: CodexAnalysisRequest; model: string; reasoningEffort: string }; result: CodexAnalysisResult };
   confirm_codex_analysis: { args: { record: CodexAnalysisRecord; confirmedFields: string[]; confirmedValues: unknown }; result: CodexAnalysisRecord };
-  pick_project_folder: { args: Record<string, never>; result: FolderSelection };
-  pick_launcher_folder: { args: Record<string, never>; result: FolderSelection };
+  pick_project_folder: { args: { start?: string }; result: FolderSelection };
+  account_export_save: { args: { fileName: string; json: string }; result: boolean };
+  pick_launcher_folder: { args: { start?: string }; result: FolderSelection };
   suggest_project_paths: { args: { projectId: string }; result: SuggestedProjectPaths };
   check_project_location: { args: { projectRoot: string; launcherDescriptorPath: string }; result: ProjectLocationCheck };
   detect_coding_environments: { args: Record<string, never>; result: string[] };
@@ -143,7 +148,7 @@ interface TauriCommandMap {
   preview_descriptors: { args: { state: WizardState }; result: GeneratedArtifactPreview[] };
   preview_installation_conflict: { args: { planId: string; path: string }; result: ConflictPreview };
   build_installation_plan: { args: { state: WizardState }; result: InstallationPlan };
-  build_maintenance_plan: { args: { mode: "update" | "repair" | "reinstall" | "remove"; projectRoot: string; analysisOverride?: CodexAnalysisRecord | null; addOptionalComponents?: string[]; portraitPipeline?: WizardState["portraitPipeline"]; imageGeneration?: ImageGenerationSelection; liveTesting?: LiveTestingSelection; primaryCodingEnvironment?: CodingEnvironmentId; additionalCodingEnvironments?: CodingEnvironmentId[]; analysisConfirmationValues?: CodexAnalysisConfirmationValues; updateSource?: UpdateSourceSelection; meshMotionLibrary?: boolean; tripoRoute?: TripoRoute }; result: InstallationPlan };
+  build_maintenance_plan: { args: { mode: "update" | "repair" | "reinstall" | "remove"; projectRoot: string; analysisOverride?: CodexAnalysisRecord | null; addOptionalComponents?: string[]; portraitPipeline?: WizardState["portraitPipeline"]; imageGeneration?: ImageGenerationSelection; liveTesting?: LiveTestingSelection; primaryCodingEnvironment?: CodingEnvironmentId; additionalCodingEnvironments?: CodingEnvironmentId[]; analysisConfirmationValues?: CodexAnalysisConfirmationValues; updateSource?: UpdateSourceSelection; meshMotionLibrary?: boolean; tripoRoute?: TripoRoute; reportToolFaults?: boolean }; result: InstallationPlan };
   approve_installation: { args: { planId: string }; result: void };
   check_installation_requirements: { args: { planId: string }; result: SetupRequirement[] };
   run_agent_setup: { args: { planId: string; projectRoot: string }; result: AgentSetupResult };
@@ -159,8 +164,57 @@ interface TauriCommandMap {
   command_permissions_status: { args: { projectRoot: string }; result: boolean };
   set_command_permissions: { args: { projectRoot: string; enabled: boolean }; result: boolean };
   agent_features: { args: { projectRoot: string; environment: CodingEnvironmentId }; result: string[] };
+  project_fault_reports_status: { args: { projectRoot: string }; result: boolean };
+  usage_data_status: { args: Record<string, never>; result: UsageDataStatus };
+  usage_data_consent: { args: { share: boolean }; result: UsageDataStatus };
+  usage_data_reset: { args: Record<string, never>; result: UsageDataReset };
+  usage_data_sent: { args: Record<string, never>; result: string };
+  usage_data_record_setup_run: { args: { run: SetupRunKind; outcome: SetupRunOutcome; primaryEnvironment: string; retries: number; durationS: number }; result: boolean };
   git_online_prepare: { args: { projectRoot: string; action: Exclude<GitOnlineAction, "none">; remoteName: string; repository: string; branch: string }; result: GitOnlinePlan };
   git_online_action: { args: { projectRoot: string; planId: string; confirmed: boolean; transactionId?: string | null }; result: GitOnlineResult };
+}
+
+/** The "Help improve these tools" setting in ~/.hoi4-agent/settings.json. `share_usage_data` is null until the user answered. */
+export interface UsageDataStatus {
+  share_usage_data: boolean | null;
+  install_id: string | null;
+  pending: number;
+  sent: number;
+  sent_file: string;
+}
+
+export interface UsageDataReset {
+  old_deleted: boolean | null;
+  install_id: string;
+}
+
+export type SetupRunKind = "install" | "update" | "repair";
+export type SetupRunOutcome = "worked" | "worked_after_retry" | "failed" | "abandoned";
+
+/** Whether the mod's agent reports tool faults without asking first. Null when it cannot be read. */
+export async function projectFaultReportsStatus(projectRoot: string): Promise<boolean | null> {
+  return invokeCommand("project_fault_reports_status", { projectRoot });
+}
+
+export async function usageDataStatus(): Promise<CommandResult<UsageDataStatus>> {
+  return invokeCommandResult("usage_data_status", {});
+}
+
+/** Save the answer. Call it only once the user confirmed. */
+export async function usageDataConsent(share: boolean): Promise<CommandResult<UsageDataStatus>> {
+  return invokeCommandResult("usage_data_consent", { share });
+}
+
+export async function usageDataReset(): Promise<CommandResult<UsageDataReset>> {
+  return invokeCommandResult("usage_data_reset", {});
+}
+
+export async function usageDataSent(): Promise<CommandResult<string>> {
+  return invokeCommandResult("usage_data_sent", {});
+}
+
+export async function usageDataRecordSetupRun(args: TauriCommandMap["usage_data_record_setup_run"]["args"]): Promise<CommandResult<boolean>> {
+  return invokeCommandResult("usage_data_record_setup_run", args);
 }
 
 export async function checkForAppUpdate(): Promise<CommandResult<AppUpdateStatus>> {
@@ -269,6 +323,12 @@ export async function openRouterSignIn(): Promise<CommandResult<boolean>> {
 
 export async function cancelOpenRouterSignIn(): Promise<void> {
   await invokeCommandResult("openrouter_sign_in_cancel", {});
+}
+
+/** The OpenRouter sign-in page while a sign-in waits, for Copy link. */
+export async function readOpenRouterSignInLink(): Promise<string | null> {
+  const result = await invokeCommandResult("openrouter_sign_in_link", {});
+  return typeof result.value === "string" ? result.value : null;
 }
 
 /** The magic wand: the selected setup assistant's fuller version of a note. */
@@ -431,6 +491,16 @@ export async function readPendingProviderAccount(provider: AiProviderId): Promis
   return invokeCommandResult("provider_account_pending", { provider });
 }
 
+/** How far a provider sign-in attempt has come, as its helper reports it. */
+export async function readProviderAccountProgress(provider: AiProviderId, attemptId: string): Promise<CommandResult<ProviderLoginProgress>> {
+  return invokeCommandResult("provider_account_progress", { provider, attemptId });
+}
+
+/** Open the sign-in link the helper read from the provider CLI. */
+export async function openProviderAccountLink(provider: AiProviderId, attemptId: string): Promise<CommandResult<void>> {
+  return invokeCommandResult("provider_account_open_link", { provider, attemptId });
+}
+
 export async function startCodexLogin(mode: "browser" | "device"): Promise<CodexLoginStart | null> {
   return invokeCommand("codex_login_start", { mode });
 }
@@ -512,12 +582,23 @@ export async function confirmCodexAnalysis(record: CodexAnalysisRecord, confirme
   return invokeCommand("confirm_codex_analysis", { record, confirmedFields, confirmedValues });
 }
 
-export async function pickProjectFolder(): Promise<FolderSelection | null> {
-  return invokeCommand("pick_project_folder", {});
+/** Saves the account data export through the system save dialog. False when cancelled, null outside the desktop app. */
+export async function saveAccountExport(fileName: string, json: string): Promise<boolean | null> {
+  return invokeCommand("account_export_save", { fileName, json });
 }
 
+/** The mod folder picker opens beside the last mod folder chosen on this computer. */
+export async function pickProjectFolder(): Promise<FolderSelection | null> {
+  const selection = await invokeCommand("pick_project_folder", { start: projectPickerStart() });
+  if (selection?.path && !selection.cancelled) rememberProjectFolder(selection.path);
+  return selection;
+}
+
+/** The mod directory picker opens in the last one chosen on this computer. */
 export async function pickLauncherFolder(): Promise<FolderSelection | null> {
-  return invokeCommand("pick_launcher_folder", {});
+  const selection = await invokeCommand("pick_launcher_folder", { start: launcherPickerStart() });
+  if (selection?.path && !selection.cancelled) rememberLauncherFolder(selection.path);
+  return selection;
 }
 
 export async function pickContextDocuments(): Promise<CommandResult<ContextPick<ContextDocument>>> {
@@ -765,7 +846,7 @@ export async function resolveInstallationConflict(planId: string, path: string, 
   return invokeCommand("resolve_installation_conflict", { planId, path, choice });
 }
 
-export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstall" | "remove", projectRoot: string, codexAnalysis?: CodexAnalysisRecord, addOptionalComponents: string[] = [], portraitPipeline?: WizardState["portraitPipeline"], primaryCodingEnvironment?: CodingEnvironmentId, additionalCodingEnvironments?: CodingEnvironmentId[], analysisConfirmationValues?: CodexAnalysisConfirmationValues, imageGeneration?: ImageGenerationSelection, liveTesting?: LiveTestingSelection, updateSource?: UpdateSourceSelection, meshMotionLibrary?: boolean, tripoRoute?: TripoRoute): Promise<InstallationPlan | null> {
+export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstall" | "remove", projectRoot: string, codexAnalysis?: CodexAnalysisRecord, addOptionalComponents: string[] = [], portraitPipeline?: WizardState["portraitPipeline"], primaryCodingEnvironment?: CodingEnvironmentId, additionalCodingEnvironments?: CodingEnvironmentId[], analysisConfirmationValues?: CodexAnalysisConfirmationValues, imageGeneration?: ImageGenerationSelection, liveTesting?: LiveTestingSelection, updateSource?: UpdateSourceSelection, meshMotionLibrary?: boolean, tripoRoute?: TripoRoute, reportToolFaults?: boolean): Promise<InstallationPlan | null> {
   const args: TauriCommandMap["build_maintenance_plan"]["args"] = { mode, projectRoot, analysisOverride: codexAnalysis ?? null, addOptionalComponents };
   if (portraitPipeline) args.portraitPipeline = portraitPipeline;
   if (imageGeneration) args.imageGeneration = imageGeneration;
@@ -773,6 +854,7 @@ export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstal
   if (updateSource) args.updateSource = updateSource;
   if (meshMotionLibrary !== undefined) args.meshMotionLibrary = meshMotionLibrary;
   if (tripoRoute) args.tripoRoute = tripoRoute;
+  if (reportToolFaults !== undefined) args.reportToolFaults = reportToolFaults;
   if (primaryCodingEnvironment) args.primaryCodingEnvironment = primaryCodingEnvironment;
   if (analysisConfirmationValues) args.analysisConfirmationValues = analysisConfirmationValues;
   // An empty array is meaningful: it explicitly deselects every additional
@@ -783,7 +865,7 @@ export async function buildMaintenancePlan(mode: "update" | "repair" | "reinstal
 }
 
 export async function buildMaintenancePlanResult(...parameters: Parameters<typeof buildMaintenancePlan>): Promise<CommandResult<InstallationPlan>> {
-  const [mode, projectRoot, codexAnalysis, addOptionalComponents = [], portraitPipeline, primaryCodingEnvironment, additionalCodingEnvironments, analysisConfirmationValues, imageGeneration, liveTesting, updateSource, meshMotionLibrary, tripoRoute] = parameters;
+  const [mode, projectRoot, codexAnalysis, addOptionalComponents = [], portraitPipeline, primaryCodingEnvironment, additionalCodingEnvironments, analysisConfirmationValues, imageGeneration, liveTesting, updateSource, meshMotionLibrary, tripoRoute, reportToolFaults] = parameters;
   const args: TauriCommandMap["build_maintenance_plan"]["args"] = { mode, projectRoot, analysisOverride: codexAnalysis ?? null, addOptionalComponents };
   if (portraitPipeline) args.portraitPipeline = portraitPipeline;
   if (imageGeneration) args.imageGeneration = imageGeneration;
@@ -791,6 +873,7 @@ export async function buildMaintenancePlanResult(...parameters: Parameters<typeo
   if (updateSource) args.updateSource = updateSource;
   if (meshMotionLibrary !== undefined) args.meshMotionLibrary = meshMotionLibrary;
   if (tripoRoute) args.tripoRoute = tripoRoute;
+  if (reportToolFaults !== undefined) args.reportToolFaults = reportToolFaults;
   if (primaryCodingEnvironment) args.primaryCodingEnvironment = primaryCodingEnvironment;
   if (analysisConfirmationValues) args.analysisConfirmationValues = analysisConfirmationValues;
   if (additionalCodingEnvironments !== undefined) args.additionalCodingEnvironments = additionalCodingEnvironments;

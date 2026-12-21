@@ -47,7 +47,10 @@ async function record(name) {
   console.log(`E2E linux ${scenario}: ${name}`);
 }
 async function next(name = "Next") { await session.click("button", name, { timeout: 180_000 }); }
-async function at(title) { await session.waitUntil(async () => (await heading()) === title, 180_000, `screen "${title}"`); }
+// The first-run finish screen: "Setup complete" since 1.0.1, "Project ready" in earlier builds. Its hero is "Start building <name>" (earlier "<name> is ready").
+const READY_TITLE = /^(Setup complete|Project ready)$/;
+const READY_HERO = /^Start building .+$| is ready$/;
+async function at(title) { await session.waitUntil(async () => title instanceof RegExp ? title.test(await heading() ?? "") : (await heading()) === title, 180_000, `screen "${title}"`); }
 
 // The app's data folder follows XDG_DATA_HOME, so find the journal folder instead of hard-coding the product name.
 async function journalRoot() {
@@ -109,8 +112,12 @@ async function applyAndReady(maintenance = false) {
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
     if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
-    await at("Project ready");
-    await session.waitUntil(async () => /\bis ready\b/.test(await session.text()), 90_000, "ready heading");
+    // A first run ends on "Setup complete" with "Start building <name>". A Manage run ends on its result: "Updated to X" or "Repair complete".
+    if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
+    else {
+      await at(READY_TITLE);
+      await session.waitUntil(async () => /\bis ready\b|\bStart building\b/.test(await session.text()), 90_000, "ready heading");
+    }
   });
   const readiness = JSON.parse(await readFile(join(await journalRoot(), journal.transaction_id, "readiness-report.json"), "utf8"));
   result.transactions ??= [];
@@ -180,7 +187,7 @@ try {
     await record("welcome");
     await session.click("button", /^Create new mod/);
     // Newer releases keep the free assistant's settings behind a closed disclosure.
-    await session.run("const assistant = document.querySelector('details.provider-choice'); if (assistant) assistant.open = true;");
+    await session.run("const assistant = document.querySelector('details.provider-choice'); if (assistant) assistant.open = true; const tile = [...document.querySelectorAll('button.setup-mode-tile')].find((b) => b.textContent.includes('API key')); if (tile) tile.click();");
     await session.selectOption("AI provider", "local");
     await session.fill("Model", "e2e-planner");
     await session.fill("Local model address", planner.endpoint);
@@ -191,19 +198,20 @@ try {
     await session.fill("Mod description", "An alternative-history mod focused on diplomacy in Europe.");
     await clock.measure("planning with the loopback model", async () => { await next(); await at("Project identity"); });
     // Since 1.0 the identity step is a summary card with its fields behind "Edit details".
-    if (await session.has("button", "Looks good")) await session.clickText("Edit details");
+    // The summary card is recognised by its "Edit details" disclosure; its primary reads "Next".
+    const oneClickIdentity = /Edit details/.test(await session.text());
+    if (oneClickIdentity) await session.clickText("Edit details");
     await session.fill("Project folder", project);
     await session.clickText("Launcher file location");
     await session.fill("Launcher descriptor path", launcherPath);
-    // Since 1.0 the identity summary's "Looks good" confirms and moves on in one click.
-    const oneClickIdentity = await session.has("button", "Looks good");
+    // Since 1.0 the identity summary's "Next" confirms the suggestions and moves on in one click.
     if (!oneClickIdentity) await approveSuggestions();
     assert.ok(!existsSync(project) && !existsSync(launcherPath), "Nothing may be written before the reviewed install.");
     assert.equal(planner.requests.length, 2, "One malformed proposal should receive exactly one corrective request.");
     assert.equal(planner.requests[1].correction, true);
-    await record("confirmed-identity"); await next(oneClickIdentity ? "Looks good" : "Next");
+    await record("confirmed-identity"); await next("Next");
 
-    await at("Coding environments");
+    await at("Coding clients");
     if (await session.has("radiogroup", "Primary coding environment")) {
       await session.check("radio", /^Claude Code/);
       await session.check("checkbox", /^Codex /);
@@ -219,12 +227,13 @@ try {
       await session.selectOption("Main client", "claude_code");
     }
     await record("coding-environments");
-    // Since 1.0 image generation sits on the coding environments page. Older releases show it as its own step.
+    // Image generation is its own step after the coding clients (0.9.x and 1.0). Early 1.0 candidates put it on
+    // the coding environments page in an .environments-image-generation section; the run still drives those.
     if (!await session.run("return Boolean(document.querySelector('.environments-image-generation'));")) { await next(); await at("Image generation"); }
     assert.equal(await session.isChecked("checkbox", /Install hoi4-imagegen/, { timeout: 180_000 }), true);
     await record("image-provider"); await next();
     await at("Choose what to install");
-    // Since 1.0 the part rows sit behind a closed "Customize parts" disclosure under the recommended line.
+    // 1.0 lists the part rows directly. Early 1.0 candidates kept them behind a closed "Customize parts" disclosure.
     await session.run("document.querySelectorAll('details.component-customize').forEach((element) => { element.open = true; });");
     assert.equal(await session.attribute("button", /Image provider MCP adapter/, "aria-pressed"), "false");
     assert.equal(await session.attribute("button", /hoi4-imagegen image server/, "aria-pressed"), "true");
@@ -279,7 +288,8 @@ try {
     await waitForReview(true);
     await applyAndReady(true);
     assert.equal(await fileHash(repairPath), repairFile.installed_sha256);
-    await next("Finish"); await at("Congratulations, you are all set!"); await record("finished");
+    // There is no Finish step: a Manage run ends on its result ("Updated to X" or "Repair complete").
+    await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/); await record("finished");
     assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
     } catch (error) {
       await diagnose(error);

@@ -59,7 +59,7 @@ test("apply controls follow the actual reviewed screen for installation and main
   for (const maintenance of [false, true]) {
     assert.equal(reviewedApplyLabel("Review changes", maintenance), "Start installation");
     assert.equal(reviewedApplyLabel("Start a mod project", maintenance), undefined);
-    assert.equal(reviewedApplyLabel("Project ready", maintenance), undefined);
+    assert.equal(reviewedApplyLabel("Setup complete", maintenance), undefined);
   }
   assert.equal(reviewedApplyLabel("Review the update", true), "Apply update");
   assert.equal(reviewedApplyLabel("Review the repair", true), "Apply repair");
@@ -67,7 +67,7 @@ test("apply controls follow the actual reviewed screen for installation and main
   assert.equal(reviewedApplyLabel("Review the update", false), undefined);
   assert.equal(reviewedApplyLabel("Resolve file conflicts", true), "Apply");
   assert.equal(reviewedApplyLabel("Resolve file conflicts", false), undefined);
-  assert.equal(reviewedApplyLabel("Update and repair", true), "Apply reviewed plan");
+  assert.equal(reviewedApplyLabel("Update and repair", true), undefined);
   assert.equal(reviewedApplyLabel("Update and repair", false), undefined);
 });
 

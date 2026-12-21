@@ -196,6 +196,8 @@ export interface ExportRequest {
   filledByHand?: boolean;
   contextDocuments?: Array<{ name: string; data: string }>;
   contextImages?: Array<{ name: string; data: string }>;
+  /** "Report tool faults" (D-395). A setup treats a missing value as ticked; maintenance without it keeps the folder's file. */
+  reportToolFaults?: boolean;
 }
 
 /** Non-secret record of the browser assistant whose suggestions were used. */

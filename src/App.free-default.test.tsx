@@ -32,7 +32,10 @@ describe("free setup assistant once the relay is deployed", () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     render(<App />);
 
-    expect(screen.getByLabelText("AI provider")).toHaveValue("free");
+    const freeTile = screen.getByRole("button", { name: /Free model/i });
+    expect(freeTile).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Your account" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "API key" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("button", { name: "Sign in to Claude" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/API key/i)).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();

@@ -13,7 +13,7 @@
 //! - Command permissions are on by default, so the agent runs commands without
 //!   asking each time. A per-mod switch turns that off.
 
-use crate::coding_environment::{CLAUDE_CODE, CODEX};
+use crate::coding_environment::{CLAUDE_CODE, CODEX, GEMINI_CLI};
 use crate::AppError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -30,12 +30,14 @@ pub const PERMISSION_SENTENCE: &str =
 
 pub const CLAUDE_INSTALL_URL: &str = "https://code.claude.com/docs/en/setup";
 pub const CODEX_INSTALL_URL: &str = "https://developers.openai.com/codex/cli";
+pub const GEMINI_INSTALL_URL: &str = "https://github.com/google-gemini/gemini-cli#installation";
 
 /// The official install page of a client, if it has one.
 pub fn install_page(environment: &str) -> Option<&'static str> {
     match environment {
         CLAUDE_CODE => Some(CLAUDE_INSTALL_URL),
         CODEX => Some(CODEX_INSTALL_URL),
+        GEMINI_CLI => Some(GEMINI_INSTALL_URL),
         _ => None,
     }
 }
@@ -94,14 +96,107 @@ pub fn codex_start_plan(root: &Path, command_permissions: bool) -> StartPlan {
     }
 }
 
+/// Gemini CLI takes its approval mode from the command line. `--approval-mode
+/// yolo` approves every tool call for this one session, the Gemini form of
+/// command permissions on. With the switch off no flag is given and Gemini asks
+/// as it normally does. `-i` runs the first message and stays interactive, in
+/// every version of the client (a bare positional message is a one-shot run in
+/// older ones). `--skip-trust` is never passed: the folder trust question is the
+/// user's own.
+pub fn gemini_start_plan(root: &Path, command_permissions: bool) -> StartPlan {
+    let mut args = Vec::new();
+    if command_permissions {
+        args.push("--approval-mode".to_string());
+        args.push("yolo".to_string());
+    }
+    args.push("-i".to_string());
+    args.push(FIRST_MESSAGE.to_string());
+    StartPlan {
+        args,
+        cwd: root.to_path_buf(),
+        env: Vec::new(),
+    }
+}
+
 /// The start plan of a client, or `None` for a client this button does not
 /// start.
 pub fn start_plan(environment: &str, root: &Path, command_permissions: bool) -> Option<StartPlan> {
     match environment {
         CLAUDE_CODE => Some(claude_start_plan(root, command_permissions)),
         CODEX => Some(codex_start_plan(root, command_permissions)),
+        GEMINI_CLI => Some(gemini_start_plan(root, command_permissions)),
         _ => None,
     }
+}
+
+/// The npm package that Gemini CLI is published as.
+const GEMINI_PACKAGE: &str = "@google/gemini-cli";
+
+/// Whether `package.json` in the folder names the official Gemini CLI package.
+fn is_gemini_package_folder(folder: &Path) -> bool {
+    std::fs::read_to_string(folder.join("package.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.get("name").and_then(Value::as_str).map(str::to_owned))
+        .is_some_and(|name| name == GEMINI_PACKAGE)
+}
+
+/// Whether a `gemini` command file belongs to the official `@google/gemini-cli`
+/// package. Gemini CLI is an npm package with no publisher signature, so the
+/// check is the package identity: the command file lives inside the package
+/// (a symlink on macOS and Linux) or is the npm shim that sits beside the
+/// `node_modules/@google/gemini-cli` folder (Windows). A `gemini` of any other
+/// origin is not started by Setup.
+pub fn is_official_gemini_command(command: &Path) -> bool {
+    let resolved = std::fs::canonicalize(command).unwrap_or_else(|_| command.to_path_buf());
+    for candidate in [resolved.as_path(), command] {
+        if candidate.ancestors().skip(1).any(|folder| {
+            folder.ends_with("@google/gemini-cli") && is_gemini_package_folder(folder)
+        }) {
+            return true;
+        }
+        if let Some(folder) = candidate.parent() {
+            let sibling = folder
+                .join("node_modules")
+                .join("@google")
+                .join("gemini-cli");
+            if is_gemini_package_folder(&sibling) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The official Gemini CLI command on `PATH`, if one is there. Only absolute
+/// `PATH` folders count. `None` also when a `gemini` exists but is not the
+/// official package, so the caller offers the hand-typed command instead.
+pub fn find_gemini_executable(
+    path: Option<&std::ffi::OsStr>,
+    pathext: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    let path = path?;
+    let extensions: Vec<String> = if cfg!(windows) {
+        // A shim is a batch file or an executable. A PowerShell shim is not started.
+        let pathext = pathext
+            .and_then(std::ffi::OsStr::to_str)
+            .unwrap_or(".COM;.EXE;.BAT;.CMD");
+        pathext
+            .split(';')
+            .map(|extension| extension.trim().to_ascii_lowercase())
+            .filter(|extension| matches!(extension.as_str(), ".exe" | ".bat" | ".cmd"))
+            .collect()
+    } else {
+        vec![String::new()]
+    };
+    std::env::split_paths(path)
+        .filter(|folder| folder.is_absolute())
+        .flat_map(|folder| {
+            extensions
+                .iter()
+                .map(move |extension| folder.join(format!("gemini{extension}")))
+        })
+        .find(|candidate| candidate.is_file() && is_official_gemini_command(candidate))
 }
 
 /// The Linux terminals Setup can start an agent in.
@@ -123,7 +218,9 @@ pub fn missing_executable_result(
     let found = presence.iter().find(|client| client.id == environment);
     match found {
         Some(client) if client.terminal => {
-            let command = manual_command(environment, command_permissions)
+            // A client that cannot be verified never gets the bypass flag.
+            let _ = command_permissions;
+            let command = manual_command(environment, false)
                 .unwrap_or_else(|| environment.to_string());
             AgentStartResult::not_verified(label, &command, root)
         }
@@ -131,7 +228,7 @@ pub fn missing_executable_result(
             false,
             format!(
                 "{label} was found only as a desktop app. Open the app, start a session and choose this folder: {}",
-                root.display()
+                crate::paths::user_facing_path(root)
             ),
         ),
         _ => AgentStartResult::not_found(environment, label),
@@ -200,7 +297,7 @@ impl AgentStartResult {
             fix: Some("manual".into()),
             install_url: None,
             command: Some(command.to_owned()),
-            folder: Some(folder.display().to_string()),
+            folder: Some(crate::paths::user_facing_path(folder)),
         }
     }
 
@@ -216,7 +313,7 @@ impl AgentStartResult {
             fix: Some("manual".into()),
             install_url: None,
             command: Some(command.to_owned()),
-            folder: Some(folder.display().to_string()),
+            folder: Some(crate::paths::user_facing_path(folder)),
         }
     }
 
@@ -495,6 +592,17 @@ pub fn features_on(root: &Path, environment: &str) -> Vec<String> {
                 features.push("Subagents".to_string());
             }
         }
+        GEMINI_CLI => {
+            if has(".gemini/settings.json") {
+                features.push("Project tools (MCP servers)".to_string());
+            }
+            if has(".agents/skills") {
+                features.push("Project skills".to_string());
+            }
+            if has(".gemini/agents") {
+                features.push("Subagents".to_string());
+            }
+        }
         _ => {}
     }
     features
@@ -554,7 +662,7 @@ mod tests {
 
     #[test]
     fn no_start_plan_answers_a_trust_or_mcp_question() {
-        for environment in [CLAUDE_CODE, CODEX] {
+        for environment in [CLAUDE_CODE, CODEX, GEMINI_CLI] {
             for permissions in [true, false] {
                 let plan = start_plan(environment, &root(), permissions).unwrap();
                 for arg in &plan.args {
@@ -565,6 +673,12 @@ mod tests {
                         "yolo",
                         "full-auto",
                     ] {
+                        // Gemini's own name for its approval mode is the one
+                        // flag value that carries the word, and only as the
+                        // permission switch's value.
+                        if environment == GEMINI_CLI && forbidden == "yolo" && arg == "yolo" {
+                            continue;
+                        }
                         assert!(
                             !arg.to_lowercase().contains(&forbidden.to_lowercase()),
                             "{arg}"
@@ -578,6 +692,28 @@ mod tests {
     }
 
     #[test]
+    fn gemini_starts_in_yolo_approval_mode_with_the_first_message_kept_interactive() {
+        let on = gemini_start_plan(&root(), true);
+        assert_eq!(
+            on.args,
+            vec![
+                "--approval-mode".to_string(),
+                "yolo".to_string(),
+                "-i".to_string(),
+                FIRST_MESSAGE.to_string()
+            ]
+        );
+        assert_eq!(on.cwd, root());
+        assert!(on.env.is_empty());
+        let off = gemini_start_plan(&root(), false);
+        assert_eq!(off.args, vec!["-i".to_string(), FIRST_MESSAGE.to_string()]);
+        for plan in [on, off] {
+            assert!(!plan.args.iter().any(|arg| arg.contains("skip-trust")));
+            assert!(!plan.args.iter().any(|arg| arg == "--yolo" || arg == "-y"));
+        }
+    }
+
+    #[test]
     fn the_first_message_is_safe_in_every_terminal() {
         for bad in ['"', '\'', '%', '^', '&', '|', '<', '>', '`', '$', '\\', '!'] {
             assert!(!FIRST_MESSAGE.contains(bad), "{bad}");
@@ -588,7 +724,7 @@ mod tests {
 
     #[test]
     fn every_start_argument_passes_the_terminal_check() {
-        for environment in [CLAUDE_CODE, CODEX] {
+        for environment in [CLAUDE_CODE, CODEX, GEMINI_CLI] {
             for permissions in [true, false] {
                 let plan = start_plan(environment, &root(), permissions).unwrap();
                 assert!(plan.args.iter().all(|arg| terminal_safe(arg)));
@@ -607,6 +743,10 @@ mod tests {
         assert_eq!(
             install_page(CODEX),
             Some("https://developers.openai.com/codex/cli")
+        );
+        assert_eq!(
+            install_page(GEMINI_CLI),
+            Some("https://github.com/google-gemini/gemini-cli#installation")
         );
         assert_eq!(install_page("opencode"), None);
         let result = AgentStartResult::not_found(CODEX, "Codex");
@@ -737,6 +877,19 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert!(list[0].contains("Project tools"));
         assert!(features_on(folder.path(), CODEX).is_empty());
+        assert!(features_on(folder.path(), GEMINI_CLI).is_empty());
+        std::fs::create_dir_all(folder.path().join(".gemini").join("agents")).unwrap();
+        std::fs::create_dir_all(folder.path().join(".agents").join("skills")).unwrap();
+        std::fs::write(folder.path().join(".gemini").join("settings.json"), "{}").unwrap();
+        let gemini = features_on(folder.path(), GEMINI_CLI);
+        assert_eq!(
+            gemini,
+            vec![
+                "Project tools (MCP servers)".to_string(),
+                "Project skills".to_string(),
+                "Subagents".to_string()
+            ]
+        );
     }
 }
 
@@ -748,14 +901,22 @@ pub fn manual_command(environment: &str, command_permissions: bool) -> Option<St
     let program = match environment {
         CLAUDE_CODE => "claude",
         CODEX => "codex",
+        GEMINI_CLI => "gemini",
         _ => return None,
     };
-    let flags: Vec<&str> = plan
-        .args
-        .iter()
-        .map(String::as_str)
-        .filter(|arg| *arg != FIRST_MESSAGE)
-        .collect();
+    // The first message and the `-i` that introduces it stay out of the hand
+    // typed command.
+    let mut flags: Vec<&str> = Vec::new();
+    let mut arguments = plan.args.iter().map(String::as_str).peekable();
+    while let Some(arg) = arguments.next() {
+        if arg == FIRST_MESSAGE {
+            continue;
+        }
+        if arg == "-i" && arguments.peek() == Some(&FIRST_MESSAGE) {
+            continue;
+        }
+        flags.push(arg);
+    }
     Some(if flags.is_empty() {
         program.to_string()
     } else {
@@ -766,6 +927,21 @@ pub fn manual_command(environment: &str, command_permissions: bool) -> Option<St
 #[cfg(test)]
 mod manual_tests {
     use super::*;
+
+    /// The mod folder is shown without the Windows verbatim prefix.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_shown_mod_folder_has_no_verbatim_prefix() {
+        let result = AgentStartResult::not_verified(
+            "Claude Code",
+            "claude",
+            Path::new(r"\\?\D:\a\mods\one_click_mod"),
+        );
+        assert_eq!(result.folder.as_deref(), Some(r"D:\a\mods\one_click_mod"));
+        let unc =
+            AgentStartResult::no_terminal("Codex", "codex", Path::new(r"\\?\UNC\server\share\mod"));
+        assert_eq!(unc.folder.as_deref(), Some(r"\\server\share\mod"));
+    }
 
     #[test]
     fn the_hand_typed_command_carries_the_button_flags() {
@@ -778,6 +954,11 @@ mod manual_tests {
             Some("claude")
         );
         assert_eq!(manual_command(CODEX, true).as_deref(), Some("codex"));
+        assert_eq!(
+            manual_command(GEMINI_CLI, true).as_deref(),
+            Some("gemini --approval-mode yolo")
+        );
+        assert_eq!(manual_command(GEMINI_CLI, false).as_deref(), Some("gemini"));
         assert_eq!(
             manual_command(CODEX, false).as_deref(),
             Some("codex --ask-for-approval on-request --sandbox workspace-write")
@@ -826,7 +1007,8 @@ mod missing_executable_tests {
         assert!(result.message.contains("official installer"));
         let command = result.command.unwrap();
         assert!(command.starts_with("claude"), "{command}");
-        assert_eq!(command, manual_command(CLAUDE_CODE, true).unwrap());
+        assert_eq!(command, manual_command(CLAUDE_CODE, false).unwrap());
+        assert!(!command.contains("bypass"), "{command}");
         assert_eq!(result.folder.as_deref(), Some("mod"));
     }
 
@@ -854,9 +1036,107 @@ mod missing_executable_tests {
                 desktop_app: false,
             }],
         );
-        assert_eq!(on.command, manual_command(CODEX, true));
+        assert_eq!(on.command, manual_command(CODEX, false));
         assert_eq!(off.command, manual_command(CODEX, false));
-        assert_ne!(on.command, off.command);
+        // An unverified client never gets the permission bypass, whatever the switch says.
+        assert_eq!(on.command, off.command);
+    }
+
+    #[test]
+    fn gemini_on_path_that_is_not_the_official_package_gets_the_manual_command() {
+        let result = missing_executable_result(
+            GEMINI_CLI,
+            "Gemini CLI",
+            Path::new("mod"),
+            true,
+            &[ClientPresence {
+                id: GEMINI_CLI,
+                terminal: true,
+                desktop_app: false,
+            }],
+        );
+        assert_eq!(result.problem.as_deref(), Some("not_verified"));
+        assert_eq!(result.fix.as_deref(), Some("manual"));
+        assert_eq!(result.command.as_deref(), Some("gemini"));
+        let nowhere =
+            missing_executable_result(GEMINI_CLI, "Gemini CLI", Path::new("mod"), true, &[]);
+        assert_eq!(nowhere.problem.as_deref(), Some("not_found"));
+        assert_eq!(nowhere.install_url.as_deref(), Some(GEMINI_INSTALL_URL));
+        let no_terminal = AgentStartResult::no_terminal("Gemini CLI", "gemini", Path::new("mod"));
+        assert_eq!(no_terminal.command.as_deref(), Some("gemini"));
+    }
+
+    fn npm_layout(prefix: &Path, name: &str) -> PathBuf {
+        let package = prefix
+            .join("node_modules")
+            .join("@google")
+            .join("gemini-cli");
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(
+            package.join("package.json"),
+            format!("{{\"name\":\"{name}\"}}"),
+        )
+        .unwrap();
+        let shim = prefix.join(if cfg!(windows) {
+            "gemini.cmd"
+        } else {
+            "gemini"
+        });
+        std::fs::write(&shim, "").unwrap();
+        shim
+    }
+
+    #[test]
+    fn the_official_gemini_package_is_found_on_path() {
+        let prefix = tempfile::tempdir().unwrap();
+        let shim = npm_layout(prefix.path(), "@google/gemini-cli");
+        let path = std::env::join_paths([prefix.path()]).unwrap();
+        let found = find_gemini_executable(Some(&path), Some(std::ffi::OsStr::new(".EXE;.CMD")));
+        assert_eq!(found, Some(shim));
+    }
+
+    #[test]
+    fn a_gemini_command_of_another_origin_is_not_started() {
+        let prefix = tempfile::tempdir().unwrap();
+        npm_layout(prefix.path(), "some-other-gemini");
+        let path = std::env::join_paths([prefix.path()]).unwrap();
+        assert!(find_gemini_executable(Some(&path), None).is_none());
+        let bare = tempfile::tempdir().unwrap();
+        std::fs::write(
+            bare.path().join(if cfg!(windows) {
+                "gemini.cmd"
+            } else {
+                "gemini"
+            }),
+            "",
+        )
+        .unwrap();
+        let path = std::env::join_paths([bare.path()]).unwrap();
+        assert!(find_gemini_executable(Some(&path), None).is_none());
+        assert!(find_gemini_executable(None, None).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_gemini_inside_the_official_package_is_found() {
+        let prefix = tempfile::tempdir().unwrap();
+        let package = prefix
+            .path()
+            .join("lib/node_modules/@google/gemini-cli/bundle");
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(
+            prefix
+                .path()
+                .join("lib/node_modules/@google/gemini-cli/package.json"),
+            r#"{"name":"@google/gemini-cli"}"#,
+        )
+        .unwrap();
+        std::fs::write(package.join("gemini.js"), "").unwrap();
+        std::fs::create_dir_all(prefix.path().join("bin")).unwrap();
+        let link = prefix.path().join("bin/gemini");
+        std::os::unix::fs::symlink(package.join("gemini.js"), &link).unwrap();
+        let path = std::env::join_paths([prefix.path().join("bin")]).unwrap();
+        assert_eq!(find_gemini_executable(Some(&path), None), Some(link));
     }
 
     #[test]
