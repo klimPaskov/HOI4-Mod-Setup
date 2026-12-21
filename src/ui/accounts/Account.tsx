@@ -11,6 +11,7 @@ import { ASSISTANT_PREFERENCE } from "../../accounts/preferences";
 import { MultiSelect } from "../MultiSelect";
 import { readSetupDefault, setupDefaultChange as changeOf } from "../../accounts/setupDefaults";
 import type { ChoiceOption, SetupDefaultField, SetupDefaultKey } from "../../accounts/setupDefaults";
+import { setupDefaultAtDefault, setupDefaultChoiceToSave, setupDefaultOption, shownSetupDefault } from "../../accounts/appDefaults";
 import { useAccountServices, useAuthState, useSyncStatus } from "./AccountsContext";
 import { AccountMessage, LinkButton, PasswordField, TextField, describeError, useSubmit } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
@@ -230,31 +231,54 @@ function SetupDefaults({ edition, fields }: { edition: Edition; fields: SetupDef
 function DefaultField({ field, value, busy, state, onSave }: { field: SetupDefaultField; value: string | string[] | null; busy: boolean; state: SaveState | null; onSave: (value: string | string[] | null) => void }) {
   const copy = ACCOUNT_COPY.account;
   const words = copy.defaults[field.key];
+  const note = "note" in words ? words.note : null;
   const id = useId();
   const helpId = `${id}-help`;
+  const noteId = `${id}-note`;
+  const markId = `${id}-default`;
   const stateId = `${id}-state`;
-  const described = [helpId, state ? stateId : ""].filter(Boolean).join(" ");
+  const defaultOption = setupDefaultOption(field.key, field.options);
+  const atDefault = setupDefaultAtDefault(field, value, defaultOption);
+  const described = [helpId, atDefault && note ? noteId : "", atDefault && !field.multiple && defaultOption !== null ? markId : "", state ? stateId : ""].filter(Boolean).join(" ");
   // "Saved · Undo": the state at hint size, with Undo beside it while the change can be put back.
   const stateLine = state && <span id={stateId} className={state.tone === "error" ? "account-field-error" : "muted account-save-state"} role="status">{state.text}
     {state.undo && <> · <button type="button" className="account-link" onClick={() => void state.undo?.()}>{copy.undo}</button></>}</span>;
+  const noteLine = atDefault && note ? <span id={noteId} className="muted account-default-note">{note}</span> : null;
+  const mark = !field.multiple && atDefault && defaultOption !== null
+    ? <span id={markId} className="account-default-mark">{copy.defaultMark}</span>
+    : <span className="account-default-mark" aria-hidden="true" />;
   if (field.multiple) {
     const labelId = `${id}-label`;
     return <div className="field">
       <span className="field-label" id={labelId}>{words.label}</span>
-      <MultiSelect labelledBy={labelId} describedBy={described} options={field.options} value={Array.isArray(value) ? value : null} emptyText={copy.assistantNone} noneText={copy.noneChosen} chosenText={copy.countChosen} onChange={onSave} />
+      <div className="account-default-control">
+        <MultiSelect labelledBy={labelId} describedBy={described} options={field.options} value={Array.isArray(value) ? value : null} emptyText={copy.noneDefault} noneText={copy.noneChosen} chosenText={copy.countChosen} onChange={onSave} />
+        {mark}
+      </div>
       <span id={helpId} className="muted">{words.help}</span>
+      {noteLine}
       {stateLine}
     </div>;
   }
-  const single = typeof value === "string" ? value : "";
-  const choices = [{ id: "", label: copy.assistantNone }, ...field.options];
-  if (single && !field.options.some((option) => option.id === single)) choices.push({ id: single, label: copy.assistantOther(single) });
+  const saved = typeof value === "string" ? value : "";
+  const single = shownSetupDefault(saved || null, defaultOption);
+  // With an app default the select has no empty entry: choosing the default removes the key again.
+  const choices = defaultOption !== null ? [...field.options] : [{ id: "", label: copy.noneDefault }, ...field.options];
+  if (saved && !field.options.some((option) => option.id === saved)) choices.push({ id: saved, label: copy.assistantOther(saved) });
   return <div className="field">
     <label className="field-label" htmlFor={id}>{words.label}</label>
-    <select id={id} className="text-input" value={single} disabled={busy} aria-describedby={described} onChange={(event) => onSave(event.target.value || null)}>
-      {choices.map((choice) => <option key={choice.id || "none"} value={choice.id}>{choice.label}</option>)}
-    </select>
+    <div className="account-default-control">
+      <select id={id} className="text-input" value={single} disabled={busy} aria-describedby={described} onChange={(event) => {
+        const next = setupDefaultChoiceToSave(event.target.value, defaultOption);
+        if (next === (saved || null)) return;
+        onSave(next);
+      }}>
+        {choices.map((choice) => <option key={choice.id || "none"} value={choice.id}>{choice.label}</option>)}
+      </select>
+      {mark}
+    </div>
     <span id={helpId} className="muted">{words.help}</span>
+    {noteLine}
     {stateLine}
   </div>;
 }

@@ -214,13 +214,53 @@ describe("the account rows", () => {
     await waitFor(() => expect(controller.state.status).toBe("signed-out"));
   });
 
-  it("saves a default for new mods in the account, the same key the account page writes", async () => {
+  it("shows the app's default marked (default), saves another value, and choosing the default removes the key", async () => {
     const { controller, sync, saved } = await services(true);
     const fields = [{ key: "imagegen_route" as const, options: [{ id: "chatgpt_login", label: "ChatGPT sign-in" }, { id: "fal", label: "fal" }] }];
     render(<AccountsProvider controller={controller} sync={sync}><DefaultsGroup keys={["imagegen_route"]} labels={{ imagegen_route: "Picture service" }} fields={fields} onSignIn={vi.fn()} /></AccountsProvider>);
     const select = await screen.findByRole("combobox", { name: "Picture service" });
+    await waitFor(() => expect(select).toHaveValue("chatgpt_login"));
+    expect(select).toHaveAccessibleDescription(expect.stringContaining("(default)"));
+    expect(screen.getByText("(default)")).toBeInTheDocument();
+    expect(screen.queryByText("Not chosen yet")).toBeNull();
     fireEvent.change(select, { target: { value: "fal" } });
     await waitFor(() => expect(saved().imagegen_route).toBe("fal"));
+    await screen.findByText(/^Saved/);
+    expect(screen.queryByText("(default)")).toBeNull();
+    fireEvent.change(select, { target: { value: "chatgpt_login" } });
+    await waitFor(() => expect(saved().imagegen_route).toBeUndefined());
+    expect(await screen.findByText("(default)")).toBeInTheDocument();
+  });
+
+  it("uses claude_account as the assistant default when the free relay is not configured", async () => {
+    const { controller, sync } = await services(true);
+    const fields = [{ key: "assistant" as const, options: [{ id: "free", label: "Free model" }, { id: "claude_account", label: "Claude" }] }];
+    render(<AccountsProvider controller={controller} sync={sync}><DefaultsGroup keys={["assistant"]} fields={fields} onSignIn={vi.fn()} /></AccountsProvider>);
+    const select = await screen.findByRole("combobox", { name: "Setup assistant" });
+    expect(select).toHaveValue("claude_account");
+    expect(screen.getByText("(default)")).toBeInTheDocument();
+  });
+
+  it("lists with nothing saved show None (default) and the short note for other clients", async () => {
+    const { controller, sync } = await services(true);
+    const fields = [{ key: "extra_clients" as const, multiple: true, options: [{ id: "codex", label: "Codex" }, { id: "cursor", label: "Cursor" }] }];
+    render(<AccountsProvider controller={controller} sync={sync}><DefaultsGroup keys={["extra_clients"]} fields={fields} onSignIn={vi.fn()} /></AccountsProvider>);
+    const button = await screen.findByRole("button", { name: /Other coding clients/ });
+    expect(button).toHaveTextContent("None (default)");
+    expect(screen.getByText("Setup adds the other clients it finds on your computer.")).toBeInTheDocument();
+    expect(screen.queryByText("Not chosen yet")).toBeNull();
+  });
+
+  it("signed out: says the defaults are kept in an account", async () => {
+    const { controller, sync } = await services(false);
+    const onSignIn = vi.fn();
+    const fields = [{ key: "git_mode" as const, options: [{ id: "initialize", label: "Initialize a Git repository" }, { id: "skip", label: "Skip Git setup" }] }];
+    render(<AccountsProvider controller={controller} sync={sync}><DefaultsGroup keys={["git_mode"]} fields={fields} onSignIn={onSignIn} /></AccountsProvider>);
+    expect(screen.getByText("Sign in to choose defaults")).toBeInTheDocument();
+    expect(screen.getByText(/Defaults are kept in your account/)).toBeInTheDocument();
+    expect(screen.queryByText("Not chosen yet")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(onSignIn).toHaveBeenCalled();
   });
 
   it("resets the defaults only after a confirm, and keeps the assistant", async () => {

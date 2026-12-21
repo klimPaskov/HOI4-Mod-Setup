@@ -93,8 +93,97 @@ describe("Account page sections", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(stored.assistant).toBe("openrouter"));
     expect(await screen.findByText("Undone")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Git"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Git"), { target: { value: "skip" } });
     await waitFor(() => expect(calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH")).toHaveLength(3));
+  });
+
+  it("shows the app's defaults marked (default) when nothing is saved, and viewing saves nothing", async () => {
+    const { calls, sync } = await mount((url, init) => {
+      if (url.endsWith("/sync/preferences") && init.method === "GET") return json(200, { preferences: {}, version: 4 });
+      return undefined;
+    }, <Account edition="desktop" assistantOptions={[{ id: "free", label: "Free model" }, ...options]} setupDefaults={[
+      { key: "git_mode", options: [{ id: "initialize", label: "Initialize a Git repository" }, { id: "skip", label: "Skip Git setup" }] },
+      { key: "coding_client", options: [{ id: "claude_code", label: "Claude Code" }, { id: "codex", label: "Codex" }] },
+      { key: "extra_clients", multiple: true, options: [{ id: "codex", label: "Codex" }, { id: "cursor", label: "Cursor" }] },
+      { key: "agent_permissions", options: [{ id: "ask_each_time", label: "Ask each time" }, { id: "run_without_asking", label: "Run without asking" }] },
+      { key: "components", multiple: true, options: [{ id: "docs.source", label: "Source workflow documentation" }] },
+      { key: "workflows", multiple: true, options: [{ id: "workflow.3d", label: "3D models" }] },
+      { key: "imagegen_route", options: [{ id: "chatgpt_login", label: "ChatGPT sign-in" }, { id: "openai", label: "OpenAI" }] },
+      { key: "portraits_route", options: [{ id: "disabled", label: "Off" }, { id: "runpod", label: "RunPod" }] },
+      { key: "models_3d_route", options: [{ id: "mcp", label: "Tripo MCP" }, { id: "website", label: "Tripo website" }] },
+    ]} />);
+    await act(async () => { await sync.sync(); });
+    expect(await screen.findByLabelText("Setup assistant")).toHaveValue("free");
+    expect(screen.getByLabelText("Git")).toHaveValue("initialize");
+    expect(screen.getByLabelText("Main coding client")).toHaveValue("claude_code");
+    expect(screen.getByLabelText("Command permissions")).toHaveValue("run_without_asking");
+    expect(screen.getByLabelText("Image generation")).toHaveValue("chatgpt_login");
+    expect(screen.getByLabelText("Portraits")).toHaveValue("disabled");
+    expect(screen.getByLabelText("3D models")).toHaveValue("mcp");
+    expect(screen.getAllByText("(default)")).toHaveLength(7);
+    for (const name of [/Other coding clients/, /Components/, /Workflows/]) {
+      expect(screen.getByRole("button", { name })).toHaveTextContent("None (default)");
+    }
+    expect(screen.getByText("Setup uses the client it finds on your computer, or Claude Code when it finds none.")).toBeInTheDocument();
+    expect(screen.getByText("Setup adds the other clients it finds on your computer.")).toBeInTheDocument();
+    expect(screen.queryByText("Not chosen yet")).toBeNull();
+    expect(calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method !== "GET")).toHaveLength(0);
+  });
+
+  it("choosing a default stores nothing, and choosing another value saves then removes the key", async () => {
+    let stored: Record<string, unknown> = {};
+    const { calls, sync } = await mount((url, init) => {
+      if (url.endsWith("/sync/preferences") && init.method === "GET") return json(200, { preferences: stored, version: 3 });
+      if (!url.endsWith("/sync/preferences") || init.method !== "PATCH") return undefined;
+      const body = JSON.parse(init.body as string) as { set: Record<string, unknown>; remove: string[] };
+      stored = { ...stored, ...body.set };
+      for (const key of body.remove) delete stored[key];
+      return json(200, { preferences: stored, version: 9 });
+    }, <Account edition="desktop" setupDefaults={[
+      { key: "git_mode", options: [{ id: "initialize", label: "Initialize a Git repository" }, { id: "skip", label: "Skip Git setup" }] },
+    ]} />);
+    await act(async () => { await sync.sync(); });
+    const select = await screen.findByLabelText("Git");
+    await waitFor(() => expect(select).toHaveValue("initialize"));
+    expect(screen.getByText("(default)")).toBeInTheDocument();
+    // Choosing the default while it is already unset stores nothing.
+    fireEvent.change(select, { target: { value: "initialize" } });
+    expect(calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH")).toHaveLength(0);
+    // Choosing another value saves it and hides the default mark.
+    fireEvent.change(select, { target: { value: "skip" } });
+    await waitFor(() => expect(stored.git_mode).toBe("skip"));
+    await screen.findByText(/^Saved/);
+    expect(screen.queryByText("(default)")).toBeNull();
+    // Choosing the default again removes the key, never stores the default.
+    fireEvent.change(select, { target: { value: "initialize" } });
+    await waitFor(() => expect(stored.git_mode).toBeUndefined());
+    expect(await screen.findByText("(default)")).toBeInTheDocument();
+    const patches = calls("/sync/preferences").filter(([, init]) => (init as RequestInit).method === "PATCH").map(([, init]) => JSON.parse((init as RequestInit).body as string));
+    expect(patches).toEqual([{ set: { git_mode: "skip" }, remove: [] }, { set: {}, remove: ["git_mode"] }]);
+  });
+
+  it("a list with nothing saved shows None (default), and clearing the last tick removes the key again", async () => {
+    let stored: Record<string, unknown> = {};
+    const { sync } = await mount((url, init) => {
+      if (url.endsWith("/sync/preferences") && init.method === "GET") return json(200, { preferences: stored, version: 3 });
+      if (!url.endsWith("/sync/preferences") || init.method !== "PATCH") return undefined;
+      const body = JSON.parse(init.body as string) as { set: Record<string, unknown>; remove: string[] };
+      stored = { ...stored, ...body.set };
+      for (const key of body.remove) delete stored[key];
+      return json(200, { preferences: stored, version: 9 });
+    }, <Account setupDefaults={[
+      { key: "components", multiple: true, options: [{ id: "docs.source", label: "Source workflow documentation" }] },
+    ]} />);
+    await act(async () => { await sync.sync(); });
+    const button = await screen.findByRole("button", { name: /Components/ });
+    expect(button).toHaveTextContent("None (default)");
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("option", { name: /Source workflow documentation/ }));
+    await waitFor(() => expect(stored.components).toEqual(["docs.source"]));
+    expect(button).toHaveTextContent("Source workflow documentation");
+    fireEvent.click(screen.getByRole("option", { name: /Source workflow documentation/ }));
+    await waitFor(() => expect(stored.components).toBeUndefined());
+    expect(button).toHaveTextContent("None (default)");
   });
 
   it("a list default is a multi-select dropdown that saves each tick with a per-key PATCH, and undoes it", async () => {
