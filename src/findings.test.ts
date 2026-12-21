@@ -11,7 +11,7 @@ describe("scan finding presentation", () => {
   });
   it("uses readable labels instead of machine keys", () => {
     expect(findingLabel("project_instructions")).toBe("Project instructions");
-    expect(findingLabel("installed_environments")).toBe("Coding environments");
+    expect(findingLabel("installed_environments")).toBe("Coding clients");
     expect(findingLabel("some_future_key")).toBe("Some future key");
   });
 

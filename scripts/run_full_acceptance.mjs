@@ -294,7 +294,7 @@ async function importExisting(project, { expectExisting = false } = {}) {
   await next();
 }
 async function chooseEnvironments(primary, additional = []) {
-  await at("Coding environments");
+  await at("Coding clients");
   // Since 1.0 every client is one checkbox in the "Coding clients" group, with a Main client choice when several are ticked.
   const scope = '[aria-label="Coding clients"]';
   if (await session.has("radio", new RegExp(`^${primary}(\\s|$)`))) {
@@ -323,7 +323,7 @@ async function chooseEnvironments(primary, additional = []) {
 }
 const CLIENT_IDS = { "Claude Code": "claude_code", Codex: "codex", Cursor: "cursor", OpenCode: "opencode", Qoder: "qoder", "Gemini CLI": "gemini_cli" };
 async function chooseImage(install = true) {
-  if (await heading() !== "Coding environments") await at("Image generation");
+  if (await heading() !== "Coding clients") await at("Image generation");
   await session.check("checkbox", /Install hoi4-imagegen/, install, { timeout: 180_000 });
   await next();
   await at("Choose what to install");
@@ -768,7 +768,7 @@ async function scenarioKeyboard() {
   await keyTo("Launcher descriptor path", isName("input", "^Launcher descriptor path$")); await typeReplacing(launcher);
   await record("keyboard-identity");
   await keyTo("Next", isButton("^Next$")); await session.pressKeys("Enter");
-  await at("Coding environments");
+  await at("Coding clients");
   await keyTo("Codex", `el.matches('input[type=checkbox]') && /^Codex(\\s|$)/.test(E.nameOf(el))`); await session.pressKeys("Space");
   assert.ok(await session.isChecked("checkbox", /^Codex(\s|$)/), "Space ticked Codex");
   await record("keyboard-environments");
@@ -1597,7 +1597,7 @@ async function oneClickMod({ name, project, launcher, primary, additional, label
   const logPath = join(workRoot, "standin-runs.jsonl");
   await createNew({ name, project, launcher });
   await next();
-  await at("Coding environments");
+  await at("Coding clients");
   // The stand-ins are on PATH, so Setup finds both clients and never asks "Use it anyway".
   const found = await session.waitUntil(async () => { const n = (await session.text()).match(/Found on this computer/g)?.length ?? 0; return n >= 2 && n; }, 60_000, "Found on this computer for both stand-in clients");
   step("the coding-clients list shows both stand-in clients as found on this computer", { count: found });
@@ -1708,7 +1708,7 @@ async function geminiMod({ name, project, launcher, official }) {
   const logPath = join(workRoot, "standin-runs.jsonl");
   await createNew({ name, project, launcher });
   await next();
-  await at("Coding environments");
+  await at("Coding clients");
   await session.waitUntil(async () => /Found on this computer/.test(await session.text()), 60_000, "Found on this computer for the Gemini CLI stand-in").catch(async (error) => {
     // Say what the app was given, so a run that finds no stand-in names the cause (PATH, file, or the card text).
     const folder = String(appOverrides.PATH ?? "").split(delimiter)[0];

@@ -164,6 +164,6 @@ export function SwitchRow({ label, help, checked, disabled, onChange, note }: { 
 
 /** A short state word with its mark, as the setup screens show it. */
 export function SettingsStatus({ label, tone }: { label: string; tone: "pass" | "muted" | "review" | "info" }) {
-  const symbol = tone === "pass" ? "✓" : tone === "review" ? "!" : tone === "muted" ? "–" : "";
+  const symbol = tone === "pass" ? "✓" : tone === "review" ? "!" : "";
   return <span className={`status status-${tone}`}>{symbol && <span className="status-symbol" aria-hidden="true">{symbol}</span>}{label}</span>;
 }

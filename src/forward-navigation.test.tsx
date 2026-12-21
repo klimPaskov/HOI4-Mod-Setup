@@ -96,10 +96,10 @@ async function reachGit() {
   next();
   await heading("Project identity");
   next();
-  await heading("Coding environments");
+  await heading("Coding clients");
   next();
   // Image generation is its own step between the coding clients and the parts list.
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe("Coding environments"));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe("Coding clients"));
   if (screen.getByRole("heading", { level: 1 }).textContent === "Image generation") next();
   await heading("Choose what to install");
   next();
@@ -143,7 +143,7 @@ describe("desktop setup: forward navigation after Back", () => {
     // One step back, Next already leads there: no second button for it.
     expect(screen.queryByRole("button", { name: /^Return to/ })).toBeNull();
     fireEvent.click(railStep("Components")!);
-    await heading("Coding environments");
+    await heading("Coding clients");
     fireEvent.click(screen.getByRole("button", { name: "Return to Git" }));
     await heading("Choose Git setup");
     expect(screen.getByLabelText("Default branch")).toHaveValue("develop");
@@ -207,7 +207,7 @@ describe("desktop import: the scan is kept on the way back and forward", () => {
     next();
     await heading("Confirm scan findings");
     next();
-    await heading("Coding environments");
+    await heading("Coding clients");
     // Back to the folder and forward again through Next: the finished scan is reused.
     back();
     await heading("Confirm scan findings");
@@ -219,7 +219,7 @@ describe("desktop import: the scan is kept on the way back and forward", () => {
     await waitFor(() => expect(primary()).toBeEnabled());
     expect(scanProject).toHaveBeenCalledTimes(1);
     fireEvent.click(railStep("Components")!);
-    await heading("Coding environments");
+    await heading("Coding clients");
     expect(scanProject).toHaveBeenCalledTimes(1);
     // Another folder: the Scan and later steps are closed, and Next scans the new folder.
     fireEvent.click(railStep("Project")!);

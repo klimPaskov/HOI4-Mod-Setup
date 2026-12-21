@@ -170,12 +170,14 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
 test("pre-apply recovery presents details and safe choices", async ({ page }) => {
   await page.goto("/?screenshot=recovery");
   await expect(page.locator("#screen-title")).toBeVisible();
-  // The cause is visible without opening Details, and said only once.
-  const cause = page.getByText("Launcher descriptor path did not match the selected project root.", { exact: true });
+  // The plain sentence is visible without opening Details; the raw record stays under Show details, said once.
+  const raw = page.getByText("Launcher descriptor path did not match the selected project root.", { exact: true });
   await expect(page.getByText("What stopped setup", { exact: true })).toBeVisible();
-  await expect(page.locator(".recovery-cause").getByText("Launcher descriptor path did not match the selected project root.", { exact: true })).toBeVisible();
+  await expect(page.locator(".recovery-cause")).toHaveText(/Setup stopped because the project folder no longer matches/);
+  await expect(raw).toHaveCount(1);
   await page.getByText("Show details", { exact: true }).click();
-  await expect(cause).toHaveCount(1);
+  await expect(raw).toBeVisible();
+  await expect(raw).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
 });
 

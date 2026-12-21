@@ -5,7 +5,7 @@
 const FINDING_LABELS: Record<string, string> = {
   project_instructions: "Project instructions",
   config_present: "Codex project configuration",
-  installed_environments: "Coding environments",
+  installed_environments: "Coding clients",
   mod_name: "Mod name",
   project_descriptor: "Project descriptor",
   launcher_descriptor: "Launcher file",

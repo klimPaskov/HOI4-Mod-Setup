@@ -184,6 +184,12 @@ const expectedDead: Record<string, string[]> = {
   "conflict-resolved": ["button: Use newUse the new file from the kit", "button: MergeCombine both, checked before saving", "button: Keep bothSave the new file beside yours", "button: SkipChange nothing for now"],
   "recovery-picker": ["button: Choose another project"],
   "recovery-picker-chosen": ["button: Choose another project"],
+  // Signed out, Link Discord opens hoi4factory.app/account in a new tab, so the page itself stays as it was.
+  "update-pick-error": ["button: Link Discord"],
+  "update-update-error": ["button: Link Discord"],
+  "recovery-resume": ["button: Link Discord"],
+  "recovery-rollback": ["button: Link Discord"],
+  "recovery-python": ["button: Link Discord"],
 };
 
 // Regression checks for faults the audit found and fixed.
@@ -198,8 +204,11 @@ test.describe("audit fixes", () => {
 
   test("an empty findings list tells the user what to do", async ({ page }) => {
     await openScene(page, scenes.find((scene) => scene.id === "import-findings-empty")!);
-    await expect(page.getByText("Nothing to review", { exact: true })).toBeVisible();
-    await expect(page.getByText(/The scan found no mod files in this folder/)).toBeVisible();
+    await expect(page.locator("#screen-title")).toHaveText("Nothing to review");
+    await expect(page.getByRole("heading", { name: "Nothing to review" })).toHaveCount(1);
+    await expect(page.locator("#screen-supporting")).toHaveText("The scan found no mod files in this folder.");
+    await expect(page.getByText(/Edit only the values that are wrong/)).toHaveCount(0);
+    await expect(page.getByText("Confirm scan findings")).toHaveCount(0);
     await expect(page.getByText("desktop scanner")).toHaveCount(0);
   });
 
@@ -221,7 +230,10 @@ test.describe("audit fixes", () => {
 
   test("an optional missing key is not flagged as a problem", async ({ page }) => {
     await openScene(page, scene("mesh-key-missing"));
-    await expect(page.locator(".status", { hasText: "Not stored" })).not.toHaveClass(/status-review/);
+    await expect(page.locator(".status", { hasText: "Not stored yet" })).not.toHaveClass(/status-review/);
+    await expect(page.getByText(/– Not stored/)).toHaveCount(0);
+    await openScene(page, scene("mesh-key-present"));
+    await expect(page.getByText("Stored; checking…")).toBeVisible();
   });
 
   test("the manage rail never ticks steps the user did not take", async ({ page }) => {
@@ -229,9 +241,14 @@ test.describe("audit fixes", () => {
     await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
     // Recovery is the second item of its two-step rail, so Overview before it carries the tick.
     await expect(page.locator(".phase-item.active")).toHaveText(/Recovery/);
+    // The overview picks a task first, so the task rail stays hidden until one is picked.
     await openScene(page, scene("update-pick"));
-    await expect(page.locator(".phase-item.completed")).toHaveCount(0);
-    await expect(page.locator(".phase-item.active")).toHaveText(/Overview/);
+    await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
+    await expect(page.locator(".phase-item")).toHaveCount(0);
+    await expect(page.locator(".rail-label")).toHaveCount(0);
+    await openScene(page, scene("update-parts"));
+    await expect(page.locator(".phase-item.active")).toHaveText(/Change parts/);
+    await expect(page.locator(".phase-item.completed")).toHaveCount(1);
   });
 
   test("reviewing an update keeps the manage rail instead of the setup rail", async ({ page }) => {
@@ -250,7 +267,8 @@ test.describe("audit fixes", () => {
 
   test("the recovery picker is titled for what it does and keeps its buttons inside the panel", async ({ page }) => {
     await openScene(page, scene("recovery-picker"));
-    await expect(page.locator("#screen-title")).toHaveText("Recover or remove a setup");
+    await expect(page.locator("#screen-title")).toHaveText("Manage this setup");
+    await expect(page.locator(".panel-title")).toHaveText("Choose a project");
     await expect(page.locator(".footer-actions .button.primary")).toHaveCount(0);
     const panel = await page.locator(".panel").first().boundingBox();
     const last = await page.getByRole("button", { name: "Remove managed components" }).boundingBox();
@@ -292,7 +310,9 @@ test.describe("audit fixes", () => {
   test("the review of a removal is not worded or laid out like a first install", async ({ page }) => {
     await openScene(page, scene("review-remove"));
     await expect(page.locator("#screen-title")).toHaveText("Review the removal");
-    await expect(page.getByRole("button", { name: "Remove components", exact: true })).toBeVisible();
+    const removeButton = page.getByRole("button", { name: "Remove components", exact: true });
+    await expect(removeButton).toBeVisible();
+    await expect(removeButton).toHaveClass(/danger/);
     await expect(page.getByRole("button", { name: "Start installation" })).toHaveCount(0);
     for (const text of ["Add development tools", "Git setup", "Online Git", "Files and folders to install"]) await expect(page.getByText(text)).toHaveCount(0);
     await expect(page.getByText("Remove files")).toBeVisible();
@@ -304,7 +324,53 @@ test.describe("audit fixes", () => {
 
   test("an update with nothing to change says so", async ({ page }) => {
     await openScene(page, scene("review-nothing-to-do"));
-    await expect(page.getByText("Your setup is up to date")).toBeVisible();
+    await expect(page.locator("#screen-title")).toHaveText("Your setup is up to date");
+    await expect(page.getByRole("heading", { name: "Your setup is up to date" })).toBeVisible();
+    await expect(page.locator("#screen-supporting")).toHaveText("Nothing changes in this review.");
+    await expect(page.getByRole("heading", { name: "Nothing to apply" })).toBeVisible();
+    await expect(page.getByText(/These files change/)).toHaveCount(0);
+  });
+
+  test("a Change parts page is titled for its task, not Update and repair", async ({ page }) => {
+    await openScene(page, scene("update-parts"));
+    await expect(page.locator("#screen-title")).toHaveText("Change parts");
+    await expect(page.locator(".eyebrow")).toHaveText("Change parts");
+  });
+
+  test("Live testing shows one heading for the step", async ({ page }) => {
+    await openScene(page, scene("live-default"));
+    await expect(page.locator("#screen-title")).toHaveText("Live testing");
+    await expect(page.locator(".live-testing-panel .panel-title")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Live testing" })).toHaveCount(1);
+  });
+
+  test("a Manage result states its counts once, hides an empty follow-up panel, and does not repeat the removal title", async ({ page }) => {
+    await openScene(page, scene("ready-after-update"));
+    await expect(page.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toHaveCount(1);
+    await expect(page.getByText("The selected version is installed.")).toBeVisible();
+    await expect(page.locator(".ready-follow-ups")).toBeHidden();
+    await expect(page.locator("#screen-title")).toHaveText("Updated to v1.0.0");
+    await openScene(page, scene("ready-after-removal"));
+    await expect(page.locator("#screen-title")).toHaveText("Components removed");
+    await expect(page.getByRole("heading", { name: "What changed" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Setup removed" })).toHaveCount(0);
+  });
+
+  test("a review that cannot be prepared puts Back first, keeps the primary last, and shows no bare dash counts", async ({ page }) => {
+    await openScene(page, scene("clients-refused"));
+    const labels = (await page.locator(".footer-actions button").allTextContents()).map((label) => label.trim());
+    expect(labels[0]).toBe("Back");
+    expect(labels[labels.length - 1]).toBe("Start installation");
+    expect(labels).toContain("Prepare changes");
+    await expect(page.locator(".metric-grid")).toHaveCount(0);
+    await expect(page.locator(".metric strong", { hasText: "—" })).toHaveCount(0);
+  });
+
+  test("the coding clients step names itself once and keeps its code in view", async ({ page }) => {
+    await page.goto("/?screenshot=environments", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#screen-title")).toHaveText("Coding clients");
+    await expect(page.getByRole("heading", { name: "Coding environments" })).toHaveCount(0);
+    await expect(page.locator(".panel.coding-clients .panel-title")).toHaveCount(0);
   });
 
   test("the Meshy key field sits with the 3D workflow, before the portrait settings", async ({ page }) => {
@@ -330,13 +396,16 @@ test.describe("audit fixes", () => {
 
   test("errors and notes use their own colours, not the default white border", async ({ page }) => {
     await openScene(page, scene("import-scan-failed"));
-    const banner = page.locator(".banner-error");
-    await expect(banner).toContainText("Choose an accessible project folder");
-    await expect(banner.getByRole("button", { name: "Choose another folder" })).toBeVisible();
-    const [red, green, blue] = (await banner.evaluate((element) => getComputedStyle(element).borderTopColor)).match(/\d+/g)!.map(Number);
-    expect(red, "an error banner has a red border, not the default white one").toBeGreaterThan(Math.max(green, blue));
-    await expect(page.locator(".scan-percent")).toHaveText("Stopped");
+    const detail = page.locator(".scan-error");
+    await expect(detail).toContainText("Choose an accessible project folder");
+    await expect(detail.getByRole("button", { name: "Choose another folder" })).toBeVisible();
+    const [red, green, blue] = (await detail.locator(".callout").evaluate((element) => getComputedStyle(element).borderTopColor)).match(/\d+/g)!.map(Number);
+    expect(red, "the scan error detail has a red border, not the default white one").toBeGreaterThan(Math.max(green, blue));
+    await expect(page.locator(".scan-percent")).toHaveCount(0);
+    await expect(page.getByText("Stopped", { exact: true })).toHaveCount(0);
     await expect(page.locator("#screen-title")).toHaveText("The scan stopped");
+    await expect(page.getByRole("heading", { name: "The scan stopped" })).toHaveCount(1);
+    await expect(page.locator(".banner-heading", { hasText: "The scan stopped" })).toHaveCount(0);
   });
 
   test("the scan panel labels the mod, not the scan limits", async ({ page }) => {

@@ -31,9 +31,9 @@ export function stepSummary(items: RailItem[], active: number): string {
  */
 export function StepRail({ heading, label, items, active, footer, summary, reachable, reason, onSelect }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
   return <nav className="phase-rail" aria-label={label}>
-    <div className="rail-label">{heading}</div>
-    {summary && <div className="rail-summary">{summary}</div>}
-    <ol className="phase-list">
+    {items.length > 0 && <div className="rail-label">{heading}</div>}
+    {items.length > 0 && summary && <div className="rail-summary">{summary}</div>}
+    {items.length > 0 && <ol className="phase-list">
       {items.map((item, index) => {
         const isActive = index === active;
         const completed = index < active;
@@ -48,7 +48,7 @@ export function StepRail({ heading, label, items, active, footer, summary, reach
             : content}
         </li>;
       })}
-    </ol>
+    </ol>}
     {footer && <div className="rail-footer">{footer}</div>}
   </nav>;
 }

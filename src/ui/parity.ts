@@ -15,7 +15,7 @@ export const SCREEN_PARITY: Record<ScreenId, ScreenParity> = {
   identity: { title: "Project identity", web: "details" },
   scan: { title: "Scanning project", web: "start" },
   findings: { title: "Confirm scan findings", web: "start" },
-  environments: { title: "Coding environments", web: "components" },
+  environments: { title: "Coding clients", web: "components" },
   "image-generation": { title: "Image generation", web: "integrations" },
   "live-testing": { title: "Live testing", web: "integrations" },
   components: { title: "Choose what to install", web: "components" },
@@ -28,7 +28,7 @@ export const SCREEN_PARITY: Record<ScreenId, ScreenParity> = {
   ready: { title: "Setup complete", web: "done" },
   update: { title: "Update and repair", web: "start" },
   conflict: { title: "Resolve file conflicts", web: "review" },
-  recovery: { title: "Recover or remove a setup", desktopOnly: "The web edition never changes a folder in place, so nothing can be left half done." },
+  recovery: { title: "Manage this setup", desktopOnly: "The web edition never changes a folder in place, so nothing can be left half done." },
 };
 
 /** Setup assistants: "web", or why the browser cannot use it. */

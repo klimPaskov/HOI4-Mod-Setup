@@ -78,6 +78,14 @@ describe("the Settings screen", () => {
     }
   });
 
+  it("says Not checked yet, not a bare dash, for clients this computer has not looked for", () => {
+    render(<App />);
+    const dialog = openSettings();
+    goTo(dialog, "Coding clients");
+    expect(within(dialog).getAllByText("Not checked yet").length).toBeGreaterThan(0);
+    expect(within(dialog).queryByText("Not checked")).toBeNull();
+  });
+
   it("moves between sections with the arrow keys, Home and End", () => {
     render(<App />);
     const dialog = openSettings();

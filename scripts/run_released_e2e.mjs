@@ -174,7 +174,7 @@ async function approveSuggestions() {
 // which default image route the published kit manifest offered (set by commonSetup on a fresh install)
 let imageRoute = "hoi4_imagegen";
 async function commonSetup() {
-  await at("Coding environments");
+  await at("Coding clients");
   if (await page.getByRole("radiogroup", { name: "Primary coding environment" }).count()) {
     await page.getByRole("radiogroup", { name: "Primary coding environment" }).getByRole("radio", { name: /^Claude Code/ }).check();
     await page.getByRole("checkbox", { name: /^Codex / }).check();

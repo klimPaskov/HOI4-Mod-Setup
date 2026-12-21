@@ -291,7 +291,7 @@ const readiness: ReadinessReport = {
     ["codex.agents", "Project instructions", "pass"],
     ["skills.core", "Skills", "pass"],
     ["subagents.core", "Subagents", "pass"],
-    ["coding.environments", "Coding environments", "pass"],
+    ["coding.environments", "Coding clients", "pass"],
     ["mcp.hoi4", "HOI4 Agent Tools", "pass"],
     ["wiki.coverage", "Offline wiki", "pass"],
     ["git.project", "Git", "pass"],

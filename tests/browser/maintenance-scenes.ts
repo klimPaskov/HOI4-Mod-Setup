@@ -70,6 +70,7 @@ export const scenes: Scene[] = [
   { id: "ready-after-removal", group: "update", scenario: "ready", patch: { maintenanceMode: "remove", removalSummary: { removed: 142, kept: 3 }, readiness: null as never } },
   { id: "install-update", group: "update", scenario: "maintenance", patch: { screen: "install", maintenanceMode: "update", installProgress: 40 } },
   { id: "ready-after-update", group: "update", scenario: "ready", patch: { maintenanceMode: "update", maintenanceResult: { mode: "update", version: "v1.0.0", added: 3, updated: 12, removed: 0, kept: 1 } as never } },
+  { id: "clients-refused", group: "errors", scenario: "dry-run", patch: { primaryCodingEnvironment: "qoder", additionalCodingEnvironments: [], plan: null as never, manifestPreview: { coding_environments: [{ id: "claude_code", display_name: "Claude Code", description: "Project instructions, skills, agents, and MCP" }, { id: "codex", display_name: "Codex", description: "Project instructions, skills, agents, and MCP" }], unavailable_coding_environments: [{ id: "qoder", display_name: "Qoder" }] } as never, transactionError: "The selected source version does not offer the coding client qoder." } },
   // Conflict screen
   { id: "conflict-unresolved", group: "conflict", scenario: "maintenance", patch: { screen: "conflict", maintenanceMode: "update", plan: conflictPlan(null) as never } },
   { id: "conflict-resolved", group: "conflict", scenario: "maintenance", patch: { screen: "conflict", maintenanceMode: "update", plan: conflictPlan("keep") as never, conflictChoice: "keep" } },

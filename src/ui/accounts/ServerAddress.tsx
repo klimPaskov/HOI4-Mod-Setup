@@ -30,7 +30,7 @@ export function ServerAddressForm() {
     setNote(ok ? { tone: "success", text: copy.serverSaved } : { tone: "error", text: copy.serverBad });
   });
   return <form className="account-form" onSubmit={save.submit} noValidate>
-    <TextField label={copy.serverLabel} type="text" autoComplete="off" value={value} onChange={setValue} hint={builtIn ? copy.serverDefault(builtIn) : undefined} />
+    <TextField label={copy.serverLabel} type="text" autoComplete="off" value={value} onChange={setValue} hint={builtIn && normalizeServerUrl(value) !== builtIn ? copy.serverDefault(builtIn) : undefined} />
     {note && <AccountMessage tone={note.tone} heading={note.text} />}
     <div className="button-row">
       <button type="submit" className="button secondary" disabled={save.busy}>{copy.serverSave}</button>

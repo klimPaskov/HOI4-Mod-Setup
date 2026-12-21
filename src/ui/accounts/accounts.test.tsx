@@ -262,7 +262,12 @@ describe("ServerAddress", () => {
   it("starts with the default address filled in, and saving the default stores no override", async () => {
     const { controller } = await mount(() => json(200, {}), <ServerAddress />);
     expect(screen.getByLabelText("Server address")).toHaveValue("https://accounts.example.test");
+    // The helper does not repeat the address already in the field; it returns when another address is typed.
+    expect(screen.queryByText(/The default is/)).not.toBeInTheDocument();
+    type("Server address", "https://other.example.test");
     expect(screen.getByText("The default is https://accounts.example.test")).toBeInTheDocument();
+    type("Server address", "https://accounts.example.test");
+    expect(screen.queryByText(/The default is/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save address" }));
     expect(await screen.findByText("Server address saved.")).toBeInTheDocument();
     expect(controller.config.overridden).toBe(false);
