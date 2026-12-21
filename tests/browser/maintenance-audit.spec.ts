@@ -120,9 +120,6 @@ for (const scene of scenes) {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
     page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
-    // A control that opens a page in a new tab (Link Discord, signed out) did respond.
-    let newTabs = 0;
-    page.context().on("page", (opened) => { newTabs += 1; opened.close().catch(() => undefined); });
     await openScene(page, scene);
     expect(errors).toEqual([]);
     await page.setViewportSize({ width: 960, height: 640 });
@@ -163,12 +160,20 @@ for (const scene of scenes) {
         const same = current.find((candidate) => candidate.index === control.index);
         if (!same || same.label !== control.label) continue;
         const before = await snapshot(page);
-        const tabsBefore = newTabs;
-        try { await clickControl(page, control); } catch (error) { dead.push(`${control.label || control.kind}: click failed (${String(error).split("\n")[0]})`); continue; }
+        const opened: Page[] = [];
+        const onPage = (openedPage: Page) => { opened.push(openedPage); };
+        page.context().on("page", onPage);
+        try { await clickControl(page, control); } catch (error) { page.context().off("page", onPage); dead.push(`${control.label || control.kind}: click failed (${String(error).split("\n")[0]})`); continue; }
         await page.waitForTimeout(150);
+        page.context().off("page", onPage);
         clicked += 1;
-        if (newTabs > tabsBefore) continue;
-        if (before === await snapshot(page)) dead.push(`${control.kind}: ${control.label || "(no label)"}`);
+        if (opened.length > 0) {
+          // A button may open a page in a new tab (Link Discord signed out, on the web edition): that is a response.
+          for (const openedPage of opened) {
+            await openedPage.waitForLoadState("domcontentloaded").catch(() => undefined);
+            await openedPage.close();
+          }
+        } else if (before === await snapshot(page)) dead.push(`${control.kind}: ${control.label || "(no label)"}`);
       }
     }
     results.push({ scene: scene.id, group: scene.group, controls: controls.length, clicked, dead, disabled, external, footer, errors, faults });
