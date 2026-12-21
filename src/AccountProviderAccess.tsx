@@ -193,11 +193,21 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     : error ? `${label} sign-in did not finish.`
       : signingIn && phase === "signed_in" ? `Signed in to ${label}.`
         : signingIn ? opening
-          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? `Not signed in to ${label}.`;
+          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? (desktop ? "Not signed in yet" : "Not signed in yet.");
   const refusal = provider === "gemini_account" ? [failure, state.aiAccount?.error].find(geminiAccountRefused) ?? null : null;
-  return <div className="provider-access" role="group" aria-label={`${label} account access`}>
-    <p className="muted">Sign-in is handled by the official {label} client.</p>
-    {provider === "gemini_account" && !refusal && <p className="muted">Google ended Gemini CLI sign-in for personal Google accounts (free, Google AI Pro and Ultra) on 18 June 2026. With such an account, use a Gemini API key instead.</p>}
+  const signedIn = Boolean(state.aiAccount?.authenticated);
+  const statusProblem = Boolean(state.aiAccount?.error && !signingIn && !state.aiAccount?.authenticated);
+  return <div className="provider-access setup-account-access" role="group" aria-label={`${label} account access`}>
+    <div className={`setup-status-row${signedIn ? " is-ready" : ""}${statusProblem ? " is-problem" : ""}`}>
+      <span className="setup-status-dot" aria-hidden="true" />
+      <p className={statusProblem ? "setup-status-text callout review" : "setup-status-text"} role="status">{statusText}</p>
+      {desktop && !refusal && <div className="setup-status-actions">
+        {!signedIn && !error && <button type="button" className="button primary setup-sign-in" disabled={Boolean(action) || Boolean(windowAction) || Boolean(pendingMode)} aria-busy={action === "login" || undefined} onClick={() => void run("login")}>{windowAction === "login" ? "Sign-in window open" : windowAction === "logout" ? "Sign-out window open" : `Sign in with ${site}`}</button>}
+        <button type="button" className="button secondary setup-check-again" disabled={Boolean(action)} aria-busy={action === "check" || undefined} onClick={() => void run("check")}>Check again</button>
+        {signedIn && <button type="button" className="text-button" disabled={Boolean(action) || Boolean(windowAction)} onClick={() => void run("logout")}>Sign out</button>}
+        {(windowAction || action === "login" || action === "logout") && <button type="button" className="text-button" onClick={() => void cancel()}>{windowAction === "logout" || action === "logout" ? "Cancel sign-out" : "Cancel sign-in"}</button>}
+      </div>}
+    </div>
     {!desktop && <p className="muted">Open the installed desktop app to sign in.</p>}
     {desktop && refusal && <div className="callout review" role="alert">
       <p>{refusal}</p>
@@ -207,8 +217,7 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
       </div>
     </div>}
     {desktop && !refusal && <>
-      <p className={state.aiAccount?.error && !signingIn ? "callout review" : "muted"} role="status">{statusText}</p>
-      {/* The client was not found (or is not ready here): a warning that says so, with where to get it and Check again below. The choice stays open either way. */}
+      {/* The client was not found (or is not ready here): a warning that says so, with where to get it and Check again above. The choice stays open either way. */}
       {state.aiAccount && !state.aiAccount.available && setupUrl && <p className="muted provider-access-get"><a className="external-link" href={setupUrl} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); void openExternalUrlResult(setupUrl); }}>{`Get ${label}`}<span className="visually-hidden"> (opens the official setup page)</span></a></p>}
       {signingIn && !error && !action && phase === "starting" && <p className="muted">Preparing the official {label} client. The first sign-in can take a minute.</p>}
       {error && <div className="callout review" role="alert">
@@ -219,13 +228,7 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
         </div>
       </div>}
       {signingIn && link && !failure && phase !== "signed_in" && (hint || waitTimedOut) && <SignInLink url={link} site={site} onOpen={() => void openLink()} note={linkNote} />}
-      <div className="button-row">
-        {!state.aiAccount?.authenticated && !error && <button type="button" className="button secondary" disabled={Boolean(action) || Boolean(windowAction) || Boolean(pendingMode)} aria-busy={action === "login" || undefined} onClick={() => void run("login")}>{windowAction === "login" ? "Sign-in window open" : windowAction === "logout" ? "Sign-out window open" : `Sign in to ${label}`}</button>}
-        <button type="button" className="text-button" disabled={Boolean(action)} aria-busy={action === "check" || undefined} onClick={() => void run("check")}>Check again</button>
-        {state.aiAccount?.authenticated && <button type="button" className="text-button" disabled={Boolean(action) || Boolean(windowAction)} onClick={() => void run("logout")}>Sign out</button>}
-        {(windowAction || action === "login" || action === "logout") && <button type="button" className="text-button" onClick={() => void cancel()}>{windowAction === "logout" || action === "logout" ? "Cancel sign-out" : "Cancel sign-in"}</button>}
-      </div>
     </>}
-    {!refusal && <button type="button" className="text-button" onClick={onUseApi}>Use a {label} API key instead</button>}
+    {!refusal && <button type="button" className="setup-use-key" onClick={onUseApi}>Use a {label} API key instead</button>}
   </div>;
 }

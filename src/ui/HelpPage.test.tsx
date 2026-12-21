@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import WebApp from "../web/WebApp";
 import { HELP_HEADINGS, HELP_LINKS, HelpPage } from "./HelpPage";
+import { ACCOUNT_PAGE } from "./accounts/openUrl";
 
 const opened = vi.hoisted(() => ({ calls: [] as string[] }));
 vi.mock("./accounts/openUrl", async (original) => ({ ...(await original<typeof import("./accounts/openUrl")>()), openInBrowser: (url: string) => { opened.calls.push(url); } }));
@@ -12,9 +13,12 @@ afterEach(() => { cleanup(); opened.calls.length = 0; });
 describe("Help page", () => {
   it("lists Discord, tutorials, docs, diagnostics and problem reports in that order", () => {
     render(<HelpPage onBack={vi.fn()} diagnostics={<button type="button">Copy diagnostics</button>} />);
+    expect(screen.getByRole("heading", { level: 1, name: "HOI4 Agentic Setup Help" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Get help fast" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Chat with ChaosX Bot" })).toHaveClass("button", "primary");
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
     expect(headings).toEqual([...HELP_HEADINGS]);
-    expect(screen.getByText("Link your Discord account so ChaosX Bot knows where you got stuck.")).toBeInTheDocument();
+    expect(screen.getByText("Link Discord so ChaosX Bot knows where you got stuck")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Link Discord" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeInTheDocument();
     // The problem report is the last item.
@@ -24,12 +28,18 @@ describe("Help page", () => {
 
   it("links to the tutorials, the docs, the docs home, the invite and the issues", () => {
     render(<HelpPage onBack={vi.fn()} />);
-    for (const href of [HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docs, HELP_LINKS.docsHome, HELP_LINKS.issues]) {
+    for (const href of [HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docsHome, HELP_LINKS.issues]) {
       const link = screen.getAllByRole("link").find((candidate) => candidate.getAttribute("href") === href);
       expect(link, href).toBeTruthy();
       fireEvent.click(link!);
     }
-    expect(opened.calls).toEqual([HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docs, HELP_LINKS.docsHome, HELP_LINKS.issues]);
+    expect(opened.calls).toEqual([HELP_LINKS.discord, HELP_LINKS.tutorials, HELP_LINKS.docsHome, HELP_LINKS.issues]);
+  });
+
+  it("opens the account page from Link Discord when there is no account session", () => {
+    render(<HelpPage onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Link Discord" }));
+    expect(opened.calls).toEqual([ACCOUNT_PAGE]);
   });
 
   it("opens the chat in the app from its button", () => {
