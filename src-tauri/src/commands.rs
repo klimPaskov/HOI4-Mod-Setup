@@ -12321,7 +12321,7 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
         for url in [
             "https://discord.gg/rAXesGcT2t",
             "https://www.youtube.com/@ChaosRedux",
-            "https://ko-fi.com/klimpaskov",
+            "https://ko-fi.com/hoopsmccann",
             "https://www.meshy.ai/?utm_source=meshy&utm_medium=referral-program&utm_content=PDYWQV&share_type=invite-friends",
         ] {
             assert!(is_allowed_external_url(url), "{url}");
