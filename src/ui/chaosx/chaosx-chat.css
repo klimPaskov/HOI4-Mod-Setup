@@ -4,3 +4,19 @@
 /* Room under the last row of every screen, so the end of a page can scroll clear of the bubble. */
 .content-scroll { padding-bottom: max(104px, 64px) !important; scroll-padding-bottom: 104px; }
 .web-shell .content-scroll { padding-bottom: 140px !important; }
+
+/* Keep the bubble's column clear of content: the page ends before the bubble's left edge, so no
+   button, row or first line of a control can sit under it at any scroll position. */
+@media (min-width: 601px) {
+  .content-scroll { padding-right: max(84px, clamp(28px, 5vw, 80px)) !important; }
+  .web-shell .content-scroll { padding-right: max(84px, clamp(28px, 5vw, 80px)) !important; }
+  /* The open panel hangs above the launcher and always fits inside the viewport, scrolling inside. */
+  .cx-panel {
+    height: min(560px, calc(100vh - var(--cx-bottom, 20px) - 64px - 16px));
+    max-height: calc(100vh - var(--cx-bottom, 20px) - 64px - 16px);
+  }
+}
+@media (max-width: 600px) {
+  .content-scroll,
+  .web-shell .content-scroll { padding-right: 72px !important; }
+}

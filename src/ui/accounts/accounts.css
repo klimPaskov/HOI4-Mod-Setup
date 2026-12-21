@@ -263,3 +263,17 @@
 .social-waiting { display: grid; gap: var(--space-2, 8px); padding: var(--space-3, 12px) var(--space-4, 16px); border: 1px solid var(--field-line, #6b7d98); border-radius: 10px; background: rgba(255, 255, 255, .03); }
 .account-screen p.social-waiting-title { display: flex; align-items: center; gap: var(--space-2, 8px); color: var(--text-strong, #f0f4fc); }
 .social-waiting-actions { justify-content: flex-start; }
+
+/* Short windows: start the card closer to the top and keep a clearly visible scrollbar so more of the form shows. */
+@media (max-height: 700px) {
+  .account-dialog-backdrop { --account-dialog-top: 16px; }
+  .account-dialog { gap: var(--space-3, 12px); padding-top: var(--space-3, 12px); }
+  .account-dialog .account-area, .account-dialog .account-screen { gap: var(--space-3, 12px); }
+  .account-dialog .social-buttons { gap: 6px; }
+}
+/* The dialog scrolls inside its box; a stable gutter and a visible thumb show there is more below and keep the fields inside the card. */
+.account-dialog { scrollbar-gutter: stable; overscroll-behavior: contain; }
+.account-dialog::-webkit-scrollbar { width: 10px; }
+.account-dialog::-webkit-scrollbar-track { border-left: 1px solid #1e2b3d; background: #0b1220; }
+.account-dialog::-webkit-scrollbar-thumb { border: 2px solid var(--surface-strong, #131d2d); border-radius: 999px; background: var(--field-line, #6b7d98); }
+.account-dialog::-webkit-scrollbar-thumb:hover { background: var(--link, #a9bdff); }

@@ -24,7 +24,7 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 .settings-nav-item[aria-current="page"] .settings-icon { color: var(--link, #a9bdff); }
 
 /* The bottom space lets the last row scroll clear of the chat button. */
-.settings-content { min-height: 0; overflow-y: auto; padding: 28px 40px 96px; }
+.settings-content { min-height: 0; overflow-y: auto; padding: 28px 104px 96px 40px; }
 .settings-section { display: grid; gap: var(--space-5, 20px); width: 100%; max-width: 780px; }
 .settings-section-head { display: grid; gap: 6px; }
 .settings-section-head h2 { margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-display, 24px); }
@@ -104,7 +104,7 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
   .settings-nav { padding: var(--space-2, 8px) var(--space-3, 12px); border-right: 0; border-bottom: 1px solid var(--line, #26344a); overflow-x: auto; overflow-y: hidden; }
   .settings-nav ul { display: flex; gap: 4px; }
   .settings-nav-item { width: auto; white-space: nowrap; }
-  .settings-content { padding: 20px 20px 40px; }
+  .settings-content { padding: 20px 76px 40px 20px; }
 }
 @media (max-width: 620px) {
   .setting-row { grid-template-columns: minmax(0, 1fr); }

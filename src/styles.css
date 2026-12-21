@@ -1372,3 +1372,63 @@ a.button { line-height: 1.25; }
 .radio-row > input[type="radio"] { align-self: flex-start; margin-top: .5px; }
 /* Conflict choices wrapped onto two lines keep one row height, so the buttons stay the same size. */
 .conflict-choice-group { grid-auto-rows: 1fr; }
+
+/* ---- fix/layout-960: 960px layouts, grid polish and the install stage scroll ---- */
+
+/* The smallest supported window keeps the narrower rail the breakpoint asks for. */
+@media (min-width: 901px) and (max-width: 1000px) {
+  .workspace { grid-template-columns: 184px minmax(0, 1fr); }
+}
+
+/* Conflicts: the three-way diff reads in one column below 1000px. */
+@media (max-width: 1000px) {
+  .diff-grid { grid-template-columns: minmax(0, 1fr); }
+  .diff-pane { min-height: 250px; }
+  .diff-code { min-height: 200px; }
+}
+
+/* Project identity: Edit details fields use one column below 1000px. */
+@media (max-width: 1000px) {
+  .identity-edit .two-column,
+  .identity-edit .form-grid,
+  .identity-edit .proposal-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Install progress: the heading and progress stay in place; only the stage list scrolls. */
+.content-scroll:has(.install-panel) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 24px !important; }
+.content-scroll:has(.install-panel) > .screen-heading,
+.content-scroll:has(.install-panel) > .screen-banner { flex: 0 0 auto; }
+.content-scroll:has(.install-panel) > .center-column { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+.content-scroll:has(.install-panel) .install-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.content-scroll:has(.install-panel) .install-panel .timeline { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px; }
+@media (max-height: 700px) {
+  .content-scroll:has(.install-panel) .install-panel { padding: 18px 22px; }
+  .content-scroll:has(.install-panel) .install-progress { margin-bottom: 14px; }
+}
+
+/* Coding clients and picture services: an odd last card/tile spans the row so no half-empty row is left. */
+@media (min-width: 1100px) {
+  .coding-environment-options,
+  .image-backend-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .coding-environment-options > *,
+  .image-backend-grid > * { grid-column: span 2; }
+  .coding-environment-options > :nth-child(3n+1):nth-last-child(2),
+  .coding-environment-options > :nth-child(3n+2):last-child,
+  .image-backend-grid > :nth-child(3n+1):nth-last-child(2),
+  .image-backend-grid > :nth-child(3n+2):last-child { grid-column: span 3; }
+  .coding-environment-options > :nth-child(3n+1):last-child,
+  .image-backend-grid > :nth-child(3n+1):last-child { grid-column: span 6; }
+}
+@media (max-width: 1099px) {
+  .coding-environment-options > :last-child:nth-child(odd),
+  .image-backend-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* Tripo MCP absent from the loaded kit: the disabled choice reads as unavailable. */
+.workflow-provider-panel .radio-option:has(input:disabled) { opacity: 1; border-style: dashed; border-color: #2c3a52; background: #080d17; cursor: not-allowed; }
+.workflow-provider-panel .radio-option:has(input:disabled) strong,
+.workflow-provider-panel .radio-option:has(input:disabled) small { color: var(--muted); }
+
+/* MCP Integrations: the selected server is a compact one-line row. */
+.mcp-review .server-row { min-height: 0; padding-block: 12px; flex-wrap: nowrap; align-items: center; }
+.mcp-review .server-row > span:nth-child(2) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; flex: 1 1 auto; }
