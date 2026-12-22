@@ -10,7 +10,7 @@ contract.
 The first setup screen selects a setup assistant and model. Once the free
 assistant relay is deployed (`src/free-assistant.json` names it), the free
 route is the default for a new setup on desktop and on the web: no account or
-key, one free OpenRouter model, and a shared daily allowance (see
+key, free models chosen by the relay, and a shared daily allowance (see
 [Free assistant and OpenRouter](#free-assistant-and-openrouter)). Until then,
 and whenever the user picks it, Claude, signed in
 through the user's own Claude Code, is the desktop default, with Claude Haiku 5.5
@@ -140,21 +140,32 @@ signing in anywhere, using the maintainer's OpenRouter account.
 - The maintainer's key is never shipped. Both the web page and the desktop
   installer are public, so a key in either would be readable by anyone.
   `relay/worker.mjs` is a Cloudflare Worker that keeps the key as a Worker
-  secret and forwards one chat request to OpenRouter.
+  secret and asks free models for the answer, in the order of `ROUTES` in
+  `relay/wrangler.toml`: Cloudflare Workers AI through the Worker's own
+  binding, then OpenRouter with that key. A slow or full model does not hold the user
+  up, because the next one is asked as well after a few seconds.
+- The relay reads the core's setup request, asks the model only for what it has
+  to decide, and writes the fixed parts of the answer itself
+  (`relay/compact.mjs`). The app still validates the whole answer.
 - The relay accepts only what the core builds: the configured model, one to
   four system or user messages, and an optional JSON Schema
   `response_format`. It refuses tools, streaming, other models, and other
   fields; bounds the body, each message, the schema, and the reply; limits
-  each address to six requests a minute; and accepts browser requests only
-  from `https://hoops-mccann-dev.github.io`. The desktop sends no `Origin` and gets
+  each address to six requests a minute, 20 an hour and 60 a day; and accepts browser requests only
+  from the pages in `ALLOWED_ORIGINS`. The desktop sends no `Origin` and gets
   the same limits.
 - OpenRouter limits free models per account (20 a minute; 50 a day below 10
   purchased credits, 1,000 a day above), and every user of the free route
-  shares that. A setup uses one to three requests. Upstream 401 or 403 is
-  reported as "not available right now", never as a problem with the user's
-  credentials; 402 and 429 become "busy or at its limit".
+  shares that. Workers AI allows 10,000 neurons a day, and
+  the relay stops at 9,000 by its own count (`relay/meter.mjs`). A setup uses one to three
+  requests. The relay says "used up for
+  today" only when the day's amount on Workers AI is really gone. When models
+  are overloaded or the counter does not answer, it asks the user to try again
+  in a minute. Any other failure is "not available right now", never a problem
+  with the user's credentials. The app shows its own sentence for the first two.
 - The app records the route as `provider = free`, `auth_mode = shared_free`,
-  with the relay's exact model. The core accepts that provenance only for the
+  with the model ID in `src/free-assistant.json`, which names the free route and
+  not the model that answered. The core accepts that provenance only for the
   checked-in relay address and model.
 - `src/free-assistant.json` holds the relay address and model; `endpoint` is
   `null` until the relay is deployed, and the route is then not offered. The

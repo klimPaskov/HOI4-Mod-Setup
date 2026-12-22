@@ -1,24 +1,30 @@
 // The free setup assistant relay (Cloudflare Worker).
 //
 // HOI4 Agentic Setup's default assistant needs no account: the app sends one
-// structured chat request here, and the relay forwards it to a single free
-// OpenRouter model with the maintainer's key. The key is a Worker secret; it
-// never reaches the app, the page, or the repository.
+// structured chat request here, and the relay asks free models for the answer.
+// The first is a model on Cloudflare Workers AI, reached through the Worker's own
+// binding. The others stand behind it (see routes.mjs). Provider keys are Worker
+// secrets; they never reach the app, the page, or the repository.
 //
 // The relay accepts only the shape the app's core builds (model, messages,
 // response_format), only the configured model, bounded sizes, and a few
 // requests per minute from each address. Everything else is refused.
 
+import { compactMessages, compactSchema, expandAnswer, parseObject, plainBreaks, readAnalysisRequest } from "./compact.mjs";
+import { meter } from "./meter.mjs";
+import { ask, race, readRoutes, RouteError, verdict } from "./routes.mjs";
+
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_MESSAGE_CHARS = 160_000;
 const MAX_SCHEMA_BYTES = 48 * 1024;
-const MAX_REPLY_BYTES = 4 * 1024 * 1024;
-// A reasoning model spends output tokens thinking before it answers; the review of an installed project
-// needs far more than the answer itself (8,192 truncated it).
-const MAX_TOKENS = 32768;
-const UPSTREAM = "https://openrouter.ai/api/v1/chat/completions";
+const MAX_REPLY_CHARS = 1024 * 1024;
+// When to give one model up, and all of them: a user gets an answer or a clear message in about half a minute.
+const TIMING = { limit: 28_000, total: 34_000, prefer: 20_000 };
+// An existing mod's evidence is up to forty times as long as a new mod's description.
+const LONG_TIMING = { limit: 50_000, total: 80_000, prefer: 30_000, stretch: 1.5 };
 const ROUTE = "/v1/chat/completions";
-const APP_URL = "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/";
+
+export { Meter } from "./meter.mjs";
 
 export default {
   async fetch(request, env) {
@@ -40,7 +46,8 @@ export async function handle(request, env, upstreamFetch) {
   }
   if (url.pathname !== ROUTE) return reply(404, "Not found.", cors);
   if (request.method !== "POST") return reply(405, "Use POST.", cors);
-  if (!env.OPENROUTER_API_KEY || !env.MODEL) return reply(503, "The free assistant is not configured.", cors);
+  const routes = readRoutes(env);
+  if (routes.length === 0 || !env.MODEL) return reply(503, "The free assistant is not configured.", cors);
 
   if (env.RATE_LIMITER) {
     const key = request.headers.get("cf-connecting-ip") ?? "unknown";
@@ -62,58 +69,72 @@ export async function handle(request, env, upstreamFetch) {
   const problem = checkBody(body, env.MODEL);
   if (problem) return reply(400, problem, cors);
 
-  const fallbacks = String(env.FALLBACK_MODELS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-  const upstreamBody = {
-    // OpenRouter tries these in order; a single model is sent as `model`.
-    ...(fallbacks.length > 0 ? { models: [env.MODEL, ...fallbacks] } : { model: env.MODEL }),
-    messages: body.messages.map(({ role, content }) => ({ role, content })),
-    max_tokens: MAX_TOKENS,
-    // Setup analysis is extraction, not puzzle solving. Without thinking the
-    // same complete answer took 13 seconds instead of 62 to 131.
-    reasoning: { enabled: false },
-    provider: { require_parameters: true },
-  };
-  if (body.response_format) upstreamBody.response_format = body.response_format;
+  if (env.METER) {
+    const visitor = request.headers.get("cf-connecting-ip") ?? "unknown";
+    // A counter that fails must not lock everybody out: the limit per minute above still holds.
+    const { ok } = await meter(env, { op: "visit", visitor }).catch(() => ({ ok: true }));
+    if (!ok) return reply(429, "You have asked the free assistant very often. Try again in an hour, or choose another assistant.", cors);
+  }
 
-  let upstream;
+  const question = readQuestion(body);
   try {
-    upstream = await upstreamFetch(UPSTREAM, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-        "content-type": "application/json",
-        accept: "application/json",
-        "http-referer": APP_URL,
-        "x-title": "HOI4 Agentic Setup",
-      },
-      body: JSON.stringify(upstreamBody),
-      // Workers accept only "follow" or "manual" here ("error" throws), so a
-      // redirect is held back and refused below instead of followed.
-      redirect: "manual",
+    const { route, answer } = await race(routes, async (candidate, signal) => {
+      const { content, usage } = await ask(candidate, env, question, upstreamFetch, signal);
+      return { content: question.finish(content), usage };
+    }, question.timing);
+    const envelope = {
+      id: `free-${crypto.randomUUID()}`,
+      object: "chat.completion",
+      created: Math.floor(Date.now() / 1000),
+      model: route.model,
+      choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: answer.content } }],
+      ...(answer.usage ? { usage: answer.usage } : {}),
+    };
+    return new Response(JSON.stringify(envelope), {
+      status: 200,
+      headers: { "content-type": "application/json", "cache-control": "no-store", ...corsHeaders(cors, false) },
     });
-  } catch {
-    return reply(502, "The free assistant could not reach its model.", cors);
+  } catch (errors) {
+    if (!Array.isArray(errors)) throw errors;
+    // Never the user's fault and never their key: say which model refused and why, for the maintainer.
+    const state = verdict(errors);
+    if (state === "busy") return reply(429, "The free assistant is busy. Wait a minute and try again.", cors);
+    if (state === "spent") return reply(429, "The free assistant is used up for today. Fill in the details yourself or choose your own assistant now. It is back at 00:00 UTC.", cors);
+    const reasons = errors.map(({ route, message }) => `${route.model} ${message}`).join("; ");
+    return reply(502, `The free assistant is not available right now (${reasons}). Choose another assistant.`, cors);
   }
-  if (upstream.status >= 300 && upstream.status < 400) {
-    return reply(502, "The free assistant could not reach its model.", cors);
+}
+
+/** What to ask the models, and how to turn a model's text into the answer the app expects. */
+export function readQuestion(body) {
+  const analysis = readAnalysisRequest(body);
+  if (analysis) {
+    return {
+      messages: compactMessages(analysis),
+      format: { type: "json_schema", json_schema: { name: "mod_setup", strict: true, schema: compactSchema(analysis) } },
+      maxReply: MAX_REPLY_CHARS,
+      timing: analysis.input.evidence.length > 0 ? LONG_TIMING : TIMING,
+      finish(content) {
+        const { answer, problem } = expandAnswer(parseObject(content), analysis);
+        if (problem) throw new RouteError(`gave an unusable answer: ${problem}`);
+        return JSON.stringify(answer);
+      },
+    };
   }
-  if (upstream.status === 429 || upstream.status === 402) {
-    return reply(429, "The free assistant has reached its limit for now. Try again later, or choose another assistant.", cors);
-  }
-  if (upstream.status === 401 || upstream.status === 403) {
-    // The maintainer's key, not the user's: never report it as theirs. The
-    // provider's own short reason (never the key) says whether it is a limit,
-    // a policy setting, or a bad key, which the maintainer needs.
-    const reason = upstreamReason(await upstream.text());
-    return reply(503, `The free assistant is not available right now${reason}. Choose another assistant.`, cors);
-  }
-  const replyText = await upstream.text();
-  if (new TextEncoder().encode(replyText).length > MAX_REPLY_BYTES) return reply(502, "The model's reply was too large.", cors);
-  if (!upstream.ok) return reply(502, `The model returned HTTP ${upstream.status}${upstreamReason(replyText)}.`, cors);
-  return new Response(replyText, {
-    status: 200,
-    headers: { "content-type": "application/json", "cache-control": "no-store", ...corsHeaders(cors, false) },
-  });
+  const required = body.response_format?.json_schema?.schema?.required ?? [];
+  return {
+    messages: body.messages.map(({ role, content }) => ({ role, content })),
+    format: body.response_format,
+    maxReply: MAX_REPLY_CHARS,
+    timing: TIMING,
+    finish(content) {
+      if (!body.response_format) return content;
+      const value = parseObject(content);
+      if (!value || required.some((key) => !(key in value))) throw new RouteError("gave an unusable answer: fields are missing");
+      for (const [key, text] of Object.entries(value)) if (typeof text === "string") value[key] = plainBreaks(text);
+      return JSON.stringify(value);
+    },
+  };
 }
 
 /** The reason a request body is refused, or null. */
@@ -136,17 +157,6 @@ export function checkBody(body, model) {
     if (JSON.stringify(format).length > MAX_SCHEMA_BYTES) return "The response schema is too large.";
   }
   return null;
-}
-
-/** OpenRouter's own short reason for a refusal (never the request or any key), so a setup problem is diagnosable. */
-export function upstreamReason(text) {
-  try {
-    const message = JSON.parse(text)?.error?.message;
-    if (typeof message === "string" && message.trim()) return `: ${message.replace(/\s+/g, " ").trim().slice(0, 240)}`;
-  } catch {
-    // not JSON
-  }
-  return "";
 }
 
 function allowedOrigins(env) {
