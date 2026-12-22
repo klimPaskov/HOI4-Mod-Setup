@@ -101,7 +101,7 @@ export function CopyablePath({ path: raw, label, copyText = browserCopy, action 
 export function CopyableCommand({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
   const { copy, live } = useCopy(copyText);
   return <div className="copyable-path">
-    <div className="copyable-path-row"><code className="path-text">{command}</code><button type="button" className="button secondary copy-button" aria-label="Copy the command" onClick={() => void copy(command)}>Copy</button></div>
+    <div className="copyable-path-row"><code className="path-text">{command.split(" ").map((word, index) => <Fragment key={index}>{index > 0 && " "}{word.startsWith("-") ? <span className="command-option">{word}</span> : word}</Fragment>)}</code><button type="button" className="button secondary copy-button" aria-label="Copy the command" onClick={() => void copy(command)}>Copy</button></div>
     {live}
   </div>;
 }

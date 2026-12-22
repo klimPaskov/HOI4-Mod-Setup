@@ -81,6 +81,8 @@ html { scrollbar-color: #34445c transparent; }
 .phase-item.visited { color: var(--muted-strong); }
 /* A short command in a sentence with its own small Copy. */
 .check-line { display: block; overflow-wrap: anywhere; }
+/* A wrapped command never splits an option from its dash. */
+.command-option { white-space: nowrap; }
 .copy-command { display: inline-flex; align-items: baseline; gap: 6px; margin-left: 6px; }
 .copy-command-button { font-size: var(--text-caption); }
 /* The held close during an install says why, above the screen. */
@@ -1227,11 +1229,13 @@ input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
 .completion-hero-row > .ready-start { padding-left: 0; }
 .agent-launch-hero { display: grid; gap: var(--space-3); }
 .agent-launch-get { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-3); }
+/* "Check again" stands as tall as the client button beside it. */
+.agent-launch-actions > button.button.secondary { min-height: 52px; border-radius: 12px; }
 a.agent-launch-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
 .completion-panel details { margin-top: var(--space-3); }
 /* The same space on every side, and the tick level with the title. */
 .completion-panel { align-items: flex-start; padding: var(--space-5); }
-.completion-panel > .ready-icon { margin-top: -9px; }
+.completion-panel > div { margin-top: 9px; }
 .completion-panel details > summary:last-child { margin-bottom: 0; }
 .kept-files { margin: var(--space-2) 0 0; padding-left: var(--space-5); color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
 .agent-launch-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-width: 0; }

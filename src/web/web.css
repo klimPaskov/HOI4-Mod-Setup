@@ -310,7 +310,7 @@
 }
 /* The client cards sit in the narrower right column, one per row. */
 .web-client-cards { grid-template-columns: minmax(0, 1fr); }
-.show-more-clients { justify-self: start; margin: 10px var(--inset) 14px; }
+.show-more-clients { justify-self: start; margin: 0 var(--inset) 14px; }
 .web-platform-field { margin-bottom: 14px; }
 .web-shell .coding-main-client.web-field { margin-top: 0; }
 
