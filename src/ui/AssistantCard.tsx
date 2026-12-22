@@ -298,7 +298,7 @@ export function AssistantCard(props: AssistantCardProps) {
       <p className="setup-assistant-note">Only used to prepare the mod. It does not choose the AI you build the mod with.</p>
       <div className="setup-assistant-links">
         {mode === "account" && (codexAdvanced ?? accountModelAdvanced)}
-        <details className="home-card-more setup-assistant-how"><summary>How this works</summary><p>{state.aiProvider === "free" ? "Setup sends your description through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit." : "Setup sends your description to the AI you chose, with your own account or key. It is only used to prepare the mod, not to build it."}</p></details>
+        <details className="home-card-more setup-assistant-how"><summary>How this works</summary><p>{state.aiProvider === "free" ? "Setup sends your description through its relay to a free model on OpenRouter or Cloudflare. Free models may keep what you send, and everyone shares one daily limit." : "Setup sends your description to the AI you chose, with your own account or key. It is only used to prepare the mod, not to build it."}</p></details>
       </div>
     </div>
   </section>;
