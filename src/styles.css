@@ -80,6 +80,7 @@ html { scrollbar-color: #34445c transparent; }
 .phase-item.unavailable .phase-link { cursor: not-allowed; opacity: .62; }
 .phase-item.visited { color: var(--muted-strong); }
 /* A short command in a sentence with its own small Copy. */
+.check-line { display: block; overflow-wrap: anywhere; }
 .copy-command { display: inline-flex; align-items: baseline; gap: 6px; margin-left: 6px; }
 .copy-command-button { font-size: var(--text-caption); }
 /* The held close during an install says why, above the screen. */

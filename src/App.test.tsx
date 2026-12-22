@@ -3328,6 +3328,29 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("Check the 3D workflow")).toBeInTheDocument();
   });
 
+  it("lists a setup check one line each, in words", () => {
+    render(<DryRun state={{
+      aiProvider: "codex", gitBranch: "main", gitOnlineAction: "none",
+      plan: { operations: [], conflicts: [], external_actions: [{ id: "mcp", component_id: "mcp.hoi4_agent_tools", command_source: "installed.", working_directory: "<project_root>", environment_names: [], expected_writes: [] }] },
+    } as unknown as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("Folder: your mod folder")).toHaveClass("check-line");
+    expect(screen.getByText("Command: installed.")).toHaveClass("check-line");
+    expect(screen.queryByText(/Environment:/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("<project_root>");
+  });
+
+  it("says an address without https is wrong at the address field only", () => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "welcome", aiProvider: "custom", aiModel: "model", aiEndpoint: "http://127.0.0.1:9/v1", aiAccount: { available: true, authenticated: false, provider: "custom", model: "model", auth_mode: "unconfigured", usage_limited: false, error: "invalid input: remote AI provider endpoints must use HTTPS" } };
+    render(<App />);
+    expect(screen.getByText("The address must start with https://")).toBeInTheDocument();
+    expect(screen.getByLabelText("Provider address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Connect Other provider" })).toBeDisabled();
+    expect(screen.queryByText(/invalid input/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/was not accepted/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Provider address"), { target: { value: "https://" } });
+    expect(screen.queryByText("The address must start with https://")).not.toBeInTheDocument();
+  });
+
   it("shows the real file plan only when the user opens it", () => {
     render(<DryRun state={{
       aiProvider: "codex",
