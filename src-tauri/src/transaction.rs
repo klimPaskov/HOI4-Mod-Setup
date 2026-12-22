@@ -6287,19 +6287,12 @@ fn build_lock(
                         .source_path
                         .as_deref()
                         .is_some_and(|path| path.starts_with("generated:"));
-                // Creation evidence: the destination was absent at review, or
-                // the installer created it earlier and this unchanged file is
-                // replaced without merging local content into it.
-                let installer_created = match operation.local_state {
-                    LocalState::Absent => operation.local_sha256.is_none(),
-                    LocalState::Unmodified => {
-                        operation.action != OperationAction::Merge
-                            && files
-                                .get(&key)
-                                .is_some_and(|existing| existing.installer_created)
-                    }
-                    LocalState::Modified | LocalState::Unknown => false,
-                };
+                let installer_created = created_by_setup(
+                    operation,
+                    files
+                        .get(&key)
+                        .is_some_and(|existing| existing.installer_created),
+                );
                 let generated_text = if generated {
                     String::from_utf8(prepared.bytes.clone()).ok()
                 } else {
@@ -9404,6 +9397,17 @@ fn reverse_gitignore(
     ))
 }
 
+/// Whether everything in the file comes from Setup: it was absent at review, or
+/// Setup created it earlier and nobody changed it since. An update that merges
+/// into such a file adds only more of Setup's own content.
+fn created_by_setup(operation: &PlanOperation, created_before: bool) -> bool {
+    match operation.local_state {
+        LocalState::Absent => operation.local_sha256.is_none(),
+        LocalState::Unmodified => created_before,
+        LocalState::Modified | LocalState::Unknown => false,
+    }
+}
+
 /// Whether removing this locked file deletes all of it. A managed or generated
 /// file the user left alone goes. A merged file goes only when Setup created it
 /// and it still holds exactly the bytes Setup wrote, so nothing of the user's
@@ -11609,6 +11613,23 @@ my tweak
             checked.maintenance_mode = Some("remove".into());
             checked.operations = vec![operation];
             assert!(validate_plan(&checked).is_err(), "{tamper}");
+        }
+    }
+
+    #[test]
+    fn an_update_that_merges_into_an_untouched_file_of_setup_keeps_it_removable() {
+        let project = tempfile::tempdir().unwrap();
+        let mut operation = ready_plan(project.path()).operations[0].clone();
+        operation.action = OperationAction::Merge;
+        operation.local_sha256 = Some("a".repeat(64));
+        for (state, created_before, expected) in [
+            (LocalState::Unmodified, true, true),
+            (LocalState::Unmodified, false, false),
+            (LocalState::Modified, true, false),
+            (LocalState::Unknown, true, false),
+        ] {
+            operation.local_state = state;
+            assert_eq!(created_by_setup(&operation, created_before), expected);
         }
     }
 
