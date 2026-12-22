@@ -1373,7 +1373,7 @@ async function scenarioCleanPc() {
     await next();
     await chooseEnvironments("Claude Code");
     await chooseImage(false);
-    await chooseWorkflows(platform === "windows" ? ["Live testing"] : [], platform === "windows" ? /^HOI4 Live Tools/ : undefined);
+    await chooseWorkflows(platform === "windows" ? ["HOI4 Live"] : [], platform === "windows" ? /^HOI4 Live Tools/ : undefined);
     await chooseGit("initialize");
     assert.equal(await waitForReview(false), undefined);
     await session.waitUntil(async () => (await footerText()).includes(expected), 60_000, "the review says what Setup installs");
