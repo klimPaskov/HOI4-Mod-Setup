@@ -8,6 +8,7 @@ import { RevealToggle } from "./RevealToggle";
 import { Banner } from "./Banner";
 import { PendingSignInLink, SignInLink } from "./SignInLink";
 import { OFFICIAL_INSTALL_PAGES } from "./clients";
+import { FREE_MODEL_NAME } from "./copy";
 import { readOpenRouterSignInLink } from "../lib/tauri";
 import { ACCOUNT_PROVIDERS, apiKeyLinkLabel, assistantMode, isAccountProvider, modeTileLabel, providerForMode, type AssistantMode } from "../providerMethods";
 import type { AiAccountStatus, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, WizardState } from "../types";
@@ -283,9 +284,10 @@ export function AssistantCard(props: AssistantCardProps) {
       : <p className={state.aiAccount.error && showProviderError ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 
-  // The relay picks among several free models, so there is no model to choose and no name to show.
+  // The relay picks the model that answers, so no single model is named as if it were fixed.
   const freePanel = <>
     <p className="setup-free-line">No account or key is needed. The free model is ready; it may be rate limited.</p>
+    <p className="setup-free-model"><span className="field-label">Model</span> {FREE_MODEL_NAME}</p>
     {modelStatusNotes}
   </>;
 

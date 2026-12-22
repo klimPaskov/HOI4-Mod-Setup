@@ -19,5 +19,8 @@ export const WELCOME_CHOICES = {
   existing: { title: "Import existing mod", detail: "Scan the project without changing it." },
 } as const;
 
+/** The relay asks the best free model it has, and that one changes, so no fixed name is shown. */
+export const FREE_MODEL_NAME = "Best free model, chosen for you";
+
 /** Shown wherever the free setup model is chosen: it works, but is not yet reliable enough to recommend. */
 export const FREE_MODEL_NOTE = "The free model can be rate limited, which may stop the setup before it finishes, and it is not especially smart. For now, use your own AI login until the free model is fully reliable.";
