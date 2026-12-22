@@ -21,7 +21,8 @@ subject to the same limits.
 - **No long thinking.** Every route switches a model's thinking off or to its lowest level.
 - **Several models.** `ROUTES` in `wrangler.toml` lists them in order. When one has
   not answered after its number of seconds, or as soon as it fails, the next is asked as
-  well, and the first usable answer wins (`routes.mjs`).
+  well. The list is in order of quality: a later model's answer waits up to 20 seconds for an
+  earlier one that is still at work (`routes.mjs`).
 
 - **Never a cost.** `meter.mjs` counts what Workers AI uses and stops at 9,000 of its 10,000 free
   neurons a day. OpenRouter routes must end in `:free` and are sent with a maximum price of zero.
@@ -33,7 +34,7 @@ subject to the same limits.
 | Provider | Free allowance, shared by all users | Prompts |
 |---|---|---|
 | Cloudflare Workers AI (the Worker's own binding, no key) | 10,000 neurons a day | not stored, not used for training |
-| OpenRouter free models (`OPENROUTER_API_KEY`) | 20 requests a minute, 1,000 a day (50 for an account that never bought 10 credits) | the model's host may keep them |
+| OpenRouter free models (`OPENROUTER_API_KEY`) | 20 requests a minute, 1,000 a day (50 for an account that never bought 10 credits) | never used for training: every request demands it (`data_collection: deny`). Google keeps them up to 55 days, Decart does not keep them |
 | Groq (`GROQ_API_KEY`, optional) | 100 requests and 200,000 tokens a day per model | not stored by default |
 
 ## Deploy (one command)
