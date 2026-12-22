@@ -106,14 +106,15 @@ jobs:
         run: |
           corepack enable
           pnpm install --frozen-lockfile
-      # B4: the latest published release is installed first, then the candidate over it.
-      - name: Download the latest published release for the upgrade scenario
+      # B4: 0.9.8 is installed first, then the candidate over it. It is the last release from before the
+      # publisher and account names changed, so it stays pinned.
+      - name: Download release 0.9.8 for the upgrade scenario
         if: matrix.scenario == 'upgrade'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          tag=v0.9.8
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'HOI4-Mod-Setup-windows-x64-setup.exe' --dir "$RUNNER_TEMP/previous"
           echo "HOI4_E2E_PREVIOUS_EXE=$RUNNER_TEMP\\previous\\HOI4-Mod-Setup-windows-x64-setup.exe" >> "$GITHUB_ENV"
           echo "previous release $tag"
@@ -176,13 +177,14 @@ jobs:
           sudo apt-get install --no-install-recommends -y nodejs
           dpkg -S /usr/bin/node
           /usr/bin/node --version
-      # B4: the latest published release is installed first, then the candidate over it.
-      - name: Download the latest published release for the upgrade scenario
+      # B4: 0.9.8 is installed first, then the candidate over it. It is the last release from before the
+      # publisher and account names changed, so it stays pinned.
+      - name: Download release 0.9.8 for the upgrade scenario
         if: matrix.scenario == 'upgrade'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          tag=v0.9.8
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'HOI4-Mod-Setup-linux-x64.deb' --dir "$RUNNER_TEMP/previous"
           echo "HOI4_E2E_PREVIOUS_DEB=$RUNNER_TEMP/previous/HOI4-Mod-Setup-linux-x64.deb" >> "$GITHUB_ENV"
           echo "previous release $tag"

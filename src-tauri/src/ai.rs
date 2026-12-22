@@ -459,6 +459,144 @@ pub fn account_status<S: CredentialStore>(
     }
 }
 
+/// How the selected service answered the connection check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ServiceAnswer {
+    Accepted,
+    KeyRefused,
+    /// It answers, but has no route that proves the key.
+    CannotTell,
+    Unreachable,
+}
+
+/// `account_status`, then the service itself is asked: a stored key or a
+/// typed address alone proves nothing. The planning gates keep using the
+/// offline status, so a short outage never blocks a repair.
+pub fn verified_account_status<S: CredentialStore>(
+    store: &S,
+    config: &AiProviderConfig,
+) -> crate::codex::AiAccountStatus {
+    let mut status = account_status(store, config);
+    if !status.authenticated
+        || config.provider == crate::claude_code::PROVIDER_ID
+        || config.provider == FREE_PROVIDER_ID
+        || crate::account_cli::is_account_provider(&config.provider)
+    {
+        return status;
+    }
+    let own_address = matches!(config.provider.as_str(), "local" | "custom");
+    match ask_service(store, config) {
+        Ok(ServiceAnswer::Accepted) => {}
+        Ok(ServiceAnswer::CannotTell) => status.auth_mode = UNCHECKED_AUTH_MODE.into(),
+        Ok(ServiceAnswer::KeyRefused) => {
+            status.authenticated = false;
+            status.error = Some("The key was not accepted. Check it and connect again.".into());
+        }
+        Ok(ServiceAnswer::Unreachable) => {
+            status.available = false;
+            status.authenticated = false;
+            status.error = Some(
+                if config.provider == "local" {
+                    "Nothing answers at this address. Start your local model app, then connect again."
+                } else if own_address {
+                    "Nothing answers at this address. Check it and connect again."
+                } else {
+                    "The service could not be reached. Check your internet connection and connect again."
+                }
+                .into(),
+            );
+        }
+        Err(error) => {
+            status.authenticated = false;
+            status.error = Some(redact_secrets(&error.to_string(), &[]));
+        }
+    }
+    status
+}
+
+/// `auth_mode` of a key that is stored but could not be checked.
+pub const UNCHECKED_AUTH_MODE: &str = "api_key_unchecked";
+const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn ask_service<S: CredentialStore>(
+    store: &S,
+    config: &AiProviderConfig,
+) -> Result<ServiceAnswer, AppError> {
+    let profile = validate_config(config)?;
+    // OpenRouter lists its models to everyone, so only its key route proves a key.
+    let route = if config.provider == OPENROUTER_PROVIDER_ID {
+        "key"
+    } else {
+        "models"
+    };
+    let response = match service_request(store, config, &profile, route, CHECK_TIMEOUT)?.send() {
+        Ok(response) => response,
+        Err(_) => return Ok(ServiceAnswer::Unreachable),
+    };
+    let status = response.status().as_u16();
+    // Google answers a wrong key with 400 and names the key in the message.
+    let mut body = String::new();
+    if status == 400 {
+        let _ = response.take(16 * 1024).read_to_string(&mut body);
+    }
+    Ok(classify_service_answer(status, &body))
+}
+
+fn classify_service_answer(status: u16, body: &str) -> ServiceAnswer {
+    let body = body.to_ascii_lowercase();
+    match status {
+        200..=299 | 429 => ServiceAnswer::Accepted,
+        401 | 403 => ServiceAnswer::KeyRefused,
+        400 if body.contains("api key") || body.contains("api_key") => ServiceAnswer::KeyRefused,
+        _ => ServiceAnswer::CannotTell,
+    }
+}
+
+/// A GET beside the configured chat route, with the provider's own headers.
+fn service_request<S: CredentialStore>(
+    store: &S,
+    config: &AiProviderConfig,
+    profile: &AiProviderProfile,
+    route: &str,
+    timeout: Duration,
+) -> Result<reqwest::blocking::RequestBuilder, AppError> {
+    let mut url = reqwest::Url::parse(&config.endpoint)
+        .map_err(|_| AppError::InvalidInput("AI provider endpoint must be a valid URL".into()))?;
+    let path = url.path().trim_end_matches('/');
+    let base = path
+        .strip_suffix("/chat/completions")
+        .or_else(|| path.strip_suffix("/messages"))
+        .or_else(|| path.strip_suffix("/responses"))
+        .unwrap_or(path);
+    url.set_path(&format!("{base}/{route}"));
+    let secret = if profile.requires_credential {
+        Some(
+            store.read(config.credential_reference.as_ref().ok_or_else(|| {
+                AppError::Credential("provider credential reference is missing".into())
+            })?)?,
+        )
+    } else {
+        None
+    };
+    let client = Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| {
+            AppError::Process(format!("AI provider model client could not start: {error}"))
+        })?;
+    let mut request = client.get(url).header(ACCEPT, "application/json");
+    if profile.protocol == "anthropic_messages" {
+        request = request.header("anthropic-version", ANTHROPIC_VERSION);
+        if let Some(secret) = secret.as_deref() {
+            request = request.header("x-api-key", secret);
+        }
+    } else if let Some(secret) = secret.as_deref() {
+        request = request.bearer_auth(secret);
+    }
+    Ok(request)
+}
+
 pub fn list_models<S: CredentialStore>(
     store: &S,
     config: &AiProviderConfig,
@@ -486,40 +624,7 @@ pub fn list_models<S: CredentialStore>(
             supported_reasoning_efforts: vec!["high".into()],
         }]);
     }
-    let mut url = reqwest::Url::parse(&config.endpoint)
-        .map_err(|_| AppError::InvalidInput("AI provider endpoint must be a valid URL".into()))?;
-    let path = url.path().trim_end_matches('/');
-    let base = path
-        .strip_suffix("/chat/completions")
-        .or_else(|| path.strip_suffix("/messages"))
-        .or_else(|| path.strip_suffix("/responses"))
-        .unwrap_or(path);
-    url.set_path(&format!("{base}/models"));
-    let secret = if profile.requires_credential {
-        Some(
-            store.read(config.credential_reference.as_ref().ok_or_else(|| {
-                AppError::Credential("provider credential reference is missing".into())
-            })?)?,
-        )
-    } else {
-        None
-    };
-    let client = Client::builder()
-        .timeout(Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| {
-            AppError::Process(format!("AI provider model client could not start: {error}"))
-        })?;
-    let mut request = client.get(url).header(ACCEPT, "application/json");
-    if profile.protocol == "anthropic_messages" {
-        request = request.header("anthropic-version", ANTHROPIC_VERSION);
-        if let Some(secret) = secret.as_deref() {
-            request = request.header("x-api-key", secret);
-        }
-    } else if let Some(secret) = secret.as_deref() {
-        request = request.bearer_auth(secret);
-    }
+    let request = service_request(store, config, &profile, "models", Duration::from_secs(30))?;
     let response = request
         .send()
         .map_err(|error| AppError::Process(format!("AI provider model list failed: {error}")))?;
@@ -1539,6 +1644,109 @@ mod tests {
             description_payload("openai_compatible", &config, "cold war mod", None).unwrap();
         assert!(headers.get("authorization").is_none());
         assert!(description_payload("openai_compatible", &config, "   ", None).is_err());
+    }
+
+    /// Answer one request on a local port and hand back what was asked.
+    fn answer_once(
+        status: &'static str,
+        body: &'static str,
+    ) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let read = stream.read(&mut buffer).unwrap();
+                if read == 0 {
+                    break;
+                }
+                request.extend_from_slice(&buffer[..read]);
+            }
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            String::from_utf8_lossy(&request).into_owned()
+        });
+        (format!("http://{address}/v1/chat/completions"), served)
+    }
+
+    fn local_config(endpoint: String) -> AiProviderConfig {
+        AiProviderConfig {
+            provider: "local".into(),
+            model: "my-model".into(),
+            reasoning_effort: "high".into(),
+            endpoint,
+            credential_reference: None,
+        }
+    }
+
+    /// Setup said "Local model is connected" with nothing listening.
+    #[test]
+    fn a_local_model_counts_as_connected_only_when_it_answers() {
+        let store = MemoryCredentialStore::default();
+        let (endpoint, served) = answer_once("200 OK", r#"{"data":[]}"#);
+        let status = verified_account_status(&store, &local_config(endpoint));
+        assert!(status.authenticated, "{:?}", status.error);
+        assert!(served.join().unwrap().starts_with("GET /v1/models "));
+
+        // A port that was just closed answers nothing.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let config = local_config(format!("http://{address}/v1/chat/completions"));
+        let status = verified_account_status(&store, &config);
+        assert!(!status.authenticated);
+        let error = status.error.unwrap();
+        assert!(
+            error.starts_with("Nothing answers at this address."),
+            "{error}"
+        );
+        assert!(!error.contains("key"), "{error}");
+        // The planning gate stays offline.
+        assert!(account_status(&store, &config).authenticated);
+    }
+
+    #[test]
+    fn a_service_without_a_model_list_is_not_called_checked() {
+        let (endpoint, served) = answer_once("404 Not Found", "{}");
+        let status =
+            verified_account_status(&MemoryCredentialStore::default(), &local_config(endpoint));
+        served.join().unwrap();
+        assert!(status.authenticated);
+        assert_eq!(status.auth_mode, UNCHECKED_AUTH_MODE);
+    }
+
+    #[test]
+    fn only_a_refusal_of_the_key_is_reported_as_one() {
+        for status in [401, 403] {
+            assert_eq!(
+                classify_service_answer(status, ""),
+                ServiceAnswer::KeyRefused
+            );
+        }
+        assert_eq!(
+            classify_service_answer(400, "API key not valid. Please pass a valid API key."),
+            ServiceAnswer::KeyRefused
+        );
+        assert_eq!(
+            classify_service_answer(400, "bad request"),
+            ServiceAnswer::CannotTell
+        );
+        for status in [200, 429] {
+            assert_eq!(classify_service_answer(status, ""), ServiceAnswer::Accepted);
+        }
+        for status in [302, 404, 405, 500] {
+            assert_eq!(
+                classify_service_answer(status, ""),
+                ServiceAnswer::CannotTell
+            );
+        }
     }
 
     #[test]

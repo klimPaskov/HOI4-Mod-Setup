@@ -345,8 +345,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Signing and packing start no app, so both run on the Intel image: arm64 machines are often short.
           - platform: macos-arm64
-            os: macos-15
+            os: macos-15-intel
           - platform: macos-x64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
