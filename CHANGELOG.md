@@ -2,7 +2,7 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## Unreleased
+## 1.0.1 - 2026-12-23
 
 - Home: Continue is always in view at the bottom. A new mod starts with empty fields.
 - Installing shows four steps and goes on by itself when it is done.
