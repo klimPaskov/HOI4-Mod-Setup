@@ -3653,7 +3653,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByText("Git and Python are missing. Setup installs them for you.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
     expect((await screen.findAllByText(/Nothing in your mod was changed\. Try again\./)).length).toBeGreaterThan(0);
-    expect(await screen.findByRole("heading", { name: "Git is missing" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Git is missing$/ })).toBeInTheDocument();
     expect(approveInstallation).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled();
     vi.mocked(installMissingTools).mockResolvedValueOnce(undefined);
