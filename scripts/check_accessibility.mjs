@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (relativePath) => readFileSync(resolve(root, relativePath), "utf8");
-// The step rail moved to the shared layout pieces in 1.0, so its hooks are read from both files.
-const app = `${read("src/App.tsx")}\n${read("src/ui/layout.tsx")}`;
+// The step rail (1.0) and the progress bar (1.0.1) moved to shared pieces, so their hooks are read from there too.
+const app = ["src/App.tsx", "src/ui/layout.tsx", "src/ui/progress.tsx"].map(read).join("\n");
 const activeApp = app.replace(/\/\*[\s\S]*?\*\//g, "");
 const css = read("src/styles.css");
 const types = read("src/types.ts");
