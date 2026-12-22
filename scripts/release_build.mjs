@@ -35,9 +35,16 @@ const tauriBuild = process.env.HOI4_MOD_SETUP_TAURI === "1";
 const releaseBuild = process.env.HOI4_MOD_SETUP_RELEASE === "1";
 const requestedBundle = process.env.HOI4_MOD_SETUP_BUNDLE;
 const requestedBundles = parseNativeBundles(requestedBundle);
+// The Apple silicon app can be built on an Intel Mac. Its machine is then not the runner's.
+const buildTarget = process.env.HOI4_MOD_SETUP_TARGET?.trim() || undefined;
+if (buildTarget && (buildTarget !== "aarch64-apple-darwin" || process.platform !== "darwin")) {
+  throw new Error("HOI4_MOD_SETUP_TARGET supports only aarch64-apple-darwin, on macOS");
+}
 const buildArgs = tauriBuild
-  ? ["tauri", "build", ...(requestedBundle ? ["--bundles", requestedBundle] : [])]
+  ? ["tauri", "build", ...(buildTarget ? ["--target", buildTarget] : []), ...(requestedBundle ? ["--bundles", requestedBundle] : [])]
   : ["build"];
+const bundleRoots = [resolve(root, "target"), resolve(root, "src-tauri", "target")]
+  .map((target) => resolve(target, ...(buildTarget ? [buildTarget] : []), "release", "bundle"));
 const tauriConfig = process.env.HOI4_MOD_SETUP_TAURI_CONFIG?.trim();
 if (tauriBuild && tauriConfig) {
   if (!/^(?:[A-Za-z]:[\\/]|[\\/])/.test(tauriConfig)) {
@@ -106,12 +113,7 @@ if (tauriBuild && requestedBundle) {
   // Clear only the requested generated bundle before rebuilding so stale
   // installers cannot be copied into the current release evidence.
   for (const bundle of requestedBundles) {
-    for (const bundlePath of [
-      resolve(root, "target", "release", "bundle", bundle),
-      resolve(root, "src-tauri", "target", "release", "bundle", bundle),
-    ]) {
-      await rm(bundlePath, { recursive: true, force: true });
-    }
+    for (const bundleRoot of bundleRoots) await rm(resolve(bundleRoot, bundle), { recursive: true, force: true });
   }
 }
 const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
@@ -130,10 +132,7 @@ if (existsSync(resolve(root, "dist", "assets"))) {
 }
 const packageRoot = resolve(root, "dist", "release", "packages");
 if (tauriBuild) {
-  const bundleRoot = [
-    resolve(root, "target", "release", "bundle"),
-    resolve(root, "src-tauri", "target", "release", "bundle"),
-  ].find((candidate) => existsSync(candidate));
+  const bundleRoot = bundleRoots.find((candidate) => existsSync(candidate));
   if (!bundleRoot) throw new Error("Tauri build did not produce a bundle directory");
   await mkdir(packageRoot, { recursive: true });
   for (const bundle of requestedBundles.length ? requestedBundles : [null]) {
@@ -189,7 +188,7 @@ await writeFile(resolve(root, "dist", "release", "BUILD_METADATA.json"), JSON.st
   bundle: requestedBundle ?? "all",
   sourceRevision: sourceRevision ?? "unresolved-local",
   platform: process.env.RUNNER_OS ?? process.platform,
-  architecture: process.env.RUNNER_ARCH ?? "unresolved-local",
+  architecture: buildTarget ? "ARM64" : process.env.RUNNER_ARCH ?? "unresolved-local",
   signing: process.env.HOI4_MOD_SETUP_SIGNING_CONFIGURED === "1" ? "configured" : "not_configured",
   artifact_manifest: "ARTIFACTS.sha256",
 }, null, 2) + "\n", "utf8");
