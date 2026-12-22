@@ -4319,6 +4319,37 @@ describe("one-click agent start", () => {
     expect(onMaintenance).toHaveBeenCalledWith("update");
   });
 
+  it("says in the footer why Next is grey", () => {
+    const show = (patch: Partial<WizardState>) => {
+      window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...patch } as WizardState;
+      render(<App />);
+      const note = document.getElementById("footer-note")?.textContent;
+      cleanup();
+      return note;
+    };
+    expect(show({ screen: "identity", mode: "existing", identity: { ...initialState.identity, projectRoot: "" } })).toBe("Choose a folder first.");
+    expect(show({ screen: "findings", mode: "existing", codexAnalysis: semanticAnalysisFixture() as unknown as WizardState["codexAnalysis"] })).toBe("Confirm the suggestions to go on.");
+
+    window.history.replaceState({}, "", "/?screenshot=image-generation");
+    const fixture = structuredClone(documentationFixture(readyState()));
+    const imagegen = fixture.manifestPreview!.image_generation!.providers.find((provider) => provider.route.kind === "release_binary")!;
+    imagegen.route.backends = [...imagegen.route.backends!, { id: "openai_compatible", display_name: "OpenAI-compatible", default: false, live_verified: false, credential_field: null, replaces_providers: [], settings: [{ key: "providers.openai_compatible.base_url", kind: "url", required: true, default: null }] }];
+    fixture.imageGeneration = { ...fixture.imageGeneration!, primary_provider: "hoi4_imagegen", route_settings: { hoi4_imagegen: { backend: "openai_compatible" } } };
+    window.history.replaceState({}, "", "/");
+    expect(show({ ...fixture, screen: "image-generation" })).toBe("Enter the server address to continue.");
+  });
+
+  it.each([["Repair installation", /Repair installation/], ["Remove components", /Remove components/]])("shows on the pressed button that %s is being prepared", (_name, label) => {
+    const props = { state: readyState(), update: vi.fn(), findings: [], setFindings: vi.fn(), onMaintenance: vi.fn(), onStartMaintenance: vi.fn(), onReanalyze: vi.fn().mockResolvedValue(true) };
+    const view = render(<Update {...props} />);
+    const button = screen.getByRole("button", { name: label });
+    fireEvent.click(button);
+    view.rerender(<Update {...props} pending />);
+    expect(button).toHaveTextContent("Preparing…");
+    view.rerender(<Update {...props} />);
+    expect(button).not.toHaveTextContent("Preparing…");
+  });
+
   it("starts the agent from the start screen of a managed mod", async () => {
     enableTauri();
     vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
