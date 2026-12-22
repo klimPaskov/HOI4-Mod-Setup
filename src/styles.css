@@ -117,7 +117,7 @@ html { scrollbar-color: #34445c transparent; }
 /* A link that looks like a button: no underline, the same type as the buttons beside it. */
 a.button, a.button:hover { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; color: var(--link-hover); font: inherit; font-weight: 700; text-decoration: none; }
 .button.primary { border-color: transparent; color: white; background: linear-gradient(135deg, #5e8eff, #8761f5); box-shadow: 0 8px 20px rgba(108, 102, 255, .18); }
-.button.primary:hover { filter: brightness(1.08); }
+.button.primary:hover:not(:disabled) { filter: brightness(1.08); }
 .button:disabled { cursor: not-allowed; opacity: .45; }
 .button.primary:disabled {
   background: #303846;
@@ -913,10 +913,10 @@ small, .muted small { font-size: var(--text-caption); }
   --card-pad: 20px;
 }
 .button.primary { background: linear-gradient(135deg, var(--primary-start), var(--primary-end)); color: var(--on-accent); }
-.button.primary:hover { filter: none; background: linear-gradient(135deg, #3555c8, #5e39c2); }
-.button.primary:active { transform: translateY(1px); background: linear-gradient(135deg, #2f4bb4, #5331b0); }
+.button.primary:hover:not(:disabled) { filter: none; background: linear-gradient(135deg, #3555c8, #5e39c2); }
+.button.primary:active:not(:disabled) { transform: translateY(1px); background: linear-gradient(135deg, #2f4bb4, #5331b0); }
 .button:focus-visible, .button.primary:focus-visible, summary.button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.button.secondary:active { transform: translateY(1px); }
+.button.secondary:active:not(:disabled) { transform: translateY(1px); }
 /* A secondary button's border reads at 3:1 or better on every card. */
 .button:not(.primary) { border-color: var(--field-line); }
 .button:not(.primary):hover { border-color: #8ea0bd; }
@@ -1038,7 +1038,7 @@ summary.button::-webkit-details-marker { display: none; }
 .conflict-choice:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .conflict-choice:disabled { opacity: .6; cursor: progress; }
 .button.secondary.danger { border-color: rgba(231, 121, 135, .55); color: var(--red); }
-.button.secondary.danger:hover { background: rgba(231, 121, 135, .12); }
+.button.secondary.danger:hover:not(:disabled) { background: rgba(231, 121, 135, .12); }
 .maintenance-more { justify-content: flex-start; margin-top: var(--space-2); }
 .image-install-tool { display: block; margin-top: 2px; color: var(--muted); }
 .switch-state { align-self: center; margin-left: auto; color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
@@ -1523,8 +1523,8 @@ a.button { line-height: 1.25; }
    without a title (Coding clients) keep their top inset, and the scan error panel lays out detail and action. */
 .file-plan-list { max-height: none; overflow: visible; }
 .button.primary.danger { border-color: transparent; color: #fff; background: linear-gradient(135deg, #c2495d, #a3344a); box-shadow: 0 8px 20px rgba(190, 73, 99, .22); }
-.button.primary.danger:hover { filter: brightness(1.08); background: linear-gradient(135deg, #c2495d, #a3344a); }
-.button.primary.danger:active { filter: none; background: linear-gradient(135deg, #b23f52, #912d41); }
+.button.primary.danger:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, #c2495d, #a3344a); }
+.button.primary.danger:active:not(:disabled) { filter: none; background: linear-gradient(135deg, #b23f52, #912d41); }
 .button.primary.danger:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .ready-follow-ups.panel:empty { display: none; }
 .panel.coding-clients > p.muted:first-child { padding-top: 18px; }
