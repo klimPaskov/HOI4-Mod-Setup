@@ -344,16 +344,16 @@ input.text-input { line-height: 1.5; }
 .scan-path { color: var(--text-soft); font-size: var(--text-caption); }
 .path-preview { overflow-wrap: anywhere; word-break: break-word; }
 .identity-summary { display: grid; gap: 4px; padding-bottom: 14px; }
-.identity-summary-head p { margin: 0; padding: 0 18px; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
-.identity-summary-facts { display: grid; margin: 6px 0 0; padding: 0 18px; }
+.identity-summary-head p { margin: 0; padding: 0 var(--inset); color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
+.identity-summary-facts { display: grid; margin: 6px 0 0; padding: 0 var(--inset); }
 .identity-summary-facts > div { display: grid; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .identity-summary-facts > div:last-child { border-bottom: 0; }
 .identity-summary-facts dt { color: var(--muted); font-size: var(--text-caption); }
 .identity-summary-facts dd { min-width: 0; margin: 0; color: var(--link-hover); font-size: var(--text-body); line-height: 1.5; overflow-wrap: anywhere; }
 .identity-summary-path { display: block; overflow-wrap: anywhere; word-break: break-all; }
 .identity-summary-files { margin: 0; padding-left: 18px; }
-.identity-summary > p { margin: 0; padding: 2px 18px 0; font-size: var(--text-body); line-height: 1.5; }
-.identity-edit > summary { padding: 14px 18px; cursor: pointer; color: var(--link-hover); font-weight: 600; }
+.identity-summary > p { margin: 0; padding: 2px var(--inset) 0; font-size: var(--text-body); line-height: 1.5; }
+.identity-edit > summary { padding: 16px var(--inset); cursor: pointer; color: var(--link-hover); font-weight: 600; }
 .identity-edit[open] > summary { border-bottom: 1px solid var(--line); }
 .identity-edit > .stack { padding: 14px; }
 @media (max-width: 1000px) { .identity-summary-facts > div { grid-template-columns: minmax(0, 1fr); } }
@@ -735,7 +735,8 @@ input.text-input { line-height: 1.5; }
   .image-install { align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
-.image-backend-untested { color: var(--amber) !important; }
+.image-backend-copy .image-backend-untested { display: flex; align-items: center; gap: 8px; }
+.image-backend-untested > .icon { width: 18px; height: 18px; flex: none; margin: 0; color: var(--link); }
 /* A nested stack is a grid item with auto margins, which would shrink it to its content; keep it full width. */
 .stack > .stack { width: 100%; }
 /* On Update and repair the source choice stands alone, so it gets the panel frame its siblings have. */
@@ -753,7 +754,7 @@ select.text-input { appearance: none; -webkit-appearance: none; padding-right: 3
 
 
 /* 1.0.0 audit of the install flow */
-.identity-summary > p.callout { margin: 6px 18px 2px; padding: 10px 14px; }
+.identity-summary > p.callout { margin: 6px var(--inset) 2px; padding: 10px 14px; }
 .form-grid > details { grid-column: 1 / -1; }
 .proposal-editor { min-height: 44px; }
 textarea.proposal-editor { min-height: 96px; resize: vertical; }
@@ -1817,3 +1818,19 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .client-card-main:not(:has(.status)) { grid-template-columns: auto minmax(0, 1fr); }
 .image-backend-name { font-size: var(--text-body); }
 .image-backend-title { flex-wrap: nowrap; }
+/* Project identity: the name large, then rows with one label column in readable size. */
+.identity-summary { gap: 6px; padding-bottom: 18px; }
+.identity-summary .panel-title { padding-bottom: 6px; font-size: var(--text-heading); }
+.identity-summary-source { margin-bottom: 4px; font-size: var(--text-caption); }
+.identity-summary-facts > div { grid-template-columns: 220px minmax(0, 1fr); padding: 14px 0; }
+.identity-summary-facts dt { color: var(--muted-strong); font-size: var(--text-body); }
+.identity-summary-facts dd { color: var(--text-strong); }
+.identity-summary-facts code { font-size: var(--text-body); }
+@media (max-width: 1000px) { .identity-summary-facts > div { grid-template-columns: minmax(0, 1fr); } }
+/* Forms and choices share the same inner margin as every other card. */
+.panel.form-panel { padding: 22px var(--inset); }
+.panel:not(.form-panel) > .form-grid { padding-inline: var(--inset); }
+.panel.conflict-actions { padding: 20px var(--inset); }
+.recovery-card { padding: 20px 60px 20px var(--inset); }
+.recovery-card .choice-radio { right: 24px; }
+@media (max-width: 640px) { :root { --inset: 18px; } .toggle-row, .consent-row, .image-install, .image-facts, .image-panel .image-backend-panel, .setup-assistant.home-assistant, .home-start .choice-card { padding-inline: var(--inset); } }
