@@ -1624,3 +1624,16 @@ a.button { line-height: 1.25; }
 
 /* The gap of the row is the only space between icon and words. */
 .rail-link > .icon { margin: 0; }
+/* A title and its text need air between them. */
+.component-row > .component-text { gap: 6px; }
+.component-row small { line-height: 1.5; }
+.screen-heading h1 { margin-bottom: 8px; }
+.home-start .choice-card h2 { margin-bottom: 6px; }
+.home-manage { row-gap: 6px; }
+@media (min-width: 901px) and (max-height: 900px) {
+  .content-scroll:has(> .home-hero), .content-scroll:has(.home-grid) { padding-top: 10px; }
+  .home-hero { margin-bottom: 12px; }
+  .home-grid { gap: 10px; }
+  .home-start .choice-card { padding-block: 12px; }
+  .home-card.home-manage { padding-block: 10px; }
+}
