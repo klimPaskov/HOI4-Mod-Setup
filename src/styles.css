@@ -1005,6 +1005,8 @@ summary.button::-webkit-details-marker { display: none; }
 .home-manage > .home-card-action { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin: 0; }
 .tutorial-poster-mark { left: auto; right: 16px; }
 .field-problem { margin: 0; color: var(--amber); font-size: var(--text-body); }
+.field-error { display: block; margin-top: var(--space-1); color: var(--red); font-size: var(--text-caption); }
+.text-input[aria-invalid="true"], .text-input[aria-invalid="true"]:focus { border-color: var(--red); }
 .empty-state p { margin: 0 0 var(--space-4); color: var(--muted-strong); }
 @media (max-width: 900px) { .home-grid > .home-assistant { grid-column: 1 / -1; } }
 .scan-percent.stopped { color: var(--red); }
@@ -1304,7 +1306,7 @@ input[type="checkbox"]:not(.switch):disabled:checked { opacity: 1; border-color:
 
 /* A fold-out right after a list row needs no second line: the row's own border separates them. */
 .panel > :is(.list-row, .radio-row, .check-row, .toggle-row, .component-row, .finding-row, .change-row, .server-row) + details { border-top: 0; }
-.panel > .git-details { margin-top: 0; padding-top: 0; }
+.panel > .git-details { margin-top: 0; padding-top: 14px; }
 
 /* Fold-outs inside a banner start at the banner's text edge, not one inset further in. */
 .banner-details > summary { padding-inline: 0; }
@@ -1328,7 +1330,6 @@ input[type="checkbox"]:not(.switch):disabled:checked { opacity: 1; border-color:
 .identity-summary-facts > div { align-items: baseline; }
 
 /* The licences link lines up with the labels of the icon links above it. */
-.rail-footer .rail-licences { padding-left: calc(10px + 16px + var(--space-2)); }
 
 /* A footer with no note and no button (Home) is not drawn as an empty bar. */
 .footer-bar:has(> .footer-note:empty):has(> .footer-actions:empty) { display: none; }

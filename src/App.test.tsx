@@ -1671,6 +1671,16 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ sourceMode: "latest", pinnedRef: "" }));
   });
 
+  it("marks a wrong commit on the field itself, with the reason under it", () => {
+    render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "not-a-commit" }} update={vi.fn()} />);
+    const field = screen.getByLabelText("Commit", { exact: true });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(/full 40-character code/);
+    cleanup();
+    render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "a".repeat(40) }} update={vi.fn()} />);
+    expect(screen.getByLabelText("Commit", { exact: true })).not.toHaveAttribute("aria-invalid");
+  });
+
   it.each([null, { partial: true, cancelled: false }, { partial: false, cancelled: true }])("does not plan repair after an incomplete scan: %j", async (scan) => {
     enableTauriRuntime();
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, projectPathsOverridden: true, screen: "update", scanContext: undefined };
@@ -2802,6 +2812,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     cleanup();
     render(<Git state={{ ...initialState, mode: "existing", gitMode: "preserve" } as WizardState} update={vi.fn()} />);
     expect(screen.getByText("Preserve the existing repository")).toBeInTheDocument();
+    // The branch and first commit belong to a new repository only.
+    expect(screen.queryByLabelText("Default branch")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Initial commit")).not.toBeInTheDocument();
   });
 
   it("keeps signed-out project management reachable from the welcome screen", () => {
@@ -4197,10 +4210,10 @@ describe("candidate copy polish", () => {
     expect(screen.getByText("Nothing to apply")).toBeInTheDocument();
   });
 
-  it("hides the Manage rail on the overview and shows it once a task is picked", () => {
+  it("shows the Manage rail on the overview with its first step active, and the task once picked", () => {
     const overview = { ...initialState, screen: "update", mode: "existing", maintenanceTask: "pick" } as WizardState;
-    expect(navigationSteps(overview).items).toEqual([]);
-    expect(navigationSteps(overview).active).toBe(-1);
+    expect(navigationSteps(overview).items.map((item) => item.label)).toEqual(["Overview", "Update", "Review", "Apply", "Result"]);
+    expect(navigationSteps(overview).active).toBe(0);
     const picked = { ...overview, maintenanceTask: "parts" } as WizardState;
     expect(navigationSteps(picked).items.map((item) => item.label)).toEqual(["Overview", "Change parts", "Review", "Apply", "Result"]);
   });
