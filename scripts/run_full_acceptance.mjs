@@ -650,8 +650,9 @@ async function windowsInstall(installer, options = ["/S", `/D=${dirname(executab
   return stdout.trim();
 }
 // Call one of the app's own commands from its page, the way its screens do.
+// The answer has no "error" field: the Linux driver client reads one as its own failure.
 async function invokeApp(command, args = {}) {
-  await session.run("window.__e2eInvoke = undefined; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((value) => { window.__e2eInvoke = { value: value ?? null }; }, (error) => { window.__e2eInvoke = { error: String(error?.message ?? error) }; }); return true;", command, args);
+  await session.run("window.__e2eInvoke = undefined; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((value) => { window.__e2eInvoke = { value: value ?? null }; }, (error) => { window.__e2eInvoke = { refusal: String(error?.message ?? error) }; }); return true;", command, args);
   await session.waitUntil(() => session.run("return Boolean(window.__e2eInvoke);"), 180_000, `${command} answers`);
   return session.run("return window.__e2eInvoke;");
 }
@@ -701,7 +702,7 @@ async function scenarioUpgrade() {
   // Recorded, not asserted: what the previous release does with today's kit is a fact about that release.
   await launch();
   const today = await invokeApp("preview_source_manifest", { sourceMode: "latest", pinnedRef: "" });
-  result.previousReleaseWithTodaysKit = today.error ? { refused: today.error.slice(0, 600) } : { accepted: true };
+  result.previousReleaseWithTodaysKit = today.refusal ? { refused: today.refusal.slice(0, 600) } : { accepted: true };
   step("the previous release was asked to read today's kit", result.previousReleaseWithTodaysKit);
   const kit = join(workRoot, "kit-before-rename");
   await exec("git", ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "clone", "-q", "--no-checkout", `https://github.com/${CURRENT_SOURCE}.git`, kit], { timeout: 600_000 });
@@ -711,10 +712,10 @@ async function scenarioUpgrade() {
   await launch();
   for (const [provider, field] of SAVED_KEYS) {
     const stored = await invokeApp("store_image_generation_credential", { provider, field, value: `synthetic-${provider}-value-0001` });
-    assert.ok(stored.value, `the previous release did not store the ${provider} key: ${stored.error}`);
+    assert.ok(stored.value, `the previous release did not store the ${provider} key: ${stored.refusal}`);
   }
   const meshyStored = await invokeApp("store_meshy_credential", { value: "msy_synthetic_value_for_the_upgrade_test_0001" });
-  assert.ok(meshyStored.value, `the previous release did not store the Meshy key: ${meshyStored.error}`);
+  assert.ok(meshyStored.value, `the previous release did not store the Meshy key: ${meshyStored.refusal}`);
   const keysBefore = await savedKeys();
   assert.ok(Object.values(keysBefore).every(Boolean), `the previous release does not read back its own keys: ${JSON.stringify(keysBefore)}`);
   await session.run("localStorage.setItem('upgrade-acceptance-marker', 'kept'); return true;");
