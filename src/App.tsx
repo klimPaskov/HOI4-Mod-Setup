@@ -6741,7 +6741,7 @@ function componentIcon(id: string): IconName {
   if (/instructions|core\.agents|docs|guide|readme/.test(id)) return "file";
   if (/skill|wiki/.test(id)) return "book";
   if (/subagent/.test(id)) return "users";
-  if (/mcp|tools/.test(id)) return "wrench";
+  if (/mcp|tools|sync|runtime|checks/.test(id)) return "wrench";
   if (/image|portrait|gfx/.test(id)) return "image";
   if (/chatgpt|package/.test(id)) return "archive";
   return "box";

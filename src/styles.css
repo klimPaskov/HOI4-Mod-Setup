@@ -1596,11 +1596,11 @@ a.button { line-height: 1.25; }
 .home-manage > .home-card-icon { grid-column: 1; grid-row: 1 / span 3; align-self: center; }
 .home-manage:has(> .home-card-icon) > :is(.home-card-label, .home-card-title, .home-card-line) { grid-column: 2; }
 .home-manage:has(> .home-card-icon) > .home-card-action { grid-column: 3; }
-.component-row { min-height: 84px; flex-wrap: nowrap; gap: 18px; }
+.component-row { min-height: 76px; flex-wrap: nowrap; gap: 18px; }
 .component-row > .checkbox { flex: none; width: 24px; height: 24px; }
 .component-row > .row-icon { color: #fff; }
 .component-row > .component-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 3px; }
-.component-row > .size { flex: none; min-width: 140px; color: var(--muted-strong); text-align: right; white-space: nowrap; }
+.component-row > .size { flex: none; min-width: 140px; color: var(--muted-strong); font-size: var(--text-body); text-align: right; white-space: nowrap; }
 @media (max-width: 640px) { .component-row { flex-wrap: wrap; } .component-row > .component-text { flex-basis: calc(100% - 100px); } .component-row > .size { min-width: 0; margin-left: 84px; } }
 .setup-mode-tile { min-height: 64px; padding: 8px 18px; border-color: #46528a; background: rgba(12, 17, 48, .72); }
 .setup-mode-tile.selected { border-color: #8f9dff; background: linear-gradient(120deg, rgba(47, 58, 158, .8), rgba(62, 48, 150, .75)); box-shadow: 0 0 0 1px #8f9dff; }
@@ -1619,3 +1619,5 @@ a.button { line-height: 1.25; }
   .setup-assistant-footer { padding-top: 8px; }
   .home-card.home-manage { padding-block: 12px; }
 }
+/* The buttons of the step list carry the border, so every icon stands on one axis. */
+.phase-item.navigable, .phase-item.unavailable { border: 0; }
