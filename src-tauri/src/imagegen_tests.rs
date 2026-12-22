@@ -166,7 +166,9 @@ impl FakeDownloader {
 impl ReleaseDownloader for FakeDownloader {
     fn download(&self, url: &str, _size: u64) -> Result<Vec<u8>, AppError> {
         assert!(
-            url.starts_with("https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/"),
+            url.starts_with(
+                "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/"
+            ),
             "only the declared release URL may be requested: {url}"
         );
         self.calls.set(self.calls.get() + 1);

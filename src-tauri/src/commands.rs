@@ -6447,7 +6447,8 @@ fn build_maintenance_plan_blocking(
                 enabled: false,
                 provider: "disabled".into(),
                 provider_status: "not_selected".into(),
-                workflow_repository: "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits".into(),
+                workflow_repository: "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits"
+                    .into(),
                 workflow_branch: "codex/portrait-pipeline".into(),
                 workflow_commit: "b47222a77f2f6454704530865aa1441fad48bdd3".into(),
                 preferred_workflow: "source".into(),
