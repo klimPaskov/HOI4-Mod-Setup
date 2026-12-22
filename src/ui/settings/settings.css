@@ -111,3 +111,25 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
   .settings-lists { grid-template-columns: minmax(0, 1fr); }
   .settings-head { padding: 0 16px; }
 }
+
+/* 1.0.2: the same side bar, cards and margins as the setup itself. */
+.settings-backdrop { background: radial-gradient(900px 340px at 52% -90px, rgba(104, 84, 226, .2), transparent 72%), var(--canvas); }
+.settings-head { background: transparent; }
+.settings-nav { background: rgba(6, 9, 18, .5); }
+.settings-nav ul { gap: 4px; }
+.settings-nav-item { gap: 14px; min-height: 48px; padding: 8px 14px; color: var(--muted-strong); }
+.settings-nav-item[aria-current="page"] { border-color: transparent; background: linear-gradient(120deg, #4f7bff, #7c5cf5); color: #fff; }
+.settings-nav-item[aria-current="page"] .settings-icon { color: #fff; }
+.settings-back { min-height: 44px; }
+.settings-back > .icon { margin: 0; }
+.settings-section { max-width: 880px; }
+.settings-section-head { gap: 8px; }
+.settings-group { border-color: var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
+.setting-row { padding: 18px 24px; }
+.setting-label { font-size: var(--text-title); }
+.setting-help { color: var(--muted-strong); line-height: 1.5; }
+.setting-control .button { min-height: 44px; }
+@media (max-width: 900px) { .settings-nav-item { min-height: 44px; } .setting-row { padding: 16px; } }
+.settings-about { padding: 20px 24px; border-color: var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
+.settings-about span { font-size: var(--text-body); }
+.settings-section .settings-assistant .setup-assistant.home-assistant { padding: 20px 24px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
