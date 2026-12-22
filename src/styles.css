@@ -1506,6 +1506,7 @@ a.button { line-height: 1.25; }
 .panel.coding-clients > p.muted:first-child { padding-top: 18px; }
 .scan-error { display: grid; gap: 16px; }
 .scan-error > .callout { margin: 0; }
+.scan-wrap > .banner { margin-bottom: var(--space-4); }
 .agent-launch-separator { color: var(--muted); }
 
 /* ---- fix/layout-960: 960px layouts, grid polish and the install stage scroll ---- */
