@@ -9,7 +9,7 @@ test("the worker address is read from the deploy log, last one wins", () => {
 });
 
 test("the address can be built from the account's workers.dev subdomain", () => {
-  assert.equal(workerUrlFor("klim-1234"), "https://hoi4-mod-setup-free.klim-1234.workers.dev");
+  assert.equal(workerUrlFor("some-account-1234"), "https://hoi4-mod-setup-free.some-account-1234.workers.dev");
 });
 
 test("the chat endpoint is the worker address plus the OpenAI-compatible path", () => {

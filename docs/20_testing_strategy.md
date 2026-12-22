@@ -343,8 +343,9 @@ bytes.
 - `crates/hoi4-setup-web` tests verify downloads, export from the candidate
   manifest fixture, and assistant replies (retry, truncation, unreadable).
 - The CI `Web edition` job builds the page, runs `scripts/check_web_build.mjs`
-  (CSP, SRI, connect hosts, size budgets), and runs `pnpm test:web` in
-  Chromium, Firefox, and WebKit. GitHub's REST API is answered locally; source
+  (CSP, SRI, connect hosts, size budgets). The `Web edition in <engine>` jobs
+  then run `pnpm test:web` on that build in six parts: Chromium for a pull
+  request, and Chromium, Firefox, and WebKit on main. GitHub's REST API is answered locally; source
   files come from `raw.githubusercontent.com` at the pinned fixture commit and
   pass the core's hash check. Chromium also downloads the ZIP and scans a
   golden mod folder.

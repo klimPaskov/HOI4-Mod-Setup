@@ -2,8 +2,13 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## Unreleased
+
+- Windows: an update still finds an older install in a folder you chose, now through the app's own uninstall entry.
+
 ## 1.0.0 - 2026-12-20
 
+- Version 0.9.8 and older can no longer set up a new mod, because the project's address on GitHub changed. Update in the app, or download the 1.0.0 installer and run it.
 - Going back no longer starts over. The step list opens any earlier step and every later one you reached; Return to jumps to the furthest with your entries kept. Changing a dependency (description, mod folder, source version) walks later steps again; the same folder's scan is reused. The web edition also skips re-asking the assistant or re-downloading when nothing changed.
 - Help in the title bar opens a Help page inside the app: ask in the Discord server or chat with ChaosX Bot, watch the video tutorials, read the docs, copy diagnostics, and report a problem.
 - ChaosX Bot chat sits at the bottom right of the app and the web edition, with the same conversation as in Discord. It knows which step you are on and the last error code.

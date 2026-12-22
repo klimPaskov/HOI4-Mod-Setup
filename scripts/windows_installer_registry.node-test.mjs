@@ -194,5 +194,7 @@ test("the installer hook and this module name the registry key of the bundle's p
   const { bundle, productName } = JSON.parse(await read("tauri.conf.json"));
   const key = `Software\\${bundle.publisher}\\${productName}`;
   assert.equal(installLocationKey, `HKCU\\${key}`);
-  assert.ok((await read("windows/installer-hooks.nsh")).includes(`!define PUBLISHER_KEY "${key}"`));
+  const hook = await read("windows/installer-hooks.nsh");
+  assert.ok(hook.includes(`!define PUBLISHER_KEY "${key}"`));
+  assert.ok(hook.includes(`!define PRODUCT_UNINSTALL_KEY "${uninstallKey.replace("HKCU\\", "")}"`));
 });
