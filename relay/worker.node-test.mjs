@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { compactMessages, expandAnswer, KEYS, parseObject, readAnalysisRequest } from "./compact.mjs";
+import { race, readRoutes } from "./routes.mjs";
 import { checkBody, handle } from "./worker.mjs";
 
 const MODEL = "nvidia/nemotron-3.5-super-vl:free";
 const ORIGIN = "https://hoops-mccann-dev.github.io";
 const KEY = ["sk", "or", "v1", "relay-test"].join("-");
-const env = (extra = {}) => ({ OPENROUTER_API_KEY: KEY, MODEL, ALLOWED_ORIGINS: ORIGIN, ...extra });
+const env = (extra = {}) => ({ OPENROUTER_API_KEY: KEY, MODEL, ROUTES: `openrouter:${MODEL}`, ALLOWED_ORIGINS: ORIGIN, ...extra });
+const envelope = (content, extra = {}) => JSON.stringify({ choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) }, finish_reason: "stop", ...extra }] });
+const DRAFT = envelope({ description: "A mod." });
 const body = (extra = {}) => ({
   model: MODEL,
   messages: [{ role: "system", content: "Return JSON." }, { role: "user", content: "A mod." }],
-  response_format: { type: "json_schema", json_schema: { name: "mod_description", strict: true, schema: { type: "object" } } },
+  response_format: { type: "json_schema", json_schema: { name: "mod_description", strict: true, schema: { type: "object", required: ["description"] } } },
   ...extra,
 });
 
@@ -26,61 +30,30 @@ function upstreamReturning(status, text, calls = []) {
   };
 }
 
-test("forwards the reviewed shape with the secret key and the configured model only", async () => {
-  const calls = [];
-  const response = await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(200, '{"choices":[]}', calls));
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("access-control-allow-origin"), ORIGIN);
-  assert.equal(await response.text(), '{"choices":[]}');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
-  assert.equal(calls[0].init.headers.authorization, `Bearer ${KEY}`);
-  assert.equal(calls[0].init.redirect, "manual");
-  const sent = JSON.parse(calls[0].init.body);
-  assert.deepEqual(Object.keys(sent).sort(), ["max_tokens", "messages", "model", "provider", "reasoning", "response_format"]);
-  assert.deepEqual(sent.reasoning, { effort: "low" });
-  assert.equal(sent.model, MODEL);
-  assert.equal(sent.max_tokens, 32768);
-});
-
 test("the upstream call uses only fetch options the Workers runtime accepts", async () => {
   const calls = [];
-  await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(200, '{"choices":[]}', calls));
+  await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(200, DRAFT, calls));
   // Workers throw on any other redirect mode ("error"), which showed up only once deployed.
   assert.ok(["follow", "manual"].includes(calls[0].init.redirect));
 });
 
-test("a refusal from the model provider carries its short reason", async () => {
+test("a refusal from a model provider carries its short reason", async () => {
   const response = await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(404, '{"error":{"message":"No endpoints found matching your data policy"}}', []));
   assert.equal(response.status, 502);
   assert.match(await response.text(), /HTTP 404: No endpoints found matching your data policy/);
   const plain = await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(500, "not json", []));
-  assert.match(await plain.text(), /HTTP 500\./);
-});
-
-test("a refused key says why without exposing it", async () => {
-  const response = await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(403, '{"error":{"message":"Key limit exceeded"}}', []));
-  assert.equal(response.status, 503);
-  const text = await response.text();
-  assert.match(text, /not available right now: Key limit exceeded\./);
-  assert.ok(!text.includes(KEY));
-});
-
-test("a redirect from the model provider is refused, not followed", async () => {
-  const response = await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(302, "", []));
-  assert.equal(response.status, 502);
-  assert.match(await response.text(), /could not reach its model/);
+  assert.match(await plain.text(), /HTTP 500\)/);
 });
 
 test("desktop requests without an Origin are served without CORS headers", async () => {
-  const response = await handle(post(body()), env(), upstreamReturning(200, "{}"));
+  const response = await handle(post(body()), env(), upstreamReturning(200, DRAFT));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("access-control-allow-origin"), null);
 });
 
 test("other pages, routes, and methods are refused before the upstream is called", async () => {
   const calls = [];
-  const upstream = upstreamReturning(200, "{}", calls);
+  const upstream = upstreamReturning(200, DRAFT, calls);
   assert.equal((await handle(post(body(), { origin: "https://evil.example" }), env(), upstream)).status, 403);
   assert.equal((await handle(new Request("https://relay.example/v1/models"), env(), upstream)).status, 404);
   assert.equal((await handle(new Request("https://relay.example/v1/chat/completions"), env(), upstream)).status, 405);
@@ -89,7 +62,7 @@ test("other pages, routes, and methods are refused before the upstream is called
 });
 
 test("the CORS preflight names only what the app sends", async () => {
-  const response = await handle(new Request("https://relay.example/v1/chat/completions", { method: "OPTIONS", headers: { origin: ORIGIN } }), env(), upstreamReturning(200, "{}"));
+  const response = await handle(new Request("https://relay.example/v1/chat/completions", { method: "OPTIONS", headers: { origin: ORIGIN } }), env(), upstreamReturning(200, DRAFT));
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-methods"), "POST, OPTIONS");
   assert.equal(response.headers.get("access-control-allow-headers"), "content-type, accept");
@@ -112,7 +85,7 @@ test("bodies outside the reviewed shape are refused", () => {
 });
 
 test("oversized and malformed requests are refused", async () => {
-  const upstream = upstreamReturning(200, "{}");
+  const upstream = upstreamReturning(200, DRAFT);
   assert.equal((await handle(post("x".repeat(256 * 1024 + 1)), env(), upstream)).status, 413);
   assert.equal((await handle(post("{not json"), env(), upstream)).status, 400);
 });
@@ -121,21 +94,10 @@ test("rate limits apply per address before any upstream call", async () => {
   const calls = [];
   const keys = [];
   const limiter = { limit: async ({ key }) => { keys.push(key); return { success: false }; } };
-  const response = await handle(post(body(), { "cf-connecting-ip": "203.0.113.9" }), env({ RATE_LIMITER: limiter }), upstreamReturning(200, "{}", calls));
+  const response = await handle(post(body(), { "cf-connecting-ip": "203.0.113.9" }), env({ RATE_LIMITER: limiter }), upstreamReturning(200, DRAFT, calls));
   assert.equal(response.status, 429);
   assert.deepEqual(keys, ["203.0.113.9"]);
   assert.equal(calls.length, 0);
-});
-
-test("upstream failures never blame the user's credentials", async () => {
-  for (const [status, expected] of [[401, 503], [403, 503], [402, 429], [429, 429], [500, 502]]) {
-    const response = await handle(post(body()), env(), upstreamReturning(status, "{}"));
-    assert.equal(response.status, expected, String(status));
-    const text = await response.text();
-    assert.ok(!text.includes(KEY));
-  }
-  const unreachable = await handle(post(body()), env(), async () => { throw new Error("down"); });
-  assert.equal(unreachable.status, 502);
 });
 
 test("the relay's model matches the app's checked-in free model", () => {
@@ -147,7 +109,7 @@ test("the relay's model matches the app's checked-in free model", () => {
 test("the deployed relay serves every page that hosts the web edition, and no other", async () => {
   const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
   const ALLOWED_ORIGINS = toml.match(/^ALLOWED_ORIGINS = "(.*)"$/m)[1];
-  const ask = (origin) => handle(post(body(), { origin }), env({ ALLOWED_ORIGINS }), upstreamReturning(200, '{"choices":[]}', []));
+  const ask = (origin) => handle(post(body(), { origin }), env({ ALLOWED_ORIGINS }), upstreamReturning(200, DRAFT, []));
   for (const origin of ["https://hoi4factory.app", "https://www.hoi4factory.app", "https://hoops-mccann-dev.github.io"]) {
     const response = await ask(origin);
     assert.equal(response.status, 200, origin);
@@ -156,10 +118,180 @@ test("the deployed relay serves every page that hosts the web edition, and no ot
   assert.equal((await ask("https://hoi4factory.app.evil.example")).status, 403);
 });
 
-test("fallback models are sent as an ordered list behind the configured one", async () => {
+test("forwards the wand's request with the secret key and the configured route only", async () => {
   const calls = [];
-  await handle(post(body(), { origin: ORIGIN }), env({ FALLBACK_MODELS: "a/b:free, c/d:free" }), upstreamReturning(200, '{"choices":[]}', calls));
+  const response = await handle(post(body(), { origin: ORIGIN }), env(), upstreamReturning(200, DRAFT, calls));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), ORIGIN);
+  const reply = await response.json();
+  assert.deepEqual(JSON.parse(reply.choices[0].message.content), { description: "A mod." });
+  assert.equal(reply.choices[0].finish_reason, "stop");
+  assert.equal(reply.model, MODEL);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(calls[0].init.headers.authorization, `Bearer ${KEY}`);
+  assert.equal(calls[0].init.redirect, "manual");
   const sent = JSON.parse(calls[0].init.body);
-  assert.deepEqual(sent.models, [MODEL, "a/b:free", "c/d:free"]);
-  assert.equal(sent.model, undefined);
+  assert.deepEqual(sent.messages, body().messages);
+  assert.deepEqual(sent.reasoning, { enabled: false });
+  assert.equal(sent.model, MODEL);
+});
+
+test("failures name the model and the reason, never the key or the user's credentials", async () => {
+  for (const [status, expected] of [[401, 502], [403, 502], [402, 429], [429, 429], [500, 502], [302, 502]]) {
+    const response = await handle(post(body()), env(), upstreamReturning(status, '{"error":{"message":"Key limit exceeded"}}'));
+    assert.equal(response.status, expected, String(status));
+    const text = await response.text();
+    assert.ok(!text.includes(KEY));
+    if (status === 403) assert.match(text, /not available right now \(.*HTTP 403: Key limit exceeded\)/);
+  }
+  const unreachable = await handle(post(body()), env(), async () => { throw new Error("down"); });
+  assert.equal(unreachable.status, 502);
+  assert.match(await unreachable.text(), /could not be reached/);
+});
+
+// The app's setup request, as crates/hoi4-setup-core/src/analysis.rs writes it.
+const SHA = "a".repeat(64);
+const INPUT = {
+  analysis_purpose: null,
+  brief: "Lakes of iron: a 1936 lake republic with a focus tree.",
+  constraints: { component_registry: { component_ids: ["core.agents", "runtime.codex.skills", "workflow.3d"], manifest_sha256: SHA, source_revision: "b".repeat(40) }, requested_mod_name: "Lakes of Iron" },
+  evidence: [],
+  mode: "new_project_identity",
+};
+const analysisBody = (input = INPUT, after = "") => ({
+  model: MODEL,
+  messages: [{ role: "system", content: "Return only one JSON object." }, { role: "user", content: `Interpret this.\n\ninput_sha256=${SHA}\ninput=${JSON.stringify(input)}${after}` }],
+  response_format: { type: "json_schema", json_schema: { name: "project_analysis", strict: true, schema: { type: "object" } } },
+});
+const item = (value, extra = {}) => ({ value, why: "It fits the mod.", confidence: 0.9, ...extra });
+const SHORT = {
+  summary: "A lake republic in 1936.",
+  display_name: item("Another name"), project_id: item("lakesofiron"), script_prefix: item("loi"), primary_namespace: item("lakes_of_iron"),
+  project_description: item("A lake republic rises in 1936."), agents_profile: item("Keep the focus tree\nsmall."), localisation_convention: item("English keys start with loi_."), documentation_convention: item("Document each focus."),
+  descriptor_tags: item(["national focuses", "Lakes"]), folder_profile: item(["events/", "../secret", ".git/hooks", "common/national_focus", "events"]),
+  components: [{ id: "workflow.3d", why: "Ships." }, { id: "made.up", why: "No." }, { id: "runtime.codex.skills", why: "No." }],
+  warnings: [],
+};
+const ROUTES = "workers-ai:@cf/a/one,workers-ai:@cf/b/gpt-oss-two,openrouter:c/three:free";
+const ai = (run) => ({ run: async (model, input, options) => { const [status, text] = await run(model, input, options); return new Response(text, { status }); } });
+
+test("the setup request is asked in its short form and answered in the app's full form", async () => {
+  const calls = [];
+  const AI = ai(async (model, input) => { calls.push({ model, input }); return [200, envelope(SHORT)]; });
+  const response = await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(500, "{}"));
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].model, "@cf/a/one");
+  assert.deepEqual(calls[0].input.chat_template_kwargs, { enable_thinking: false });
+  const sent = calls[0].input.messages.map((message) => message.content).join("\n");
+  assert.match(sent, /Lakes of iron: a 1936 lake republic/);
+  assert.match(sent, /workflow\.3d/);
+  assert.ok(!sent.includes("runtime.codex.skills") && !sent.includes(SHA));
+  const answer = JSON.parse((await response.json()).choices[0].message.content);
+  const value = (key) => answer.proposals.find((proposal) => proposal.key === key).value;
+  assert.equal(answer.schema_version, "1.0.0");
+  assert.equal(answer.mode, INPUT.mode);
+  assert.equal(answer.input_sha256, SHA);
+  assert.equal(answer.proposals.length, 10);
+  assert.equal(value("display_name"), "Lakes of Iron");
+  assert.equal(value("project_id"), "lakes_of_iron");
+  assert.equal(value("agents_profile"), "Keep the focus tree small.");
+  assert.deepEqual(value("descriptor_tags"), ["National Focuses"]);
+  assert.deepEqual(value("folder_profile"), ["events", "common/national_focus"]);
+  assert.deepEqual(answer.component_recommendations.map((entry) => entry.component_id), ["workflow.3d"]);
+});
+
+test("evidence references outside the supplied ones are dropped, and a correction reaches the model", () => {
+  const input = { ...INPUT, mode: "existing_project_semantics", evidence: [{ reference: "scan.events", path: "events/a.txt", excerpt: "namespace = lake", excerpt_sha256: SHA }] };
+  const request = readAnalysisRequest(analysisBody(input, "\n\nThe previous response was rejected by deterministic validation: proposal x is invalid. Return the complete corrected object that matches."));
+  assert.equal(request.correction, "proposal x is invalid");
+  const messages = compactMessages(request).map((message) => message.content).join("\n");
+  assert.match(messages, /namespace = lake/);
+  assert.match(messages, /refused: proposal x is invalid/);
+  const { answer } = expandAnswer({ ...SHORT, project_id: item("lakes", { refs: ["scan.events", "made.up"] }) }, request);
+  assert.deepEqual(answer.proposals.find((proposal) => proposal.key === "project_id").evidence_refs, ["scan.events"]);
+});
+
+test("an answer the app would refuse is a problem, so the next model is asked", async () => {
+  const request = readAnalysisRequest(analysisBody());
+  for (const [change, problem] of [
+    [{ project_id: undefined }, /project_id is missing/],
+    [{ descriptor_tags: item(["Lakes"]) }, /descriptor_tags is empty/],
+    [{ script_prefix: item("___") }, /script_prefix is empty/],
+    [{ agents_profile: item("Text", { confidence: 7 }) }, /no confidence/],
+    [{ summary: "Generated by ChatGPT." }, /describes the setup process/],
+  ]) assert.match(expandAnswer({ ...SHORT, ...change }, request).problem, problem);
+  assert.match(expandAnswer(parseObject("Sorry."), request).problem, /no JSON/);
+  const asked = [];
+  const AI = ai(async (model) => { asked.push(model); return [200, asked.length === 1 ? envelope({ summary: "x" }) : envelope(SHORT)]; });
+  const response = await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(500, "{}"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(asked, ["@cf/a/one", "@cf/b/gpt-oss-two"]);
+});
+
+test("a used-up daily allowance moves on to the next provider, and only all of them together are a limit", async () => {
+  const AI = { run: async () => { throw new Error("4006: you have used up your daily free allocation of 10,000 neurons"); } };
+  const calls = [];
+  const served = await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(200, envelope(SHORT), calls));
+  assert.equal(served.status, 200);
+  assert.equal((await served.json()).model, "c/three:free");
+  assert.equal(calls.length, 1);
+  assert.equal((await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(429, "{}"))).status, 429);
+  assert.equal((await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(500, "{}"))).status, 502);
+});
+
+test("a cut-off answer is never passed on", async () => {
+  const AI = ai(async () => [200, envelope(SHORT, { finish_reason: "length" })]);
+  const response = await handle(post(analysisBody()), env({ AI, ROUTES: "workers-ai:@cf/a/one" }), upstreamReturning(500, "{}"));
+  assert.equal(response.status, 502);
+  assert.match(await response.text(), /cut off/);
+});
+
+const later = (ms, value, signal) => new Promise((resolve, reject) => { const timer = setTimeout(resolve, ms, value); signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("stopped")); }); });
+
+const to = (model, patience) => ({ model, patience });
+
+test("a slow model gets company, and the first usable answer wins", async () => {
+  const started = [];
+  const stopped = [];
+  const attempt = (route, signal) => { started.push(route.model); signal.addEventListener("abort", () => stopped.push(route.model)); return later(route.model === "slow" ? 5_000 : 10, route.model, signal); };
+  const { answer } = await race([to("slow", 30), to("quick", 9_000), to("unused", 1)], attempt, { limit: 10_000 });
+  assert.equal(answer, "quick");
+  assert.deepEqual(started, ["slow", "quick"]);
+  assert.ok(stopped.includes("slow"));
+});
+
+test("a slow first model still wins when it answers before the second", async () => {
+  const { answer } = await race([to("first", 20), to("second", 20)], (route, signal) => later(route.model === "first" ? 80 : 5_000, route.model, signal), { limit: 10_000 });
+  assert.equal(answer, "first");
+});
+
+test("a model that never answers is given up at its limit, also when it ignores the stop signal", async () => {
+  const errors = await race([to("a", 10), to("b", 10)], () => new Promise(() => {}), { limit: 40 }).then(() => assert.fail("no answer expected"), (reasons) => reasons);
+  assert.deepEqual(errors.map((error) => error.message), ["took too long", "took too long"]);
+});
+
+test("routes without their binding or key are left out", () => {
+  const all = "workers-ai:@cf/a/one,groq:openai/gpt-oss-20b,openrouter:c/three:free,other:x";
+  assert.deepEqual(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY }), [{ kind: "openrouter", model: "c/three:free", patience: 10_000 }]);
+  assert.equal(readRoutes({ ROUTES: "openrouter:c/three:free|8", OPENROUTER_API_KEY: KEY })[0].patience, 8_000);
+  assert.equal(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g", AI: {} }).length, 3);
+});
+
+test("the relay reads the request as the app's core writes it", () => {
+  const core = readFileSync(new URL("../crates/hoi4-setup-core/src/analysis.rs", import.meta.url), "utf8");
+  assert.ok(core.includes("\\n\\ninput_sha256={input_sha256}\\ninput={input}\""));
+  assert.ok(core.includes("rejected by deterministic validation: {reason}. Return the complete corrected object"));
+  assert.ok(core.includes('"project_analysis"'));
+  const keys = core.match(/REQUIRED_ANALYSIS_PROPOSAL_KEYS: &\[&str\] = &\[([^\]]*)\]/)[1].match(/[a-z_]+/g);
+  assert.deepEqual([...keys].sort(), [...KEYS].sort());
+});
+
+test("the deployed routes use two providers, so one that is down stops nobody", () => {
+  const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
+  const routes = readRoutes({ ROUTES: toml.match(/^ROUTES = "(.*)"$/m)[1], AI: {}, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g" });
+  assert.match(toml, /^\[ai\]\nbinding = "AI"$/m);
+  assert.ok(new Set(routes.map((route) => route.kind)).size >= 2);
+  assert.ok(routes.every((route) => /^[\w@./:-]+$/.test(route.model)));
 });

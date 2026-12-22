@@ -7,12 +7,13 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 
 [vars]
-# Keep in step with src/free-assistant.json.
+# The model ID every installed app sends. Keep in step with src/free-assistant.json. It names the free
+# assistant, not the model that answers: ROUTES does that.
 MODEL = "nvidia/nemotron-3.5-super-vl:free"
-# Tried in this order by OpenRouter when the first model's host is down or refuses.
-# All support structured output. Free models come and go: check
-# https://openrouter.ai/api/v1/models/<id>/endpoints before changing.
-FALLBACK_MODELS = "xingchen-agi/xing4.0-29b-a4b:free,dots-studio/dots-3-note-preview:free"
+# The models that answer, in this order, each with the seconds to wait before the next is asked too (see routes.mjs). Free models come and go: check
+# https://developers.cloudflare.com/workers-ai/models/ and https://openrouter.ai/api/v1/models/<id>/endpoints.
+# A groq: route is used only once the GROQ_API_KEY secret exists.
+ROUTES = "openrouter:nvidia/nemotron-3.5-super-vl:free|8,workers-ai:@cf/google/gemma-4-26b-a4b-it|15,workers-ai:@cf/openai/gpt-oss-20b"
 # The website serves the web edition at /setup/, the GitHub page at /HOI4-Mod-Setup/app/.
 ALLOWED_ORIGINS = "https://hoi4factory.app,https://www.hoi4factory.app,https://hoops-mccann-dev.github.io"
 
@@ -24,3 +25,8 @@ namespace_id = "4041"
   [ratelimits.simple]
   limit = 6
   period = 60
+
+# Workers AI: 10,000 neurons a day are free, about 300 setups with the first model. On the free
+# plan it stops there, and a call then fails at once.
+[ai]
+binding = "AI"
