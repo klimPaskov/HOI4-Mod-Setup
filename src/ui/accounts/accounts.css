@@ -35,7 +35,7 @@
 .account-dialog .account-screen { max-width: none; }
 /* The title and Close stay in view while a long section scrolls under them. */
 .account-dialog-head { position: sticky; top: calc(-1 * var(--space-4, 16px)); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); margin: calc(-1 * var(--space-4, 16px)) calc(-1 * var(--space-5, 24px)) 0; padding: var(--space-4, 16px) var(--space-5, 24px) var(--space-2, 8px); background: var(--surface-strong, #131d2d); }
-.account-dialog h2[id] { scroll-margin-top: 68px; }
+.account-dialog .account-screen h2[id] { scroll-margin-top: 68px; }
 .account-dialog-head .section-label { margin: 0; color: var(--link, #a9bdff); }
 .account-area { display: grid; gap: var(--space-4, 16px); }
 /* Fields: a border with at least 3:1 against the card. */
