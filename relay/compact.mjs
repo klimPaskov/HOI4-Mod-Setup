@@ -105,7 +105,9 @@ export function parseObject(content) {
   }
 }
 
-const oneLine = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
+/** Some models write line breaks as HTML. The app shows plain text. */
+export const plainBreaks = (value) => value.replace(/[ \t]*<br\s*\/?>[ \t]*/gi, "\n");
+const oneLine = (value) => (typeof value === "string" ? plainBreaks(value).replace(/\s+/g, " ").trim() : "");
 function cut(value, limit) {
   const chars = [...value];
   if (chars.length <= limit) return value;

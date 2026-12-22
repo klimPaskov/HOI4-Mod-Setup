@@ -351,6 +351,15 @@ test("a better model's answer is waited for, but not for long", async () => {
   assert.equal(failed.answer, "quick");
 });
 
+test("Google's host gets the schema in the question, and HTML breaks become plain ones", async () => {
+  const calls = [];
+  const response = await handle(post(body()), env({ ROUTES: "openrouter:google/gemma:free" }), upstreamReturning(200, envelope({ description: "One.<br><br>Two." }), calls));
+  assert.deepEqual(JSON.parse((await response.json()).choices[0].message.content), { description: "One.\n\nTwo." });
+  const sent = JSON.parse(calls[0].init.body);
+  assert.deepEqual(sent.response_format, { type: "json_object" });
+  assert.match(sent.messages.at(-1).content, /matches this schema/);
+});
+
 test("OpenRouter is asked at a price of nothing only", async () => {
   const calls = [];
   await handle(post(body()), env(), upstreamReturning(200, DRAFT, calls));

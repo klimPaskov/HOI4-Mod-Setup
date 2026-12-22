@@ -16,6 +16,7 @@ const NEURONS = {
   "@cf/google/gemma-4-26b-a4b-it": [9_091, 27_273],
   "@cf/openai/gpt-oss-20b": [18_182, 27_273],
   "@cf/openai/gpt-oss-120b": [31_818, 68_182],
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26_668, 204_805],
 };
 
 /** Settings that keep a model from thinking at length: filling in a form is not a puzzle. */
@@ -24,6 +25,7 @@ function quiet(kind, model) {
   // Some hosts refuse to switch thinking off, so those models get the lowest level.
   if (kind === "openrouter") return { reasoning: /glm-5|flint/.test(model) ? { effort: "low" } : { enabled: false } };
   if (kind === "groq") return { reasoning_effort: "none" };
+  if (model.includes("llama")) return {};
   return { chat_template_kwargs: { enable_thinking: false } };
 }
 
@@ -44,6 +46,14 @@ export function readRoutes(env) {
     .filter(({ kind, model }) => model && ((kind === "workers-ai" && env.AI && env.METER && NEURONS[model]) || (kind === "openrouter" && env.OPENROUTER_API_KEY && isFree(model)) || (kind === "groq" && env.GROQ_API_KEY)));
 }
 
+/**
+ * The most a model may write. The answer needs 500 to 1,300 tokens, so a model that has lost its way ends early
+ * and the next one is asked. A model that thinks first needs room for that.
+ */
+function tokenLimit(model) {
+  return /gpt-oss|glm-5|flint/.test(model) ? 6_144 : 2_500;
+}
+
 /** Only OpenRouter's free models, so that the account's credit is never touched. */
 function isFree(model) {
   return /^[\w.-]+\/[\w.-]+:free$/.test(model);
@@ -59,7 +69,12 @@ export class RouteError extends Error {
 
 /** One question to one model: `{ content, finish, usage }`, or a RouteError. */
 export async function ask(route, env, request, upstreamFetch, signal) {
-  const input = { messages: request.messages, max_tokens: request.maxTokens, ...(request.format ? { response_format: request.format } : {}), ...quiet(route.kind, route.model) };
+  const maxTokens = tokenLimit(route.model);
+  // Google's host takes "some JSON object" but no schema, so there the schema stands in the question.
+  const loose = route.kind === "openrouter" && route.model.startsWith("google/") && request.format?.type === "json_schema";
+  const messages = loose ? [...request.messages, { role: "user", content: `Answer with one JSON object that matches this schema:\n${JSON.stringify(request.format.json_schema.schema)}` }] : request.messages;
+  const format = loose ? { type: "json_object" } : request.format;
+  const input = { messages, max_tokens: maxTokens, ...(format ? { response_format: format } : {}), ...quiet(route.kind, route.model) };
   let response;
   let reserved = 0;
   if (route.kind === "workers-ai") {
@@ -67,7 +82,7 @@ export async function ask(route, env, request, upstreamFetch, signal) {
     // because what it used is then unknown.
     const [tokensIn, tokensOut] = NEURONS[route.model];
     const characters = JSON.stringify(input).length;
-    reserved = Math.ceil((characters / 2 * tokensIn + request.maxTokens * tokensOut) / 1_000_000);
+    reserved = Math.ceil((characters / 2 * tokensIn + maxTokens * tokensOut) / 1_000_000);
     if (!(await meter(env, { op: "reserve", neurons: reserved }).catch(() => ({ ok: false }))).ok) throw new RouteError("has no free allowance left today", true);
     try {
       response = await env.AI.run(route.model, input, { returnRawResponse: true, signal });

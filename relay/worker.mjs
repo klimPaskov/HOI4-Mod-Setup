@@ -10,7 +10,7 @@
 // response_format), only the configured model, bounded sizes, and a few
 // requests per minute from each address. Everything else is refused.
 
-import { compactMessages, compactSchema, expandAnswer, parseObject, readAnalysisRequest } from "./compact.mjs";
+import { compactMessages, compactSchema, expandAnswer, parseObject, plainBreaks, readAnalysisRequest } from "./compact.mjs";
 import { meter } from "./meter.mjs";
 import { ask, race, readRoutes, RouteError } from "./routes.mjs";
 
@@ -18,8 +18,6 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_MESSAGE_CHARS = 160_000;
 const MAX_SCHEMA_BYTES = 48 * 1024;
 const MAX_REPLY_CHARS = 1024 * 1024;
-// The answer needs 500 to 1,500 tokens. The rest is room for a model that thinks a little first.
-const MAX_TOKENS = 4096;
 // When to give one model up, and all of them: a user gets an answer or a clear message in about half a minute.
 const TIMING = { limit: 28_000, total: 34_000, prefer: 20_000 };
 // An existing mod's evidence is up to forty times as long as a new mod's description.
@@ -112,7 +110,6 @@ export function readQuestion(body) {
     return {
       messages: compactMessages(analysis),
       format: { type: "json_schema", json_schema: { name: "mod_setup", strict: true, schema: compactSchema(analysis) } },
-      maxTokens: MAX_TOKENS,
       maxReply: MAX_REPLY_CHARS,
       timing: analysis.input.evidence.length > 0 ? LONG_TIMING : TIMING,
       finish(content) {
@@ -126,13 +123,13 @@ export function readQuestion(body) {
   return {
     messages: body.messages.map(({ role, content }) => ({ role, content })),
     format: body.response_format,
-    maxTokens: MAX_TOKENS,
     maxReply: MAX_REPLY_CHARS,
     timing: TIMING,
     finish(content) {
       if (!body.response_format) return content;
       const value = parseObject(content);
       if (!value || required.some((key) => !(key in value))) throw new RouteError("gave an unusable answer: fields are missing");
+      for (const [key, text] of Object.entries(value)) if (typeof text === "string") value[key] = plainBreaks(text);
       return JSON.stringify(value);
     },
   };
