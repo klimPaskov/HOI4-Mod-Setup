@@ -199,7 +199,7 @@ for (const viewport of VIEWPORTS) {
         await page.goto("./");
         await seedAccount(page, scene.kind);
         await expect(page.getByRole("heading", { name: "Start a mod project" })).toBeVisible();
-        await openAccount(page, scene);
+        await openAccount(page, { ...scene, expect: scene.webExpect ?? scene.expect });
         await record(page, `a${String(index + 1).padStart(2, "0")}`, scene.id, scene.id, viewport.name, errors);
         expect(errors).toEqual([]);
       });

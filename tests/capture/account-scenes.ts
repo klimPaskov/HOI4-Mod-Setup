@@ -31,6 +31,8 @@ export interface AccountScene {
   onPage?: boolean;
   /** The text the capture expects to see before it shoots. */
   expect: string | RegExp;
+  /** The text the web edition shows instead, where a browser takes another next step. */
+  webExpect?: string | RegExp;
 }
 
 const signIn = { "Email address": "modder@example.com", Password: "not-my-password" };
@@ -73,7 +75,9 @@ export const accountScenes: AccountScene[] = [
   // The ecosystem links (accounts 0.4.0): the Discord row unlinked and linked with the one ChaosX Bot switch, and Continue on this computer.
   { id: "account-discord-unlinked", kind: "signed-in", scrollTo: "Profile", expect: "Link your Discord account so ChaosX Bot knows who you are." },
   { id: "account-discord-linked-switch", kind: "discord-linked", scrollTo: "Profile", expect: "Linked as modder_1" },
-  { id: "account-continue-on-this-computer", kind: "signed-in", links: ["Continue Atlantis Rising on this computer"], onPage: true, expect: "Describe the mod" },
+  { id: "account-continue-on-this-computer", kind: "signed-in", links: ["Continue Atlantis Rising on this computer"], onPage: true, expect: "Describe the mod",
+    // A browser cannot make the folder, so the web edition asks for it on the start page first.
+    webExpect: "Continuing Atlantis Rising" },
   { id: "account-section-computer", kind: "signed-in", desktopOnly: true, scrollTo: "This computer", expect: "This computer" },
 ];
 
