@@ -526,9 +526,12 @@ pub struct ReadinessInput {
     #[serde(default)]
     pub live_testing_runtime_state: String,
     /// Why Live Tools is not installed, in the installer's own words.
+    #[serde(default)]
     pub live_testing_runtime_reason: String,
     /// The state and reason of the selected hoi4-imagegen tool, empty when it is not selected.
+    #[serde(default)]
     pub imagegen_state: String,
+    #[serde(default)]
     pub imagegen_reason: String,
     #[serde(default)]
     pub portrait_provider: String,
@@ -2779,6 +2782,15 @@ mod live_provider_readiness_tests {
             assert!(!row.blocking);
             assert_eq!(row.evidence[0].value["gameplay_verified"], false);
         }
+    }
+
+    #[test]
+    fn the_window_sends_only_these_fields() {
+        // `evaluateReadiness` in src/lib/tauri.ts. A new field without a default refuses every check.
+        let sent = json!({"project_id": "example", "project_root": "C:/mods/example", "workflow_3d_state": "not_selected"});
+        let input: ReadinessInput = serde_json::from_value(sent).unwrap();
+        assert_eq!(input.imagegen_state, "");
+        assert_eq!(input.live_testing_runtime_reason, "");
     }
 
     #[test]

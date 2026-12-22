@@ -741,10 +741,16 @@ export async function evaluateReadiness(projectRoot: string, projectId: string, 
     input.portrait_provider = portraitPipeline.provider;
     input.portrait_provider_status = portraitPipeline.providerStatus;
   }
-  const raw = await invokeCommand("evaluate_readiness", {
+  const { value: raw, error } = await invokeCommandResult("evaluate_readiness", {
     input,
   });
-  if (!raw) return null;
+  // A check that could not run is a result too. Without one the last page would wait for it forever.
+  if (!raw) return error && isTauriRuntime() ? {
+    openInCodex: false,
+    coreReady: false,
+    blockingCheckIds: ["readiness.run"],
+    checks: [{ id: "readiness.run", label: "Final check", status: "blocked", blocking: true, message: `Setup could not check the installed files. ${error}` }],
+  } : null;
   return {
     openInCodex: raw.open_in_codex.enabled,
     coreReady: raw.core_ready,

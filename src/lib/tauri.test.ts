@@ -276,6 +276,15 @@ describe("typed scanner bridge", () => {
     expect(JSON.stringify(invoke.mock.calls)).not.toMatch(/lora|comfyui|portrait/i);
   });
 
+  it("reports a final check that could not run, so the last page does not wait forever", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    invoke.mockRejectedValue("missing field `imagegen_state`");
+    const report = await evaluateReadiness("C:/mods/example", "example", "not_selected");
+    vi.unstubAllGlobals();
+    expect(report?.coreReady).toBe(false);
+    expect(report?.checks[0]).toMatchObject({ blocking: true, message: "Setup could not check the installed files. missing field `imagegen_state`" });
+  });
+
   it("wraps semantic analysis requests under the Rust command argument name", async () => {
     invoke.mockResolvedValue(null);
     const codexRequest = { mode: "new_project_identity" } as unknown as CodexAnalysisRequest;
