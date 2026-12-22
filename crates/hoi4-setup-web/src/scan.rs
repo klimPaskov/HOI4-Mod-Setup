@@ -164,7 +164,11 @@ fn read_existing_setup(fs: &MemoryFs) -> (Option<InstallationLock>, Value) {
     let Ok(bytes) = fs.read(LOCK_PATH, 16 * 1024 * 1024) else {
         return (None, Value::Null);
     };
-    match serde_json::from_slice::<InstallationLock>(&bytes) {
+    let parsed = serde_json::from_slice::<Value>(&bytes).and_then(|mut value| {
+        hoi4_setup_core::renamed_owner::read_with_current_owner(&mut value);
+        serde_json::from_value::<InstallationLock>(value)
+    });
+    match parsed {
         Ok(lock) if lock.schema_version.starts_with("1.") => {
             let summary = json!({
                 "valid": true,

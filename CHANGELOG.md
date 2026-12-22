@@ -26,6 +26,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - New steps under the 3D switch: a humanoid motion library (ticked by default), a Tripo recommendation with an invite link, and an optional Meshy key. Meshy is fully supported for every kind of model.
 - The Meshy runtime check works with a runtime installed by npm 11 or newer. It ignores the helper files npm creates itself and still checks every package file.
 - Live testing offers HOI4 Live Tools only, in the desktop app and the web edition. The retired external live-testing option, its install route, its readiness checks and its guide are gone.
+- Mods set up by an earlier version keep working after the project's GitHub account was renamed: they open, update, repair and uninstall as before, and an older pinned kit version can still be used.
 - Projects that used the retired option still open, update and repair. Updating turns the option off and removes the server entry Setup added.
 - Git is checked before install. When Git is missing, the review step says so, links to the download and tells you that skipping Git setup continues without it. Before, the install wrote its files and then stopped.
 - Installing the latest version right after the source repository changes no longer fails with a message that the files do not match the manifest. Setup now waits up to about a minute and tries again.

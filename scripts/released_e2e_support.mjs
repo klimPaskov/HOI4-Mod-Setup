@@ -138,7 +138,7 @@ export function reviewedDownloadUrl(url, expectedHash) {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return false;
   if (parsed.hostname === "raw.githubusercontent.com") {
-    return /^\/[k]limPaskov\/Agentic-HOI4-Modding\/[a-f0-9]{40}\/hoi4-mod-setup\.manifest\.json$/.test(parsed.pathname)
+    return /^\/hoops-mccann-dev\/Agentic-HOI4-Modding\/[a-f0-9]{40}\/hoi4-mod-setup\.manifest\.json$/.test(parsed.pathname)
       && !parsed.search && !parsed.hash && /^[a-f0-9]{64}$/.test(expectedHash ?? "");
   }
   return allowed.has(parsed.hostname);
