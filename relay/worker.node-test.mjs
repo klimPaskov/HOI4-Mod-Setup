@@ -4,6 +4,7 @@ import test from "node:test";
 import { checkRoutes } from "./check-routes.mjs";
 import { compactMessages, expandAnswer, KEYS, parseObject, readAnalysisRequest } from "./compact.mjs";
 import { Meter, NEURONS_A_DAY, VISITS_AN_HOUR } from "./meter.mjs";
+import { listModels } from "./models.mjs";
 import { race, readRoutes } from "./routes.mjs";
 import { checkBody, handle } from "./worker.mjs";
 
@@ -57,7 +58,7 @@ test("other pages, routes, and methods are refused before the upstream is called
   const calls = [];
   const upstream = upstreamReturning(200, DRAFT, calls);
   assert.equal((await handle(post(body(), { origin: "https://evil.example" }), env(), upstream)).status, 403);
-  assert.equal((await handle(new Request("https://relay.example/v1/models"), env(), upstream)).status, 404);
+  assert.equal((await handle(new Request("https://relay.example/v1/keys"), env(), upstream)).status, 404);
   assert.equal((await handle(new Request("https://relay.example/v1/chat/completions"), env(), upstream)).status, 405);
   assert.equal((await handle(post(body()), env({ OPENROUTER_API_KEY: "" }), upstream)).status, 503);
   assert.equal(calls.length, 0);
@@ -66,24 +67,25 @@ test("other pages, routes, and methods are refused before the upstream is called
 test("the CORS preflight names only what the app sends", async () => {
   const response = await handle(new Request("https://relay.example/v1/chat/completions", { method: "OPTIONS", headers: { origin: ORIGIN } }), env(), upstreamReturning(200, DRAFT));
   assert.equal(response.status, 204);
-  assert.equal(response.headers.get("access-control-allow-methods"), "POST, OPTIONS");
+  assert.equal(response.headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
   assert.equal(response.headers.get("access-control-allow-headers"), "content-type, accept");
 });
 
 test("bodies outside the reviewed shape are refused", () => {
-  assert.equal(checkBody(body(), MODEL), null);
-  assert.equal(checkBody({ model: MODEL, messages: [{ role: "user", content: "x" }] }, MODEL), null);
-  assert.match(checkBody(body({ model: "anthropic/claude-opus" }), MODEL), /only runs/);
-  assert.match(checkBody(body({ tools: [] }), MODEL), /Unsupported fields: tools/);
-  assert.match(checkBody(body({ stream: true }), MODEL), /Unsupported fields: stream/);
-  assert.match(checkBody(body({ messages: [] }), MODEL), /one to four/);
-  assert.match(checkBody(body({ messages: Array(5).fill({ role: "user", content: "x" }) }), MODEL), /one to four/);
-  assert.match(checkBody(body({ messages: [{ role: "assistant", content: "x" }] }), MODEL), /system and user/);
-  assert.match(checkBody(body({ messages: [{ role: "user", content: "x", name: "y" }] }), MODEL), /only a role/);
-  assert.match(checkBody(body({ messages: [{ role: "user", content: "x".repeat(160_001) }] }), MODEL), /bounded/);
-  assert.match(checkBody(body({ response_format: { type: "text" } }), MODEL), /JSON Schema/);
-  assert.match(checkBody(body({ response_format: { type: "json_schema", json_schema: { schema: "x".repeat(50_000) } } }), MODEL), /too large/);
-  assert.match(checkBody([], MODEL), /object/);
+  assert.equal(checkBody(body()), null);
+  assert.equal(checkBody({ model: MODEL, messages: [{ role: "user", content: "x" }] }), null);
+  assert.match(checkBody(body({ model: "has space" })), /model ID/);
+  assert.match(checkBody(body({ model: undefined })), /model ID/);
+  assert.match(checkBody(body({ tools: [] })), /Unsupported fields: tools/);
+  assert.match(checkBody(body({ stream: true })), /Unsupported fields: stream/);
+  assert.match(checkBody(body({ messages: [] })), /one to four/);
+  assert.match(checkBody(body({ messages: Array(5).fill({ role: "user", content: "x" }) })), /one to four/);
+  assert.match(checkBody(body({ messages: [{ role: "assistant", content: "x" }] })), /system and user/);
+  assert.match(checkBody(body({ messages: [{ role: "user", content: "x", name: "y" }] })), /only a role/);
+  assert.match(checkBody(body({ messages: [{ role: "user", content: "x".repeat(160_001) }] })), /bounded/);
+  assert.match(checkBody(body({ response_format: { type: "text" } })), /JSON Schema/);
+  assert.match(checkBody(body({ response_format: { type: "json_schema", json_schema: { schema: "x".repeat(50_000) } } })), /too large/);
+  assert.match(checkBody([]), /object/);
 });
 
 test("oversized and malformed requests are refused", async () => {
@@ -100,12 +102,6 @@ test("rate limits apply per address before any upstream call", async () => {
   assert.equal(response.status, 429);
   assert.deepEqual(keys, ["203.0.113.9"]);
   assert.equal(calls.length, 0);
-});
-
-test("the relay's model matches the app's checked-in free model", () => {
-  const config = JSON.parse(readFileSync(new URL("../src/free-assistant.json", import.meta.url), "utf8"));
-  const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
-  assert.match(toml, new RegExp(`^MODEL = "${config.model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"$`, "m"));
 });
 
 test("the deployed relay serves every page that hosts the web edition, and no other", async () => {
@@ -177,6 +173,8 @@ const SHORT = {
 };
 const ONE = "@cf/google/gemma-4-26b-a4b-it";
 const TWO = "@cf/openai/gpt-oss-20b";
+const ONE_ID = "google/gemma-4-26b-a4b-it";
+const TWO_ID = "openai/gpt-oss-20b";
 const ROUTES = `workers-ai:${ONE},workers-ai:${TWO},openrouter:c/three:free`;
 function counters(now) {
   const kept = new Map();
@@ -317,7 +315,7 @@ test("Workers AI stops below its free amount, and the next provider answers", as
   const AI = ai(async () => { asked += 1; return [200, JSON.stringify({ ...JSON.parse(envelope(SHORT)), usage: { prompt_tokens: 700, completion_tokens: 700, neurons: 3_000 } })]; });
   const models = [];
   for (let i = 0; i < 4; i += 1) models.push((await (await handle(post(analysisBody()), env({ AI, METER, ROUTES: `workers-ai:${ONE},openrouter:c/three:free` }), upstreamReturning(200, envelope(SHORT)))).json()).model);
-  assert.deepEqual(models, [ONE, ONE, ONE, "c/three:free"]);
+  assert.deepEqual(models, [ONE_ID, ONE_ID, ONE_ID, "c/three:free"]);
   assert.equal(asked, 3);
   assert.ok(METER.kept.get("today").neurons <= NEURONS_A_DAY);
 });
@@ -423,7 +421,7 @@ test("a counter that fails once is asked again, and one that stays broken says b
   let calls = 0;
   const shaky = { idFromName: () => "all", get: () => ({ fetch: async (url, init) => { if (JSON.parse(init.body).op === "reserve" && (calls += 1) === 1) throw new Error("reset"); return good.get().fetch(url, init); } }) };
   const response = await handle(post(analysisBody()), env({ AI: ai(async () => [200, envelope(SHORT)]), METER: shaky, ROUTES }), upstreamReturning(500, "{}"));
-  assert.equal((await response.json()).model, ONE);
+  assert.equal((await response.json()).model, ONE_ID);
   assert.equal(calls, 2);
   const broken = { idFromName: () => "all", get: () => ({ fetch: async () => { throw new Error("down"); } }) };
   assert.match(await refusal(throwing("must not be asked"), broken, 429, OVERLOADED), /^429 .*busy\. Wait a minute/);
@@ -431,4 +429,58 @@ test("a counter that fails once is asked again, and one that stays broken says b
 
 test("a fault among the refusals is reported as a fault", async () => {
   assert.match(await refusal(throwing("Capacity temporarily exceeded"), counters(), 500, "{}"), /^502 .*not available right now/);
+});
+
+const listOf = async (METER) => {
+  const response = await handle(new Request("https://relay.example/v1/models", { headers: { origin: ORIGIN } }), env({ AI: throwing("must not be asked"), METER, ROUTES }), async () => assert.fail("no model is asked for the list"));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), ORIGIN);
+  return response.json();
+};
+
+test("the public list names the models in order, asks none, and says which are used up or busy", async () => {
+  let time = Date.UTC(2026, 11, 22, 18);
+  const METER = counters(() => time);
+  const fresh = await listOf(METER);
+  assert.deepEqual(fresh.models[0], { id: ONE_ID, name: "Gemma 4 26B", host: "Cloudflare", good_at: "best answers, about 20 seconds", state: "ready" });
+  assert.deepEqual(fresh.models.map(({ id }) => id), [ONE_ID, TWO_ID, "c/three:free"]);
+  assert.equal(fresh.now, ONE_ID);
+
+  // Refused at Cloudflare: its free amount is one for the whole account. The other host is overloaded, for a while.
+  const marks = [];
+  await handle(post(analysisBody()), env({ AI: throwing("4006: you have used up your daily free allocation of 10,000 neurons"), METER, ROUTES }), upstreamReturning(429, OVERLOADED), (work) => marks.push(work));
+  await Promise.all(marks);
+  const refused = await listOf(METER);
+  assert.deepEqual(refused.models.map(({ state }) => state), ["used_up", "used_up", "busy"]);
+  assert.equal(refused.now, null);
+  time += 6 * 60_000;
+  assert.equal((await listOf(METER)).now, "c/three:free");
+  time = Date.UTC(2026, 11, 23, 0, 1);
+  assert.equal((await listOf(METER)).now, ONE_ID);
+});
+
+test("the list still comes when the counter is down, and only by GET", async () => {
+  const broken = { idFromName: () => "all", get: () => ({ fetch: async () => { throw new Error("down"); } }) };
+  assert.equal((await listOf(broken)).now, ONE_ID);
+  assert.equal((await handle(new Request("https://relay.example/v1/models", { method: "POST" }), env(), upstreamReturning(200, "{}"))).status, 405);
+});
+
+test("a chosen model is asked first, an unknown name means the best one, and the answer names who gave it", async () => {
+  const ask = async (model, run = async () => [200, envelope(SHORT)]) => {
+    const asked = [];
+    const response = await handle(post({ ...analysisBody(), model }), env({ AI: ai(async (name, input) => { asked.push(name); return run(name, input); }), METER: counters(), ROUTES }), upstreamReturning(200, envelope(SHORT)));
+    const { model: answered, model_name: name } = await response.json();
+    return { asked, answered, name };
+  };
+  assert.deepEqual(await ask(TWO_ID), { asked: [TWO], answered: TWO_ID, name: "GPT-OSS 20B" });
+  for (const older of [MODEL, "best", "anthropic/claude-opus"]) assert.deepEqual(await ask(older), { asked: [ONE], answered: ONE_ID, name: "Gemma 4 26B" });
+  // The chosen one is full, so another one answers and is named.
+  assert.deepEqual(await ask(TWO_ID, async (name) => (name === TWO ? [429, "{}"] : [200, envelope(SHORT)])), { asked: [TWO, ONE], answered: ONE_ID, name: "Gemma 4 26B" });
+});
+
+test("every deployed model has a name and a word on what it is good at", () => {
+  const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
+  const { models } = listModels(readRoutes({ ROUTES: toml.match(/^ROUTES = "(.*)"$/m)[1], AI: {}, METER: {}, OPENROUTER_API_KEY: KEY }), { neurons: 0 }, NEURONS_A_DAY);
+  assert.equal(new Set(models.map(({ id }) => id)).size, models.length);
+  for (const { id, name, good_at } of models) assert.ok(name && name !== id && good_at, id);
 });

@@ -7,12 +7,15 @@
 // secrets; they never reach the app, the page, or the repository.
 //
 // The relay accepts only the shape the app's core builds (model, messages,
-// response_format), only the configured model, bounded sizes, and a few
-// requests per minute from each address. Everything else is refused.
+// response_format), bounded sizes, and a few requests per minute from each
+// address. Everything else is refused. The model may be one of the relay's own
+// list (GET /v1/models). Any other name, such as the one an older app sends,
+// means "the best one": the relay never asks a model outside its list.
 
 import { compactMessages, compactSchema, expandAnswer, parseObject, plainBreaks, readAnalysisRequest } from "./compact.mjs";
-import { meter } from "./meter.mjs";
-import { ask, race, readRoutes, RouteError, verdict } from "./routes.mjs";
+import { meter, NEURONS_A_DAY } from "./meter.mjs";
+import { listModels, modelName, publicId } from "./models.mjs";
+import { ask, chosenFirst, race, readRoutes, RouteError, verdict } from "./routes.mjs";
 
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_MESSAGE_CHARS = 160_000;
@@ -23,17 +26,19 @@ const TIMING = { limit: 28_000, total: 34_000, prefer: 20_000 };
 // An existing mod's evidence is up to forty times as long as a new mod's description.
 const LONG_TIMING = { limit: 50_000, total: 80_000, prefer: 30_000, stretch: 1.5 };
 const ROUTE = "/v1/chat/completions";
+const LIST = "/v1/models";
+const MODEL_ID = /^[\w.:/-]{1,128}$/;
 
 export { Meter } from "./meter.mjs";
 
 export default {
-  async fetch(request, env) {
-    return handle(request, env, fetch);
+  async fetch(request, env, ctx) {
+    return handle(request, env, fetch, (work) => ctx.waitUntil(work));
   },
 };
 
-/** The relay with an injectable upstream `fetch`, for tests. */
-export async function handle(request, env, upstreamFetch) {
+/** The relay with an injectable upstream `fetch`, for tests. `later` keeps work alive that the answer does not wait for. */
+export async function handle(request, env, upstreamFetch, later = () => {}) {
   const origin = request.headers.get("origin");
   const allowed = allowedOrigins(env);
   // Desktop requests carry no Origin; a browser page must be the app's.
@@ -41,13 +46,14 @@ export async function handle(request, env, upstreamFetch) {
   const cors = origin === null ? null : origin;
   const url = new URL(request.url);
   if (request.method === "OPTIONS") {
-    if (url.pathname !== ROUTE || cors === null) return reply(404, "Not found.", cors);
+    if ((url.pathname !== ROUTE && url.pathname !== LIST) || cors === null) return reply(404, "Not found.", cors);
     return new Response(null, { status: 204, headers: corsHeaders(cors, true) });
   }
+  if (url.pathname === LIST) return request.method === "GET" ? list(request, env, cors) : reply(405, "Use GET.", cors);
   if (url.pathname !== ROUTE) return reply(404, "Not found.", cors);
   if (request.method !== "POST") return reply(405, "Use POST.", cors);
   const routes = readRoutes(env);
-  if (routes.length === 0 || !env.MODEL) return reply(503, "The free assistant is not configured.", cors);
+  if (routes.length === 0) return reply(503, "The free assistant is not configured.", cors);
 
   if (env.RATE_LIMITER) {
     const key = request.headers.get("cf-connecting-ip") ?? "unknown";
@@ -66,7 +72,7 @@ export async function handle(request, env, upstreamFetch) {
   } catch {
     return reply(400, "The request is not JSON.", cors);
   }
-  const problem = checkBody(body, env.MODEL);
+  const problem = checkBody(body);
   if (problem) return reply(400, problem, cors);
 
   if (env.METER) {
@@ -78,15 +84,21 @@ export async function handle(request, env, upstreamFetch) {
 
   const question = readQuestion(body);
   try {
-    const { route, answer } = await race(routes, async (candidate, signal) => {
-      const { content, usage } = await ask(candidate, env, question, upstreamFetch, signal);
+    const { route, answer } = await race(chosenFirst(routes, body.model), async (candidate, signal) => {
+      const { content, usage } = await ask(candidate, env, question, upstreamFetch, signal).catch((error) => {
+        // Remembered for the public list. Writing it down must not hold up the next model.
+        if (env.METER && (error?.state === "spent" || error?.state === "busy")) later(meter(env, { op: "trouble", model: candidate.model, state: error.state }).catch(() => {}));
+        throw error;
+      });
       return { content: question.finish(content), usage };
     }, question.timing);
     const envelope = {
       id: `free-${crypto.randomUUID()}`,
       object: "chat.completion",
       created: Math.floor(Date.now() / 1000),
-      model: route.model,
+      // The model that really answered. The app shows its name and writes it into the mod's record.
+      model: publicId(route),
+      model_name: modelName(route),
       choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: answer.content } }],
       ...(answer.usage ? { usage: answer.usage } : {}),
     };
@@ -103,6 +115,20 @@ export async function handle(request, env, upstreamFetch) {
     const reasons = errors.map(({ route, message }) => `${route.model} ${message}`).join("; ");
     return reply(502, `The free assistant is not available right now (${reasons}). Choose another assistant.`, cors);
   }
+}
+
+/** The models in their present order, for the app's choice. Asks no model, so it uses nothing of the day. */
+async function list(request, env, cors) {
+  if (env.RATE_LIMITER) {
+    const { success } = await env.RATE_LIMITER.limit({ key: `list:${request.headers.get("cf-connecting-ip") ?? "unknown"}` });
+    if (!success) return reply(429, "Wait a minute and try again.", cors);
+  }
+  const today = env.METER ? await meter(env, { op: "today" }).catch(() => null) : null;
+  const known = listModels(readRoutes(env), { neurons: today?.neurons ?? 0, trouble: today?.trouble }, NEURONS_A_DAY);
+  return new Response(JSON.stringify(known), {
+    status: 200,
+    headers: { "content-type": "application/json", "cache-control": "max-age=30", ...corsHeaders(cors, false) },
+  });
 }
 
 /** What to ask the models, and how to turn a model's text into the answer the app expects. */
@@ -138,11 +164,11 @@ export function readQuestion(body) {
 }
 
 /** The reason a request body is refused, or null. */
-export function checkBody(body, model) {
+export function checkBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return "The request must be a JSON object.";
   const extra = Object.keys(body).filter((key) => !["model", "messages", "response_format"].includes(key));
   if (extra.length > 0) return `Unsupported fields: ${extra.slice(0, 5).join(", ")}.`;
-  if (body.model !== model) return `The free assistant only runs ${model}.`;
+  if (typeof body.model !== "string" || !MODEL_ID.test(body.model)) return "The model must be a model ID.";
   const { messages } = body;
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 4) return "Send one to four messages.";
   for (const message of messages) {
@@ -170,7 +196,7 @@ function corsHeaders(origin, preflight) {
   if (origin === null) return {};
   const headers = { "access-control-allow-origin": origin, vary: "Origin" };
   if (preflight) {
-    headers["access-control-allow-methods"] = "POST, OPTIONS";
+    headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
     headers["access-control-allow-headers"] = "content-type, accept";
     headers["access-control-max-age"] = "600";
   }
