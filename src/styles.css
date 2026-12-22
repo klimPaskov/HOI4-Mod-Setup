@@ -1201,8 +1201,7 @@ input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
 .consent-copy > strong { color: var(--text); font-size: var(--text-body); }
 .consent-text { color: var(--muted); font-size: var(--text-body); line-height: 1.45; }
 /* A switch lines up with its row's title, however long the text under it. */
-.workflows-step .toggle-row, .consent-row { align-items: flex-start; }
-.workflows-step .toggle-row > .toggle, .consent-row > .switch { margin-top: -4px; }
+.workflows-step .toggle-row, .consent-row { align-items: center; }
 .usage-paragraph.usage-lines { display: grid; gap: 4px; color: var(--muted); font-size: var(--text-body); line-height: 1.45; }
 .usage-line { display: block; }
 .usage-line-list { padding-left: 12px; border-left: 2px solid var(--line); }
@@ -1673,3 +1672,44 @@ button.phase-page-link:focus-visible { color: #fff; outline: 2px solid var(--foc
   .phase-link { padding: 4px 12px; }
   .rail-link { white-space: nowrap; }
 }
+
+/* Workflows: every choice is one row, icon, words and switch on one axis. What belongs to a choice hangs on one line below it. */
+.toggle-row { min-height: 88px; gap: 20px; padding: 16px 24px; }
+.toggle-row > .row-icon, .radio-option > .row-icon { flex: none; color: #fff; }
+.toggle-row strong { font-size: var(--text-title); }
+.toggle-row small { color: var(--muted-strong); line-height: 1.5; }
+.toggle-row:disabled > .row-icon { opacity: .5; }
+.toggle { width: 56px; height: 32px; }
+.toggle i { width: 24px; height: 24px; }
+.toggle.on i { transform: translateX(24px); }
+.toggle-row + .workflow-provider-panel { margin: 0 24px 20px 39px; padding-left: 0; border-top: 0; border-left: 2px solid #5a68b8; }
+.toggle-row + .workflow-provider-panel > .toggle-row { min-height: 76px; padding: 8px 0 16px 24px; }
+.toggle-row + .workflow-provider-panel > .toggle-row strong { font-size: var(--text-body); }
+.toggle-row + .workflow-provider-panel > :is(.workflow-provider-summary, .workflow-provider-fields) { margin-left: 24px; padding: 16px 0; gap: 8px; }
+.toggle-row + .workflow-provider-panel > :is(.field-label, .radio-row, .workflow-resource-note) { margin-left: 24px; padding-inline: 0; }
+.toggle-row + .workflow-provider-panel > .field-label { color: var(--text-strong); font-size: var(--text-body); letter-spacing: 0; text-transform: none; }
+.toggle-row + .workflow-provider-panel .workflow-provider-fields > .workflow-provider-summary { padding: 8px 0 0; border-top: 0; }
+.toggle-row + .workflow-provider-panel > :last-child { padding-bottom: 0; }
+.workflow-provider-summary .status { font-size: var(--text-body); font-weight: 700; }
+.tripo-route > .field-label { color: var(--text-strong); font-size: var(--text-body); letter-spacing: 0; text-transform: none; }
+.workflow-provider-panel .tripo-route .radio-row { gap: 12px; padding-block: 4px; }
+.workflow-provider-panel .radio-option { gap: 14px; padding: 16px; border-color: #37436a; border-radius: 12px; background: rgba(11, 16, 32, .8); }
+.workflow-provider-panel .radio-option > .row-icon { margin-top: -4px; }
+.workflow-provider-panel .radio-option:has(input:checked) { border-color: #8f9dff; background: linear-gradient(120deg, rgba(33, 42, 100, .8), rgba(42, 36, 100, .75)); }
+.workflow-provider-panel .radio-option small { color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
+.workflow-provider-panel .radio-option:has(input:disabled) > .row-icon { opacity: .45; }
+.workflow-resource-note, .tripo-route .workflow-provider-summary > span:not(.status) { color: var(--muted-strong); font-size: var(--text-body); }
+@media (max-width: 640px) {
+  .toggle-row { gap: 14px; padding-inline: 16px; }
+  .toggle-row + .workflow-provider-panel { margin-inline: 16px; }
+  .workflow-provider-panel .tripo-route .radio-row { grid-template-columns: 1fr; }
+}
+.consent-row { gap: 20px; padding: 18px 24px; }
+.consent-row > .row-icon { flex: none; align-self: flex-start; color: #fff; }
+.consent-row > .switch { width: 56px; height: 32px; }
+.consent-row > .switch::after { width: 24px; height: 24px; }
+.consent-row > .switch:checked::after { transform: translateX(24px); }
+.toggle-row + .workflow-provider-panel > .toggle-row { padding-block: 16px; border-bottom: 0; }
+.workflows-step > .panel > .workflow-provider-panel + .toggle-row { border-top: 1px solid var(--line); }
+.consent-row strong { font-size: var(--text-title); }
+.consent-row:has(.consent-copy > :nth-child(3)) { align-items: flex-start; }
