@@ -1490,10 +1490,10 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {step === "describe" && (
               <Screen phase={eyebrow} title={SCREEN_COPY.description.title} sentence={`${capitalize(assistantSpoken)} fills in the ID, namespace, prefix, tags, and starter folders from this.`} headingRef={headingRef}>
                 <div className="panel form-panel">
-                  <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} />
+                  <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} placeholder="For example, Atlantis Rising" />
                   <label className="field">
                     <span className="field-label">What the mod is about</span>
-                    <textarea className="brief-input web-brief" value={brief} onChange={(event) => { setBrief(event.target.value); resetAnalysis(); }} />
+                    <textarea className="brief-input web-brief" placeholder="A few sentences, for example: an Atlantis total conversion with a new island and its own focus trees." value={brief} onChange={(event) => { setBrief(event.target.value); resetAnalysis(); }} />
                   </label>
                   <DescriptionWand description={brief} assistantName={assistantSpoken} onApply={(value) => { setBrief(value); resetAnalysis(); }} draft={draftBrief} disabled={busy !== null} />
                   {assistantProvider.free && <p className="muted">After Continue, the free model fills in the details. This takes one to two minutes.</p>}
@@ -1811,11 +1811,11 @@ function Screen({ phase, title, sentence, children, headingRef, hero = false }: 
   );
 }
 
-function TextField({ label, value, onChange, mono, badge }: { label: string; value: string; onChange: (value: string) => void; mono?: boolean; badge?: string }) {
+function TextField({ label, value, onChange, mono, badge, placeholder }: { label: string; value: string; onChange: (value: string) => void; mono?: boolean; badge?: string; placeholder?: string }) {
   return (
     <label className="field">
       <span className="field-label">{label}{badge && <span className={`status ${badge === "Detected" ? "status-pass" : "status-info"} web-detected-label`}> · {badge}</span>}</span>
-      <input className={`text-input${mono ? " mono" : ""}`} value={value} onChange={(event) => onChange(event.target.value)} />
+      <input className={`text-input${mono ? " mono" : ""}`} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
 }

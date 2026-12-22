@@ -420,7 +420,11 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   const journal = await clock.measure(maintenance ? "maintenance: apply" : "install: apply", () => completedJournal(previousIds));
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
-  if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
+  // Since 1.0.1 Setup goes on by itself after the install. An earlier release still waits for Continue.
+  if (!maintenance) {
+    await session.waitUntil(async () => (await heading()) !== "Installing components" || await session.isEnabled("button", "Continue").catch(() => false), 60_000, "the install screen to finish");
+    if ((await heading()) === "Installing components") await next("Continue");
+  }
   // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
   if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
   else await at(READY_TITLE);
@@ -900,8 +904,6 @@ async function scenarioKeyboard() {
   await keyTo("Start installation", isButton("^Start installation$"), { max: 160 }); await session.pressKeys("Enter");
   const journal = await completedJournal(previousIds);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
-  await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled");
-  await keyTo("Continue", isButton("^Continue$")); await session.pressKeys("Enter");
   await at(READY_TITLE);
   await record("keyboard-ready");
   // Shift+Tab goes back through the same controls.

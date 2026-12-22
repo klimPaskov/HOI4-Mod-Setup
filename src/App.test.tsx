@@ -95,6 +95,12 @@ function selectCodexProvider() {
 
 // Most wizard-flow tests exercise the Codex App Server path so its coverage is
 // retained now that the Claude account route is the default.
+/** A new mod starts empty, so a test that goes past Describe types both fields first. */
+function nameTheMod() {
+  fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Atlantis Rising" } });
+  fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An Atlantis total conversion with a new Atlantic island, naval expansion, custom units, national focuses, and original mechanics." } });
+}
+
 async function renderAuthenticatedApp() {
   vi.mocked(readCodexAccount).mockResolvedValue({
     available: true,
@@ -141,21 +147,42 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByRole("button", { name: "Chat with ChaosX Bot" })).toBeInTheDocument();
   });
 
-  it("starts new projects with the Atlantis Rising example", () => {
+  it("keeps Continue in the footer and says on Describe why Next is grey", async () => {
+    enableTauriRuntime();
+    await renderAuthenticatedApp();
+    const footer = document.querySelector(".footer-bar") as HTMLElement;
+    expect(within(footer).getByText("Choose Continue to begin.")).toBeInTheDocument();
+    fireEvent.click(within(footer).getByRole("button", { name: "Continue" }));
+    expect(screen.getByLabelText("Mod name")).toHaveValue("");
+    expect(screen.getByLabelText("Mod name")).toHaveAttribute("placeholder", "For example, Atlantis Rising");
+    expect(screen.getByLabelText("Mod description")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByText("Enter the mod name.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    expect(screen.getByText("Describe the mod in a sentence or two.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "Balkan nations rise." } });
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("starts a new mod with an empty name and description", () => {
     expect(initialState.sourceMode).toBe("latest");
     expect(initialState.pinnedRef).toBe("");
-    expect(initialState.identity.displayName).toBe("Atlantis Rising");
-    expect(initialState.description).toBe("An Atlantis total conversion with a new Atlantic island, naval expansion, custom units, national focuses, and original mechanics.");
+    expect(initialState.identity.displayName).toBe("");
+    expect(initialState.description).toBe("");
     expect(initialState.aiProvider).toBe("claude_account");
     expect(initialState.aiModel).toBe("claude-haiku-5-5");
     expect(initialState.aiReasoningEffort).toBe("medium");
-    expect(initialState.identity.projectId).toBe("atlantis_rising");
+    // No name yet, so nothing is derived from one: no new_mod folder or prefix.
+    expect(initialState.identity.projectId).toBe("");
+    expect(initialState.identity.scriptPrefix).toBe("");
+    expect(initialState.identity.primaryNamespace).toBe("");
+    expect(initialState.gitHubRepository).toBe("");
     expect(initialState.primaryCodingEnvironment).toBe("claude_code");
     expect(initialState.additionalCodingEnvironments).toEqual([]);
   });
 
-  it("never sends the Create example description as an imported project's brief", () => {
-    const brief = analysisBrief("existing_project_semantics", initialState.description);
+  it("never sends a new mod's description as an imported project's brief", () => {
+    const brief = analysisBrief("existing_project_semantics", "An Atlantis total conversion.");
     expect(brief).not.toContain("Atlantis");
     expect(brief).toMatch(/approved scan evidence/);
     expect(analysisBrief("new_project_identity", "My own mod idea.")).toBe("My own mod idea.");
@@ -1248,6 +1275,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Project identity" });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -1831,6 +1859,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     // Description, identity, coding environments, image generation, components.
     for (let index = 0; index < 5; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     const modelsWorkflow = screen.getByRole("switch", { name: /3D models workflow/ });
@@ -2414,9 +2443,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     });
 
     await renderAuthenticatedApp();
-    await waitFor(() => expect(suggestProjectPaths).toHaveBeenCalledWith("atlantis_rising"));
+    // Without a name there is no folder to look for.
+    expect(suggestProjectPaths).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
+    await waitFor(() => expect(suggestProjectPaths).toHaveBeenCalledWith("atlantis_rising"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByLabelText("Project folder")).toHaveValue("C:\\mods\\atlantis_rising"));
     fireEvent.click(screen.getByText("Launcher file location"));
@@ -2474,6 +2506,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByLabelText("Project folder")).toHaveValue("C:\\mods\\new_mod"));
 
@@ -3197,6 +3230,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     expect(screen.getByText("Unresolved conflicts")).toBeInTheDocument();
     expect(screen.getByText("Plan unavailable")).toBeInTheDocument();
@@ -3288,6 +3322,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
 
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
@@ -3397,6 +3432,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\cold_war_curtain" } });
     for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3458,6 +3494,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\active" } });
     for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3470,12 +3507,18 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByRole("heading", { name: "Installation was interrupted" })).not.toBeInTheDocument();
     expect(await screen.findByText("2 of 4 files")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Installation progress" }).getAttribute("aria-valuetext")).toContain("2 of 4 files");
-    const prepareRow = screen.getByText("Prepare the setup").closest(".timeline-row") as HTMLElement;
-    // The active step counts its files; finished and waiting steps carry no percentages.
-    expect(within(prepareRow).getByText("2 of 4")).toBeInTheDocument();
-    expect(within(prepareRow).getByRole("progressbar", { name: "Prepare the setup progress" })).toHaveAttribute("aria-valuenow", "50");
-    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).queryByText("100%")).not.toBeInTheDocument();
-    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).queryByText("0%")).not.toBeInTheDocument();
+    // Four steps in all, so the running one is always in view.
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".timeline-row"));
+    expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["Download", "Check", "Install", "Test"]);
+    const running = rows[1];
+    expect(running).toHaveClass("active");
+    // The running step says what it does and counts its files; finished and waiting steps carry no percentages.
+    expect(within(running).getByText("Prepare the setup")).toBeInTheDocument();
+    expect(within(running).getByText("2 of 4")).toBeInTheDocument();
+    expect(within(running).getByRole("progressbar", { name: "Check progress" })).toHaveAttribute("aria-valuenow", "50");
+    expect(within(rows[0]).queryByText("100%")).not.toBeInTheDocument();
+    expect(within(rows[2]).queryByText("0%")).not.toBeInTheDocument();
+    expect(screen.getByText(/You can leave this window open and do something else\./)).toBeInTheDocument();
     expect(screen.queryByText("Calculating time remaining")).not.toBeInTheDocument();
 
     await act(async () => finishInstallation?.({
@@ -3487,6 +3530,9 @@ describe("HOI4 Agentic Setup wizard", () => {
         recovery: { resume_allowed: false, rollback_allowed: true, discard_staging_allowed: false, project_apply_started: true, recommended_action: "none" },
       },
     }));
+    // Setup goes on to the checks by itself: there is no Continue to press.
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Installing components" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
   });
 
   it("prepares the development tools after an apply only when the plan carries that step", async () => {
@@ -3510,6 +3556,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       await renderAuthenticatedApp();
       fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
       fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      nameTheMod();
       fireEvent.click(screen.getByRole("button", { name: /next/i }));
       fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\mods\tools" } });
       for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3537,6 +3584,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\failing" } });
     for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3896,6 +3944,7 @@ describe("optional setup context", () => {
 
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
     openContextDisclosure();
     fireEvent.click(screen.getByRole("button", { name: "Add documents…" }));
     const oldNotes = (await screen.findByText("old-notes.md")).closest("li") as HTMLElement;
