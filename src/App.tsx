@@ -1924,8 +1924,17 @@ export default function App() {
     setInstallationPending(true);
     update({ screen: "install", transaction: undefined, installProgress: 2, installStage: "Starting setup", transactionError: undefined });
     try {
-      // Missing programs come first, before anything in the mod changes.
-      if (setupInstalls(state).length) {
+      // Missing programs come first, before anything in the mod changes. A quick click can come before the review
+      // has looked for them, so the look is finished here.
+      const requirements = isTauriRuntime() && state.setupRequirements?.planId !== plan.plan_id
+        ? { planId: plan.plan_id, items: await checkInstallationRequirements(plan.plan_id) }
+        : state.setupRequirements;
+      const checked = { ...state, plan, setupRequirements: requirements };
+      if (missingSetupRequirements(checked).some((item) => item.id === "git.project" || item.id === "node.hoi4_agent_tools")) {
+        update({ screen: originScreen, installProgress: 0, setupRequirements: requirements });
+        return;
+      }
+      if (setupInstalls(checked).length) {
         const problem = await installMissingTools(plan.plan_id, (line) => update({ installStage: line }));
         // What is on the computer has changed, so the review looks again.
         update({ setupRequirements: undefined, programInstallFailed: Boolean(problem) });

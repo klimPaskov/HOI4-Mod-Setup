@@ -536,9 +536,10 @@ fn install_packages(tools: &[Tool], report: &dyn Fn(String)) -> Result<(), AppEr
         Some(126 | 127) => Err(AppError::Process(
             "your system did not give permission to install programs".into(),
         )),
-        _ => Err(AppError::Process(
-            "your system's package manager could not install the programs".into(),
-        )),
+        code => Err(AppError::Process(format!(
+            "your system's package manager could not install the programs (code {})",
+            code.unwrap_or(-1)
+        ))),
     }
 }
 
