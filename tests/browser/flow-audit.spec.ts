@@ -260,10 +260,19 @@ test("Git: the branch and first-commit fields show without a fold-out", async ({
 
 test("Recovery: a link styled as a button is the same height as the buttons beside it", async ({ page }) => {
   await openScene(page, "recovery");
-  const heights = await page.evaluate(() => ({
-    link: document.querySelector("a.button")!.getBoundingClientRect().height,
-    buttons: Array.from(document.querySelectorAll("button.button")).map((button) => button.getBoundingClientRect().height),
-  }));
+  const heights = await page.evaluate(() => {
+    // The screen's own link is a plain text link now (the fix stands out), so one is put beside the footer buttons.
+    const link = document.createElement("a");
+    link.className = "button secondary";
+    link.href = "#";
+    link.textContent = "Link styled as a button";
+    document.querySelector(".footer-actions")!.append(link);
+    return {
+      link: link.getBoundingClientRect().height,
+      buttons: Array.from(document.querySelectorAll("button.button")).map((button) => button.getBoundingClientRect().height),
+    };
+  });
+  expect(heights.buttons.length).toBeGreaterThan(0);
   expect(heights.link).toBeGreaterThan(0);
   for (const height of heights.buttons) expect(Math.abs(height - heights.link)).toBeLessThanOrEqual(0.5);
 });
