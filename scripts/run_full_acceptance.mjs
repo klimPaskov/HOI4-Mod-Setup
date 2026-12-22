@@ -1205,8 +1205,8 @@ async function reachReview(project, launcher, name) {
 async function nodeRow() {
   return session.waitUntil(async () => {
     const text = await session.text();
-    const match = text.match(/Node\.js for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
-    return match ? { status: match[1], text: text.slice(text.indexOf("Node.js for HOI4 Agent Tools"), text.indexOf("Node.js for HOI4 Agent Tools") + 700) } : false;
+    const match = text.match(/Node\.js(?: 24)? for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
+    return match ? { status: match[1], text: text.slice(match.index, match.index + 700) } : false;
   }, 120_000, "Node.js requirement row");
 }
 async function scenarioNode() {
@@ -1230,15 +1230,20 @@ async function scenarioNode() {
     assert.ok(blocked === undefined || /^blocked: .*Node\.js/.test(blocked), `review refused for another reason: ${blocked}`);
     const row = await nodeRow();
     step("review screen with only Node.js 20 installed", row);
-    assert.equal(row.status, "Missing");
-    assert.match(row.text, new RegExp(node20.version.replace(/\./g, "\\.")));
-    // Since 1.0 the review keeps Start installation off while Node.js is missing or unsupported, and says so.
-    assert.equal(await session.isEnabled("button", "Start installation"), false, "Start installation stays disabled with only Node.js 20");
-    const message = await footerText();
-    assert.match(message, /^Install Node\.js for HOI4 Agent Tools to continue, or go Back and turn off HOI4 Agent Tools\./, `unexpected review hint: ${message}`);
-    assert.ok(!existsSync(project), "the blocked review created the project folder");
-    await record("node-unsupported-refused");
-    step("Install with only Node.js 20 refused before any change", { message: message.slice(0, 600) });
+    // Setup puts Node.js 24 beside it and leaves the old one alone.
+    assert.equal(row.status, "Installed by setup");
+    const beside = join(mods, "node_beside_mod");
+    const oldHash = await fileHash(join(node20.directory, "node.exe"));
+    await launch();
+    assert.equal(await reachReview(beside, join(mods, "node_beside_mod.mod"), "Node Beside Mod"), undefined);
+    await applyAndReady();
+    const own = join(profile, "data", "Programs", "nodejs");
+    assert.match((await exec(join(own, "node.exe"), ["--version"], { timeout: 30_000 })).stdout.trim(), /^v24\./);
+    assert.equal(await fileHash(join(node20.directory, "node.exe")), oldHash, "the user's own Node.js was changed");
+    await assertMcpWorks(beside, { ...process.env, PATH: `${node20.directory}${delimiter}${pathWithout(["node.exe"])}` });
+    step("Node.js 24 was installed beside Node.js 20, and the tools start although the old one is first on PATH");
+    await stopApp();
+    await rm(own, { recursive: true, force: true });
     // (b) No Node.js at all: setup installs Node.js 24 for the user.
     appOverrides = { PATH: pathWithout(["node.exe"]), ProgramFiles: fakeProgramFiles };
     await launch();

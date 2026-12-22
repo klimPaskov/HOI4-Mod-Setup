@@ -3815,7 +3815,8 @@ fn offered(
 }
 
 /// The checked Git, Python and Node.js, with what Setup installs itself. A
-/// Node.js that is there but too old is never replaced.
+/// Node.js that is there but too old is never replaced. On Windows the right
+/// one goes beside it, on Linux there is only one place.
 fn checked_git() -> SetupRequirement {
     use crate::system_tools::{manual_command, offer, Tool};
     let mut requirement = offered(
@@ -3837,12 +3838,21 @@ fn checked_python() -> SetupRequirement {
 }
 
 fn checked_node(node: &McpNode) -> SetupRequirement {
-    offered(
+    let beside = node_goes_beside(node);
+    let mut requirement = offered(
         node_requirement(node, Platform::current()),
-        matches!(node, McpNode::Absent)
+        (beside || matches!(node, McpNode::Absent))
             .then(|| crate::system_tools::offer(crate::system_tools::Tool::Node))
             .flatten(),
-    )
+    );
+    if beside && requirement.status == "installs" {
+        requirement.label = "Node.js 24 for HOI4 Agent Tools".into();
+    }
+    requirement
+}
+
+fn node_goes_beside(node: &McpNode) -> bool {
+    Platform::current() == Platform::Windows && matches!(node, McpNode::Unsupported(_))
 }
 
 /// Tools the plan's post-install setup runs need. Nothing here changes the
@@ -3887,8 +3897,14 @@ fn install_missing_tools(app: tauri::AppHandle, plan_id: String) -> Result<(), S
             .filter_map(|requirement| match requirement.id.as_str() {
                 GIT_REQUIREMENT_ID => Some(Tool::Git),
                 PYTHON_REQUIREMENT_ID => Some(Tool::Python),
-                // On Windows the reviewed bootstrap installs Node.js itself.
-                NODE_REQUIREMENT_ID if Platform::current() == Platform::Linux => Some(Tool::Node),
+                // Where there is none at all, the reviewed bootstrap installs it on Windows.
+                NODE_REQUIREMENT_ID
+                    if Platform::current() == Platform::Linux
+                        || mcp_node_on_this_computer()
+                            .is_some_and(|node| node_goes_beside(&node)) =>
+                {
+                    Some(Tool::Node)
+                }
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -10046,9 +10062,11 @@ mod tests {
         assert_eq!(offered(git_requirement(None), None), git_requirement(None));
         let found = git_requirement(Some(PathBuf::from("/usr/bin/git")));
         assert_eq!(offered(found.clone(), offer()), found);
-        // A Node.js that is there but too old is never replaced.
+        // A Node.js that is there but too old is never replaced. Linux has one place for it.
         let old = McpNode::Unsupported("Node.js v18.0.0".into());
-        assert_eq!(checked_node(&old).status, "missing");
+        if Platform::current() == Platform::Linux {
+            assert_eq!(checked_node(&old).status, "missing");
+        }
     }
 
     pub(super) fn test_state_guard() -> MutexGuard<'static, ()> {

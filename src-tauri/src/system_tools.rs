@@ -85,6 +85,20 @@ const WINDOWS_PYTHON: WindowsInstaller = WindowsInstaller {
     folder: ("TargetDir=", "Programs\\Python\\Python313"),
 };
 
+/// The official Node.js that goes beside one Setup cannot use. The same build
+/// the kit's bootstrap installs when there is none at all.
+const WINDOWS_NODE_NAME: &str = "Node.js 24.22.0";
+const WINDOWS_NODE_URL: &str = "https://nodejs.org/dist/v24.22.0/node-v24.22.0-win-x64.zip";
+const WINDOWS_NODE_SHA256: &str =
+    "f9683a19877e12a9b167305c8db71040d812876359de21f0d2e97c3f321f80c3";
+const WINDOWS_NODE_MAX_BYTES: u64 = 80 * 1024 * 1024;
+
+/// Where it goes. HOI4 Agent Tools is registered with this full path, so the
+/// PATH and the user's own Node.js stay as they are.
+pub fn windows_node_folder() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Programs\\nodejs"))
+}
+
 const INSTALLER_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 /// Apple's download takes long on a slow connection.
 const APPLE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
@@ -97,7 +111,7 @@ fn windows_installer(tool: Tool) -> Option<&'static WindowsInstaller> {
     match tool {
         Tool::Git => Some(&WINDOWS_GIT),
         Tool::Python => Some(&WINDOWS_PYTHON),
-        // The kit's bootstrap installs the official Node.js for the user.
+        // An archive, not an installer: `install_windows_node`.
         Tool::Node => None,
     }
 }
@@ -180,6 +194,13 @@ const PKEXEC: &str = "/usr/bin/pkexec";
 /// to do it.
 pub fn offer(tool: Tool) -> Option<Offer> {
     match Platform::current() {
+        Platform::Windows if tool == Tool::Node => windows_node_folder()
+            .filter(|folder| std::fs::symlink_metadata(folder).is_err())
+            .map(|_| Offer {
+                name: WINDOWS_NODE_NAME.into(),
+                source: "nodejs.org",
+                permission: "Only for your Windows user. The Node.js you have stays as it is.",
+            }),
         Platform::Windows => windows_installer(tool).map(|installer| Offer {
             name: installer.name.into(),
             source: installer.source,
@@ -230,8 +251,9 @@ pub fn install(tools: &[Tool], report: &dyn Fn(String)) -> Result<(), AppError> 
     match Platform::current() {
         Platform::Windows => {
             for tool in tools {
-                if let Some(installer) = windows_installer(*tool) {
-                    install_windows(installer, report)?;
+                match windows_installer(*tool) {
+                    Some(installer) => install_windows(installer, report)?,
+                    None => install_windows_node(report)?,
                 }
             }
             join_windows_path();
@@ -247,7 +269,7 @@ pub fn install(tools: &[Tool], report: &dyn Fn(String)) -> Result<(), AppError> 
 
 fn install_windows(installer: &WindowsInstaller, report: &dyn Fn(String)) -> Result<(), AppError> {
     report(format!("Downloading {}", installer.name));
-    let bytes = download(installer.url, installer.size)?;
+    let bytes = download(installer.url, Some(installer.size), installer.size)?;
     if crate::security::sha256_bytes(&bytes) != installer.sha256 {
         return Err(AppError::Source(format!(
             "the download of {} is not the expected file",
@@ -288,16 +310,62 @@ fn install_windows(installer: &WindowsInstaller, report: &dyn Fn(String)) -> Res
     }))
 }
 
-/// Only the two hosts of the pinned files, and GitHub's storage behind them.
+fn install_windows_node(report: &dyn Fn(String)) -> Result<(), AppError> {
+    let folder = windows_node_folder()
+        .ok_or_else(|| AppError::Process("Windows names no folder for programs".into()))?;
+    let parent = folder
+        .parent()
+        .ok_or_else(|| AppError::Process("Windows names no folder for programs".into()))?;
+    report(format!("Downloading {WINDOWS_NODE_NAME}"));
+    let bytes = download(WINDOWS_NODE_URL, None, WINDOWS_NODE_MAX_BYTES)?;
+    if crate::security::sha256_bytes(&bytes) != WINDOWS_NODE_SHA256 {
+        return Err(AppError::Source(format!(
+            "the download of {WINDOWS_NODE_NAME} is not the expected file"
+        )));
+    }
+    report(format!("Installing {WINDOWS_NODE_NAME}"));
+    std::fs::create_dir_all(parent)?;
+    // Beside the target, so that the finished folder appears in one step.
+    let staging = tempfile::Builder::new()
+        .prefix("hoi4-setup-node-")
+        .tempdir_in(parent)?;
+    let ready = staging.path().join("nodejs");
+    unpack_single_folder(&bytes, &ready)?;
+    let node = std::fs::canonicalize(&ready)?.join("node.exe");
+    crate::process::validate_executable_publisher(&node, "OpenJS Foundation")?;
+    std::fs::rename(&ready, &folder)?;
+    Ok(())
+}
+
+/// Unpack an archive that holds one top folder, without that folder. The reader
+/// refuses links and unsafe names.
+fn unpack_single_folder(bytes: &[u8], target: &Path) -> Result<(), AppError> {
+    for file in crate::release_install::extract_all_zip(bytes)? {
+        let inside = file
+            .archive_path
+            .split_once('/')
+            .map(|(_, inside)| inside)
+            .filter(|inside| !inside.is_empty())
+            .ok_or_else(|| AppError::Source("the archive has another layout".into()))?;
+        let path = target.join(inside);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, &file.bytes)?;
+    }
+    Ok(())
+}
+
+/// Only the hosts of the pinned files, and GitHub's storage behind them.
 fn redirect_allowed(url: &reqwest::Url, previous: usize) -> bool {
     crate::release_install::release_redirect_allowed(url, previous)
         || (previous < 4
             && url.scheme() == "https"
             && url.port().is_none()
-            && url.host_str() == Some("www.python.org"))
+            && matches!(url.host_str(), Some("www.python.org" | "nodejs.org")))
 }
 
-fn download(url: &str, size: u64) -> Result<Vec<u8>, AppError> {
+fn download(url: &str, size: Option<u64>, limit: u64) -> Result<Vec<u8>, AppError> {
     use std::io::Read;
     let failed = |error: reqwest::Error| AppError::Source(format!("download failed: {error}"));
     let response = reqwest::blocking::Client::builder()
@@ -317,9 +385,10 @@ fn download(url: &str, size: u64) -> Result<Vec<u8>, AppError> {
         .send()
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(failed)?;
-    let mut bytes = Vec::with_capacity(size as usize);
-    response.take(size + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 != size {
+    let mut bytes = Vec::new();
+    response.take(limit + 1).read_to_end(&mut bytes)?;
+    let length = bytes.len() as u64;
+    if length > limit || size.is_some_and(|size| length != size) {
         return Err(AppError::Source(
             "the download ended early or has another size".into(),
         ));
@@ -472,6 +541,23 @@ mod tests {
         ] {
             assert!(!redirect_allowed(&reqwest::Url::parse(url).unwrap(), 0));
         }
+    }
+
+    #[test]
+    fn an_archive_is_unpacked_without_its_top_folder() {
+        use hoi4_setup_core::zip::{write_zip, ZipEntry};
+        let archive = |path: &str| {
+            write_zip(&[ZipEntry {
+                path: path.into(),
+                bytes: b"node".to_vec(),
+            }])
+            .unwrap()
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let target = folder.path().join("nodejs");
+        unpack_single_folder(&archive("node-v24/bin/node.exe"), &target).unwrap();
+        assert_eq!(std::fs::read(target.join("bin/node.exe")).unwrap(), b"node");
+        assert!(unpack_single_folder(&archive("top-level.exe"), &target).is_err());
     }
 
     #[test]
