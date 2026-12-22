@@ -12,6 +12,7 @@ import { openChaosXChat } from "./chaosx/ChaosXChatEmbed";
 import { keepFocusInside } from "./focus";
 import type { ApiError } from "../accounts/client";
 import "./help-page.css";
+import { Icon } from "./Icon";
 
 export const HELP_LINKS = {
   discord: DISCORD_INVITE,
@@ -32,14 +33,8 @@ function HelpLink({ href, children }: { href: string; children: ReactNode }) {
 type HelpGlyphId = "chat" | "play" | "book" | "clipboard" | "bug";
 
 function HelpGlyph({ id }: { id: HelpGlyphId }) {
-  const paths: Record<HelpGlyphId, ReactNode> = {
-    chat: <><path d="M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3v-3H5A1.5 1.5 0 0 1 3.5 15V8A1.5 1.5 0 0 1 5 6.5Z" /><circle cx="8.5" cy="11.5" r="1" /><circle cx="12" cy="11.5" r="1" /><circle cx="15.5" cy="11.5" r="1" /></>,
-    play: <path d="m9 7.5 7 4.5-7 4.5v-9Z" fill="currentColor" stroke="none" />,
-    book: <><path d="M4.5 5.5A1.5 1.5 0 0 1 6 4h4a2 2 0 0 1 2 2 2 2 0 0 1 2-2h4a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 18 18h-4a2 2 0 0 0-2 2 2 2 0 0 0-2-2H6a1.5 1.5 0 0 1-1.5-1.5v-11Z" /><path d="M12 6v14" /></>,
-    clipboard: <><rect x="6" y="4.5" width="12" height="16" rx="2" /><path d="M9.5 4.5h5v2h-5z" /><path d="M9 10h6M9 13.5h6M9 17h4" /></>,
-    bug: <><path d="M9 5.2 10.6 7.8M15 5.2 13.4 7.8" /><rect x="8" y="7.8" width="8" height="11.2" rx="4" /><path d="M12 7.8v11.2M8 11H4.5M8 14.5H4M8 17.6l-2.4 2.2M16 11h3.5M16 14.5h4M16 17.6l2.4 2.2" /></>,
-  };
-  return <span className={`help-glyph help-glyph-${id}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[id]}</svg></span>;
+  const names = { chat: "message", play: "play", book: "book", clipboard: "clipboard", bug: "bug" } as const;
+  return <span className={`help-glyph help-glyph-${id}`} aria-hidden="true"><Icon name={names[id]} size={24} /></span>;
 }
 
 /**

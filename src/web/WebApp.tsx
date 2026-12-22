@@ -67,6 +67,7 @@ import { AGENT_SETTINGS_PATH, FaultReportsChoice, UsageNote } from "./parts/Proj
 import ReviewStep, { splitConflicts } from "./steps/ReviewStep";
 import type { Analysis, AnalysisRequest, ApprovedEvidence, AssistantProvenance, Comparison, Decision, ExportEntry, ExportRequest, ImageChoice, LiveTestingChoice, Platform, PortraitChoice, ReadinessCheck, ScanSummary, SourcePreview } from "./protocol";
 import { seededOptionalIds } from "./platform-defaults";
+import { Icon } from "../ui/Icon";
 
 type Step = WebStep;
 /** Need a desktop installer or launcher: the 3D workflow runs Meshy through
@@ -1333,7 +1334,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
           <AccountEntry onContinueProject={continueOnThisComputer} openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={webSetupDefaults(preview)} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
-          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" /></svg>Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
+          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener"><Icon name="file" />Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
@@ -1382,7 +1383,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     {scan.detected.length > 0 && (
                       <ul className="web-detected">
                         {scan.detected.map((item) => (
-                          <li key={item.key}><span className="status status-pass"><span className="status-symbol" aria-hidden="true">●</span>Detected</span> <strong>{item.key.replace(/_/g, " ")}</strong>: <span className="mono">{Array.isArray(item.value) ? item.value.join(", ") : String(item.value)}</span></li>
+                          <li key={item.key}><span className="status status-pass"><Icon name="check" />Detected</span> <strong>{item.key.replace(/_/g, " ")}</strong>: <span className="mono">{Array.isArray(item.value) ? item.value.join(", ") : String(item.value)}</span></li>
                         ))}
                       </ul>
                     )}

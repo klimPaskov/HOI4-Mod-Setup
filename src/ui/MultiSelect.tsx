@@ -6,6 +6,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { Icon } from "./Icon";
 
 export interface MultiSelectOption { id: string; label: string }
 
@@ -89,7 +90,7 @@ export function MultiSelect({ labelledBy, describedBy, options, value, onChange,
         const on = chosen.includes(option.id);
         return <li key={option.id} id={`${id}-${option.id}`} role="option" aria-selected={on} className={`multi-select-option${index === active ? " active" : ""}`}
           onMouseEnter={() => setActive(index)} onClick={() => toggle(option.id)}>
-          <span className="multi-select-tick" aria-hidden="true">{on ? "✓" : ""}</span>{option.label}
+          <span className="multi-select-tick" aria-hidden="true">{on && <Icon name="check" />}</span>{option.label}
         </li>;
       })}
     </ul>}

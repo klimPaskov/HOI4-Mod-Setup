@@ -5,7 +5,6 @@
 /* The title bar's gear sits beside Help with the same shape. */
 .titlebar-help + .titlebar-settings { margin-left: var(--space-2, 8px); }
 button.titlebar-settings { background: transparent; font-family: inherit; cursor: pointer; }
-.titlebar-settings .settings-icon { width: 16px; height: 16px; }
 
 /* Under the account window (z-index 50) that opens from here, under Help and the chat. */
 .settings-backdrop { position: fixed; inset: 0; z-index: 45; display: flex; background: var(--canvas, #080c14); }
@@ -20,7 +19,7 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 .settings-nav-item { display: flex; align-items: center; gap: var(--space-3, 12px); width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; color: var(--text-soft, #cfd8e6); background: transparent; font-size: var(--text-body, 14px); font-weight: 600; text-align: left; }
 .settings-nav-item:hover { background: rgba(97, 132, 226, .08); color: var(--text-strong, #f0f4fc); }
 .settings-nav-item[aria-current="page"] { border-color: #33445c; background: #162238; color: var(--text-strong, #f0f4fc); }
-.settings-nav-item .settings-icon { width: 18px; height: 18px; flex: 0 0 auto; color: var(--muted, #8a98ad); }
+.settings-nav-item .settings-icon { flex: 0 0 auto; color: var(--muted-strong, #aab5c7); }
 .settings-nav-item[aria-current="page"] .settings-icon { color: var(--link, #a9bdff); }
 
 /* The bottom space lets the last row scroll clear of the chat button. */

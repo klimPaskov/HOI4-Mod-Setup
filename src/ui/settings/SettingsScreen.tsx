@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from "react";
 import "./settings.css";
 import { keepFocusInside } from "../focus";
+import { Icon, type IconName } from "../Icon";
 
 export const SETTINGS_SECTIONS = [
   { id: "account", label: "Account", line: "Optional. It keeps your defaults and projects the same on every computer." },
@@ -26,21 +27,13 @@ export function SettingsButton({ onClick, buttonRef }: { onClick: () => void; bu
   return <button ref={buttonRef} type="button" className="titlebar-help titlebar-settings" aria-haspopup="dialog" onClick={onClick}><SettingsIcon id="gear" /><span>Settings</span></button>;
 }
 
-const ICONS: Record<SettingsSectionId | "gear", ReactNode> = {
-  gear: <><circle cx="12" cy="12" r="3" /><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5" /><circle cx="12" cy="12" r="6.4" /></>,
-  account: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.8 19.5c1.4-3.3 4.1-4.8 7.2-4.8s5.8 1.5 7.2 4.8" /></>,
-  assistant: <><path d="m12 3.5 1.7 5.3 5.3 1.7-5.3 1.7L12 17.5l-1.7-5.3L5 10.5l5.3-1.7L12 3.5Z" /><path d="M18.5 16v4M16.5 18h4" /></>,
-  images: <><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="m4.5 17.5 4.8-4.6 3.4 3.1 2.6-2.4 4.2 3.9" /></>,
-  clients: <><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="m8 10 2.5 2.2L8 14.4M13 14.5h3.5" /></>,
-  "new-mods": <><path d="M4 7.5a2 2 0 0 1 2-2h3.6l2 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5Z" /><path d="M12 10.5v5M9.5 13h5" /></>,
-  privacy: <><path d="M12 3.5 5 6.5v5c0 4.3 2.9 7.9 7 9 4.1-1.1 7-4.7 7-9v-5l-7-3Z" /><path d="m9.2 12 2 2 3.8-3.8" /></>,
-  updates: <><path d="M19 12a7 7 0 1 1-2.05-4.95" /><path d="M19 5v4h-4" /></>,
-  advanced: <><path d="M5 7h9M18 7h1M5 17h3M12 17h7M5 12h5M14 12h5" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /><circle cx="12" cy="12" r="2" /></>,
-  about: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.8v.1" /></>,
+const ICONS: Record<SettingsSectionId | "gear", IconName> = {
+  gear: "settings", account: "account", assistant: "assistant", images: "image", clients: "clients", "new-mods": "newMod",
+  privacy: "privacy", updates: "refresh", advanced: "sliders", about: "about",
 };
 
 export function SettingsIcon({ id }: { id: SettingsSectionId | "gear" }) {
-  return <svg className="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[id]}</svg>;
+  return <Icon name={ICONS[id]} size={id === "gear" ? 20 : 24} className="settings-icon" />;
 }
 
 /**
@@ -87,7 +80,7 @@ export function SettingsScreen({ section, onSection, onClose, content }: { secti
   return <div className="settings-backdrop">
     <div ref={root} className="settings-window" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={keepFocusInside}>
       <header className="settings-head">
-        <button type="button" className="button secondary settings-back" onClick={onClose}><span aria-hidden="true">←</span> Back</button>
+        <button type="button" className="button secondary settings-back" onClick={onClose}><Icon name="back" />Back</button>
         <h1 id={titleId} className="settings-title">Settings</h1>
       </header>
       <div className="settings-body">
@@ -152,6 +145,6 @@ export function SwitchRow({ label, help, checked, disabled, onChange, note }: { 
 
 /** A short state word with its mark, as the setup screens show it. */
 export function SettingsStatus({ label, tone }: { label: string; tone: "pass" | "muted" | "review" | "info" }) {
-  const symbol = tone === "pass" ? "✓" : tone === "review" ? "!" : "";
-  return <span className={`status status-${tone}`}>{symbol && <span className="status-symbol" aria-hidden="true">{symbol}</span>}{label}</span>;
+  const symbol: IconName | null = tone === "pass" ? "check" : tone === "review" ? "notice" : null;
+  return <span className={`status status-${tone}`}>{symbol && <Icon name={symbol} />}{label}</span>;
 }

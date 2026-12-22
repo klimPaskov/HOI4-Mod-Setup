@@ -4,6 +4,7 @@
 
 import type { Comparison, Decision, ExportEntry } from "../protocol";
 import { Metric } from "../../ui/shared";
+import { Icon } from "../../ui/Icon";
 
 interface Props {
   entries: ExportEntry[];
@@ -89,7 +90,7 @@ function ConflictRow({ entry, decision, merged, mergeErrors, basesReady, busy, o
           {entry.path === "CLAUDE.md" && addsAgents && " AGENTS.md repeats CLAUDE.md, so it is added only with the setup's version."}
         </p>
       )}
-      {mergeErrors[entry.path] && <p className="web-merge-error status-review"><span className="status-symbol" aria-hidden="true">!</span> {mergeErrors[entry.path]}</p>}
+      {mergeErrors[entry.path] && <p className="web-merge-error status-review"><Icon name="notice" />{mergeErrors[entry.path]}</p>}
     </div>
   );
 }

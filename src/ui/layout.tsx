@@ -3,6 +3,7 @@
 // the completion screen's frame. None of them calls the desktop runtime.
 
 import { Fragment, useId, useState, type ReactNode } from "react";
+import { Icon } from "./Icon";
 
 export interface RailItem { id: string; label: string }
 
@@ -41,7 +42,7 @@ export function StepRail({ heading, label, items, active, footer, summary, reach
         const open = interactive && reachable?.(index) === true;
         const visited = open && index > active;
         const why = interactive && !open ? reason?.(index) : undefined;
-        const content = <><span className="phase-number" aria-hidden="true">{completed ? "✓" : index + 1}</span><span>{item.label}</span>{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
+        const content = <><span className="phase-number" aria-hidden="true">{completed ? <Icon name="check" /> : index + 1}</span><span>{item.label}</span>{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
         return <li key={item.id} className={["phase-item", isActive && "active", completed && "completed", visited && "visited", open && "navigable", interactive && !open && "unavailable"].filter(Boolean).join(" ")} aria-current={isActive ? "step" : undefined}>
           {interactive
             ? <button type="button" className="phase-link" disabled={!open} title={why} onClick={() => { if (open) onSelect?.(index); }}>{content}</button>
@@ -153,7 +154,7 @@ export function ClientCheckboxCard({ label, detail, checked, disabled, lockedRea
  */
 export function CompletionLayout({ banner, state, title, line, beforeStart, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions, celebration }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; beforeStart?: ReactNode; start: ReactNode | ((head: ReactNode) => ReactNode); folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode; celebration?: ReactNode }) {
   const head = <div className="completion-hero-head" aria-live="polite" aria-busy={state === "checking" || undefined}>
-    <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
+    <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <Icon name="check" size={32} /> : "!"}</span>
     <div><h2 id="completion-hero-title">{title}</h2><p>{line}</p></div>
   </div>;
   const inRow = typeof start === "function";
