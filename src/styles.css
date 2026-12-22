@@ -1621,3 +1621,6 @@ a.button { line-height: 1.25; }
 }
 /* The buttons of the step list carry the border, so every icon stands on one axis. */
 .phase-item.navigable, .phase-item.unavailable { border: 0; }
+
+/* The gap of the row is the only space between icon and words. */
+.rail-link > .icon { margin: 0; }
