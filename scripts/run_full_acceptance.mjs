@@ -308,7 +308,7 @@ async function chooseEnvironments(primary, additional = []) {
     for (const label of [primary, ...additional]) {
       const name = new RegExp(`^${label}(\\s|$)`);
       // Since 1.0.1 the less used clients are behind "Show N more clients".
-      if (!await session.has("checkbox", name, { scope }) && await session.has("button", /^Show \d+ more clients?$/)) await session.click("button", /^Show \d+ more clients?$/);
+      if (!await session.has("checkbox", name, scope) && await session.has("button", /^Show \d+ more clients?$/)) await session.click("button", /^Show \d+ more clients?$/);
       if (await session.isChecked("checkbox", name, { scope })) continue;
       await session.run("arguments[0].click();", await session.element("checkbox", name, { scope }));
       // Since 1.0 a client Setup did not find on this computer is asked about once. The user keeps it.
