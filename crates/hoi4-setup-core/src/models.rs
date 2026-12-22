@@ -480,6 +480,17 @@ pub struct ImageGenerationSelection {
     pub pending_removals: Vec<PendingReleaseRemoval>,
 }
 
+impl ImageGenerationSelection {
+    /// Whether this image service is chosen, as the main or an extra one.
+    pub fn uses(&self, id: &str) -> bool {
+        self.primary_provider == id
+            || self
+                .additional_providers
+                .iter()
+                .any(|candidate| candidate == id)
+    }
+}
+
 /// One kept hoi4-imagegen version that a later maintenance run removes.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

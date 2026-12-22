@@ -3451,13 +3451,7 @@ const IMAGEGEN_GPTIMAGE_NODE_MODULES: &str =
     ".tools/image_generation/providers/gptimage/node_modules";
 
 fn image_provider_selected(selection: Option<&ImageGenerationSelection>, id: &str) -> bool {
-    selection.is_some_and(|selection| {
-        selection.primary_provider == id
-            || selection
-                .additional_providers
-                .iter()
-                .any(|candidate| candidate == id)
-    })
+    selection.is_some_and(|selection| selection.uses(id))
 }
 
 /// Whether a plan installs this image provider. Removal only reverses what is

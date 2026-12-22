@@ -1904,17 +1904,11 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
     readiness_components.sort();
     readiness_components.dedup();
     let selected_imagegen = lock.as_ref().and_then(|lock| {
-        let selection = lock.image_generation.as_ref()?;
-        (selection.primary_provider == "hoi4_imagegen"
-            || selection
-                .additional_providers
-                .iter()
-                .any(|provider| provider == "hoi4_imagegen"))
-        .then(|| {
-            lock.optional_workflows
-                .get(hoi4_setup_core::release_binary::COMPONENT_ID)
-        })
-        .flatten()
+        if !lock.image_generation.as_ref()?.uses("hoi4_imagegen") {
+            return None;
+        }
+        lock.optional_workflows
+            .get(hoi4_setup_core::release_binary::COMPONENT_ID)
     });
     Ok(ReadinessInput {
         project_id: project_id.into(),
