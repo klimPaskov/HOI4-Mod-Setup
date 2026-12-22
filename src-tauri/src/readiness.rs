@@ -525,6 +525,11 @@ pub struct ReadinessInput {
     pub live_testing: Option<LiveTestingSelection>,
     #[serde(default)]
     pub live_testing_runtime_state: String,
+    /// Why Live Tools is not installed, in the installer's own words.
+    pub live_testing_runtime_reason: String,
+    /// The state and reason of the selected hoi4-imagegen tool, empty when it is not selected.
+    pub imagegen_state: String,
+    pub imagegen_reason: String,
     #[serde(default)]
     pub portrait_provider: String,
     #[serde(default)]
@@ -587,6 +592,9 @@ impl Default for ReadinessInput {
             workflow_super_events_state: "not_selected".into(),
             live_testing: None,
             live_testing_runtime_state: String::new(),
+            live_testing_runtime_reason: String::new(),
+            imagegen_state: String::new(),
+            imagegen_reason: String::new(),
             portrait_provider: "disabled".into(),
             portrait_provider_status: "not_selected".into(),
             source_license_status: "unknown".into(),
@@ -957,12 +965,42 @@ pub fn evaluate(input: &ReadinessInput) -> ReadinessReport {
         if selection.provider == "hoi4_live_tools" {
             let configured = matches!(input.live_testing_runtime_state.as_str(), "ready");
             checks.push(ReadinessCheck {
-                id: "workflow.live_testing".into(), category: "workflow".into(), label: "Live testing".into(),
-                status: if configured { "pass" } else { "warn" }.into(), blocking: false,
-                message: Some(if configured { "Provider configured. Gameplay has not been verified." } else { "HOI4 Live Tools runtime installation is incomplete. Gameplay has not been verified." }.into()),
-                evidence: vec![ReadinessEvidence {kind: "provider_state".into(), value: json!({"provider":selection.provider,"gameplay_verified":false}), path: Some(".hoi4-mod-setup/install.lock.json".into())}],
+                id: "workflow.live_testing".into(),
+                category: "workflow".into(),
+                label: "Live testing".into(),
+                status: if configured { "pass" } else { "warn" }.into(),
+                blocking: false,
+                message: Some(if configured {
+                    "Provider configured. Gameplay has not been verified.".into()
+                } else {
+                    not_installed_message("HOI4 Live Tools", &input.live_testing_runtime_reason)
+                }),
+                evidence: vec![ReadinessEvidence {
+                    kind: "provider_state".into(),
+                    value: json!({"provider":selection.provider,"gameplay_verified":false}),
+                    path: Some(".hoi4-mod-setup/install.lock.json".into()),
+                }],
             });
         }
+    }
+    // An installed image tool has its own card. Only a failed installation gets a row.
+    if input.imagegen_state == "incomplete" {
+        checks.push(ReadinessCheck {
+            id: "imagegen.hoi4_imagegen".into(),
+            category: "workflow".into(),
+            label: "Image generation".into(),
+            status: "warn".into(),
+            blocking: false,
+            message: Some(not_installed_message(
+                "hoi4-imagegen",
+                &input.imagegen_reason,
+            )),
+            evidence: vec![ReadinessEvidence {
+                kind: "provider_state".into(),
+                value: json!({"state": input.imagegen_state}),
+                path: Some(".hoi4-mod-setup/install.lock.json".into()),
+            }],
+        });
     }
     add_workflow_3d_check(&mut checks, &input.workflow_3d_state);
     add_development_tools_check(
@@ -1378,6 +1416,12 @@ fn add_wiki_check(checks: &mut Vec<ReadinessCheck>, input: &ReadinessInput) {
 
 /// The package's `check.py setup` step. Never blocking: the project itself is
 /// usable without it, and the report says what is left to do.
+fn not_installed_message(tool: &str, reason: &str) -> String {
+    format!("{tool} is not installed. {}", reason.trim())
+        .trim()
+        .to_string()
+}
+
 fn add_development_tools_check(checks: &mut Vec<ReadinessCheck>, state: &str, reason: &str) {
     let status = match state {
         "" | "not_selected" | "unsupported_platform" => return,
@@ -1859,6 +1903,19 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
     }
     readiness_components.sort();
     readiness_components.dedup();
+    let selected_imagegen = lock.as_ref().and_then(|lock| {
+        let selection = lock.image_generation.as_ref()?;
+        (selection.primary_provider == "hoi4_imagegen"
+            || selection
+                .additional_providers
+                .iter()
+                .any(|provider| provider == "hoi4_imagegen"))
+        .then(|| {
+            lock.optional_workflows
+                .get(hoi4_setup_core::release_binary::COMPONENT_ID)
+        })
+        .flatten()
+    });
     Ok(ReadinessInput {
         project_id: project_id.into(),
         project_root: project_root.display().to_string(),
@@ -1935,6 +1992,9 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
             .unwrap_or_default(),
         workflow_super_events_state,
         live_testing_runtime_state: lock.as_ref().and_then(|lock| lock.optional_workflows.get("workflow.live_tools")).map(|workflow| workflow.state.clone()).unwrap_or_default(),
+        live_testing_runtime_reason: lock.as_ref().and_then(|lock| lock.optional_workflows.get("workflow.live_tools")).and_then(|workflow| workflow.reason.clone()).unwrap_or_default(),
+        imagegen_state: selected_imagegen.map(|workflow| workflow.state.clone()).unwrap_or_default(),
+        imagegen_reason: selected_imagegen.and_then(|workflow| workflow.reason.clone()).unwrap_or_default(),
         live_testing: lock.as_ref().map(|lock| lock.live_testing.clone().unwrap_or_else(|| crate::live_testing::legacy_selection(&lock.components))),
         portrait_provider,
         portrait_provider_status,
@@ -2701,8 +2761,21 @@ mod live_provider_readiness_tests {
                     provider: "hoi4_live_tools".into(),
                 }),
                 live_testing_runtime_state: state.into(),
+                live_testing_runtime_reason: "The release archive is too large.".into(),
                 ..Default::default()
             });
+            let message = report
+                .checks
+                .iter()
+                .find(|check| check.id == "workflow.live_testing")
+                .and_then(|check| check.message.clone())
+                .unwrap();
+            // The last page shows the installer's own reason, not just that something is incomplete.
+            assert_eq!(
+                message == "HOI4 Live Tools is not installed. The release archive is too large.",
+                expected == "warn",
+                "{message}"
+            );
             let row = report
                 .checks
                 .iter()
@@ -2711,6 +2784,26 @@ mod live_provider_readiness_tests {
             assert_eq!(row.status, expected);
             assert!(!row.blocking);
             assert_eq!(row.evidence[0].value["gameplay_verified"], false);
+        }
+    }
+
+    #[test]
+    fn only_a_failed_image_tool_gets_a_row() {
+        for (state, shown) in [("", false), ("ready", false), ("incomplete", true)] {
+            let report = evaluate(&ReadinessInput {
+                imagegen_state: state.into(),
+                imagegen_reason: "version-check-failed".into(),
+                ..Default::default()
+            });
+            let row = report
+                .checks
+                .iter()
+                .find(|check| check.id == "imagegen.hoi4_imagegen");
+            assert_eq!(row.is_some(), shown, "{state}");
+            if let Some(row) = row {
+                assert!(!row.blocking);
+                assert_eq!(row.status, "warn");
+            }
         }
     }
 

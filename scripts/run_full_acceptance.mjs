@@ -28,6 +28,7 @@ const SCENARIOS = {
   offline: "No network for the app",
   locked: "A managed file held open while Remove components deletes it, then Undo",
   workflows: "Super Events, portraits, 3D and live testing selected together",
+  "live-tools": "Windows: a kit whose Live Tools install fails is reported on the last page, and Update everything installs them",
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
   upgrade: "Install the previous release, make a mod, install the candidate over it, update the same mod (B4 before publishing)",
   repeat: "Install a new mod, repair it twice and update it once: the second run changes nothing (B7)",
@@ -415,7 +416,7 @@ async function readinessDetails() {
 }
 // `needsReview`: the install completes, but the Ready screen must say the mod needs review (a tools install left
 // for Repair). Its core readiness in the transaction report is still checked.
-async function applyAndReady(maintenance = false, { needsReview = false } = {}) {
+async function applyAndReady(maintenance = false, { needsReview = false, title = READY_TITLE } = {}) {
   const previousIds = (await journals()).map((item) => item.transaction_id);
   const label = reviewedApplyLabel(await heading(), maintenance);
   assert.ok(label, `No reviewed-plan action on "${await heading()}"`);
@@ -430,7 +431,7 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   }
   // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
   if (maintenance) await at(/^(Your mod is up to date|Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
-  else await at(READY_TITLE);
+  else await at(title);
   await session.waitUntil(async () => maintenance ? true : (needsReview ? /\bneeds review\b/ : /\bis ready\b|\bStart building\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
     .catch(async (error) => {
       // An unexpected "needs review": open Readiness details and keep what they say, so the failure names its cause.
@@ -1473,6 +1474,53 @@ async function scenarioWorkflows() {
   await assertMcpWorks(project);
 }
 
+// Kit 7277a2f4 refused the Live Tools 1.5.0 archive (436 files, limit 400), so every setup made between 21 and
+// 22 December 2026 has no Live Tools. The last page must say so, and Update everything must repair it.
+const KIT_WITHOUT_LIVE_TOOLS = "7277a2f4";
+async function scenarioLiveTools() {
+  assert.equal(platform, "windows", "this scenario runs on Windows");
+  const project = join(mods, "live_acceptance_mod");
+  const launcher = join(mods, "live_acceptance_mod.mod");
+  planner = await startPlannerFixture({ projectName: "Live Acceptance Mod" });
+  const kit = await mkdtemp(join(dirname(workRoot), "k-"));
+  await exec("git", ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "clone", "-q", "--no-checkout", `https://github.com/${CURRENT_SOURCE}.git`, kit], { timeout: 600_000 });
+  await git(kit, ["config", "core.longpaths", "true"]);
+  await git(kit, ["update-ref", "refs/heads/main", (await git(kit, ["rev-parse", KIT_WITHOUT_LIVE_TOOLS])).trim()]);
+  await git(kit, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+  appOverrides = { HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
+  await launch();
+  await createNew({ name: "Live Acceptance Mod", project, launcher });
+  await next();
+  await chooseEnvironments("Claude Code", ["Codex"]);
+  await chooseImage(false);
+  await at("Optional workflows");
+  await chooseWorkflows(["HOI4 Live"], /^HOI4 Live Tools/);
+  await chooseGit("skip");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady(false, { title: /^Setup finished, but one part is missing$/ });
+  const said = await session.text();
+  assert.match(said, /Live testing could not be installed/);
+  assert.doesNotMatch(said, /Every required check passed/);
+  const liveState = async () => (await lockOf(project)).optional_workflows["workflow.live_tools"];
+  const failed = await liveState();
+  assert.equal(failed.state, "incomplete");
+  step("the last page says that live testing could not be installed", { reason: failed.reason });
+  appOverrides = {};
+  await rm(kit, { recursive: true, force: true }).catch(() => {});
+  await stopApp(); await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  await reanalyse();
+  await session.click("button", /^Review changes/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  const repaired = await liveState();
+  assert.equal(repaired.state, "ready", `Live Tools after the update: ${repaired.reason}`);
+  await assertMcpWorks(project);
+  step("Update everything installed Live Tools, and its server answers");
+}
+
 // A project the user has made their own: learned notes, their own skill, edits to two installed skills and
 // their own lines in CLAUDE.md and AGENTS.md, all committed. Update to an older kit and back to the latest,
 // and after each update compare every file before and after. The user's bytes must survive, each clash must be
@@ -2077,7 +2125,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
+        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);

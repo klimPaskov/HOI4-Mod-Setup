@@ -12,6 +12,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Web edition: waiting for the setup assistant shows the time and can be cancelled, and **Fill in the details myself** is right there.
 - "Setup complete" and "Done" appear only when the checks have ended. A grey Next says what is missing.
 - Linux: a missing Node.js comes with the right guide and a command to copy.
+- When a chosen part, such as live testing, could not be installed, the last page says so and offers to try again.
 - **Coding clients** offers every supported client on the first visit, Gemini CLI and GitHub Copilot among them. Before, only five were listed.
 - **Repair** works after an update review that you left without confirming it.
 - Many smaller fixes: error boxes put the way out first, the account window keeps its title in view, keyboard users stay inside an open window, and equal margins on a phone.

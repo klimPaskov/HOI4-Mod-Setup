@@ -729,6 +729,35 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByRole("combobox", { name: "Target version" })).toHaveValue("pinned_release");
   });
 
+  it("confirms an update of an opened mod with the values of its analysis, never with empty ones", async () => {
+    // The app starts with an empty description and empty names. The core refuses empty values, so an update after a
+    // restart could not be confirmed. What was read from the mod stays.
+    enableTauriRuntime();
+    vi.mocked(readCodexAccount).mockResolvedValue({ available: true, authenticated: true, auth_mode: "chatgpt", usage_limited: false });
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, ...readyState(), description: "", folderProfile: [],
+      identity: { ...initialState.identity, ...readyState().identity, displayName: "Read From The Mod", projectId: "", scriptPrefix: "", primaryNamespace: "", descriptorTags: [] },
+      screen: "update", projectPathsOverridden: true,
+    };
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "descriptor.name", category: "descriptor", label: "Name", value: "Example", status: "accepted", confidence: 1, evidencePath: "descriptor.mod", evidenceExcerpt: "name=\"Example\"" }],
+      scanId: "update-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-15T00:00:00Z",
+    } as never);
+    const record = { analysis_id: "semantic-analysis", confirmed_fields: [] };
+    vi.mocked(runCodexAnalysisResult).mockResolvedValue({ value: { analysis: semanticAnalysisFixture(), record } as unknown as CodexAnalysisResult });
+    vi.mocked(confirmCodexAnalysis).mockResolvedValue({ ...record, confirmed_fields: ["display_name"] } as never);
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan the project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run Codex reanalysis" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm Codex suggestions" }));
+    await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][2]).toMatchObject({
+      description: "A focused alternate-history project.", folderProfile: ["common", "events"],
+      identity: { displayName: "Read From The Mod", projectId: "iron_dawn", scriptPrefix: "id", primaryNamespace: "id", descriptorTags: ["Alternative History", "Events"] },
+    });
+  });
+
   it("estimates remaining installation time from measured elapsed progress", () => {
     const now = Date.parse("2026-08-02T12:01:00Z");
     expect(estimateRemainingTime(50, "2026-08-02T12:00:00Z", now)).toBe("About 1 minute remaining");
@@ -1749,6 +1778,36 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show fewer clients" }));
     expect(screen.getByRole("checkbox", { name: /Antigravity/ })).toBeChecked();
     expect(screen.queryByRole("checkbox", { name: /GitHub Copilot/ })).not.toBeInTheDocument();
+  });
+
+  it("says in the title and in a box when a chosen part could not be installed, and tries again", async () => {
+    // Live Tools failed to install while the page said "Setup complete. Every required check passed."
+    enableTauriRuntime();
+    const reason = "HOI4 Live Tools is not installed. The release archive has an unexpected number of members.";
+    const at = (status: string) => ({
+      ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, projectPathsOverridden: true, screen: "ready",
+      selectedComponents: ["workflow.live_testing", "workflow.live_tools"], liveTesting: { provider: "hoi4_live_tools" },
+      readiness: { openInCodex: true, coreReady: true, blockingCheckIds: [], checks: [{ id: "workflow.live_testing", label: "Live testing", status, blocking: false, message: status === "warn" ? reason : "Provider configured." }] },
+    }) as unknown as WizardState;
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"], live_testing: { provider: "hoi4_live_tools" } }) }],
+      scanId: "retry-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-12-22T00:00:00Z",
+    } as never);
+    window.__HOI4_DOCUMENTATION_STATE__ = at("warn");
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Setup finished, but one part is missing" })).toBeInTheDocument();
+    expect(screen.queryByText("Every required check passed.")).not.toBeInTheDocument();
+    expect(screen.getByText("Live testing could not be installed")).toBeInTheDocument();
+    expect(screen.getAllByText(reason).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /Install HOI4 Live Tools by hand/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
+    expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][0]).toBe("repair");
+    cleanup();
+    window.__HOI4_DOCUMENTATION_STATE__ = at("pass");
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Setup complete" })).toBeInTheDocument();
+    expect(screen.queryByText("Live testing could not be installed")).not.toBeInTheDocument();
   });
 
   it("defaults to Latest and invalidates review when the update target changes", () => {

@@ -2115,6 +2115,7 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://huggingface.co/docs/inference-providers/index",
         "https://github.com/midjourney/docs/blob/main/data/faq.txt",
         "https://github.com/hoops-mccann-dev/HOI4-Live-Tools",
+        "https://github.com/hoops-mccann-dev/HOI4-Live-Tools#from-the-command-line",
         "https://hoops-mccann-dev.github.io/Agentic-HOI4-Modding/",
     ];
     ALLOWED_URLS.contains(&url)

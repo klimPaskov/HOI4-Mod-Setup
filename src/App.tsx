@@ -136,6 +136,8 @@ const DEFAULT_COMPONENTS: ComponentRow[] = [
 ];
 
 const PORTRAIT_REPOSITORY = "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits";
+/** Live Tools' own install section, for the case that Setup could not install it. */
+const LIVE_TOOLS_INSTALL_PAGE = "https://github.com/hoops-mccann-dev/HOI4-Live-Tools#from-the-command-line";
 const LIVE_TOOLS_GUIDE = "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md";
 const PORTRAIT_BRANCH = "codex/portrait-pipeline";
 const PORTRAIT_COMMIT = "b47222a77f2f6454704530865aa1441fad48bdd3";
@@ -338,6 +340,25 @@ function semanticProposalIsOverridden(state: WizardState, key: SemanticProposalK
 
 function semanticProposalOverrideSet(state: WizardState, key: SemanticProposalKey): SemanticProposalKey[] {
   return Array.from(new Set([...(state.semanticProposalOverrides ?? []), key]));
+}
+
+/** An opened mod has no description and no derived names in the app yet. An update takes them from its analysis, because
+ * the core confirms no empty value. Whatever is there already, read from the mod or typed by the user, stays. */
+export function emptyFieldsFromAnalysis(state: Pick<WizardState, "identity" | "description" | "folderProfile">, analysis: NonNullable<WizardState["codexAnalysis"]>): Pick<WizardState, "identity" | "description" | "folderProfile"> {
+  const text = (current: string | undefined, key: SemanticProposalKey) => current?.trim() ? current : proposalString(analysis, key, current ?? "");
+  const list = (current: string[] | undefined, key: SemanticProposalKey) => current?.length ? current : proposalStrings(analysis, key, current ?? []);
+  return {
+    identity: {
+      ...state.identity,
+      displayName: text(state.identity.displayName, "display_name"),
+      projectId: text(state.identity.projectId, "project_id"),
+      scriptPrefix: text(state.identity.scriptPrefix, "script_prefix"),
+      primaryNamespace: text(state.identity.primaryNamespace, "primary_namespace"),
+      descriptorTags: list(state.identity.descriptorTags, "descriptor_tags"),
+    },
+    description: text(state.description, "project_description"),
+    folderProfile: list(state.folderProfile, "folder_profile"),
+  };
 }
 
 export function buildAnalysisConfirmationValues(state: WizardState): CodexAnalysisConfirmationValues {
@@ -1812,6 +1833,7 @@ export default function App() {
       aiAccount,
       codexAnalysis: result.analysis,
       codexAnalysisRecord: result.record,
+      ...emptyFieldsFromAnalysis(state, result.analysis),
       conventions: conventionsFromAnalysis(result.analysis, state.conventions, new Set(state.semanticProposalOverrides ?? [])),
       semanticComponentRecommendations: result.analysis.component_recommendations,
       maintenanceCodexAnalysisRecord: result.record,
@@ -2369,8 +2391,10 @@ export default function App() {
     ? recoveryStagePosition(state.transaction)
     : undefined;
   const resultHeading = state.screen === "ready" && state.maintenanceResult && !state.removalSummary ? maintenanceResultHeading(state.maintenanceResult, state.identity.displayName) : undefined;
+  // A chosen part that could not be installed is said in the title, never only in the details.
+  const missingPartCount = state.readiness?.coreReady ? partsNotInstalled(state.readiness).length : 0;
   // "Done" is said only once the checks that follow the change have passed.
-  const maintenanceResultCopy = resultHeading && { ...resultHeading, status: !state.readiness ? { label: "Checking…", tone: "info" as const } : state.readiness.coreReady ? resultHeading.status : { label: "Needs review", tone: "review" as const } };
+  const maintenanceResultCopy = resultHeading && { ...resultHeading, status: !state.readiness ? { label: "Checking…", tone: "info" as const } : state.readiness.coreReady && !missingPartCount ? resultHeading.status : { label: "Needs review", tone: "review" as const } };
   const copy = maintenanceResultCopy
     ? maintenanceResultCopy
     // A stopped or finished scan no longer says Scanning.
@@ -2389,8 +2413,8 @@ export default function App() {
       // Each line says something new: the rail and the eyebrow name the step (Ready), the title says setup is done,
       // the line under it gives the check result, and the hero names the next action. No heading repeats "ready".
       // Setup is not called complete while its checks still run.
-      title: state.readiness ? "Setup complete" : "Checking your setup",
-      supporting: state.readiness ? state.readiness.coreReady ? "Every required check passed." : "Some checks need your attention." : "This can take a minute or two.",
+      title: state.readiness ? missingPartCount ? `Setup finished, but ${missingPartCount === 1 ? "one part is" : `${missingPartCount} parts are`} missing` : "Setup complete" : "Checking your setup",
+      supporting: state.readiness ? missingPartCount ? "Everything else is ready." : state.readiness.coreReady ? "Every required check passed." : "Some checks need your attention." : "This can take a minute or two.",
       status: state.readiness?.coreReady ? undefined : state.readiness ? { label: "Needs review", tone: "review" as const } : undefined,
     }
     : state.screen === "recovery" && state.transaction
@@ -3057,7 +3081,7 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
     case "git": return <Git state={state} update={update} />;
     case "dry-run": return <DryRun state={state} update={update} />;
     case "install": return <Install state={state} />;
-    case "ready": return <Ready state={state} update={update} onMaintenance={onMaintenance} />;
+    case "ready": return <Ready state={state} update={update} onMaintenance={onMaintenance} onRetryInstall={() => startMaintenance("repair")} />;
     case "update": return <Update state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} findings={findings} setFindings={setFindings} onMaintenance={onMaintenance} onStartMaintenance={startMaintenance} onReanalyze={onReanalyze} onConfirmAnalysis={onConfirmAnalysis} pending={maintenancePending} />;
     case "conflict": return <Conflict state={state} update={update} onChoice={chooseConflict} />;
     case "recovery": return <Recovery state={state} update={update} onPickProjectFolder={onPickProjectFolder} onStartMaintenance={startMaintenance} pending={recoveryPending} />;
@@ -5679,7 +5703,28 @@ export function ReadinessCheckList({ checks, title, titleId }: { checks: Readine
   </div>;
 }
 
-export function Ready({ state, update, onMaintenance }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onMaintenance: (screen: "update" | "conflict" | "recovery") => void }) {
+/** The chosen parts that Setup downloads and installs itself, so they can fail while the setup around them works. */
+const INSTALLED_PARTS: Record<string, { name: string; guide?: string }> = {
+  "workflow.live_testing": { name: "Live testing", guide: LIVE_TOOLS_INSTALL_PAGE },
+  "imagegen.hoi4_imagegen": { name: "Image generation" },
+};
+
+export function partsNotInstalled(report: WizardState["readiness"]): Array<{ name: string; guide?: string; reason: string }> {
+  return (report?.checks ?? []).filter((check) => check.status === "warn" && INSTALLED_PARTS[check.id])
+    .map((check) => ({ ...INSTALLED_PARTS[check.id], reason: check.message }));
+}
+
+function PartsNotInstalledBanner({ parts, onRetry }: { parts: ReturnType<typeof partsNotInstalled>; onRetry?: () => void }) {
+  const names = parts.map((part) => part.name).join(" and ");
+  const guide = parts.find((part) => part.guide)?.guide;
+  return <Banner tone="warning" heading={`${names} could not be installed`} actions={onRetry ? [{ label: "Try again", primary: true, onClick: onRetry }] : []}
+    details={<>{parts.map((part) => <span className="check-line" key={part.name}>{part.reason}</span>)}</>}>
+    <p>The rest of your setup works. If trying again does not help, choose Manage installation, then Update everything, to get the newest version.</p>
+    {guide && <p><ExternalLink href={guide}>Install HOI4 Live Tools by hand</ExternalLink></p>}
+  </Banner>;
+}
+
+export function Ready({ state, update, onMaintenance, onRetryInstall }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onMaintenance: (screen: "update" | "conflict" | "recovery") => void; onRetryInstall?: () => void }) {
   const [mcpCheck, setMcpCheck] = useState<WorkflowHealthResult>();
   const [tripoSignedIn, setTripoSignedIn] = useState(false);
   if (state.removalSummary) {
@@ -5737,13 +5782,14 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   const [manualStart, setManualStart] = useState(false);
   const projectName = state.identity.displayName || "your mod";
   // A finished first run celebrates once: not a Manage result, not while the checks run, never again for the same setup.
-  const celebrate = useCelebrateOnce(state.transaction?.transaction_id ?? state.identity.projectRoot ?? projectName, !readinessPending && coreReady && !manageFinish);
+  const missingParts = coreReady ? partsNotInstalled(report) : [];
+  const celebrate = useCelebrateOnce(state.transaction?.transaction_id ?? state.identity.projectRoot ?? projectName, !readinessPending && coreReady && !manageFinish && missingParts.length === 0);
   // The first-run hero names the next action. A Manage result keeps its own status words.
   const title = readinessPending ? "Checking readiness" : !coreReady ? `${state.identity.displayName || "Project"} needs review` : manageFinish ? `${state.identity.displayName || "Project"} is ready` : `Start building ${projectName}`;
   return (
     <CompletionLayout
       celebration={<Confetti play={celebrate} />}
-      banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : undefined}
+      banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : missingParts.length ? <PartsNotInstalledBanner parts={missingParts} onRetry={onRetryInstall} /> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
       line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Testing the installed files and HOI4 Agent Tools." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : clientMissing ? `Get ${primaryLabel}, then tell the agent what to build.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
@@ -5763,7 +5809,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
-          {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
+          {coreReady && state.selectedComponents.includes("workflow.live_tools") && !missingParts.some((part) => part.name === "Live testing") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
       </div>}
       </>}
       tutorial={manageFinish ? undefined : <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />}

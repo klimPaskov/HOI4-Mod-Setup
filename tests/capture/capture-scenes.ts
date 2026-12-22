@@ -140,6 +140,8 @@ export const captureScenes: CaptureScene[] = [
   { id: "step-description-empty", scenario: "description", patch: { description: "", identity: emptyIdentity } },
   { id: "provider-key-not-checked", size: { width: 1280, height: 1400 }, scenario: "provider", patch: { aiAccount: { available: true, authenticated: true, provider: "claude", model: "claude-haiku-5-5", auth_mode: "api_key_unchecked", usage_limited: false } } },
   { id: "provider-local-not-answering", scenario: "welcome", patch: { ...localModel, aiAccount: localSilent }, backend: { ai_account_read: localSilent }, steps: [{ click: "Connect Local model" }] },
+  // A chosen part that could not be installed is said in the title and in a box, with a way to try again.
+  { id: "ready-part-missing", scenario: "ready", patch: { selectedComponents: ["core.skills", "workflow.live_testing", "workflow.live_tools"], liveTesting: { provider: "hoi4_live_tools" }, readiness: { openInCodex: true, coreReady: true, blockingCheckIds: [], checks: [{ id: "workflow.live_testing", label: "Live testing", status: "warn", blocking: false, message: "HOI4 Live Tools is not installed. HOI4 Live Tools setup failed (exit=1, timed_out=false): The release archive has an unexpected number of members." }] } as never } },
   { id: "ready-client-not-installed", scenario: "ready", patch: { clientsOnComputer: [] } },
   { id: "review-removal", scenario: "dry-run", patch: { maintenanceMode: "remove", plan: removalPlan as never } },
   { id: "removal-result", scenario: "ready", patch: { maintenanceMode: "remove", readiness: null as never, removalSummary: { removed: 1141, changed: ["AGENTS.md", "docs/design.md"], modFiles: ["descriptor.mod", "thumbnail.png"] } } },
