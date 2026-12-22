@@ -167,9 +167,9 @@ for (const scene of scenes) {
         await page.waitForTimeout(150);
         clicked += 1;
         // A button may open a page in a new tab (Link Discord signed out): that is a response.
-        // The new tab can attach a little after the snapshot on a slow runner, so give it a grace period.
+        // The new tab can attach a little after the snapshot on a slow runner, so wait for it. A control that answers at once never waits.
         if (opened.length === 0 && before === await snapshot(page)) {
-          const deadline = Date.now() + 1500;
+          const deadline = Date.now() + 8000;
           while (opened.length === 0 && Date.now() < deadline) await page.waitForTimeout(50);
         }
         page.context().off("page", onPage);

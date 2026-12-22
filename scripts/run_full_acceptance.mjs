@@ -649,6 +649,37 @@ async function windowsInstall(installer, options = ["/S", `/D=${dirname(executab
     { env: { ...process.env, TARGET: executable }, windowsHide: true, timeout: 30_000 });
   return stdout.trim();
 }
+// Call one of the app's own commands from its page, the way its screens do.
+async function invokeApp(command, args = {}) {
+  await session.run("window.__e2eInvoke = undefined; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((value) => { window.__e2eInvoke = { value: value ?? null }; }, (error) => { window.__e2eInvoke = { error: String(error?.message ?? error) }; }); return true;", command, args);
+  await session.waitUntil(() => session.run("return Boolean(window.__e2eInvoke);"), 180_000, `${command} answers`);
+  return session.run("return window.__e2eInvoke;");
+}
+// Keys go to the system's own credential store. Every value here is made up.
+const SAVED_KEYS = [["openai_api", "api_key"], ["gemini_api", "api_key"], ["fal_ai", "api_key"]];
+async function savedKeys() {
+  const found = {};
+  for (const [provider, field] of SAVED_KEYS) {
+    const answer = await invokeApp("image_generation_credential_status", { provider, field });
+    found[provider] = answer.value?.reference ?? null;
+  }
+  const meshy = await invokeApp("meshy_credential_status");
+  found.meshy = meshy.value?.reference ?? null;
+  return found;
+}
+// A hosted Linux runner has no unlocked credential store, so the scenario starts one for its own session.
+async function startLinuxCredentialStore() {
+  if (platform !== "linux") return;
+  const daemon = spawn("/usr/bin/gnome-keyring-daemon", ["--foreground", "--unlock", "--components=secrets"], { stdio: ["pipe", "ignore", "ignore"] });
+  daemon.unref();
+  daemon.stdin.end("synthetic-keyring-unlock-password");
+  await pause(3000);
+  assert.equal(daemon.exitCode, null, "HARNESS: the credential store did not start");
+}
+// The last kit commit before the publisher's GitHub account was renamed: mods made by 0.9.8 carry its name.
+const KIT_BEFORE_RENAME = "b9a09aa2e";
+const FORMER_SOURCE = "klimPaskov/Agentic-HOI4-Modding";
+const CURRENT_SOURCE = "hoops-mccann-dev/Agentic-HOI4-Modding";
 async function scenarioUpgrade() {
   const previousDeb = process.env.HOI4_E2E_PREVIOUS_DEB;
   const previousExe = process.env.HOI4_E2E_PREVIOUS_EXE;
@@ -658,13 +689,36 @@ async function scenarioUpgrade() {
   const launcher = join(mods, "upgrade_acceptance_mod.mod");
   planner = await startPlannerFixture({ projectName: "Upgrade Acceptance Mod" });
   previousReleaseRunning = true;
+  await startLinuxCredentialStore();
+  // The same browser data for both versions, as for a real user.
+  if (platform === "windows") appOverrides = { WEBVIEW2_USER_DATA_FOLDER: join(profile, "webview-upgrade") };
   if (platform === "windows") {
     await windowsUninstallCandidate();
     step("the previous release is installed", { productVersion: await windowsInstall(previousExe) });
   } else {
     step("the previous release is installed", { package: await installDeb(previousDeb) });
   }
+  // Recorded, not asserted: what the previous release does with today's kit is a fact about that release.
   await launch();
+  const today = await invokeApp("preview_source_manifest", { sourceMode: "latest", pinnedRef: "" });
+  result.previousReleaseWithTodaysKit = today.error ? { refused: today.error.slice(0, 600) } : { accepted: true };
+  step("the previous release was asked to read today's kit", result.previousReleaseWithTodaysKit);
+  const kit = join(workRoot, "kit-before-rename");
+  await exec("git", ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "clone", "-q", "--no-checkout", `https://github.com/${CURRENT_SOURCE}.git`, kit], { timeout: 600_000 });
+  await git(kit, ["update-ref", "refs/heads/main", (await git(kit, ["rev-parse", KIT_BEFORE_RENAME])).trim()]);
+  await git(kit, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+  appOverrides = { ...appOverrides, HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
+  await launch();
+  for (const [provider, field] of SAVED_KEYS) {
+    const stored = await invokeApp("store_image_generation_credential", { provider, field, value: `synthetic-${provider}-value-0001` });
+    assert.ok(stored.value, `the previous release did not store the ${provider} key: ${stored.error}`);
+  }
+  const meshyStored = await invokeApp("store_meshy_credential", { value: "msy_synthetic_value_for_the_upgrade_test_0001" });
+  assert.ok(meshyStored.value, `the previous release did not store the Meshy key: ${meshyStored.error}`);
+  const keysBefore = await savedKeys();
+  assert.ok(Object.values(keysBefore).every(Boolean), `the previous release does not read back its own keys: ${JSON.stringify(keysBefore)}`);
+  await session.run("localStorage.setItem('upgrade-acceptance-marker', 'kept'); return true;");
+  step("the previous release saved keys in the system credential store", { keys: Object.keys(keysBefore) });
   await createNew({ name: "Upgrade Acceptance Mod", project, launcher });
   await next();
   await chooseEnvironments("Claude Code", ["Codex"]);
@@ -674,6 +728,10 @@ async function scenarioUpgrade() {
   assert.equal(await waitForReview(false), undefined);
   await applyAndReady();
   const before = await projectState(project);
+  const lockBefore = await lockOf(project);
+  assert.equal(lockBefore.source.repository, FORMER_SOURCE, "HARNESS: the mod does not carry the former account name");
+  step("the previous release set up a mod from the kit before the rename", { source: lockBefore.source.repository, revision: lockBefore.source.revision, portrait: lockBefore.portrait_pipeline?.workflow_repository ?? null });
+  delete appOverrides.HOI4_MOD_SETUP_SOURCE_REPOSITORY;
   const dataBefore = await dataSnapshot(join(profile, "data"));
   previousReleaseRunning = false;
   await stopApp();
@@ -693,6 +751,22 @@ async function scenarioUpgrade() {
   // A browser engine lock file exists only while the app runs.
   const lost = [...dataBefore.keys()].filter((path) => !dataAfter.has(path) && !/(^|\/)(lockfile|LOCK|SingletonLock)$/.test(path));
   softAssert(lost.length === 0, `files of the app's own data disappeared in the upgrade: ${lost.slice(0, 8).join(", ")}`);
+  assert.deepEqual(await savedKeys(), keysBefore, "a saved key is gone after the update");
+  assert.equal(await session.run("return localStorage.getItem('upgrade-acceptance-marker');"), "kept", "the app's saved settings are gone after the update");
+  step("every saved key and the app's own settings are still there after the update");
+  // Repair reads the installed kit revision again, whose manifest names the former account.
+  const [missing] = await managedSample(project, lockBefore, 1);
+  await rm(join(project, missing.path));
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await session.click("button", /^Repair installation/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  assert.equal(await fileHash(join(project, missing.path)), missing.installed_sha256, "Repair did not restore the missing file");
+  assert.equal((await lockOf(project)).source.repository, CURRENT_SOURCE, "Repair wrote the former account name again");
+  assert.equal((await lockOf(project)).source.revision, lockBefore.source.revision, "Repair changed the kit revision");
+  step("Repair restored a missing file and wrote the current account name", { restored: missing.path });
+  await stopApp(); await launch();
   await importExisting(project, { expectExisting: true });
   await session.click("button", "Repair or add workflows"); await at("Update and repair");
   await maintenanceTask("Update everything");
@@ -700,11 +774,26 @@ async function scenarioUpgrade() {
   await session.click("button", /^Review changes/);
   assert.equal(await waitForReview(true), undefined);
   await applyAndReady(true);
+  const lockAfter = await lockOf(project);
+  assert.equal(lockAfter.source.repository, CURRENT_SOURCE);
+  assert.notEqual(lockAfter.source.revision, lockBefore.source.revision, "Update stayed on the old kit");
   const after = await projectState(project);
   result.upgradeChanges = diffInventories(before.files, after.files).slice(0, 60);
   assert.ok(existsSync(join(project, "descriptor.mod")) && existsSync(launcher), "the mod and its launcher file are kept");
   await assertMcpWorks(project);
   step("the mod made by the previous release was opened and updated by the candidate", { changedFiles: result.upgradeChanges.length });
+  await stopApp(); await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  const [removable] = await managedSample(project, lockAfter, 1);
+  const earlier = (await journals()).map((item) => item.transaction_id);
+  await session.click("button", /^Remove components/);
+  assert.equal(await waitForReview(true), undefined);
+  await next(reviewedApplyLabel(await heading(), true));
+  await completedJournal(earlier);
+  assert.ok(!existsSync(join(project, removable.path)), "Remove components kept a managed file");
+  assert.ok(existsSync(join(project, "descriptor.mod")) && existsSync(launcher), "Remove components deleted the mod");
+  step("Remove components took the setup out and kept the mod", { removed: removable.path });
 }
 
 // D3: the main path of a new mod with the keyboard only (Tab, Shift+Tab, Space, Enter and typing), on the real app.

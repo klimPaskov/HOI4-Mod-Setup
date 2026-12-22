@@ -893,6 +893,29 @@ mod tests {
     }
 
     #[test]
+    fn the_lock_and_state_the_0_9_8_release_shipped_read_with_the_current_owner() {
+        let owner = crate::source::SOURCE_OWNER;
+        let lock = include_str!("../tests/fixtures/release-0.9.8/installation-lock.json");
+        assert!(lock.contains("klimPaskov/Agentic-HOI4-Modding"));
+        let lock = migrate_lock(serde_json::from_str(lock).unwrap()).unwrap();
+        assert_eq!(
+            lock.source.repository,
+            format!("{owner}/{}", crate::source::SOURCE_NAME)
+        );
+        assert!(!serde_json::to_string(&lock)
+            .unwrap()
+            .contains("klimPaskov/"));
+
+        let state = include_str!("../tests/fixtures/release-0.9.8/project-state.json");
+        assert!(state.contains("klimPaskov/comfyui-hoi4-portraits"));
+        let state = migrate_state(serde_json::from_str(state).unwrap()).unwrap();
+        assert_eq!(
+            state["portrait_pipeline"]["workflow_repository"],
+            crate::portraits::PORTRAIT_REPOSITORY
+        );
+    }
+
+    #[test]
     fn portrait_state_migration_accepts_verified_disabled_configuration() {
         let migrated = migrate_state(json!({
             "schema_version": "1.0.0",

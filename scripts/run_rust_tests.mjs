@@ -15,7 +15,7 @@ if (!args.includes("--")) {
   const testOption = args.findIndex((arg) => /^--(?:ignored|include-ignored|nocapture|exact|list|show-output|test-threads|skip)(?:=|$)/.test(arg));
   if (testOption !== -1) args.splice(testOption, 0, "--");
 }
-const result = spawnSync("cargo", ["test", "--workspace", "--all-features", ...args], {
+const result = spawnSync("cargo", ["test", "--no-fail-fast", "--workspace", "--all-features", ...args], {
   cwd: new URL("..", import.meta.url),
   env: { ...process.env, RUST_TEST_THREADS: threads },
   stdio: "inherit",

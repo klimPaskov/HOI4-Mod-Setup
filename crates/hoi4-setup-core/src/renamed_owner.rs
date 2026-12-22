@@ -21,9 +21,21 @@ const MOVED_REPOSITORIES: [&str; 6] = [
     "comfyui-hoi4-portraits",
 ];
 
+/// The same for a project page, whose host name is the account name.
+fn current_page(text: &str) -> Option<String> {
+    let (host, path) = text.strip_prefix("https://")?.split_once('/')?;
+    let account = host.strip_suffix(".github.io")?;
+    let name = path.split('/').next()?;
+    (account.eq_ignore_ascii_case(FORMER_OWNER) && MOVED_REPOSITORIES.contains(&name))
+        .then(|| format!("https://{SOURCE_OWNER}.github.io/{path}"))
+}
+
 /// The current spelling of a former repository address, or `None` when the
 /// text is not one.
 fn current_address(text: &str) -> Option<String> {
+    if let Some(page) = current_page(text) {
+        return Some(page);
+    }
     let (prefix, rest) = match text.strip_prefix("https://github.com/") {
         Some(rest) => ("https://github.com/", rest),
         None => ("", text),
@@ -77,9 +89,12 @@ mod tests {
             "source": {"repository": "klimPaskov/Agentic-HOI4-Modding"},
             "urls": [
                 "https://github.com/klimPaskov/comfyui-hoi4-portraits",
-                "https://github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/v1.0.0/a.zip"
+                "https://github.com/klimPaskov/hoi4-imagegen-mcp/releases/download/v1.0.0/a.zip",
+                "https://klimpaskov.github.io/Agentic-HOI4-Modding/"
             ],
             "kept": [
+                "https://klimpaskov.github.io/another-page/",
+                "https://klimpaskov.github.io.evil.example/Agentic-HOI4-Modding/",
                 "https://github.com/klimPaskov/another-repository",
                 "https://github.com/klimPaskov-other/HOI4-Live-Tools",
                 "https://github.com.evil.example/klimPaskov/HOI4-Live-Tools",
@@ -98,6 +113,10 @@ mod tests {
         assert_eq!(
             value["urls"][1],
             "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/download/v1.0.0/a.zip"
+        );
+        assert_eq!(
+            value["urls"][2],
+            "https://hoops-mccann-dev.github.io/Agentic-HOI4-Modding/"
         );
         assert_eq!(value["kept"], kept);
     }
