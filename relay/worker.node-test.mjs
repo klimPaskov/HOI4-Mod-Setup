@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { checkRoutes } from "./check-routes.mjs";
 import { compactMessages, expandAnswer, KEYS, parseObject, readAnalysisRequest } from "./compact.mjs";
 import { Meter, NEURONS_A_DAY, VISITS_AN_HOUR } from "./meter.mjs";
 import { race, readRoutes } from "./routes.mjs";
@@ -350,4 +351,19 @@ test("OpenRouter is asked at a price of nothing only", async () => {
 test("all models together end after the total time", async () => {
   const errors = await race([to("a", 10), to("b", 10_000)], () => new Promise(() => {}), { limit: 10_000, total: 40 }).then(() => assert.fail("no answer expected"), (reasons) => reasons);
   assert.deepEqual(errors.map((error) => error.message), ["took too long", "took too long"]);
+});
+
+test("the daily check names a model that is gone or no longer free, and a touched credit", async () => {
+  const routes = ["workers-ai:@cf/a/one|12", "openrouter:b/gone:free|8", "openrouter:c/paid:free", "openrouter:d/fine:free"];
+  const free = { pricing: { prompt: "0", completion: "0" } };
+  const answers = (used) => async (url) => {
+    if (url.includes("model=")) return { status: 410, text: "deprecated" };
+    if (url.includes("gone")) return { status: 404, text: "{}" };
+    if (url.includes("credits")) return { status: 200, text: JSON.stringify({ data: { total_usage: used } }) };
+    return { status: 200, text: JSON.stringify({ data: { endpoints: [url.includes("paid") ? { pricing: { prompt: "0.1", completion: "0" } } : free] } }) };
+  };
+  const faults = await checkRoutes(routes, answers(0.2), { key: KEY, local: "http://local" });
+  assert.equal(faults.length, 4);
+  assert.match(faults.join("\n"), /@cf\/a\/one: .*deprecated[\s\S]*b\/gone:free: .*no host[\s\S]*c\/paid:free: is no longer free[\s\S]*used 0\.2/);
+  assert.deepEqual(await checkRoutes(["openrouter:d/fine:free"], answers(0), { key: KEY, local: "" }), []);
 });

@@ -151,12 +151,13 @@ signing in anywhere, using the maintainer's OpenRouter account.
   four system or user messages, and an optional JSON Schema
   `response_format`. It refuses tools, streaming, other models, and other
   fields; bounds the body, each message, the schema, and the reply; limits
-  each address to six requests a minute; and accepts browser requests only
+  each address to six requests a minute, 20 an hour and 60 a day; and accepts browser requests only
   from the pages in `ALLOWED_ORIGINS`. The desktop sends no `Origin` and gets
   the same limits.
 - OpenRouter limits free models per account (20 a minute; 50 a day below 10
   purchased credits, 1,000 a day above), and every user of the free route
-  shares that. Workers AI allows 10,000 neurons a day. A setup uses one to three
+  shares that. Workers AI allows 10,000 neurons a day, and
+  the relay stops at 9,000 by its own count (`relay/meter.mjs`). A setup uses one to three
   requests. When every model has reached its limit the user reads "reached its
   limit for now"; any other failure is "not available right now", never a
   problem with the user's credentials.

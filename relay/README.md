@@ -23,10 +23,17 @@ subject to the same limits.
   not answered after its number of seconds, or as soon as it fails, the next is asked as
   well, and the first usable answer wins (`routes.mjs`).
 
+- **Never a cost.** `meter.mjs` counts what Workers AI uses and stops at 9,000 of its 10,000 free
+  neurons a day. OpenRouter routes must end in `:free` and are sent with a maximum price of zero.
+- **Fair shares.** One address may ask 20 times an hour and 60 times a day. Only a hash of it is kept, until
+  the day ends.
+- **A daily check.** The **Free assistant models** workflow asks every model once a day and fails when one is
+  gone or no longer free, or when OpenRouter credit was used.
+
 | Provider | Free allowance, shared by all users | Prompts |
 |---|---|---|
 | Cloudflare Workers AI (the Worker's own binding, no key) | 10,000 neurons a day | not stored, not used for training |
-| OpenRouter free models (`OPENROUTER_API_KEY`) | 20 requests a minute, 50 a day (1,000 a day once the account has bought 10 credits) | the model's host may keep them |
+| OpenRouter free models (`OPENROUTER_API_KEY`) | 20 requests a minute, 1,000 a day (50 for an account that never bought 10 credits) | the model's host may keep them |
 | Groq (`GROQ_API_KEY`, optional) | 100 requests and 200,000 tokens a day per model | not stored by default |
 
 ## Deploy (one command)
