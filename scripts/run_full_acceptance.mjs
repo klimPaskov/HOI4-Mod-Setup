@@ -484,8 +484,10 @@ async function lockDrift(project) {
   return drift;
 }
 async function lockOf(project) { return readJson(join(project, ".hoi4-mod-setup/install.lock.json")); }
+// clean-pc reads the repository with the Git that Setup installed: its installer may replace the runner's own copy.
+let installedGit;
 async function git(cwd, args, options = {}) {
-  const { stdout } = await exec("git", ["-c", "core.autocrlf=false", "-c", "core.quotepath=false", ...args], { cwd, timeout: 60_000, maxBuffer: 16 * 1024 * 1024, ...options });
+  const { stdout } = await exec(installedGit && existsSync(installedGit) ? installedGit : "git", ["-c", "core.autocrlf=false", "-c", "core.quotepath=false", ...args], { cwd, timeout: 60_000, maxBuffer: 16 * 1024 * 1024, ...options });
   return stdout;
 }
 async function openMaintenance() {
@@ -1360,6 +1362,7 @@ async function scenarioCleanPc() {
       await exec("/usr/bin/sudo", ["-n", "/bin/sh", "-c", "rm -f /etc/apt/sources.list.d/nodesource* /etc/apt/preferences.d/node*; mkdir -p /etc/polkit-1/localauthority/50-local.d /etc/polkit-1/rules.d; printf '[ci]\\nIdentity=unix-user:*\\nAction=org.freedesktop.policykit.exec\\nResultAny=yes\\nResultInactive=yes\\nResultActive=yes\\n' > /etc/polkit-1/localauthority/50-local.d/ci.pkla; echo 'polkit.addRule(function(a){if(a.id==\"org.freedesktop.policykit.exec\")return polkit.Result.YES;});' > /etc/polkit-1/rules.d/00-ci.rules"]);
       for (const path of ["/usr/bin/git", "/usr/bin/node"]) assert.ok(!existsSync(path), `HARNESS: ${path} is still there`);
     }
+    if (platform === "windows") installedGit = join(profile, "data", "Programs", "Git", "cmd", "git.exe");
     const expected = platform === "windows" ? "Your mod's tools need Git, Python and Node.js. They are missing here, so Setup installs them for you." : "Your mod's tools need Git and Node.js. They are missing here, so Setup installs them for you.";
     await launch();
     await session.click("button", /^Create new mod/);
