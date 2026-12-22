@@ -1522,7 +1522,7 @@ a.button { line-height: 1.25; }
    the Remove review primary button reads as a danger action, an empty follow-up panel takes no space, panels
    without a title (Coding clients) keep their top inset, and the scan error panel lays out detail and action. */
 .file-plan-list { max-height: none; overflow: visible; }
-.button.primary.danger { border-color: transparent; color: #fff; background: linear-gradient(135deg, #c2495d, #a3344a); box-shadow: 0 8px 20px rgba(190, 73, 99, .22); }
+.button.primary.danger:not(:disabled) { border-color: transparent; color: #fff; background: linear-gradient(135deg, #c2495d, #a3344a); box-shadow: 0 8px 20px rgba(190, 73, 99, .22); }
 .button.primary.danger:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, #c2495d, #a3344a); }
 .button.primary.danger:active:not(:disabled) { filter: none; background: linear-gradient(135deg, #b23f52, #912d41); }
 .button.primary.danger:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

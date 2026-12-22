@@ -1737,6 +1737,11 @@ describe("HOI4 Agentic Setup wizard", () => {
     await waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][0]).toBe("repair");
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][2]).toBeUndefined();
+    // Repair scanned the project again, so the old review is void: Update offers a new one, not the old to confirm.
+    await waitFor(() => expect(screen.getByRole("button", { name: /Update everything/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    expect(await screen.findByRole("button", { name: "Scan the project" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Confirm .* suggestions$/ })).not.toBeInTheDocument();
   });
 
   it("keeps confirmed Update reanalysis bound to its original scan", async () => {

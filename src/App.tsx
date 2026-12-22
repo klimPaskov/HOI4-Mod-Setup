@@ -2054,6 +2054,10 @@ export default function App() {
         // The wizard's default live-testing provider is not what was installed;
         // sending it would make a repair add a workflow nobody chose.
         liveTesting: managed.liveTesting ?? state.liveTesting,
+        // The new scan replaces the one an earlier update review was bound to, and the core refuses that review
+        // from now on. So it is dropped here, and Update starts with a fresh one.
+        maintenanceEvidenceReady: false, maintenanceCodexAnalysisRecord: undefined,
+        codexAnalysis: undefined, codexAnalysisRecord: undefined,
       };
       planningState = { ...state, ...scannedState };
       update(scannedState);
