@@ -6110,7 +6110,7 @@ export function UpdateSourceOptions({ state, update, disabled = false }: { state
     <label className="field"><span className="field-label">Target version</span><select className="text-input" value={state.sourceMode ?? "latest"} onChange={(event) => choose(event.target.value as WizardState["sourceMode"], "")}>
       <option value="latest">Latest verified source</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option>
     </select></label>
-    {state.sourceMode !== "latest" && state.sourceMode && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => choose(state.sourceMode, value)} mono error={pinnedRefProblem(state)} />}
+    {state.sourceMode !== "latest" && state.sourceMode && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => choose(state.sourceMode, value)} mono {...(state.pinnedRef?.trim() ? { error: pinnedRefProblem(state) } : { hint: pinnedRefProblem(state) })} />}
   </fieldset>;
 }
 

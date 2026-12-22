@@ -1679,6 +1679,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     cleanup();
     render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "a".repeat(40) }} update={vi.fn()} />);
     expect(screen.getByLabelText("Commit", { exact: true })).not.toHaveAttribute("aria-invalid");
+    cleanup();
+    // An empty field is not wrong yet: it says what to enter, without red.
+    render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "" }} update={vi.fn()} />);
+    expect(screen.getByLabelText("Commit", { exact: true })).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByLabelText("Commit", { exact: true })).toHaveAccessibleDescription("Enter the commit to update to.");
+    expect(screen.getByText("Enter the commit to update to.")).toHaveClass("field-hint");
   });
 
   it("shows a finished scan without the current path and with the right plural", () => {
