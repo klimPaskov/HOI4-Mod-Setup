@@ -144,6 +144,18 @@ test("the relay's model matches the app's checked-in free model", () => {
   assert.match(toml, new RegExp(`^MODEL = "${config.model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"$`, "m"));
 });
 
+test("the deployed relay serves every page that hosts the web edition, and no other", async () => {
+  const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
+  const ALLOWED_ORIGINS = toml.match(/^ALLOWED_ORIGINS = "(.*)"$/m)[1];
+  const ask = (origin) => handle(post(body(), { origin }), env({ ALLOWED_ORIGINS }), upstreamReturning(200, '{"choices":[]}', []));
+  for (const origin of ["https://hoi4factory.app", "https://www.hoi4factory.app", "https://hoops-mccann-dev.github.io"]) {
+    const response = await ask(origin);
+    assert.equal(response.status, 200, origin);
+    assert.equal(response.headers.get("access-control-allow-origin"), origin);
+  }
+  assert.equal((await ask("https://hoi4factory.app.evil.example")).status, 403);
+});
+
 test("fallback models are sent as an ordered list behind the configured one", async () => {
   const calls = [];
   await handle(post(body(), { origin: ORIGIN }), env({ FALLBACK_MODELS: "a/b:free, c/d:free" }), upstreamReturning(200, '{"choices":[]}', calls));
