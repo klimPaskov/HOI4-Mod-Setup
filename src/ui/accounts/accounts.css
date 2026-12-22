@@ -238,8 +238,11 @@
 /* Sign out buttons: one width in every row. */
 .account-list li > .button { min-width: 120px; }
 @media (max-width: 640px) { .account-list li > .button, .account-actions > .button { width: 100%; } }
-/* Get help in Discord: both buttons in one left-aligned row, the line under them. */
-.discord-help .button-row { justify-content: flex-start; }
+/* Get help in Discord: plain links, so the button that fixes the problem stays the one that stands out. */
+.discord-help-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
+.discord-help-link { min-height: 32px; display: inline-flex; align-items: center; padding: 0; border: 0; color: var(--link, #a9bdff); background: none; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.discord-help-link:hover { color: var(--link-hover, #e6edff); }
+.discord-help-link:disabled { cursor: default; opacity: .7; }
 .account-profile-fields > p.account-reason { margin: 0; }
 .account-screen .account-subtitle + .account-form, .account-screen .account-subtitle + .account-list { margin-top: var(--space-2, 8px); }
 .account-screen .account-form + .account-subtitle, .account-screen .account-reason + .account-subtitle { margin-top: var(--space-5, 24px); }

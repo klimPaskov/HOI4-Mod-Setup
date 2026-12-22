@@ -2078,7 +2078,7 @@ export default function App() {
         screen: "dry-run",
       } : {
         transaction: result.value,
-        transactionError: `The partial setup was undone and your mod is as it was. ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
+        transactionError: `The partial setup was undone and your mod is as it was. ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false, undefined, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
         readiness: null,
         recoveryEntry: false,
         screen: "welcome",
@@ -2628,7 +2628,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, scanStopped = false, pen
           <div><div className="eyebrow">{stepLabel(state)}</div><h1 id="screen-title" ref={headingRef} tabIndex={-1}>{copy.title}</h1>{copy.supporting && <p id="screen-supporting">{copy.supporting}</p>}</div>
           {copy.status && <Status label={copy.status.label} tone={copy.status.tone} />}
         </div>}
-      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} actionsExtra={showDiagnosticsCopy(state) ? <CopyDiagnosticsButton /> : undefined} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}{(banner.tone === "error" || showDiagnosticsCopy(state)) && <GetHelp />}</Banner></div>}
+      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} actionsExtra={showDiagnosticsCopy(state) ? <CopyDiagnosticsButton /> : undefined} footer={banner.tone === "error" || showDiagnosticsCopy(state) ? <GetHelp /> : undefined} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}</Banner></div>}
       {pending && screen === "description" && <SemanticPlanningProgress stage={semanticProgressStage} startedAt={semanticProgressStartedAt} now={semanticProgressNow} />}
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
@@ -5160,12 +5160,17 @@ const TOOL_DOWNLOADS: Array<{ match: RegExp; name: string; url: string; why: str
 /** A missing or too old tool: what it is for, where to get it, and whether setup can go on without it. */
 function MissingToolBanner({ requirement, onCheckAgain }: { requirement: { id: string; label: string; detail: string }; onCheckAgain: () => void }) {
   const tool = TOOL_DOWNLOADS.find((candidate) => candidate.match.test(requirement.id));
-  const tooOld = /was found[\s\S]*(?:or newer|or later) is needed|too old|unsupported version/i.test(requirement.detail);
+  const tooOld = /was found[\s\S]*(?:or newer|or later) is needed|too old|unsupported version|is older than Python \d\.\d+\./i.test(requirement.detail);
+  // The only place the found Python version shows is its folder or file name (Python38, python3.8).
+  const oldPython = /python\D?(3)\.?(\d{1,2})(?:[\\/][^\\/]*?)*? is older than Python \d/i.exec(requirement.detail);
+  const subject = oldPython ? `Python ${oldPython[1]}.${oldPython[2]}` : requirement.label;
+  // A detail that already says to choose Check again is not told so twice.
+  const saysCheckAgain = /choose Check again/i.test(requirement.detail);
   const blocking = requirement.id === "node.hoi4_agent_tools" || requirement.id === "git.project";
-  return <Banner tone={blocking ? "error" : "warning"} heading={`${requirement.label} is ${tooOld ? "too old" : "missing"}`} actions={[{ label: "Check again", primary: true, onClick: onCheckAgain }]}>
+  return <Banner tone={blocking ? "error" : "warning"} heading={`${subject} is ${tooOld ? "too old" : "missing"}`} actions={[{ label: "Check again", primary: true, onClick: onCheckAgain }]}>
     <p>{requirement.detail}{tool ? ` ${tool.why}` : ""}</p>
     {tool && <p><ExternalLink href={tool.url}>{`Download ${tool.name}`}<span className="visually-hidden"> (opens the official download page)</span></ExternalLink></p>}
-    <p>{blocking ? "Install it, then choose Check again. Setup cannot start without it." : "You can install now and add it later with Repair."}</p>
+    <p>{blocking ? `${saysCheckAgain ? "" : "Install it, then choose Check again. "}Setup cannot start without it.` : "You can install now and add it later with Repair."}</p>
   </Banner>;
 }
 
@@ -6316,10 +6321,12 @@ export function recoveryFailureHeadline(message: string | undefined): string | u
   return first ? `${first.charAt(0).toUpperCase()}${first.slice(1)}` : undefined;
 }
 
-export function recoveryNextStep(message: string | undefined, rollbackAllowed: boolean, platform: "windows" | "macos" | "linux" = currentUiPlatform()): string {
+export function recoveryNextStep(message: string | undefined, rollbackAllowed: boolean, platform: "windows" | "macos" | "linux" = currentUiPlatform(), resumeAllowed = true): string {
+  // Without Continue setup the way on is to undo (when offered) and set up again.
+  const retry = resumeAllowed ? "choose Continue setup" : rollbackAllowed ? "choose Undo changes and set up again" : "set up again";
   const undo = rollbackAllowed ? "Choose Undo changes to return your mod to how it was before this setup began, then" : "Choose an option below, then";
   if (message && /access is denied|os error (?:5|32|33)\b|being used by another process|\bEBUSY\b|\bEPERM\b/i.test(message)) {
-    return `Another program is using a file in this project. That is usually a coding client (Claude Code, Codex, Cursor and others) running the project's MCP servers, or the hoi4-imagegen sign-in window. Close it, then choose Continue setup.${rollbackAllowed ? " Undo changes alone does not help while that program stays open." : ""}`;
+    return `Another program is using a file in this project. That is usually a coding client (Claude Code, Codex, Cursor and others) running the project's MCP servers, or the hoi4-imagegen sign-in window. Close it, then ${retry}.${rollbackAllowed && resumeAllowed ? " Undo changes alone does not help while that program stays open." : ""}`;
   }
   if (message && /python/i.test(message)) {
     return platform === "linux"
@@ -6338,7 +6345,7 @@ export function recoveryNextStep(message: string | undefined, rollbackAllowed: b
     return `${undo} set up again. HOI4 Agent Tools needs Node.js 24, or 22.19 or later.`;
   }
   if (recoveryPathMismatch(message)) return "The project folder no longer matches the one setup prepared for, so continuing would stop again. Choose Discard prepared files, then start setup again and pick the project folder.";
-  if (message && /no space left|not enough (?:free )?space|os error 112|os error 28\b/i.test(message)) return "Free some space on this drive, then choose Continue setup.";
+  if (message && /no space left|not enough (?:free )?space|os error 112|os error 28\b/i.test(message)) return `Free some space on this drive, then ${retry}.`;
   return `${undo} try again. If it stops at the same point, choose Copy diagnostics and include it in a report.`;
 }
 
@@ -6431,7 +6438,7 @@ function Recovery({ state, update, onPickProjectFolder, onStartMaintenance, pend
   const cause = transaction.error?.message;
   // One banner explains the stop: what happened, what to do, and the raw record under Show details.
   const nextStep = cause
-    ? recoveryNextStep(cause, transaction.recovery.rollback_allowed)
+    ? recoveryNextStep(cause, transaction.recovery.rollback_allowed, undefined, transaction.recovery.resume_allowed)
     : transaction.recovery.project_apply_started
       ? transaction.recovery.rollback_allowed ? "Choose Undo changes to return your mod to how it was before this setup began, then run setup again and keep the app open until it says it is done." : "Choose an option below, then run setup again and keep the app open until it says it is done."
       : undefined;

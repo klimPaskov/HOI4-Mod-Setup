@@ -3273,6 +3273,25 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(checkInstallationRequirements).toHaveBeenCalledTimes(2);
   });
 
+  it("says an old Python is too old, names it, and asks for Check again once", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "python.agent_tools_bootstrap", label: "Python for HOI4 Agent Tools", status: "missing", detail: "Python 3.9 or newer was not found. C:\\Users\\Player\\AppData\\Local\\Programs\\Python\\Python38\\python.exe is older than Python 3.9. Install it from python.org, then choose Check again." },
+      { id: "git.project", label: "Git", status: "missing", detail: "Git is not installed. Install it from git-scm.com, then choose Check again." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState,
+      screen: "dry-run",
+      aiProvider: "codex",
+      plan: { plan_id: "old-python-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: /Python 3[.]8 is too old/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Python .* is missing/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Setup cannot start without it.")).toBeInTheDocument();
+  });
+
   it("blocks installation while Git is missing and names it in plain words", async () => {
     enableTauriRuntime();
     vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
@@ -3894,6 +3913,16 @@ describe("recovery guidance", () => {
     expect(recoveryNextStep(wingetFailure, true, "windows")).not.toMatch(/Copy diagnostics/);
     expect(recoveryNextStep("npm was not found", true, "linux")).toContain("/usr/bin/node");
     expect(recoveryNextStep("something else", false)).toMatch(/Copy diagnostics/);
+  });
+
+  it("never tells the user to choose Continue setup when only Undo changes is offered", () => {
+    for (const message of ["Access is denied. (os error 5)", "No space left on device (os error 28)"]) {
+      expect(recoveryNextStep(message, true, "windows", true)).toMatch(/choose Continue setup[.]/);
+      const undoOnly = recoveryNextStep(message, true, "windows", false);
+      expect(undoOnly).toMatch(/then choose Undo changes and set up again[.]/);
+      expect(undoOnly).not.toMatch(/Continue setup/);
+      expect(recoveryNextStep(message, false, "windows", false)).toMatch(/then set up again[.]/);
+    }
   });
 });
 

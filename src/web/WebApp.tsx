@@ -1647,11 +1647,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 // The only way to type the details: offered once the assistant has failed.
                 ...(assistantFailed && canFillInMyself && (step === "start" || step === "describe") ? [{ label: "Fill in myself", disabled: busy !== null, onClick: fillInMyself }] : []),
               ];
-              return <Banner tone={message.tone} announce="alert" className="web-error-banner" heading={message.heading} actions={actions}
+              // With nothing to retry, the first way on is the main button.
+              if (actions.length > 0 && !actions.some((action) => action.primary)) actions[0] = { ...actions[0], primary: true };
+              return <Banner tone={message.tone} announce="alert" className="web-error-banner" heading={message.heading} actions={actions} footer={<GetHelp />}
                 details={message.details ? <code className="path-text">{message.details}</code> : undefined}>
                 {message.body && <p>{message.body}</p>}
                 <p><CopyDetails error={error} step={eyebrow || "Home"} revision={source?.revision ?? null} network={network} /></p>
-                <GetHelp />
               </Banner>;
             })()}
           </div>}
