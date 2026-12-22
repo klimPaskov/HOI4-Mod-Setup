@@ -1363,6 +1363,8 @@ async function scenarioCleanPc() {
     const expected = platform === "windows" ? "Git, Python and Node.js are missing. Setup installs them for you." : "Git and Node.js are missing. Setup installs them for you.";
     await launch();
     await session.click("button", /^Create new mod/);
+    await connectLocal();
+    await at("Describe the mod");
     await session.waitUntil(async () => (await session.text()).includes(expected), 120_000, `the first steps say: ${expected}`);
     await record("said-at-the-start");
     step("the first steps name the missing programs and say that Setup installs them", { expected });
