@@ -29,6 +29,8 @@ pub enum Tool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
     pub name: String,
+    /// Why the mod needs it, in one sentence.
+    pub reason: &'static str,
     pub source: &'static str,
     /// Who is asked for what while it installs, or that nobody is asked.
     pub permission: &'static str,
@@ -190,6 +192,14 @@ impl PackageManager {
 
 const PKEXEC: &str = "/usr/bin/pkexec";
 
+fn reason(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Git => "It keeps the history of your mod, so changes can be undone.",
+        Tool::Python => "HOI4 Agent Tools is set up with it.",
+        Tool::Node => "HOI4 Agent Tools runs on it.",
+    }
+}
+
 /// What Setup can install here for a missing tool, or `None` when the user has
 /// to do it.
 pub fn offer(tool: Tool) -> Option<Offer> {
@@ -198,16 +208,19 @@ pub fn offer(tool: Tool) -> Option<Offer> {
             .filter(|folder| std::fs::symlink_metadata(folder).is_err())
             .map(|_| Offer {
                 name: WINDOWS_NODE_NAME.into(),
+                reason: reason(tool),
                 source: "nodejs.org",
                 permission: "Only for your Windows user. The Node.js you have stays as it is.",
             }),
         Platform::Windows => windows_installer(tool).map(|installer| Offer {
             name: installer.name.into(),
+            reason: reason(tool),
             source: installer.source,
             permission: "Only for your Windows user, without administrator rights.",
         }),
         Platform::Macos if tool != Tool::Node => Some(Offer {
             name: if tool == Tool::Git { "Git" } else { "Python" }.into(),
+            reason: reason(tool),
             source: "Apple's Command Line Tools",
             permission: "Apple's own window opens. Choose Install there.",
         }),
@@ -222,6 +235,7 @@ pub fn offer(tool: Tool) -> Option<Offer> {
                     Tool::Node => "Node.js 24",
                 }
                 .into(),
+                reason: reason(tool),
                 source: if tool == Tool::Node {
                     "NodeSource"
                 } else {
@@ -256,7 +270,7 @@ pub fn install(tools: &[Tool], report: &dyn Fn(String)) -> Result<(), AppError> 
                     None => install_windows_node(report)?,
                 }
             }
-            join_windows_path();
+            join_windows_path(tools.contains(&Tool::Python));
             Ok(())
         }
         Platform::Macos => install_apple_tools(report),
@@ -268,7 +282,11 @@ pub fn install(tools: &[Tool], report: &dyn Fn(String)) -> Result<(), AppError> 
 }
 
 fn install_windows(installer: &WindowsInstaller, report: &dyn Fn(String)) -> Result<(), AppError> {
-    report(format!("Downloading {}", installer.name));
+    report(format!(
+        "Downloading {} ({} MB)",
+        installer.name,
+        installer.size / 1_000_000
+    ));
     let bytes = download(installer.url, Some(installer.size), installer.size)?;
     if crate::security::sha256_bytes(&bytes) != installer.sha256 {
         return Err(AppError::Source(format!(
@@ -279,8 +297,12 @@ fn install_windows(installer: &WindowsInstaller, report: &dyn Fn(String)) -> Res
     let folder = tempfile::Builder::new()
         .prefix("hoi4-setup-program-")
         .tempdir()?;
-    // The canonical path has no short names and no links.
-    let file = std::fs::canonicalize(folder.path())?.join("installer.exe");
+    // The full path without short names and links, in the usual form: an
+    // installer that starts itself again may not understand `\\\\?\\`.
+    let file = PathBuf::from(crate::paths::user_facing_path(&std::fs::canonicalize(
+        folder.path(),
+    )?))
+    .join("installer.exe");
     std::fs::write(&file, &bytes)?;
     drop(bytes);
     if crate::process::verified_executable_sha256(&file, installer.publisher)? != installer.sha256 {
@@ -367,7 +389,9 @@ fn redirect_allowed(url: &reqwest::Url, previous: usize) -> bool {
 
 fn download(url: &str, size: Option<u64>, limit: u64) -> Result<Vec<u8>, AppError> {
     use std::io::Read;
-    let failed = |error: reqwest::Error| AppError::Source(format!("download failed: {error}"));
+    let failed = |_: reqwest::Error| {
+        AppError::Source("the download did not work, check your internet connection".into())
+    };
     let response = reqwest::blocking::Client::builder()
         .user_agent("HOI4-Mod-Setup/0.1")
         .connect_timeout(Duration::from_secs(20))
@@ -386,7 +410,10 @@ fn download(url: &str, size: Option<u64>, limit: u64) -> Result<Vec<u8>, AppErro
         .and_then(reqwest::blocking::Response::error_for_status)
         .map_err(failed)?;
     let mut bytes = Vec::new();
-    response.take(limit + 1).read_to_end(&mut bytes)?;
+    response
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| AppError::Source("the download was cut off".into()))?;
     let length = bytes.len() as u64;
     if length > limit || size.is_some_and(|size| length != size) {
         return Err(AppError::Source(
@@ -434,18 +461,12 @@ pub fn windows_git_folders() -> Vec<PathBuf> {
 
 /// An installer changes PATH for programs that start later. This process, and
 /// a coding client it starts, get the new folders here.
-fn join_windows_path() {
+fn join_windows_path(python: bool) {
     let mut folders = windows_git_folders();
-    let python = crate::python_lookup::search(
-        &crate::python_lookup::Roots {
-            path_dirs: Vec::new(),
-            ..crate::python_lookup::Roots::from_environment()
-        },
-        Platform::Windows,
-    );
-    if let Some(folder) = python.candidates.first().and_then(|python| python.parent()) {
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|_| python) {
+        let folder = PathBuf::from(local).join(WINDOWS_PYTHON.folder.1);
         folders.push(folder.join("Scripts"));
-        folders.push(folder.to_path_buf());
+        folders.push(folder);
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
     let known = std::env::split_paths(&path).collect::<Vec<_>>();

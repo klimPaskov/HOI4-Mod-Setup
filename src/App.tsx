@@ -3022,12 +3022,12 @@ export function setupInstalls(state: WizardState): SetupRequirement[] {
   return checked && checked.planId === state.plan?.plan_id ? checked.items.filter((item) => item.status === "installs") : [];
 }
 
-/** "Git and Python are missing. Setup installs them for you." The label of a row says what it is for, this names only the program. */
+/** "Your mod's tools need Git and Python. They are missing here, so Setup installs them for you." The label of a row says what it is for, this names only the program. */
 export function setupInstallsSentence(items: SetupRequirement[]): string {
   const names = items.map((item) => item.label.replace(/ for .*$/, ""));
   if (!names.length) return "";
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
-  return `${list} ${names.length > 1 ? "are" : "is"} missing. Setup installs ${names.length > 1 ? "them" : "it"} for you.`;
+  return `Your mod's tools need ${list}. ${names.length > 1 ? "They are" : "It is"} missing here, so Setup installs ${names.length > 1 ? "them" : "it"} for you.`;
 }
 
 /**

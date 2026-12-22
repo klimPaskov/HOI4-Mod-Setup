@@ -3807,8 +3807,8 @@ fn offered(
     if let Some(offer) = offer.filter(|_| requirement.status == "missing") {
         requirement.status = "installs".into();
         requirement.detail = format!(
-            "Setup installs {} from {}. {}",
-            offer.name, offer.source, offer.permission
+            "{} Setup installs {} from {}. {}",
+            offer.reason, offer.name, offer.source, offer.permission
         );
     }
     requirement
@@ -10053,6 +10053,7 @@ mod tests {
         let offer = || {
             Some(crate::system_tools::Offer {
                 name: "Git 2".into(),
+                reason: "It keeps the history of your mod.",
                 source: "gitforwindows.org",
                 permission: "Only for your Windows user, without administrator rights.",
             })
@@ -10061,7 +10062,7 @@ mod tests {
         assert_eq!(missing.status, "installs");
         assert_eq!(
             missing.detail,
-            "Setup installs Git 2 from gitforwindows.org. Only for your Windows user, without administrator rights."
+            "It keeps the history of your mod. Setup installs Git 2 from gitforwindows.org. Only for your Windows user, without administrator rights."
         );
         // Without a way to install it here, the user is told what to do.
         assert_eq!(offered(git_requirement(None), None), git_requirement(None));

@@ -1360,7 +1360,7 @@ async function scenarioCleanPc() {
       await exec("/usr/bin/sudo", ["-n", "/bin/sh", "-c", "rm -f /etc/apt/sources.list.d/nodesource* /etc/apt/preferences.d/node*; mkdir -p /etc/polkit-1/localauthority/50-local.d /etc/polkit-1/rules.d; printf '[ci]\\nIdentity=unix-user:*\\nAction=org.freedesktop.policykit.exec\\nResultAny=yes\\nResultInactive=yes\\nResultActive=yes\\n' > /etc/polkit-1/localauthority/50-local.d/ci.pkla; echo 'polkit.addRule(function(a){if(a.id==\"org.freedesktop.policykit.exec\")return polkit.Result.YES;});' > /etc/polkit-1/rules.d/00-ci.rules"]);
       for (const path of ["/usr/bin/git", "/usr/bin/node"]) assert.ok(!existsSync(path), `HARNESS: ${path} is still there`);
     }
-    const expected = platform === "windows" ? "Git, Python and Node.js are missing. Setup installs them for you." : "Git and Node.js are missing. Setup installs them for you.";
+    const expected = platform === "windows" ? "Your mod's tools need Git, Python and Node.js. They are missing here, so Setup installs them for you." : "Your mod's tools need Git and Node.js. They are missing here, so Setup installs them for you.";
     await launch();
     await session.click("button", /^Create new mod/);
     await connectLocal();

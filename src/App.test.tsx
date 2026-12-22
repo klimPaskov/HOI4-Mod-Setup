@@ -3633,7 +3633,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
     render(<App />);
     expect(await screen.findByText("Installed by setup")).toBeInTheDocument();
-    expect(screen.getByText("Node.js is missing. Setup installs it for you.")).toBeInTheDocument();
+    expect(screen.getByText("Your mod's tools need Node.js. It is missing here, so Setup installs it for you.")).toBeInTheDocument();
   });
 
   it("installs missing programs before anything else, and after a refusal offers to try again with nothing changed", async () => {
@@ -3650,7 +3650,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       plan: { plan_id: "programs-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
     };
     render(<App />);
-    expect(await screen.findByText("Git and Python are missing. Setup installs them for you.")).toBeInTheDocument();
+    expect(await screen.findByText("Your mod's tools need Git and Python. They are missing here, so Setup installs them for you.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
     expect((await screen.findAllByText(/Nothing in your mod was changed\. Try again\./)).length).toBeGreaterThan(0);
     expect(await screen.findByRole("heading", { name: /Git is missing$/ })).toBeInTheDocument();
