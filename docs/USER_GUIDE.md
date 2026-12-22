@@ -7,32 +7,34 @@ full setup; the web edition is a lighter, faster way to get the basics.
 
 ## Requirements
 
-Setup installs most tools for you. Install these yourself before the first run:
+You need a coding client with its own account. Most need a paid plan or API
+credit with their vendor. Everything else Setup installs itself when it is
+missing: it says so at the start, lists it in the review with version and
+source, and installs it before anything in your mod changes.
 
-- **Everywhere:** the coding client you want to use, and Git. On Windows use
-  [Git for Windows](https://git-scm.com/download/win), which also gives the
-  project hooks their `sh`. The coding client needs its own account, and most
-  need a paid plan or API credit with their vendor.
-- **Windows:** Python 3.9 or newer from
-  [python.org](https://www.python.org/downloads/windows/). The package scripts
-  need it, and Setup accepts only the python.org build (it checks the
-  signature). Node.js is optional: when it is missing, Setup installs the
-  official Node.js 24 for your user, with no administrator rights. If another
-  version is installed (such as Node.js 26), install Node.js 24 LTS first.
+- **Windows:** Git from [Git for Windows](https://gitforwindows.org), Python from
+  [python.org](https://www.python.org/downloads/windows/) and Node.js 24 from
+  [nodejs.org](https://nodejs.org). They are the official files, checked by
+  hash and signature, and only for your Windows user, with no administrator
+  rights. A Python from the Microsoft Store or Anaconda and a Node.js that is
+  too old or too new stay as they are; the right one goes beside them.
   Setup is tested on Windows 11 and should also run on Windows 10. The
   installer downloads Microsoft's WebView2 runtime if the PC lacks it, so the
   first install needs an internet connection.
-- **macOS:** Python 3.9 or newer, from python.org or Apple's Command Line Tools
-  (`xcode-select --install`). Node.js is not needed. HOI4 Agent Tools needs an
-  Apple silicon Mac.
-- **Linux:** Node.js 22.19 or newer within version 22, or Node.js 24, from your
-  package manager, so that it is at `/usr/bin/node`. Ubuntu 22.04's own package
-  is Node 12, which is too old; use the NodeSource Node 22 repository instead.
-  A Node.js from nvm or a downloaded archive does not count. Python is the
-  system `python3`. The [Linux guide](LINUX.md) lists what the app itself needs.
+- **macOS:** Git and Python come with Apple's Command Line Tools. Apple's own
+  window opens; choose **Install** there. HOI4 Agent Tools brings its own
+  Node.js and needs an Apple silicon Mac.
+- **Linux:** Git and Python from your system's packages, and on Debian and
+  Ubuntu Node.js 24 from NodeSource. Your system asks for your password; Setup
+  never sees it. On other distributions install Node.js 22.19 or newer within
+  version 22, or Node.js 24, with your package manager, so that it is at
+  `/usr/bin/node`. One from nvm or a downloaded archive does not count, and an
+  older one there is not replaced. The [Linux guide](LINUX.md) lists what the
+  app itself needs.
 
-If Python is missing, setup still finishes and marks HOI4 Agent Tools as
-incomplete. Install Python, then choose **Repair installation**. After setup,
+If an installation fails or you refuse it, nothing in your mod has changed.
+The review says what is missing. Choose **Start installation** to try again, or
+install the program yourself and choose **Check again**. After setup,
 the kit's [first-run guide](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
 shows how to check that your agent works.
 

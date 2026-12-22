@@ -77,7 +77,7 @@ const WINDOWS_PYTHON: WindowsInstaller = WindowsInstaller {
         "/quiet",
         "InstallAllUsers=0",
         "PrependPath=1",
-        "Include_launcher=0",
+        "Include_launcher=1",
         "InstallLauncherAllUsers=0",
         "Include_test=0",
         "Shortcuts=0",
