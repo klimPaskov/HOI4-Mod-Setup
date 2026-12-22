@@ -29,13 +29,13 @@ subject to the same limits.
 - **Fair shares.** One address may ask 20 times an hour and 60 times a day. Only a hash of it is kept, until
   the day ends.
 - **A daily check.** The **Free assistant models** workflow asks every model once a day and fails when one is
-  gone or no longer free, or when OpenRouter credit was used.
+  gone or no longer free, when the relay's own OpenRouter key has spent anything or lost its spending limit of 0, or when
+  the account's credit falls below one dollar. Below zero OpenRouter may refuse free models too.
 
 | Provider | Free allowance, shared by all users | Prompts |
 |---|---|---|
 | Cloudflare Workers AI (the Worker's own binding, no key) | 10,000 neurons a day | not stored, not used for training |
 | OpenRouter free models (`OPENROUTER_API_KEY`) | 20 requests a minute, 1,000 a day (50 for an account that never bought 10 credits) | never used for training: every request demands it (`data_collection: deny`). Google keeps them up to 55 days, Decart does not keep them |
-| Groq (`GROQ_API_KEY`, optional) | 100 requests and 200,000 tokens a day per model | not stored by default |
 
 ## Deploy (one command)
 
