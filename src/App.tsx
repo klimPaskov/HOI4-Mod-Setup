@@ -5236,8 +5236,9 @@ const TOOL_DOWNLOADS: Array<{ match: RegExp; name: string; url: string; why: str
   { match: /^git\./, name: "Git", url: COMMUNITY_LINKS.gitDownload, why: "Setup keeps your mod's history with it." },
 ];
 
-/** The NodeSource commands for Ubuntu and Debian. On Linux a Node.js from nodejs.org is refused, so no link leads there. */
-export const LINUX_NODE_COMMAND = "curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs";
+/** The NodeSource commands for Ubuntu and Debian. Each step stops the next when it fails: a piped script would go on
+ * without curl or without a connection, and install the old Node.js of the distribution. On Linux a Node.js from nodejs.org is refused, so no link leads there. */
+export const LINUX_NODE_COMMAND = "sudo apt-get install -y curl && curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh && sudo -E bash nodesource_setup.sh && sudo apt-get install -y nodejs";
 
 /** A missing or too old tool: what it is for, where to get it, and whether setup can go on without it. */
 function MissingToolBanner({ requirement, onCheckAgain }: { requirement: { id: string; label: string; detail: string }; onCheckAgain: () => void }) {

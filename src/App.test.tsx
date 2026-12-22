@@ -3558,7 +3558,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       expect(screen.getByText("On Ubuntu or Debian, run this in a terminal:")).toBeInTheDocument();
       expect(screen.queryByText(/choose Check again/)).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Copy the command" }));
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith("curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs"));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("sudo apt-get install -y curl && curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh && sudo -E bash nodesource_setup.sh && sudo apt-get install -y nodejs"));
     } else {
       expect(screen.getByRole("link", { name: /Download Node.js/ })).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: /NodeSource guide/ })).not.toBeInTheDocument();
