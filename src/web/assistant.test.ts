@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AssistantError, BROWSER_PROVIDERS, draftDescription, FREE_PROVIDER, needsKey, OPENROUTER_FREE_MODEL, provenanceFor, routeFor, runAssistant } from "./assistant";
+import { AssistantError, BROWSER_PROVIDERS, draftDescription, FREE_PROVIDER, needsKey, OPENROUTER_FREE_MODEL, provenanceFor, REQUEST_TIMEOUT_MS, routeFor, runAssistant } from "./assistant";
 import type { CoreClient } from "./core-client";
 import type { Analysis, AnalysisRequest, CoreOperations, Operation } from "./protocol";
 
@@ -151,5 +151,19 @@ describe("browser assistant", () => {
     await expect(draftDescription(client, route, "or-key", "balkans")).rejects.toThrow(/not usable/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await expect(draftDescription(client, route, "", "balkans")).rejects.toThrow(/Sign in with OpenRouter/);
+  });
+});
+
+describe("browser assistant waiting", () => {
+  it("waits five minutes for an answer and drops the request when cancelled", async () => {
+    expect(REQUEST_TIMEOUT_MS).toBe(300_000);
+    const fetchMock = vi.fn((_: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
+    vi.stubGlobal("fetch", fetchMock);
+    const cancel = new AbortController();
+    const asked = runAssistant(core([]).client, routeFor(CLAUDE, CLAUDE.defaultModel, "medium"), "key", request, cancel.signal);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    cancel.abort();
+    await expect(asked).rejects.toBeInstanceOf(AssistantError);
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
   });
 });

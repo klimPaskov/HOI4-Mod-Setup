@@ -114,4 +114,17 @@ describe("Setup assistant card connection check", () => {
     expect(await screen.findByText("Address saved. It is checked when you continue.")).toBeInTheDocument();
     expect(screen.queryByText(/Key saved/)).not.toBeInTheDocument();
   });
+
+  it("raises no alert before Connect was pressed, and never speaks of a key for a local model", () => {
+    const local: Partial<WizardState> = { aiProvider: "local", aiModel: "m", aiEndpoint: "http://127.0.0.1:11434/v1/chat/completions" };
+    for (const error of ["invalid input: AI model must be non-empty and at most 256 bytes", "Nothing answers at this address. Start your local model app, then connect again."]) {
+      render(<ControlledWelcome start={{ ...local, aiAccount: account({ provider: "local", model: "m", available: false, error }) }} />);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByText(error)).not.toBeInTheDocument();
+      expect(screen.queryByText(/key or sign-in/i)).not.toBeInTheDocument();
+      expect(screen.getByText("Enter the Local model details and connect.")).not.toHaveClass("callout");
+      cleanup();
+    }
+  });
+
 });

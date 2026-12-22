@@ -1292,3 +1292,73 @@ describe("web edition: Setup defaults from the account", () => {
     expect(screen.queryByText(/Default from your account settings/)).toBeNull();
   });
 });
+
+describe("web edition, waiting for the assistant", () => {
+  /** A provider that never answers until the request is dropped. */
+  const silent = (init: RequestInit) => new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+
+  async function askAbout(name: string, brief: string) {
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    chooseAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText("What the mod is about"), { target: { value: brief } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  }
+
+  it("counts the seconds, changes its line and cancels the request without losing an entry", async () => {
+    const providerCalls = stubGitHub(silent);
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    let clock = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    await askAbout("Iron Dawn", "Balkan nations rise.");
+    await waitFor(() => expect(providerCalls).toHaveLength(1));
+    expect(screen.getByText("Asking Claude. This can take a minute or two.")).toBeInTheDocument();
+    clock += 25_000;
+    expect(await screen.findByText("Still working. This can take a minute or two.", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText("25 seconds so far")).toBeInTheDocument();
+    clock += 40_000;
+    expect(await screen.findByText("Still working. Claude has not answered yet.", {}, { timeout: 3000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect((providerCalls[0].signal as AbortSignal).aborted).toBe(true);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.getByLabelText("Mod name")).toHaveValue("Iron Dawn");
+    expect(screen.getByLabelText("What the mod is about")).toHaveValue("Balkan nations rise.");
+  });
+
+  it("lets the user fill in the details instead of waiting", async () => {
+    const providerCalls = stubGitHub(silent);
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    await askAbout("Iron Dawn", "Balkan nations rise.");
+    await waitFor(() => expect(providerCalls).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Fill in the details myself" }));
+    expect((providerCalls[0].signal as AbortSignal).aborted).toBe(true);
+    expect(await screen.findByRole("heading", { name: "Fill in the details" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Mod name")).toHaveValue("Iron Dawn");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("names the free model in short in sentences and says how long it takes", () => {
+    if (!FREE_PROVIDER) return;
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("The free model fills in the ID, namespace, prefix, tags, and starter folders from this.")).toBeInTheDocument();
+    expect(screen.getByText("After Continue, the free model fills in the details. This takes one to two minutes.")).toBeInTheDocument();
+  });
+
+  it("marks a filled field with the word Suggested only", async () => {
+    stubGitHub();
+    const { client } = fakeCore();
+    render(<WebApp client={client} />);
+    await describeNewMod();
+    expect(screen.getAllByText("· Suggested").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Suggested by/)).not.toBeInTheDocument();
+  });
+});

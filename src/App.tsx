@@ -12,6 +12,7 @@ import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
 import { RevealToggle } from "./ui/RevealToggle";
 import { assistantMode } from "./providerMethods";
+import { estimateSemanticPlanningProgress, PlanningProgressCard, Progress } from "./ui/progress";
 import { AssistantCard } from "./ui/AssistantCard";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
@@ -225,6 +226,8 @@ function modelVisibleFindings(findings: ScanFinding[]): ScanFinding[] {
 
 /** `auth_mode` of a key that is stored but that the service could not confirm (src-tauri/src/ai.rs). */
 const UNCHECKED_AUTH_MODE = "api_key_unchecked";
+/** What the connection check says after it asked the service (src-tauri/src/ai.rs). */
+const SERVICE_ANSWER = /^(?:The key was not accepted|The service could not be reached|Nothing answers)/;
 
 const FREE_ASSISTANT = freeAssistantConfig as { endpoint: string | null; model: string };
 /** The free assistant runs through the maintainer's relay and needs no
@@ -2687,31 +2690,12 @@ const SEMANTIC_PROGRESS_COPY = {
   validating: "Checking the generated details",
 } as const;
 
-export function estimateSemanticPlanningProgress(stage: keyof typeof SEMANTIC_PROGRESS_COPY, startedAt = Date.now(), now = Date.now()): { percent: number; remaining: string } {
-  const elapsedSeconds = Math.max(0, (now - startedAt) / 1_000);
-  const bounds = stage === "preparing" ? { minimum: 5, maximum: 18 }
-    : stage === "analyzing" ? { minimum: 20, maximum: 88 }
-      : { minimum: 90, maximum: 98 };
-  const estimatedTotalSeconds = 90;
-  const timedProgress = bounds.minimum + (elapsedSeconds / estimatedTotalSeconds) * (bounds.maximum - bounds.minimum);
-  const percent = Math.min(bounds.maximum, Math.max(bounds.minimum, Math.floor(timedProgress)));
-  const remainingSeconds = Math.max(1, Math.ceil(estimatedTotalSeconds - elapsedSeconds));
-  const remaining = remainingSeconds <= 10
-    ? "Less than 10 seconds remaining"
-    : remainingSeconds < 60
-      ? `About ${Math.ceil(remainingSeconds / 10) * 10} seconds remaining`
-      : `About ${Math.ceil(remainingSeconds / 60)} minutes remaining`;
-  return { percent, remaining };
-}
+export { estimateSemanticPlanningProgress };
 
 function SemanticPlanningProgress({ stage, startedAt, now }: { stage: keyof typeof SEMANTIC_PROGRESS_COPY; startedAt?: number; now: number }) {
   const label = SEMANTIC_PROGRESS_COPY[stage];
   const progress = estimateSemanticPlanningProgress(stage, startedAt, now);
-  return <section className="panel semantic-planning-progress" role="status" aria-live="polite" aria-busy="true">
-    <div><strong>Preparing your mod details</strong><span>{label}</span></div>
-    <Progress value={progress.percent} label="Mod detail preparation progress" valueText={`${progress.percent}% complete. ${label}. Estimated time: ${progress.remaining}`} />
-    <div className="semantic-progress-meta" aria-hidden="true"><span>{progress.percent}%</span><span>Estimated time: {progress.remaining}</span></div>
-  </section>;
+  return <PlanningProgressCard line={label} percent={progress.percent} time={`Estimated time: ${progress.remaining}`} valueText={`${progress.percent}% complete. ${label}. Estimated time: ${progress.remaining}`} />;
 }
 
 export function estimatePlanPreparationProgress(startedAt = Date.now(), now = Date.now()): { percent: number; remaining: string; overdue?: boolean } {
@@ -3066,6 +3050,8 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
   const keyOwnerLabel = selectedProvider === "claude" ? "Anthropic" : selectedLabel.replace(/ API key$/, "");
   const providerNeedsManualDetails = selectedProvider === "local" || selectedProvider === "custom";
   const [providerChecking, setProviderChecking] = useState(false);
+  // The provider, model and address Connect was last pressed for.
+  const [triedConnect, setTriedConnect] = useState<string>();
   useEffect(() => {
     // Claude Code has no model-catalog command; its verified built-in choices
     // are shown without being labelled as a live result.
@@ -3223,6 +3209,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     else if (isTauriRuntime()) update({ aiAccount: { available: false, authenticated: false, provider: selectedProvider, model: state.aiModel, auth_mode: "unconfigured", usage_limited: false, error: "The selected provider could not be reached by the desktop bridge." } });
   };
   const connectProvider = async () => {
+    setTriedConnect(connectAsked);
     setProviderChecking(true);
     try {
       if (aiKeyDraft.trim()) {
@@ -3261,11 +3248,16 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
   };
   // A stored or typed key that the service could not confirm is saved, not connected.
   const unchecked = state.aiAccount?.auth_mode === UNCHECKED_AUTH_MODE;
+  // Nothing is called wrong before Connect. Only the service's own answer about a stored key shows without it.
+  const connectAsked = JSON.stringify([selectedProvider, state.aiModel, state.aiEndpoint]);
+  const connectTried = triedConnect === connectAsked;
+  const showProviderError = assistantMode(selectedProvider) !== "apikey" || connectTried
+    || Boolean(profile?.requires_credential && SERVICE_ANSWER.test(state.aiAccount?.error ?? ""));
   const providerStatus = state.aiAccount?.authenticated
     ? unchecked
       ? `${profile?.requires_credential ? "Key" : "Address"} saved. It is checked when you continue.`
       : `${selectedLabel} is connected.`
-    : state.aiAccount?.error && !state.aiAccount.error.toLowerCase().includes("credential is not available") && !(providerNeedsManualDetails && !state.aiModel.trim())
+    : showProviderError && state.aiAccount?.error && !state.aiAccount.error.toLowerCase().includes("credential is not available") && !(providerNeedsManualDetails && !state.aiModel.trim())
       ? state.aiAccount.error
       : providerNeedsManualDetails
         ? `Enter the ${selectedLabel} details and connect.`
@@ -3361,6 +3353,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     keyOwnerLabel={keyOwnerLabel}
     providerStatus={providerStatus}
     providerChecking={providerChecking}
+    showProviderError={showProviderError}
     desktopRuntime={desktopRuntime}
     aiModels={aiModels}
     modelListStatus={modelListStatus}
@@ -6531,10 +6524,6 @@ function SecretInput({ id, value, onChange, placeholder }: { id: string; value: 
 }
 function PanelTitle({ title }: { title: string }) { return <h2 className="panel-title">{title}</h2>; }
 function Status({ label, tone }: { label: string; tone: StatusTone }) { const symbol = tone === "pass" ? "✓" : tone === "block" || tone === "review" ? "!" : ""; return <span className={`status status-${tone}`}>{symbol && <span className="status-symbol" aria-hidden="true">{symbol}</span>}{label}</span>; }
-function Progress({ value, label, valueText }: { value?: number; label: string; valueText?: string }) {
-  const bounded = value === undefined ? undefined : Math.min(100, Math.max(0, value));
-  return <div className={`progress ${bounded === undefined ? "indeterminate" : ""}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuetext={valueText ?? (bounded === undefined ? "In progress" : `${bounded}% complete`)} {...(bounded === undefined ? {} : { "aria-valuenow": bounded })}><span style={bounded === undefined ? undefined : { width: `${bounded}%` }} /></div>;
-}
 function ToggleRow({ label, detail, checked, disabled = false, onChange }: { label: string; detail: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) { return <button type="button" className="toggle-row" role="switch" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => onChange(!checked)}><span className="toggle-copy"><strong>{label}</strong><small>{detail}</small></span><span className={`toggle ${checked ? "on" : ""}`} aria-hidden="true"><i /></span></button>; }
 function ChangeRow({ title, detail, value, status }: { title: string; detail: string; value?: string; status?: string }) { return <div className="change-row"><span className="change-icon">◆</span><span><strong>{title}</strong><small>{detail}</small></span>{value && <span className="size">{value}</span>}{status && <Status label={status} tone={status === "Ready" ? "pass" : status === "Pending" ? "muted" : "review"} />}</div>; }
 function CheckRow({ label, status, tone }: { label: string; status: string; tone: StatusTone }) { return <div className="check-row"><strong>{label}</strong><Status label={status} tone={tone} /></div>; }

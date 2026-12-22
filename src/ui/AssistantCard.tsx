@@ -23,6 +23,8 @@ export interface AssistantCardProps {
   providerStatus: string;
   /** Connect was pressed and the service has not answered yet. */
   providerChecking?: boolean;
+  /** Whether a failed check may show as a warning yet. */
+  showProviderError?: boolean;
   desktopRuntime: boolean;
   aiModels: AiModelOption[];
   modelListStatus: AiModelCatalogStatus;
@@ -123,7 +125,7 @@ export function AssistantCard(props: AssistantCardProps) {
   const {
     state, update, profiles, profile, selectedProvider, selectedLabel, keyOwnerLabel, providerStatus, desktopRuntime,
     aiModels, modelListStatus, reasoningEfforts, showReasoningEffort, effortLabel, providerNeedsManualDetails,
-    assistantProblem, aiKeyDraft, setAiKeyDraft, claudeAccount, claudeLoginPending, claudeNotInstalled, openRouterPending, providerChecking,
+    assistantProblem, aiKeyDraft, setAiKeyDraft, claudeAccount, claudeLoginPending, claudeNotInstalled, openRouterPending, providerChecking, showProviderError = true,
   } = props;
   const keyUnchecked = state.aiAccount?.auth_mode === "api_key_unchecked";
   // The service refused the stored key or did not answer, so Connect can ask again without a new key.
@@ -269,7 +271,7 @@ export function AssistantCard(props: AssistantCardProps) {
       ? keyUnchecked
         ? <p className="callout info" role="status">{providerStatus}</p>
         : <p className="callout pass" role="status"><span className="status-pass" aria-hidden="true">✓ </span>{providerStatus}</p>
-      : <p className={state.aiAccount.error ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
+      : <p className={state.aiAccount.error && showProviderError ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 
   // Free mode keeps the model list behind a closed disclosure and says what happens next in one line.
