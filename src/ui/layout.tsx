@@ -25,6 +25,20 @@ export function stepSummary(items: RailItem[], active: number): string {
   return `Step ${active + 1} of ${items.length}: ${items[active].label}`;
 }
 
+/** One page of the active step, in the short list below it. target is what a click opens. */
+export interface RailPage<T extends string = string> { id: T; label: string; state: "done" | "current" | "later"; target?: T }
+
+/**
+ * The pages of the active step, in order: the ones before the current page are
+ * done and open again, a later one opens only when it is in reach. A step with
+ * a single page has none to show.
+ */
+export function railPages<T extends string>(pages: Array<{ id: T; label: string }>, current: T, opens: (id: T, index: number) => boolean): RailPage<T>[] {
+  const at = pages.findIndex((page) => page.id === current);
+  if (pages.length < 2 || at < 0) return [];
+  return pages.map((page, index) => ({ ...page, state: index < at ? "done" : index === at ? "current" : "later", target: index !== at && opens(page.id, index) ? page.id : undefined }));
+}
+
 /**
  * The step list beside every screen. summary sits above the list (the web
  * shows "Step 3 of 6" there in its phone bar view). One fixed list per task; the active step
@@ -37,7 +51,7 @@ export function stepSummary(items: RailItem[], active: number): string {
  * with reason(index) as their tooltip and description: not reached yet,
  * changed since, or locked while something runs.
  */
-export function StepRail({ heading, label, items, active, footer, summary, reachable, reason, onSelect }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
+export function StepRail({ heading, label, items, active, footer, summary, reachable, reason, onSelect, pages = [], onPage }: { /** The pages of the active step, shown unfolded below it. */ pages?: RailPage[]; onPage?: (target: string) => void; heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
   return <nav className="phase-rail" aria-label={label}>
     {items.length > 0 && <div className="rail-label">{heading}</div>}
     {items.length > 0 && summary && <div className="rail-summary">{summary}</div>}
@@ -50,11 +64,18 @@ export function StepRail({ heading, label, items, active, footer, summary, reach
         const visited = open && index > active;
         const why = interactive && !open ? reason?.(index) : undefined;
         const content = <><Icon name={STEP_ICONS[item.label] ?? "file"} size={24} className="phase-icon" /><span className="phase-label">{item.label}</span>{completed && <Icon name="check" className="phase-done" />}{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
-        return <li key={item.id} className={["phase-item", isActive && "active", completed && "completed", visited && "visited", open && "navigable", interactive && !open && "unavailable"].filter(Boolean).join(" ")} aria-current={isActive ? "step" : undefined}>
+        return <Fragment key={item.id}><li className={["phase-item", isActive && "active", completed && "completed", visited && "visited", open && "navigable", interactive && !open && "unavailable"].filter(Boolean).join(" ")} aria-current={isActive ? "step" : undefined}>
           {interactive
             ? <button type="button" className="phase-link" disabled={!open} title={why} onClick={() => { if (open) onSelect?.(index); }}>{content}</button>
             : content}
-        </li>;
+        </li>{isActive && pages.length > 0 && <li className="phase-pages"><ol aria-label={`Pages of ${item.label}`}>
+          {pages.map((page) => <li key={page.id} className={`phase-page ${page.state}`} aria-current={page.state === "current" ? "page" : undefined}>
+            {page.target
+              ? <button type="button" className="phase-page-link" onClick={() => { if (page.target) onPage?.(page.target); }}>{page.label}</button>
+              : <span className="phase-page-link">{page.label}</span>}
+            {page.state === "done" && <><Icon name="check" /><span className="visually-hidden"> (done)</span></>}
+          </li>)}
+        </ol></li>}</Fragment>;
       })}
     </ol>}
     {footer && <div className="rail-footer">{footer}</div>}

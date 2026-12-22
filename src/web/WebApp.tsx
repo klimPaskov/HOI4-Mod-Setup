@@ -19,7 +19,7 @@ import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
 import type { CodingEnvironmentId } from "../types";
-import { webForwardReach, webRail, webRailTargets, webStepPhase, sameInputs } from "./rail";
+import { webForwardReach, webRail, webRailPages, webRailTargets, webStepPhase, sameInputs } from "./rail";
 import { showStepStart, useWizardKeys } from "../ui/wizard-keys";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
@@ -1323,7 +1323,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton read={webDiagnostics} />} />}
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${step}`, project_id: accountDraft?.id, app_version: packageInfo.version, os: "web", last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
-        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
+        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active} pages={webRailPages({ rail, steps, step, kind, reach, locked: busy !== null })} onPage={(target) => goTo(target as WebStep)}
           reachable={(index) => Boolean(railTargets[index])} reason={railReason} onSelect={rail.manage ? undefined : (index) => { const target = railTargets[index]; if (target) goTo(target); }}
           summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}
           footer={<div className="web-rail-footer" ref={railRef}>

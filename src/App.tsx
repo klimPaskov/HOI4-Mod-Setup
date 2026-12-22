@@ -41,7 +41,7 @@ import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/a
 import { UsageDataSettings as UsageDataSwitch } from "./ui/usage-data";
 import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
-import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyableCommand, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
+import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyableCommand, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, railPages, type RailItem, type RailPage } from "./ui/layout";
 import { Confetti } from "./ui/Confetti";
 import { HomeCard, StartCards as HomeStartCards, TutorialCard } from "./ui/home";
 import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
@@ -849,6 +849,26 @@ export function railStepStates(state: WizardState, reach: ScreenId[], lock?: str
     if (index <= active) return { target: null };
     return { target: null, reason: recorded.has(item.id as PhaseId) ? "Something this step depends on changed. Use Next to reach it again." : "Not reached yet. Use Next to get here." };
   });
+}
+
+/** The short names of the pages in the side bar, below their step. */
+const PAGE_LABEL: Partial<Record<ScreenId, string>> = {
+  description: "Description", identity: "Mod details", scan: "Folder check", findings: "Findings",
+  environments: "Coding clients", "image-generation": "Image generation", components: "Parts",
+  workflows: "Choose workflows", "live-testing": "Live testing", mesh: "3D models", mcp: "Connections",
+  "dry-run": "Review", install: "Installing",
+};
+
+/** The pages of the step on screen, for the choices made so far. locked is set while something runs. */
+export function railPagesOf(state: WizardState, reach: ScreenId[], locked = false): RailPage<ScreenId>[] {
+  const { screen } = state;
+  if (inManageFlow(state) || screen === "welcome" || screen === "ready") return [];
+  const path = setupPath(state);
+  const pages = (path.includes("dry-run") ? [...path, "install" as const] : path)
+    .filter((page) => page !== "welcome" && SCREEN_PHASE[page] === SCREEN_PHASE[screen])
+    .map((page) => ({ id: page, label: PAGE_LABEL[page] ?? screenCopy[page].title }));
+  const at = path.indexOf(screen);
+  return railPages(pages, screen, (page) => !locked && screen !== "install" && (path.indexOf(page) >= 0 && path.indexOf(page) < at || reach.includes(page)));
 }
 
 export function maintenanceReviewScreen(plan: Pick<InstallationPlan, "conflicts">): ScreenId {
@@ -2367,6 +2387,7 @@ export default function App() {
           : semanticAnalysisPending ? "Locked while the setup assistant works."
             : undefined;
   const railSteps = railStepStates(state, reachAhead, railLock);
+  const railPageList = railPagesOf(state, reachAhead, Boolean(railLock));
   const jumpTo = async (target: ScreenId) => {
     // A step change never interrupts a running install, change or assistant request.
     if (navigationBusy) return;
@@ -2554,7 +2575,7 @@ export default function App() {
       </AccountDefaultsProvider>}
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${state.screen}`, project_id: state.identity.projectId?.trim() || undefined, app_version: appVersion, os: osFamily(), last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
-        <PhaseRail state={state} steps={railSteps} onSelect={(screen) => void jumpTo(screen)} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onServerSettings={() => setSettingsSection("account")} onContinueProject={(project) => void continueOnThisComputer(project)}
+        <PhaseRail state={state} steps={railSteps} pages={railPageList} onSelect={(screen) => void jumpTo(screen)} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onServerSettings={() => setSettingsSection("account")} onContinueProject={(project) => void continueOnThisComputer(project)}
           // The open mod's fault-report switch, the same one as on the Manage overview: the change is written with the next change Manage applies.
           thisMod={inManageFlow(state) && state.identity.projectRoot ? <FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} /> : undefined}
           onOpenManage={() => {
@@ -2627,10 +2648,10 @@ export function stepLabel(state: WizardState): string {
   return items[active]?.label ?? "";
 }
 
-function PhaseRail({ state, steps = [], onSelect, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod, onServerSettings }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; steps?: Array<{ target: ScreenId | null; reason?: string }>; onSelect?: (screen: ScreenId) => void; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode; onServerSettings?: () => void }) {
+function PhaseRail({ state, steps = [], pages, onSelect, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod, onServerSettings }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; steps?: Array<{ target: ScreenId | null; reason?: string }>; pages?: RailPage<ScreenId>[]; onSelect?: (screen: ScreenId) => void; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode; onServerSettings?: () => void }) {
   const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
   const { manage, items, active } = navigationSteps(state);
-  return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active}
+  return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} pages={pages} onPage={(target) => onSelect?.(target as ScreenId)}
     reachable={(index) => Boolean(steps[index]?.target)} reason={(index) => steps[index]?.reason} onSelect={onSelect && !manage ? (index) => { const target = steps[index]?.target; if (target) onSelect(target); } : undefined} footer={<>
     {/* The same footer on every screen, so the links and the divider never move. */}
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>

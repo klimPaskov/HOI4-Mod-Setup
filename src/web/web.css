@@ -48,11 +48,11 @@
 .web-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; border: 0; font-size: var(--text-body); }
 .web-compare { padding: 16px; border-bottom: 1px solid var(--line); }
 .web-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
-.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0c1130; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0b1020; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
 .web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-body); }
 .web-done ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
 .web-step-title { margin: 6px 0 8px; font-size: var(--text-title); }
-.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0c1130; font-size: var(--text-body); }
+.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0b1020; font-size: var(--text-body); }
 /* Progress and errors stay between the content and the footer, never over the
  * form: a rejected folder shows even after a long scroll. */
 .web-status { max-height: 45vh; overflow: auto; padding: 10px clamp(16px, 5vw, 80px); border-top: 1px solid var(--line); background: var(--canvas); }
@@ -168,7 +168,7 @@
  * revision is in "Copy details" and the network list. */
 .web-bottom { display: contents; }
 @media (max-width: 760px) {
-  .web-shell .web-bottom { display: block; position: sticky; bottom: 0; z-index: 3; background: #0c1130; }
+  .web-shell .web-bottom { display: block; position: sticky; bottom: 0; z-index: 3; background: #0b1020; }
   .web-shell .web-bottom .web-status { position: static; max-height: 40vh; }
   .web-shell .footer-bar { min-height: 0; }
 }
@@ -180,7 +180,7 @@
 .web-shell .web-row-note { display: block; margin-top: 2px; font-size: var(--text-body); }
 .web-shell .choice-card.selected .choice-icon { background: #243a63; box-shadow: inset 0 0 0 1px #4a6fb8; }
 .web-command-block { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; margin: 6px 0; }
-.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0c1130; font-size: var(--text-body); line-height: 1.5; }
+.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0b1020; font-size: var(--text-body); line-height: 1.5; }
 .web-command-block .text-button { flex: 0 0 auto; }
 .web-step-summary, .web-footer-privacy, .web-shell .rail-summary { display: none; }
 .web-review-summary { padding-bottom: 8px; }
@@ -207,10 +207,11 @@
 
   .web-shell .rail-link:not(.account-entry):not(.rail-help) { display: none; }
   .web-shell .phase-list { display: flex; gap: 4px; overflow: visible; }
-  .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #323c69; box-shadow: none; font-size: 0; }
+  .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #27314e; box-shadow: none; font-size: 0; }
   .web-shell .phase-list .phase-item.completed { background: var(--green); }
   .web-shell .phase-list .phase-item.active { background: var(--blue); }
   .web-shell .phase-list :is(.phase-icon, .phase-done) { display: none; }
+  .web-shell .phase-list .phase-pages { display: none; }
   .web-shell .phase-list .phase-item.visited { background: #394982; }
   .web-shell .phase-list .phase-link { height: 100%; padding: 0; border-radius: inherit; }
   .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: var(--text-body); }
@@ -291,11 +292,11 @@
 .web-command { display: inline-block; max-width: 100%; overflow-x: auto; white-space: pre; vertical-align: bottom; }
 .web-command-block code {
   background:
-    linear-gradient(to right, #0c1130 30%, rgba(10, 17, 28, 0)) left / 32px 100% no-repeat local,
-    linear-gradient(to left, #0c1130 30%, rgba(10, 17, 28, 0)) right / 32px 100% no-repeat local,
+    linear-gradient(to right, #0b1020 30%, rgba(10, 17, 28, 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, #0b1020 30%, rgba(10, 17, 28, 0)) right / 32px 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, rgba(140, 170, 220, .45), transparent) left / 12px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, rgba(140, 170, 220, .45), transparent) right / 12px 100% no-repeat scroll,
-    #0c1130;
+    #0b1020;
 }
 .web-command-block .web-copy { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; }
 /* A command that scrolls sideways says so under its box, and its edge shadow is stronger. */
@@ -389,7 +390,7 @@
 /* Review round 4. The system switch beside "Unpack the ZIP": three choices, the guess preselected. */
 .web-unpack-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
 .web-unpack-head .web-step-title { margin: 0; }
-.web-system-switch { display: inline-flex; margin: 0; padding: 2px; border: 1px solid #4a5690; border-radius: 10px; background: #0c1130; }
+.web-system-switch { display: inline-flex; margin: 0; padding: 2px; border: 1px solid #3a4669; border-radius: 10px; background: #0b1020; }
 .web-system-switch label { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 8px; color: var(--muted-strong); font-size: var(--text-body); font-weight: 600; cursor: pointer; }
 .web-system-switch label.chosen { color: white; background: #1d2a44; }
 .web-system-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
