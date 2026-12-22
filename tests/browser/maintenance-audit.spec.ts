@@ -245,11 +245,12 @@ test.describe("audit fixes", () => {
     await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
     // Recovery is the second item of its two-step rail, so Overview before it carries the tick.
     await expect(page.locator(".phase-item.active")).toHaveText(/Recovery/);
-    // The overview picks a task first, so the task rail stays hidden until one is picked.
+    // The overview shows the rail of the task ahead, on its first step, with nothing ticked.
     await openScene(page, scene("update-pick"));
     await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
-    await expect(page.locator(".phase-item")).toHaveCount(0);
-    await expect(page.locator(".rail-label")).toHaveCount(0);
+    await expect(page.locator(".phase-item")).toHaveCount(5);
+    await expect(page.locator(".phase-item.completed")).toHaveCount(0);
+    await expect(page.locator(".phase-item").first()).toHaveClass(/active/);
     await openScene(page, scene("update-parts"));
     await expect(page.locator(".phase-item.active")).toHaveText(/Change parts/);
     await expect(page.locator(".phase-item.completed")).toHaveCount(1);
