@@ -58,5 +58,17 @@ export function ChaosXChatEmbed({ getContext, onSignIn }: { getContext: () => Ch
     });
     // The widget builds one bubble for the page and keeps it, so nothing is removed on unmount.
   }, []);
+  // A window that opens takes the page: an open chat closes, so Escape closes only that window.
+  // The stylesheet hides the closed bubble under it. A chat opened from inside a window (Help) stays.
+  useEffect(() => {
+    let open = document.querySelector('[aria-modal="true"]') !== null;
+    const observer = new MutationObserver(() => {
+      const now = document.querySelector('[aria-modal="true"]') !== null;
+      if (now && !open) window.ChaosXChat?.close();
+      open = now;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
   return null;
 }

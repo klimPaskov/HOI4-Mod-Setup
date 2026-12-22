@@ -20,6 +20,7 @@ import { ACCOUNT_COPY } from "./copy";
 import type { Edition } from "./device";
 import { Avatar, displayNameOf } from "./avatar";
 import "./accounts.css";
+import { keepFocusInside } from "../focus";
 
 export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
 
@@ -113,7 +114,8 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, onOp
     // The first field takes the focus (on Sign in the email address, below the Discord, Google and GitHub buttons), else the first button, else the dialog itself.
     const first = dialog.current?.querySelector<HTMLElement>(".account-area input:not([type=checkbox])") ?? dialog.current?.querySelector<HTMLElement>(".account-area button");
     (first ?? dialog.current)?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    // One press closes one window: the chat on top, or an open list, takes the key first.
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) setOpen(false); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
@@ -134,7 +136,7 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, onOp
       <span>{label}</span>
     </button>
     {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
-      <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1}>
+      <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1} onKeyDown={keepFocusInside}>
         <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="account-dialog-close" aria-label="Close" onClick={() => setOpen(false)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
         {/* The first screen follows the sign-in state, so it waits until that is known (a page opened at ?signin=1 opens before it is). */}
         {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} onContinueProject={area.onContinueProject ? (project) => { setOpen(false); return area.onContinueProject?.(project); } : undefined} onOpenManage={onOpenManage ? () => { setOpen(false); onOpenManage(); } : undefined} onServerSettings={area.onServerSettings ? () => { setOpen(false); area.onServerSettings?.(); } : undefined} />}

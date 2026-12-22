@@ -33,7 +33,9 @@
 /* Focus starts on the first field; the ring belongs to the controls inside, never the frame. */
 .account-dialog:focus, .account-dialog:focus-visible { outline: none; }
 .account-dialog .account-screen { max-width: none; }
-.account-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); }
+/* The title and Close stay in view while a long section scrolls under them. */
+.account-dialog-head { position: sticky; top: calc(-1 * var(--space-4, 16px)); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); margin: calc(-1 * var(--space-4, 16px)) calc(-1 * var(--space-5, 24px)) 0; padding: var(--space-4, 16px) var(--space-5, 24px) var(--space-2, 8px); background: var(--surface-strong, #131d2d); }
+.account-dialog h2[id] { scroll-margin-top: 68px; }
 .account-dialog-head .section-label { margin: 0; color: var(--link, #a9bdff); }
 .account-area { display: grid; gap: var(--space-4, 16px); }
 /* Fields: a border with at least 3:1 against the card. */
@@ -50,13 +52,12 @@
 /* Changed on two devices: what differs, then one line under each choice. */
 .sync-conflict { display: grid; gap: var(--space-3, 12px); }
 .sync-choices { display: grid; gap: var(--space-3, 12px); }
-.sync-choice { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; gap: var(--space-3, 12px); }
-.sync-choice-hint { padding-top: 10px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.45; overflow-wrap: break-word; }
-@media (max-width: 560px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } }
+/* Each explanation sits under its button, at every width: a button never runs over the text beside it. */
+.sync-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1, 4px); }
+.sync-choice-hint { color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.45; overflow-wrap: break-word; }
 .account-screen > p { margin: 0; }
 .account-screen > h1 + p { margin-top: calc(-1 * var(--space-2, 8px)); }
 .sync-choice > .button { width: 100%; min-height: 40px; white-space: nowrap; }
-@media (max-width: 640px) { .sync-choice { grid-template-columns: 1fr; gap: var(--space-1, 4px); } .sync-choice-hint { padding-top: 0; } }
 .account-dialog-close { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--field-line, #6b7d98); border-radius: 9px; color: var(--text, #e8edf6); background: transparent; cursor: pointer; }
 .account-dialog-close:hover { background: rgba(255, 255, 255, .06); }
 .account-dialog-close svg { width: 18px; height: 18px; }
@@ -64,6 +65,7 @@
   .account-dialog-backdrop { align-items: stretch; padding: 0; }
   .account-dialog { width: 100%; max-height: none; height: 100%; border: 0; border-radius: 0; padding: var(--space-3, 12px) var(--space-4, 16px) 0; }
   .account-dialog::after { margin: 0 calc(-1 * var(--space-4, 16px)); }
+  .account-dialog-head { top: calc(-1 * var(--space-3, 12px)); margin: calc(-1 * var(--space-3, 12px)) calc(-1 * var(--space-4, 16px)) 0; padding: var(--space-3, 12px) var(--space-4, 16px) var(--space-2, 8px); }
 }
 
 /* Sync conflicts: the two versions as cards, side by side when wide and stacked when narrow. Words never break mid-word. */
@@ -156,6 +158,8 @@
 .account-dialog:has(.account-settings-layout) { width: min(880px, 100%); }
 .account-settings-layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: start; gap: var(--space-4, 16px); }
 .account-settings-layout > .account-nav { position: sticky; top: 0; flex-direction: column; flex-wrap: nowrap; }
+/* In the dialog the section list sticks under the dialog's own head. */
+.account-dialog .account-settings-layout > .account-nav { top: 48px; }
 .account-settings-layout > .account-nav a { border-color: transparent; border-radius: 8px; }
 .account-settings-layout > .account-nav a[aria-current="true"] { border-color: var(--field-line, #6b7d98); color: var(--text-strong, #f0f4fc); background: rgba(255, 255, 255, .06); font-weight: 600; }
 .account-sections { display: grid; gap: var(--space-4, 16px); min-width: 0; }
