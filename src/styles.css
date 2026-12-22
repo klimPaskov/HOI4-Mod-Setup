@@ -249,7 +249,6 @@ svg.community-icon:not(.icon) { width: 20px; height: 20px; flex: none; }
 .button .icon, .text-button .icon, .external-link .icon, .callout > .icon { margin-inline: 0 8px; }
 /* An arrow that leaves the app, and the tick of a finished button, stand behind the words. */
 .icon.icon-external, .agent-launch-button .icon-check { margin-inline: 8px 0; }
-.status { display: inline-flex; align-items: center; gap: 6px; }
 .completion-mark .icon { stroke-width: 3; }
 .button.agent-launch-settings-icon .icon, .icon:only-child:is(.icon-close, .icon-eye) { margin: 0; }
 .status-symbol { font-weight: 700; }
