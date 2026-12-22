@@ -158,9 +158,11 @@ signing in anywhere, using the maintainer's OpenRouter account.
   purchased credits, 1,000 a day above), and every user of the free route
   shares that. Workers AI allows 10,000 neurons a day, and
   the relay stops at 9,000 by its own count (`relay/meter.mjs`). A setup uses one to three
-  requests. When every model has reached its limit the user reads "reached its
-  limit for now"; any other failure is "not available right now", never a
-  problem with the user's credentials.
+  requests. The relay says "used up for
+  today" only when the day's amount on Workers AI is really gone. When models
+  are overloaded or the counter does not answer, it asks the user to try again
+  in a minute. Any other failure is "not available right now", never a problem
+  with the user's credentials. The app shows its own sentence for the first two.
 - The app records the route as `provider = free`, `auth_mode = shared_free`,
   with the model ID in `src/free-assistant.json`, which names the free route and
   not the model that answered. The core accepts that provenance only for the

@@ -60,11 +60,39 @@ function isFree(model) {
 }
 
 export class RouteError extends Error {
-  /** `full` marks a limit that was reached, which the user is told apart from a fault. */
-  constructor(message, full = false) {
+  /** `state`: "spent" when the day's free amount is used up, "busy" when it may work again in a minute, otherwise a fault. */
+  constructor(message, state = "fault") {
     super(message);
-    this.full = full;
+    this.state = state;
   }
+}
+
+/** "spent" when a provider says that a daily amount is used up. Any other limit passes within a minute or so. */
+function limitState(text) {
+  return /neurons|daily free allocation|per[- ]day|\((?:RPD|TPD)\)/i.test(text) ? "spent" : undefined;
+}
+
+/** Count a coming answer. The counter gets a second try: right after a deploy its first call can fail. */
+async function reserve(env, neurons) {
+  for (const pause of [0, 300]) {
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    try {
+      return await meter(env, { op: "reserve", neurons });
+    } catch {
+      // try once more, then give up
+    }
+  }
+  throw new RouteError("could not be counted", "busy");
+}
+
+/**
+ * What all refusals together mean for the user. "spent" only when Workers AI, which carries the day, is really used
+ * up: whatever is wrong with the providers behind it, waiting a minute would not help then.
+ */
+export function verdict(errors) {
+  const main = errors.filter(({ route }) => route.kind === "workers-ai");
+  if ((main.length > 0 ? main : errors).every(({ state }) => state === "spent")) return "spent";
+  return errors.some(({ state }) => state === "fault") ? "fault" : "busy";
 }
 
 /** One question to one model: `{ content, finish, usage }`, or a RouteError. */
@@ -83,12 +111,12 @@ export async function ask(route, env, request, upstreamFetch, signal) {
     const [tokensIn, tokensOut] = NEURONS[route.model];
     const characters = JSON.stringify(input).length;
     reserved = Math.ceil((characters / 3 * tokensIn + 1_500 * tokensOut) / 1_000_000);
-    if (!(await meter(env, { op: "reserve", neurons: reserved }).catch(() => ({ ok: false }))).ok) throw new RouteError("has no free allowance left today", true);
+    if (!(await reserve(env, reserved)).ok) throw new RouteError("has no free allowance left today", "spent");
     try {
       response = await env.AI.run(route.model, input, { returnRawResponse: true, signal });
     } catch (error) {
       const message = String(error?.message ?? error);
-      throw new RouteError(short(message), /neurons|limit|capacity|429/i.test(message));
+      throw new RouteError(short(message), limitState(message) ?? (/limit|capacity|overload|429/i.test(message) ? "busy" : "fault"));
     }
   } else {
     const groq = route.kind === "groq";
@@ -104,7 +132,7 @@ export async function ask(route, env, request, upstreamFetch, signal) {
   }
   if (response.status >= 300 && response.status < 400) throw new RouteError("answered with a redirect");
   const text = await response.text();
-  if (!response.ok) throw new RouteError(`HTTP ${response.status}${reason(text)}`, response.status === 429 || response.status === 402 || /neurons/i.test(text));
+  if (!response.ok) throw new RouteError(`HTTP ${response.status}${reason(text)}`, limitState(text) ?? (response.status === 429 || response.status === 503 ? "busy" : "fault"));
   if (text.length > request.maxReply) throw new RouteError("the reply was too large");
   let reply;
   try {
@@ -153,7 +181,7 @@ export function race(routes, attempt, { limit, total = 2 * limit, prefer = 0, st
     const accept = () => finish(resolve, { ...best, errors });
     const end = setTimeout(() => {
       if (best) accept();
-      else finish(reject, [...errors, ...[...running.values()].map(({ route }) => ({ route, message: "took too long", full: false }))]);
+      else finish(reject, [...errors, ...[...running.values()].map(({ route }) => ({ route, message: "took too long", state: "fault" }))]);
     }, total);
     const start = () => {
       clearTimeout(timer);
@@ -171,7 +199,7 @@ export function race(routes, attempt, { limit, total = 2 * limit, prefer = 0, st
         },
         (error) => {
           running.delete(rank);
-          errors.push({ route, message: error instanceof RouteError ? error.message : "failed", full: error?.full === true });
+          errors.push({ route, message: error instanceof RouteError ? error.message : "failed", state: error?.state ?? "fault" });
         },
       ).finally(() => {
         clearTimeout(clock);

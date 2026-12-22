@@ -140,7 +140,7 @@ test("forwards the wand's request with the secret key and the configured route o
 });
 
 test("failures name the model and the reason, never the key or the user's credentials", async () => {
-  for (const [status, expected] of [[401, 502], [403, 502], [402, 429], [429, 429], [500, 502], [302, 502]]) {
+  for (const [status, expected] of [[401, 502], [403, 502], [402, 502], [429, 429], [500, 502], [302, 502]]) {
     const response = await handle(post(body()), env(), upstreamReturning(status, '{"error":{"message":"Key limit exceeded"}}'));
     assert.equal(response.status, expected, String(status));
     const text = await response.text();
@@ -252,7 +252,7 @@ test("a used-up daily allowance moves on to the next provider, and only all of t
   const usedUp = await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(429, "{}"));
   assert.equal(usedUp.status, 429);
   assert.match(await usedUp.text(), /yourself or choose your own assistant.*00:00 UTC/);
-  assert.equal((await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(500, "{}"))).status, 502);
+  assert.equal((await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(500, "{}"))).status, 429);
 });
 
 test("a cut-off answer is never passed on", async () => {
@@ -390,4 +390,43 @@ test("the daily check names a model that is gone or no longer free, and a touche
   assert.equal(faults.length, 4);
   assert.match(faults.join("\n"), /@cf\/a\/one: .*deprecated[\s\S]*b\/gone:free: .*no host[\s\S]*c\/paid:free: is no longer free[\s\S]*used 0\.2/);
   assert.deepEqual(await checkRoutes(["openrouter:d/fine:free"], answers(0), { key: KEY, local: "" }), []);
+});
+
+// Three cases a user must be told apart: used up for today, busy for a moment, broken.
+const refusal = async (AI, METER, status, text) => {
+  const response = await handle(post(analysisBody()), env({ AI, METER, ROUTES }), upstreamReturning(status, text));
+  return `${response.status} ${(await response.json()).error.message}`;
+};
+const OVERLOADED = '{"error":{"message":"Provider returned error"}}';
+const throwing = (message) => ({ run: async () => { throw new Error(message); } });
+
+test("only a day that is really used up says so", async () => {
+  const spent = counters();
+  await spent.get().fetch("https://meter/", { method: "POST", body: JSON.stringify({ op: "reserve", neurons: NEURONS_A_DAY }) });
+  assert.match(await refusal(throwing("must not be asked"), spent, 429, OVERLOADED), /^429 .*used up for today/);
+  assert.match(await refusal(throwing("must not be asked"), spent, 404, "{}"), /^429 .*used up for today/);
+  assert.match(await refusal(throwing("4006: you have used up your daily free allocation of 10,000 neurons"), counters(), 429, OVERLOADED), /^429 .*used up for today/);
+});
+
+test("momentary overload says busy, not tomorrow", async () => {
+  for (const message of ["3040: Capacity temporarily exceeded, please try again.", "Rate limit exceeded", "HTTP 429"]) {
+    assert.match(await refusal(throwing(message), counters(), 429, OVERLOADED), /^429 .*busy\. Wait a minute/, message);
+  }
+  const daily = '{"error":{"message":"Rate limit exceeded: free-models-per-day"}}';
+  assert.match(await refusal(throwing("Capacity temporarily exceeded"), counters(), 429, daily), /^429 .*busy/);
+});
+
+test("a counter that fails once is asked again, and one that stays broken says busy", async () => {
+  const good = counters();
+  let calls = 0;
+  const shaky = { idFromName: () => "all", get: () => ({ fetch: async (url, init) => { if (JSON.parse(init.body).op === "reserve" && (calls += 1) === 1) throw new Error("reset"); return good.get().fetch(url, init); } }) };
+  const response = await handle(post(analysisBody()), env({ AI: ai(async () => [200, envelope(SHORT)]), METER: shaky, ROUTES }), upstreamReturning(500, "{}"));
+  assert.equal((await response.json()).model, ONE);
+  assert.equal(calls, 2);
+  const broken = { idFromName: () => "all", get: () => ({ fetch: async () => { throw new Error("down"); } }) };
+  assert.match(await refusal(throwing("must not be asked"), broken, 429, OVERLOADED), /^429 .*busy\. Wait a minute/);
+});
+
+test("a fault among the refusals is reported as a fault", async () => {
+  assert.match(await refusal(throwing("Capacity temporarily exceeded"), counters(), 500, "{}"), /^502 .*not available right now/);
 });

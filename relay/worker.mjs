@@ -12,7 +12,7 @@
 
 import { compactMessages, compactSchema, expandAnswer, parseObject, plainBreaks, readAnalysisRequest } from "./compact.mjs";
 import { meter } from "./meter.mjs";
-import { ask, race, readRoutes, RouteError } from "./routes.mjs";
+import { ask, race, readRoutes, RouteError, verdict } from "./routes.mjs";
 
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_MESSAGE_CHARS = 160_000;
@@ -97,7 +97,9 @@ export async function handle(request, env, upstreamFetch) {
   } catch (errors) {
     if (!Array.isArray(errors)) throw errors;
     // Never the user's fault and never their key: say which model refused and why, for the maintainer.
-    if (errors.every((error) => error.full)) return reply(429, "The free assistant is used up for today. Fill in the details yourself or choose your own assistant now. It is back at 00:00 UTC.", cors);
+    const state = verdict(errors);
+    if (state === "busy") return reply(429, "The free assistant is busy. Wait a minute and try again.", cors);
+    if (state === "spent") return reply(429, "The free assistant is used up for today. Fill in the details yourself or choose your own assistant now. It is back at 00:00 UTC.", cors);
     const reasons = errors.map(({ route, message }) => `${route.model} ${message}`).join("; ");
     return reply(502, `The free assistant is not available right now (${reasons}). Choose another assistant.`, cors);
   }
