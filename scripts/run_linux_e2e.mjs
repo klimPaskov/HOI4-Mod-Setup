@@ -113,7 +113,7 @@ async function applyAndReady(maintenance = false) {
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
     // A first run goes on to the Ready screen by itself once everything is installed.
     // A first run ends on "Setup complete" with "Start building <name>". A Manage run ends on its result: "Updated to X" or "Repair complete".
-    if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
+    if (maintenance) await at(/^(Your mod is up to date|Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
     else {
       await at(READY_TITLE);
       await session.waitUntil(async () => /\bis ready\b|\bStart building\b/.test(await session.text()), 90_000, "ready heading");
@@ -289,7 +289,7 @@ try {
     await applyAndReady(true);
     assert.equal(await fileHash(repairPath), repairFile.installed_sha256);
     // There is no Finish step: a Manage run ends on its result ("Updated to X" or "Repair complete").
-    await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/); await record("finished");
+    await at(/^(Your mod is up to date|Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/); await record("finished");
     assert.equal(await fileHash(executable), result.executableSha256, "The app changed during the test.");
     } catch (error) {
       await diagnose(error);

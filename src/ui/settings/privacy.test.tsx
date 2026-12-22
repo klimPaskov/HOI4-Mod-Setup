@@ -50,6 +50,12 @@ describe("the Privacy section in the desktop app", () => {
     expect(usage).toHaveAttribute("aria-checked", "true");
   });
 
+  it("says Setup asks first while nothing was chosen", () => {
+    vi.mocked(usageDataStatus).mockResolvedValue({ value: status() });
+    render(<PrivacySettings usage={undefined} onUsageChange={vi.fn()} faults={undefined} onFaultsChange={vi.fn()} />);
+    expect(screen.getByText(/Not chosen yet\. Setup asks you before anything is sent\./)).toBeInTheDocument();
+  });
+
   it("opens the sent-reports log in place", async () => {
     vi.mocked(usageDataStatus).mockResolvedValue({ value: status({ share_usage_data: true }) });
     vi.mocked(usageDataSent).mockResolvedValue({ value: "{\"task\":\"setup\"}\n" });

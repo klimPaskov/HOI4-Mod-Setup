@@ -426,7 +426,7 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
     if ((await heading()) === "Installing components") await next("Continue");
   }
   // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
-  if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
+  if (maintenance) await at(/^(Your mod is up to date|Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
   else await at(READY_TITLE);
   await session.waitUntil(async () => maintenance ? true : (needsReview ? /\bneeds review\b/ : /\bis ready\b|\bStart building\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
     .catch(async (error) => {

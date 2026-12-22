@@ -876,7 +876,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const askedSeconds = asking ? Math.max(0, Math.floor((now - asking.startedAt) / 1_000)) : 0;
   const askingLine = askedSeconds >= 60
     ? assistantProvider.free ? "Still working, the free model is busy." : `Still working. ${capitalize(assistantSpoken)} has not answered yet.`
-    : `${askedSeconds >= 20 ? "Still working." : `Asking ${assistantSpoken}.`} ${assistantProvider.free ? "This takes one to two minutes." : "This can take a minute or two."}`;
+    : `${askedSeconds >= 20 ? "Still working." : `Asking ${assistantSpoken}.`} ${assistantProvider.free ? "This usually takes less than a minute." : "This can take a minute or two."}`;
 
   /** The route the setup records when the user filled in the details. */
   const chosenRouteProvenance = (): AssistantProvenance => {
@@ -1400,7 +1400,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
                     {/* On a phone the footer has room only for Continue, so the free model's privacy note sits here, where it is chosen. */}
                     {usesAssistant && assistantProvider.free && <p className="web-card-privacy">{FREE_MODEL_NOTE} The free model is shared and may keep what you send.</p>}
-                    {assistantProvider.free && kind === "existing" && <p className="muted">After Continue, the free model reads the findings. This takes one to two minutes.</p>}
+                    {assistantProvider.free && kind === "existing" && <p className="muted">After Continue, the free model reads the findings. This usually takes less than a minute.</p>}
                     <details className="home-card-more"><summary>How this works</summary><p>{assistantProvider.free
                       ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model at Cloudflare or OpenRouter. Free models may keep what you send, and everyone shares one daily limit. It is not the AI you build the mod with."
                       : assistantProvider.local
@@ -1496,7 +1496,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     <textarea className="brief-input web-brief" placeholder="A few sentences, for example: an Atlantis total conversion with a new island and its own focus trees." value={brief} onChange={(event) => { setBrief(event.target.value); resetAnalysis(); }} />
                   </label>
                   <DescriptionWand description={brief} assistantName={assistantSpoken} onApply={(value) => { setBrief(value); resetAnalysis(); }} draft={draftBrief} disabled={busy !== null} />
-                  {assistantProvider.free && <p className="muted">After Continue, the free model fills in the details. This takes one to two minutes.</p>}
+                  {assistantProvider.free && <p className="muted">After Continue, the free model fills in the details. This usually takes less than a minute.</p>}
                 </div>
                 <ContextPanel documents={documents} images={images} refused={refused} onAddDocuments={addDocuments} onAddImages={addImages}
                   onDocument={(id, change) => { setDocuments((current) => current.map((entry) => entry.document.id === id ? { ...entry, ...change } : entry)); if ("include" in change) resetAnalysis(); }}

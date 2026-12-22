@@ -530,10 +530,10 @@ export function maintenanceChangeSentence(result: MaintenanceResult): string {
 /** The title of the Manage result screen. The change counts are said once, in the hero line under the title. */
 export function maintenanceResultHeading(result: MaintenanceResult, projectName?: string): { title: string; supporting: string; status: { label: string; tone: StatusTone } } {
   const title = result.mode === "update"
-    ? result.version ? `Updated to ${result.version}` : "Update complete"
+    ? "Your mod is up to date"
     : result.mode === "repair" ? "Repair complete" : result.mode === "reinstall" ? "Reinstall complete" : "Components removed";
   const supporting = result.mode === "update"
-    ? "The selected version is installed."
+    ? result.version ? `Version ${result.version} is installed.` : "The selected version is installed."
     : result.mode === "repair" ? "Missing setup files are restored." : result.mode === "reinstall" ? "The setup files are replaced with the selected source." : `${projectName || "Your mod"} no longer has the app-managed setup.`;
   return { title, supporting, status: { label: "Done", tone: "pass" } };
 }
@@ -2362,7 +2362,9 @@ export default function App() {
   const recoveryStage = state.screen === "recovery" && state.transaction
     ? recoveryStagePosition(state.transaction)
     : undefined;
-  const maintenanceResultCopy = state.screen === "ready" && state.maintenanceResult && !state.removalSummary ? maintenanceResultHeading(state.maintenanceResult, state.identity.displayName) : undefined;
+  const resultHeading = state.screen === "ready" && state.maintenanceResult && !state.removalSummary ? maintenanceResultHeading(state.maintenanceResult, state.identity.displayName) : undefined;
+  // "Done" is said only once the checks that follow the change have passed.
+  const maintenanceResultCopy = resultHeading && { ...resultHeading, status: !state.readiness ? { label: "Checking…", tone: "info" as const } : state.readiness.coreReady ? resultHeading.status : { label: "Needs review", tone: "review" as const } };
   const copy = maintenanceResultCopy
     ? maintenanceResultCopy
     // A stopped or finished scan no longer says Scanning.
@@ -2380,8 +2382,9 @@ export default function App() {
     ? {
       // Each line says something new: the rail and the eyebrow name the step (Ready), the title says setup is done,
       // the line under it gives the check result, and the hero names the next action. No heading repeats "ready".
-      title: "Setup complete",
-      supporting: state.readiness ? state.readiness.coreReady ? "Every required check passed." : "Some checks need your attention." : "Checking the installed files.",
+      // Setup is not called complete while its checks still run.
+      title: state.readiness ? "Setup complete" : "Checking your setup",
+      supporting: state.readiness ? state.readiness.coreReady ? "Every required check passed." : "Some checks need your attention." : "This can take a minute or two.",
       status: state.readiness?.coreReady ? undefined : state.readiness ? { label: "Needs review", tone: "review" as const } : undefined,
     }
     : state.screen === "recovery" && state.transaction
@@ -5701,7 +5704,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
       banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
-      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Setup is checking the installed files. Checking HOI4 Agent Tools can take a minute or two." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : clientMissing ? `Get ${primaryLabel}, then tell the agent what to build.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
+      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Testing the installed files and HOI4 Agent Tools." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : clientMissing ? `Get ${primaryLabel}, then tell the agent what to build.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
       start={(head) => <AgentStart lead={head} state={state} update={update} onRepair={() => onMaintenance("update")} showFeatures={coreReady} onManualChange={setManualStart} disabledReason={open ? undefined : readinessPending ? "Setup is still checking the installed files." : coreReady && opensCodex ? "Install the Codex configuration component to enable this action." : "Fix the checks under Readiness details first."} />}
       folder={state.identity.projectRoot ? <section className="panel completion-folder"><CopyablePath path={state.identity.projectRoot} label="Mod folder" /></section> : undefined}
       firstMessage={coreReady && !manageFinish ? <FirstMessage /> : undefined}

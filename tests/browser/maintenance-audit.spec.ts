@@ -354,9 +354,9 @@ test.describe("audit fixes", () => {
   test("a Manage result states its counts once, hides an empty follow-up panel, and does not repeat the removal title", async ({ page }) => {
     await openScene(page, scene("ready-after-update"));
     await expect(page.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toHaveCount(1);
-    await expect(page.getByText("The selected version is installed.")).toBeVisible();
+    await expect(page.getByText("Version v1.0.0 is installed.")).toBeVisible();
     await expect(page.locator(".ready-follow-ups")).toBeHidden();
-    await expect(page.locator("#screen-title")).toHaveText("Updated to v1.0.0");
+    await expect(page.locator("#screen-title")).toHaveText("Your mod is up to date");
     await openScene(page, scene("ready-after-removal"));
     await expect(page.locator("#screen-title")).toHaveText("Components removed");
     await expect(page.getByRole("heading", { name: "What changed" })).toBeVisible();

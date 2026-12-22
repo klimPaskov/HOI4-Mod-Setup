@@ -4379,7 +4379,8 @@ describe("candidate copy polish", () => {
   it("states the Manage result stats once and does not repeat the removal title", () => {
     const result = { mode: "update", version: "v1.0.0", added: 3, updated: 12, removed: 0, kept: 1 } as NonNullable<WizardState["maintenanceResult"]>;
     const heading = maintenanceResultHeading(result, "Atlantis Rising");
-    expect(heading.title).toBe("Updated to v1.0.0");
+    expect(heading.title).toBe("Your mod is up to date");
+    expect(heading.supporting).toBe("Version v1.0.0 is installed.");
     expect(heading.supporting).not.toMatch(/added|updated|stayed/);
     const { unmount } = render(<Ready state={{ ...readyState(), maintenanceResult: result }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toBeInTheDocument();
@@ -4387,6 +4388,23 @@ describe("candidate copy polish", () => {
     render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, changed: ["a.md", "b.md", "c.md", "d.md", "e.md"], modFiles: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Setup removed" })).not.toBeInTheDocument();
+  });
+
+  it("does not call setup complete or done while the checks still run", () => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "ready", readiness: null };
+    const first = render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Checking your setup" })).toBeInTheDocument();
+    expect(screen.queryByText("Setup complete")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Setup is (still )?checking/)).toHaveLength(1);
+    first.unmount();
+
+    const result = { mode: "update", version: "8243380", added: 1, updated: 2, removed: 0, kept: 0 } as NonNullable<WizardState["maintenanceResult"]>;
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "ready", readiness: null, maintenanceResult: result };
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Your mod is up to date" })).toBeInTheDocument();
+    expect(screen.getByText("Version 8243380 is installed.")).toBeInTheDocument();
+    expect(screen.getByText("Checking…")).toBeInTheDocument();
+    expect(screen.queryByText("Done")).not.toBeInTheDocument();
   });
 
   it("titles an up-to-date Manage review as up to date, with no change-list claim", () => {
