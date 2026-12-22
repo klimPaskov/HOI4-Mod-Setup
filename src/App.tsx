@@ -886,6 +886,31 @@ export function providerSelectionPatch(provider: AiProviderId, profiles: AiProvi
   };
 }
 
+/**
+ * The assistant an installed mod was set up with. An update is refused with another one, so Update switches to it.
+ * The mod folder can come from somebody else: only a local model's address is taken from it, never one that gets a key.
+ */
+export function installedAssistantPatch(findings: ScanFinding[], state: Pick<WizardState, "aiProvider" | "aiModel" | "aiEndpoint" | "aiProfiles">): Partial<WizardState> {
+  let lock: { valid?: boolean; ai_provider?: string; ai_model?: string; ai_reasoning_effort?: string; ai_local_endpoint?: string | null };
+  try {
+    lock = JSON.parse(findings.find((finding) => finding.id === "installation.managed")?.value ?? "{}") as typeof lock;
+  } catch {
+    return {};
+  }
+  const profiles = state.aiProfiles ?? [];
+  const provider = profiles.find((profile) => profile.id === lock.ai_provider)?.id;
+  if (!lock.valid || !provider || !lock.ai_model) return {};
+  if (provider === state.aiProvider && lock.ai_model === state.aiModel && (provider !== "local" || lock.ai_local_endpoint === state.aiEndpoint)) return {};
+  const patch = providerSelectionPatch(provider as AiProviderId, profiles);
+  return {
+    ...patch,
+    aiModel: lock.ai_model,
+    aiModelChoiceExplicit: true,
+    aiReasoningEffort: (lock.ai_reasoning_effort as WizardState["aiReasoningEffort"] | undefined) ?? patch.aiReasoningEffort,
+    ...(provider === "local" && lock.ai_local_endpoint ? { aiEndpoint: lock.ai_local_endpoint } : provider === state.aiProvider ? { aiEndpoint: state.aiEndpoint } : {}),
+  };
+}
+
 /** A key typed on Home that is not saved yet. The synced assistant never replaces the provider it was typed for. */
 export const welcomeKeyDraft = { current: "" };
 
@@ -1703,7 +1728,9 @@ export default function App() {
     setFindings(scanned.findings);
     const managed = managedInstallationDetails(scanned.findings);
     const scanWasPartial = scanned.partial || scanned.cancelled;
+    const assistant = installedAssistantPatch(scanned.findings, state);
     update({
+      ...assistant,
       existingInstallationDetected: managed.present && managed.valid,
       installedComponentIds: managed.componentIds,
       primaryCodingEnvironment: managed.primaryCodingEnvironment,
@@ -1737,7 +1764,7 @@ export default function App() {
         ? scanned.cancelled
           ? "The scan was cancelled. Run it again before reviewing the project."
           : "The scan could not check every file. Complete the scan before reviewing the project."
-        : `Scan results are ready. Review them below, then ask ${assistantLabel(state.aiProvider, state.aiProfiles)} to review the project.`,
+        : `Scan results are ready. Review them below, then ask ${assistantLabel(assistant.aiProvider ?? state.aiProvider, state.aiProfiles)} to review the project.`,
     });
     return !scanWasPartial;
   };

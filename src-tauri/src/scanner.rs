@@ -3376,6 +3376,11 @@ fn detect_managed_installation(
             "primary_coding_environment": lock.primary_coding_environment,
             "additional_coding_environments": lock.additional_coding_environments,
             "component_ids": component_ids,
+            "ai_provider": lock.ai_provider,
+            "ai_model": lock.ai_model,
+            "ai_reasoning_effort": lock.ai_reasoning_effort,
+            // A mod folder can come from somebody else, so its address for a key is never used. A local model has no key.
+            "ai_local_endpoint": lock.ai_endpoint.as_deref().filter(|_| lock.ai_provider == "local"),
             "workflow_3d_state": workflow_3d_state,
             "workflow_3d_key_configured": workflow_3d_key_configured,
             "workflow_super_events_state": workflow_super_events_state,
@@ -5416,6 +5421,9 @@ As installed.
         assert_eq!(managed.value["present"], true);
         assert_eq!(managed.value["valid"], true);
         assert_eq!(managed.value["workflow_super_events_state"], "not_selected");
+        assert_eq!(managed.value["ai_provider"], lock.ai_provider);
+        assert_eq!(managed.value["ai_model"], lock.ai_model);
+        assert_eq!(managed.value["ai_local_endpoint"], Value::Null);
         // Machine-local portrait routes never appear in the model-visible
         // managed summary; they are only in the local-only finding.
         let managed_text = managed.value.to_string();

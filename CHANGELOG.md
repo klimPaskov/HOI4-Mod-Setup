@@ -15,6 +15,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - When a chosen part, such as live testing, could not be installed, the last page says so and offers to try again.
 - **Coding clients** offers every supported client on the first visit, Gemini CLI and GitHub Copilot among them. Before, only five were listed.
 - **Repair** works after an update review that you left without confirming it.
+- **Update** uses the setup assistant your mod was set up with, also after a restart of the app.
 - Many smaller fixes: error boxes put the way out first, the account window keeps its title in view, keyboard users stay inside an open window, and equal margins on a phone.
 - The free assistant now also uses models at Cloudflare. The note under **How this works** says so.
 - Setup assistant: "connected" now means that the service answered. A wrong key and a local model app that is not running are named as such.
