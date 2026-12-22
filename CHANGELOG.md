@@ -6,7 +6,8 @@ HOI4 Agentic Setup follows semantic versioning.
 
 - Setup assistant: "connected" now means that the service answered. A wrong key and a local model app that is not running are named as such.
 - Claude Sonnet 5.6, Opus 5.6 and Fable 5.2 can be chosen as setup assistant.
-- Web edition: the free assistant works on hoi4factory.app.
+- The free assistant works on hoi4factory.app and answers in seconds instead of minutes.
+- Linux: a missing Node.js is explained in two sentences, with the right place to get it.
 - Windows: an update still finds an older install in a folder you chose, now through the app's own uninstall entry.
 
 ## 1.0.0 - 2026-12-20
