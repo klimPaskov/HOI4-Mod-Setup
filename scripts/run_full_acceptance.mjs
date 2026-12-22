@@ -1727,7 +1727,8 @@ async function pressStart(pattern, which) {
   const selector = which === "ready" ? ".agent-launch .agent-launch-status[role=status], .agent-launch .agent-launch-manual p[role=status]" : ".agent-start-panel .agent-launch-status[role=status], .agent-start-panel .agent-launch-manual p[role=status]";
   return session.waitUntil(async () => {
     const text = await session.run("return document.querySelector(arguments[0])?.innerText ?? '';", selector);
-    return text && !/^Starting|^Opening/.test(text) ? text : false;
+    // After ten seconds the app shows an interim line, which the real answer replaces. A slow runner needs longer.
+    return text && !/^Starting|^Opening|did not start within/.test(text) ? text : false;
   }, 120_000, `status line after ${which} start`);
 }
 // The stand-ins are found on PATH but are not publisher-verified builds, so Setup starts nothing and shows one command
