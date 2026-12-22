@@ -1179,6 +1179,7 @@ pub fn run() {
             approve_installation,
             check_installation_requirements,
             check_tools_before_start,
+            install_missing_tools,
             resolve_installation_conflict,
             apply_installation,
             run_agent_setup,
@@ -3721,7 +3722,7 @@ fn mcp_bootstrap_python() -> Result<PathBuf, McpPython> {
 struct SetupRequirement {
     id: String,
     label: String,
-    /// `ready` or `missing`.
+    /// `ready`, `installs` (Setup installs it before anything else) or `missing`.
     status: String,
     /// What was found and, when missing, the safe next step.
     detail: String,
@@ -3792,6 +3793,46 @@ fn git_requirement(found: Option<PathBuf>) -> SetupRequirement {
     }
 }
 
+/// A missing program that Setup can install here is no task for the user.
+fn offered(
+    mut requirement: SetupRequirement,
+    offer: Option<crate::system_tools::Offer>,
+) -> SetupRequirement {
+    if let Some(offer) = offer.filter(|_| requirement.status == "missing") {
+        requirement.status = "installs".into();
+        requirement.detail = format!(
+            "Setup installs {} from {}. {}",
+            offer.name, offer.source, offer.permission
+        );
+    }
+    requirement
+}
+
+/// The checked Git, Python and Node.js, with what Setup installs itself. A
+/// Node.js that is there but too old is never replaced.
+fn checked_git() -> SetupRequirement {
+    offered(
+        git_requirement(crate::git::find_git_executable().ok()),
+        crate::system_tools::offer(crate::system_tools::Tool::Git),
+    )
+}
+
+fn checked_python() -> SetupRequirement {
+    offered(
+        python_requirement(mcp_bootstrap_python(), Platform::current()),
+        crate::system_tools::offer(crate::system_tools::Tool::Python),
+    )
+}
+
+fn checked_node(node: &McpNode) -> SetupRequirement {
+    offered(
+        node_requirement(node, Platform::current()),
+        matches!(node, McpNode::Absent)
+            .then(|| crate::system_tools::offer(crate::system_tools::Tool::Node))
+            .flatten(),
+    )
+}
+
 /// Tools the plan's post-install setup runs need. Nothing here changes the
 /// project; it only reports what the installation would fail on.
 fn setup_requirements(plan: &InstallationPlan) -> Vec<SetupRequirement> {
@@ -3801,33 +3842,79 @@ fn setup_requirements(plan: &InstallationPlan) -> Vec<SetupRequirement> {
         .as_ref()
         .is_some_and(|git| !matches!(git.mode, hoi4_setup_core::models::GitMode::Skip))
     {
-        requirements.push(git_requirement(crate::git::find_git_executable().ok()));
+        requirements.push(checked_git());
     }
     if mcp_bootstrap_runs(plan) {
-        requirements.push(python_requirement(
-            mcp_bootstrap_python(),
-            Platform::current(),
-        ));
+        requirements.push(checked_python());
     }
     if let Some(node) = mcp_node(plan) {
-        requirements.push(node_requirement(&node, Platform::current()));
+        requirements.push(checked_node(&node));
     }
     requirements
 }
 
-/// What HOI4 Agent Tools will miss on this computer, before any choice is made.
-/// The user can install it while filling in the first steps. The review checks
-/// again and has the last word, so nothing here blocks.
+/// The programs a usual setup needs and this computer lacks, before any choice
+/// is made. The review checks again and has the last word, so nothing here blocks.
 #[tauri::command(async)]
 fn check_tools_before_start() -> Vec<SetupRequirement> {
-    early_requirements(mcp_node_on_this_computer(), Platform::current())
+    let mut requirements = vec![checked_git(), checked_python()];
+    requirements.extend(mcp_node_on_this_computer().map(|node| checked_node(&node)));
+    requirements.retain(|requirement| requirement.status != "ready");
+    requirements
 }
 
-fn early_requirements(node: Option<McpNode>, platform: Platform) -> Vec<SetupRequirement> {
-    node.map(|node| node_requirement(&node, platform))
-        .filter(|requirement| requirement.status == "missing")
-        .into_iter()
-        .collect()
+/// Install what the reviewed plan listed as `installs`. It runs before the
+/// installation starts, so a refusal leaves the mod untouched.
+#[tauri::command(async)]
+fn install_missing_tools(app: tauri::AppHandle, plan_id: String) -> Result<(), String> {
+    use crate::system_tools::Tool;
+    let listed = |requirements: Vec<SetupRequirement>| {
+        requirements
+            .into_iter()
+            .filter(|requirement| requirement.status == "installs")
+            .filter_map(|requirement| match requirement.id.as_str() {
+                GIT_REQUIREMENT_ID => Some(Tool::Git),
+                PYTHON_REQUIREMENT_ID => Some(Tool::Python),
+                // On Windows the reviewed bootstrap installs Node.js itself.
+                NODE_REQUIREMENT_ID if Platform::current() == Platform::Linux => Some(Tool::Node),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let tools = listed(check_installation_requirements(plan_id.clone())?);
+    let report = |line: String| {
+        let _ = app.emit("setup-tools-progress", line);
+    };
+    let names = |tools: &[Tool]| {
+        tools
+            .iter()
+            .map(|tool| match tool {
+                Tool::Git => "Git",
+                Tool::Python => "Python",
+                Tool::Node => "Node.js",
+            })
+            .collect::<Vec<_>>()
+            .join(" and ")
+    };
+    crate::system_tools::install(&tools, &report).map_err(|error| {
+        let reason = match error {
+            AppError::Process(reason) | AppError::Source(reason) => reason,
+            _ => "a system error stopped it".into(),
+        };
+        format!(
+            "{} could not be installed: {}. Nothing in your mod was changed. Try again.",
+            names(&tools),
+            redact_secrets(&reason, &[])
+        )
+    })?;
+    let missing = listed(check_installation_requirements(plan_id)?);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} was installed, but Setup cannot find it yet. Restart Setup and try again.",
+        names(&missing)
+    ))
 }
 
 #[tauri::command(async)]
@@ -9903,13 +9990,6 @@ mod tests {
             "{}",
             old.detail
         );
-        // The note at the start says the same, and says nothing when all is well.
-        assert_eq!(
-            early_requirements(Some(McpNode::Absent), Platform::Linux),
-            vec![missing]
-        );
-        assert!(early_requirements(Some(McpNode::Absent), Platform::Windows).is_empty());
-        assert!(early_requirements(None, Platform::Macos).is_empty());
         for node in [
             McpNode::Absent,
             McpNode::Unsupported("Node.js v26.13.1 (x64)".into()),
@@ -9933,6 +10013,30 @@ mod tests {
         assert!(ensure_mcp_node_supported(None, Platform::Linux).is_ok());
         // Windows still installs Node.js itself when none is present.
         assert!(ensure_mcp_node_supported(Some(McpNode::Absent), Platform::Windows).is_ok());
+    }
+
+    #[test]
+    fn a_missing_program_that_setup_can_install_is_no_task_for_the_user() {
+        let offer = || {
+            Some(crate::system_tools::Offer {
+                name: "Git 2".into(),
+                source: "gitforwindows.org",
+                permission: "Only for your Windows user, without administrator rights.",
+            })
+        };
+        let missing = offered(git_requirement(None), offer());
+        assert_eq!(missing.status, "installs");
+        assert_eq!(
+            missing.detail,
+            "Setup installs Git 2 from gitforwindows.org. Only for your Windows user, without administrator rights."
+        );
+        // Without a way to install it here, the user is told what to do.
+        assert_eq!(offered(git_requirement(None), None), git_requirement(None));
+        let found = git_requirement(Some(PathBuf::from("/usr/bin/git")));
+        assert_eq!(offered(found.clone(), offer()), found);
+        // A Node.js that is there but too old is never replaced.
+        let old = McpNode::Unsupported("Node.js v18.0.0".into());
+        assert_eq!(checked_node(&old).status, "missing");
     }
 
     pub(super) fn test_state_guard() -> MutexGuard<'static, ()> {
