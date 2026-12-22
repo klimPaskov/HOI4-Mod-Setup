@@ -116,7 +116,7 @@ export const captureScenes: CaptureScene[] = [
   { id: "home-welcome", scenario: "welcome" },
   { id: "provider-choice-own", scenario: "provider", steps: [{ open: "Claude API key" }] },
   // Home shows the three assistant tiles. The free one opens its model list; the old "Use my own AI" fold is the web edition's.
-  { id: "provider-choice-free", scenario: "welcome", steps: [{ click: "Free model" }, { open: "Choose another free model" }] },
+  { id: "provider-choice-free", scenario: "welcome", steps: [{ click: "Free model" }] },
   // Setup steps
   { id: "step-description", scenario: "description" },
   { id: "step-identity", scenario: "identity" },
