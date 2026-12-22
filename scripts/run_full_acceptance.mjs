@@ -285,8 +285,8 @@ async function importExisting(project, { expectExisting = false } = {}) {
   await session.waitUntil(async () => ["Project identity", "Choose the mod folder"].includes(await heading()), 60_000, "mod folder screen");
   await session.fill("Project folder", project);
   await next();
-  await session.waitUntil(async () => ["Scanning project", "Confirm scan findings"].includes(await heading()), 120_000, "scan");
-  if (await heading() === "Scanning project") { await session.waitUntil(() => session.isEnabled("button", "Next"), 300_000, "scan done"); await next(); }
+  await session.waitUntil(async () => /^(Scan(ning project| complete| incomplete)|Confirm scan findings)$/.test(await heading() ?? ""), 120_000, "scan");
+  if (/^Scan(ning project| complete| incomplete)$/.test(await heading() ?? "")) { await session.waitUntil(() => session.isEnabled("button", "Next"), 300_000, "scan done"); await next(); }
   await at("Confirm scan findings");
   await record("findings");
   if (expectExisting) return;

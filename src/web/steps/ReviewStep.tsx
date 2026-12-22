@@ -129,7 +129,7 @@ export default function ReviewStep(props: Props) {
               <dt>Setup components</dt>
               <dd>
                 <details className="web-component-names">
-                  <summary className="details">{chosenComponents.length} components</summary>
+                  <summary className="details">{chosenComponents.length} {chosenComponents.length === 1 ? "component" : "components"}</summary>
                   <ul>{chosenComponents.map((id) => <li key={id}>{nameOf(id)}</li>)}</ul>
                 </details>
               </dd>

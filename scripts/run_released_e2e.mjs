@@ -589,7 +589,7 @@ try {
     await record("confirmed-identity"); await next("Next");
   } else {
     await at(/^(Project identity|Choose the mod folder)$/); await page.getByLabel("Project folder", { exact: true }).fill(project);
-    await next(); await at("Scanning project"); await next(); await at("Confirm scan findings");
+    await next(); await at(/^Scan(ning project| complete| incomplete)$/); await next(); await at("Confirm scan findings");
     await assertOriginals(project, original, { exact: true });
     await next(new RegExp(`^Review with ${ASSISTANT}$`));
     await approveSuggestions();

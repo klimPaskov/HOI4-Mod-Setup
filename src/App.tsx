@@ -3926,7 +3926,7 @@ export function Scan({ state, complete, error, progress, partial, limitsHit, can
   const notAMod = complete && state.mode === "existing" && findings.some((finding) => finding.id === "descriptor.project.missing");
   return (
     <div className="scan-wrap">{notAMod && <NotAModBanner onChooseFolder={onChooseFolder} />}<section className="panel scan-panel">
-      <div className="scan-top"><div aria-live="polite"><span className="muted">Current check</span><strong>{currentCheck}</strong></div><strong className="scan-percent">{complete ? "100%" : "Working"}</strong></div>
+      <div className="scan-top"><div aria-live="polite"><span className="muted">{complete ? "Result" : "Current check"}</span><strong>{complete && !partial ? "All setup files checked" : currentCheck}</strong></div><strong className="scan-percent">{complete ? "100%" : "Working"}</strong></div>
       <Progress value={complete ? 100 : undefined} valueText={statusText} label="Project scan progress" />
       {partial && <Banner tone="warning" announce="status" heading="Some files were not checked"><p>Review the partial results below, or go Back and scan again.</p></Banner>}
       {partial && limitsHit.length > 0 && <details><summary>Show scan limits</summary><p className="muted">{limitsHit.join(", ")}</p></details>}
