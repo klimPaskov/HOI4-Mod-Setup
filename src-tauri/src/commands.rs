@@ -679,12 +679,12 @@ const NODE_DOWNLOAD_PAGE: &str = "https://nodejs.org/en/download";
 
 /// The next step on Linux, where the bootstrap never installs Node.js and
 /// Setup's health check runs only the package-managed `/usr/bin/node`.
-const LINUX_NODE_NEXT_STEP: &str = "Install Node.js 24 (or 22.19 or later) with your package manager so it is /usr/bin/node. Ubuntu and Debian ship an older Node.js, so add the NodeSource Node.js 24 repository first (https://github.com/nodesource/distributions). A Node.js from nvm, a tarball or a snap is not used.";
+const LINUX_NODE_NEXT_STEP: &str = "Install Node.js 24 with your package manager, on Ubuntu and Debian from NodeSource. A Node.js from nodejs.org, nvm or a snap is not used.";
 
 fn mcp_unsupported_node_message(found: &str, platform: Platform) -> String {
     if platform == Platform::Linux {
         return format!(
-            "HOI4 Agent Tools needs Node.js 24, or Node.js 22.19 or later (64-bit), at /usr/bin/node, but this PC has {found}. {LINUX_NODE_NEXT_STEP}"
+            "HOI4 Agent Tools needs Node.js 24 at /usr/bin/node, but this PC has {found}. {LINUX_NODE_NEXT_STEP}"
         );
     }
     format!(
@@ -706,7 +706,7 @@ fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
         McpNode::Absent if platform == Platform::Linux => (
             "missing",
             format!(
-                "Node.js is not installed at /usr/bin/node. {LINUX_NODE_NEXT_STEP} Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices."
+                "HOI4 Agent Tools needs Node.js 24, and none is installed at /usr/bin/node. {LINUX_NODE_NEXT_STEP}"
             ),
         ),
         McpNode::Absent => (
@@ -716,8 +716,13 @@ fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
         McpNode::Unsupported(found) => (
             "missing",
             format!(
-                "{} Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices.",
-                mcp_unsupported_node_message(found, platform)
+                "{}{}",
+                mcp_unsupported_node_message(found, platform),
+                if platform == Platform::Linux {
+                    ""
+                } else {
+                    " Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices."
+                }
             ),
         ),
     };
@@ -753,6 +758,10 @@ fn mcp_node(plan: &InstallationPlan) -> Option<McpNode> {
     if !mcp_bootstrap_runs(plan) {
         return None;
     }
+    mcp_node_on_this_computer()
+}
+
+fn mcp_node_on_this_computer() -> Option<McpNode> {
     match Platform::current() {
         Platform::Windows => Some(classify_mcp_node(&mcp_node_candidates(), probe_mcp_node)),
         Platform::Linux => Some(classify_mcp_node(
@@ -1169,6 +1178,7 @@ pub fn run() {
             git_online_action,
             approve_installation,
             check_installation_requirements,
+            check_tools_before_start,
             resolve_installation_conflict,
             apply_installation,
             run_agent_setup,
@@ -3724,7 +3734,7 @@ struct SetupRequirement {
 
 const PYTHON_REQUIREMENT_ID: &str = "python.agent_tools_bootstrap";
 
-fn python_requirement(check: Result<PathBuf, McpPython>) -> SetupRequirement {
+fn python_requirement(check: Result<PathBuf, McpPython>, platform: Platform) -> SetupRequirement {
     let seen = |notes: &[String]| {
         if notes.is_empty() {
             String::new()
@@ -3735,7 +3745,16 @@ fn python_requirement(check: Result<PathBuf, McpPython>) -> SetupRequirement {
     let (status, detail) = match check {
         Ok(path) => (
             "ready",
-            format!("Python from python.org was found ({}).", crate::paths::user_facing_path(&path)),
+            format!("Python was found ({}).", crate::paths::user_facing_path(&path)),
+        ),
+        Err(McpPython::Missing(notes) | McpPython::PublisherNotVerified(notes))
+            if platform == Platform::Linux =>
+        (
+            "missing",
+            format!(
+                "Python 3.9 or newer was not found.{} Install python3 with your package manager, then choose Check again.",
+                seen(&notes)
+            ),
         ),
         Err(McpPython::Missing(notes)) => (
             "missing",
@@ -3790,12 +3809,30 @@ fn setup_requirements(plan: &InstallationPlan) -> Vec<SetupRequirement> {
         requirements.push(git_requirement(crate::git::find_git_executable().ok()));
     }
     if mcp_bootstrap_runs(plan) {
-        requirements.push(python_requirement(mcp_bootstrap_python()));
+        requirements.push(python_requirement(
+            mcp_bootstrap_python(),
+            Platform::current(),
+        ));
     }
     if let Some(node) = mcp_node(plan) {
         requirements.push(node_requirement(&node, Platform::current()));
     }
     requirements
+}
+
+/// What HOI4 Agent Tools will miss on this computer, before any choice is made.
+/// The user can install it while filling in the first steps. The review checks
+/// again and has the last word, so nothing here blocks.
+#[tauri::command(async)]
+fn check_tools_before_start() -> Vec<SetupRequirement> {
+    early_requirements(mcp_node_on_this_computer(), Platform::current())
+}
+
+fn early_requirements(node: Option<McpNode>, platform: Platform) -> Vec<SetupRequirement> {
+    node.map(|node| node_requirement(&node, platform))
+        .filter(|requirement| requirement.status == "missing")
+        .into_iter()
+        .collect()
 }
 
 #[tauri::command(async)]
@@ -9521,22 +9558,30 @@ mod tests {
     fn a_missing_python_is_reported_with_the_safe_next_step_before_install() {
         let missing = python_requirement(Err(McpPython::Missing(vec![
             "C:\\Users\\x\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe is a Windows app alias (a shortcut), not a Python installation.".into(),
-        ])));
+        ])), Platform::Windows);
         assert_eq!(missing.status, "missing");
         assert!(missing.detail.contains("python.org"));
         assert!(missing.detail.contains("Check again"));
         // What the search skipped is named, so a user who has Python can see why.
         assert!(missing.detail.contains("Windows app alias"));
         assert!(missing.detail.contains("Python install manager"));
-        let unverified = python_requirement(Err(McpPython::PublisherNotVerified(vec![
-            "C:\\Anaconda\\python.exe is not the python.org build.".into(),
-        ])));
+        let unverified = python_requirement(
+            Err(McpPython::PublisherNotVerified(vec![
+                "C:\\Anaconda\\python.exe is not the python.org build.".into(),
+            ])),
+            Platform::Windows,
+        );
         assert_eq!(unverified.status, "missing");
         assert!(unverified.detail.contains("python.org build"));
         assert!(unverified.detail.contains("Anaconda"));
-        let found = python_requirement(Ok(PathBuf::from("python.exe")));
+        let found = python_requirement(Ok(PathBuf::from("python.exe")), Platform::Windows);
         assert_eq!(found.status, "ready");
         assert_eq!(found.id, PYTHON_REQUIREMENT_ID);
+        assert_eq!(found.detail, "Python was found (python.exe).");
+        let linux = python_requirement(Err(McpPython::Missing(Vec::new())), Platform::Linux);
+        assert_eq!(linux.status, "missing");
+        assert!(linux.detail.contains("package manager"), "{}", linux.detail);
+        assert!(!linux.detail.contains("python.org"), "{}", linux.detail);
     }
 
     #[test]
@@ -9835,7 +9880,7 @@ mod tests {
             "/usr/bin/node",
             "NodeSource",
             "Node.js 24",
-            "choose Check again",
+            "package manager",
         ] {
             assert!(
                 missing.detail.contains(expected),
@@ -9863,6 +9908,13 @@ mod tests {
             "{}",
             old.detail
         );
+        // The note at the start says the same, and says nothing when all is well.
+        assert_eq!(
+            early_requirements(Some(McpNode::Absent), Platform::Linux),
+            vec![missing]
+        );
+        assert!(early_requirements(Some(McpNode::Absent), Platform::Windows).is_empty());
+        assert!(early_requirements(None, Platform::Macos).is_empty());
         for node in [
             McpNode::Absent,
             McpNode::Unsupported("Node.js v26.13.1 (x64)".into()),

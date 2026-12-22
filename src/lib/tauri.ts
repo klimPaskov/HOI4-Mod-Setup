@@ -151,6 +151,7 @@ interface TauriCommandMap {
   build_maintenance_plan: { args: { mode: "update" | "repair" | "reinstall" | "remove"; projectRoot: string; analysisOverride?: CodexAnalysisRecord | null; addOptionalComponents?: string[]; portraitPipeline?: WizardState["portraitPipeline"]; imageGeneration?: ImageGenerationSelection; liveTesting?: LiveTestingSelection; primaryCodingEnvironment?: CodingEnvironmentId; additionalCodingEnvironments?: CodingEnvironmentId[]; analysisConfirmationValues?: CodexAnalysisConfirmationValues; updateSource?: UpdateSourceSelection; meshMotionLibrary?: boolean; tripoRoute?: TripoRoute; reportToolFaults?: boolean }; result: InstallationPlan };
   approve_installation: { args: { planId: string }; result: void };
   check_installation_requirements: { args: { planId: string }; result: SetupRequirement[] };
+  check_tools_before_start: { args: Record<string, never>; result: SetupRequirement[] };
   run_agent_setup: { args: { planId: string; projectRoot: string }; result: AgentSetupResult };
   resolve_installation_conflict: { args: { planId: string; path: string; choice: string }; result: InstallationPlan };
   apply_installation: { args: { planId: string; projectRoot: string }; result: TransactionJournal };

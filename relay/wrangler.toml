@@ -12,7 +12,8 @@ MODEL = "nvidia/nemotron-3.5-super-vl:free"
 # Tried in this order by OpenRouter when the first model's host is down or refuses.
 # All support structured output. Free models come and go: check
 # https://openrouter.ai/api/v1/models/<id>/endpoints before changing.
-FALLBACK_MODELS = "xingchen-agi/xing4.0-29b-a4b:free,dots-studio/dots-3-note-preview:free"
+# Empty since 22 December 2026: both earlier fallbacks left OpenRouter.
+FALLBACK_MODELS = ""
 # The website serves the web edition at /setup/, the GitHub page at /HOI4-Mod-Setup/app/.
 ALLOWED_ORIGINS = "https://hoi4factory.app,https://www.hoi4factory.app,https://hoops-mccann-dev.github.io"
 

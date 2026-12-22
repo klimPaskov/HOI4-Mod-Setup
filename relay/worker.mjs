@@ -68,9 +68,9 @@ export async function handle(request, env, upstreamFetch) {
     ...(fallbacks.length > 0 ? { models: [env.MODEL, ...fallbacks] } : { model: env.MODEL }),
     messages: body.messages.map(({ role, content }) => ({ role, content })),
     max_tokens: MAX_TOKENS,
-    // Setup analysis is extraction, not puzzle solving: less thinking means a
-    // faster, more reliable answer inside the budget.
-    reasoning: { effort: "low" },
+    // Setup analysis is extraction, not puzzle solving. Without thinking the
+    // same complete answer took 13 seconds instead of 62 to 131.
+    reasoning: { enabled: false },
     provider: { require_parameters: true },
   };
   if (body.response_format) upstreamBody.response_format = body.response_format;
