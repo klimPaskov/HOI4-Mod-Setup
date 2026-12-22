@@ -287,10 +287,10 @@ test("a model that never answers is given up at its limit, also when it ignores 
 });
 
 test("routes without their binding or key are left out", () => {
-  const all = "workers-ai:@cf/openai/gpt-oss-20b,workers-ai:@cf/un/counted,openrouter:openai/gpt-5,openrouter:~z-ai/glm-latest,openrouter:c/three:free:nitro,groq:openai/gpt-oss-20b,openrouter:c/three:free,other:x";
+  const all = "workers-ai:@cf/openai/gpt-oss-20b,workers-ai:@cf/un/counted,openrouter:openai/gpt-5,openrouter:~z-ai/glm-latest,openrouter:c/three:free:nitro,openrouter:c/three:free,other:x";
   assert.deepEqual(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY }), [{ kind: "openrouter", model: "c/three:free", patience: 10_000 }]);
   assert.equal(readRoutes({ ROUTES: "openrouter:c/three:free|8", OPENROUTER_API_KEY: KEY })[0].patience, 8_000);
-  assert.equal(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g", AI: {}, METER: {} }).length, 3);
+  assert.equal(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY, AI: {}, METER: {} }).length, 2);
 });
 
 test("the relay reads the request as the app's core writes it", () => {
@@ -304,7 +304,7 @@ test("the relay reads the request as the app's core writes it", () => {
 
 test("the deployed routes use two providers, so one that is down stops nobody", () => {
   const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
-  const routes = readRoutes({ ROUTES: toml.match(/^ROUTES = "(.*)"$/m)[1], AI: {}, METER: {}, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g" });
+  const routes = readRoutes({ ROUTES: toml.match(/^ROUTES = "(.*)"$/m)[1], AI: {}, METER: {}, OPENROUTER_API_KEY: KEY });
   assert.equal(routes.length, toml.match(/^ROUTES = "(.*)"$/m)[1].split(",").length, "every route can be counted or is free");
   assert.match(toml, /^\[ai\]\nbinding = "AI"$/m);
   assert.ok(new Set(routes.map((route) => route.kind)).size >= 2);
@@ -377,19 +377,21 @@ test("all models together end after the total time", async () => {
   assert.deepEqual(errors.map((error) => error.message), ["took too long", "took too long"]);
 });
 
-test("the daily check names a model that is gone or no longer free, and a touched credit", async () => {
+test("the daily check names a model that is gone or no longer free, a key that spent, and a nearly empty account", async () => {
   const routes = ["workers-ai:@cf/a/one|12", "openrouter:b/gone:free|8", "openrouter:c/paid:free", "openrouter:d/fine:free"];
   const free = { pricing: { prompt: "0", completion: "0" } };
-  const answers = (used) => async (url) => {
+  const answers = (used, limit, spent) => async (url) => {
     if (url.includes("model=")) return { status: 410, text: "deprecated" };
     if (url.includes("gone")) return { status: 404, text: "{}" };
-    if (url.includes("credits")) return { status: 200, text: JSON.stringify({ data: { total_usage: used } }) };
+    if (url.endsWith("/key")) return { status: 200, text: JSON.stringify({ data: { usage: used, limit } }) };
+    if (url.includes("credits")) return { status: 200, text: JSON.stringify({ data: { total_credits: 10, total_usage: spent } }) };
     return { status: 200, text: JSON.stringify({ data: { endpoints: [url.includes("paid") ? { pricing: { prompt: "0.1", completion: "0" } } : free] } }) };
   };
-  const faults = await checkRoutes(routes, answers(0.2), { key: KEY, local: "http://local" });
-  assert.equal(faults.length, 4);
-  assert.match(faults.join("\n"), /@cf\/a\/one: .*deprecated[\s\S]*b\/gone:free: .*no host[\s\S]*c\/paid:free: is no longer free[\s\S]*used 0\.2/);
-  assert.deepEqual(await checkRoutes(["openrouter:d/fine:free"], answers(0), { key: KEY, local: "" }), []);
+  const faults = await checkRoutes(routes, answers(0.2, null, 9.5), { key: KEY, local: "http://local" });
+  assert.equal(faults.length, 6);
+  assert.match(faults.join("\n"), /@cf\/a\/one: .*deprecated[\s\S]*b\/gone:free: .*no host[\s\S]*c\/paid:free: is no longer free[\s\S]*has spent 0\.2[\s\S]*limit none[\s\S]*credit is 0\.50 dollars/);
+  // The maintainer may spend the account's credit on other things.
+  assert.deepEqual(await checkRoutes(["openrouter:d/fine:free"], answers(0, 0, 8), { key: KEY, local: "" }), []);
 });
 
 // Three cases a user must be told apart: used up for today, busy for a moment, broken.

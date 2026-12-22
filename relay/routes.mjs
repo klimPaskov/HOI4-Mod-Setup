@@ -7,7 +7,6 @@
 import { meter } from "./meter.mjs";
 
 const OPENROUTER = "https://openrouter.ai/api/v1/chat/completions";
-const GROQ = "https://api.groq.com/openai/v1/chat/completions";
 const APP_URL = "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/";
 
 // Neurons for a million tokens in and out, from https://developers.cloudflare.com/workers-ai/platform/pricing/.
@@ -24,14 +23,13 @@ function quiet(kind, model) {
   if (model.includes("gpt-oss")) return { reasoning_effort: "low" };
   // Some hosts refuse to switch thinking off, so those models get the lowest level.
   if (kind === "openrouter") return { reasoning: /glm-5/.test(model) ? { effort: "low" } : { enabled: false } };
-  if (kind === "groq") return { reasoning_effort: "none" };
   if (model.includes("llama")) return {};
   return { chat_template_kwargs: { enable_thinking: false } };
 }
 
 /**
  * `ROUTES` as a list, in order, without those whose binding or key is missing. An entry is `<kind>:<model>|<seconds>`:
- * the kind is workers-ai, openrouter or groq, and the seconds say how long to wait before the next model is asked too.
+ * the kind is workers-ai or openrouter, and the seconds say how long to wait before the next model is asked too.
  */
 export function readRoutes(env) {
   return String(env.ROUTES ?? "")
@@ -43,7 +41,7 @@ export function readRoutes(env) {
       const colon = address.indexOf(":");
       return { kind: address.slice(0, colon), model: address.slice(colon + 1), patience: (Number(seconds) || 10) * 1000 };
     })
-    .filter(({ kind, model }) => model && ((kind === "workers-ai" && env.AI && env.METER && NEURONS[model]) || (kind === "openrouter" && env.OPENROUTER_API_KEY && isFree(model)) || (kind === "groq" && env.GROQ_API_KEY)));
+    .filter(({ kind, model }) => model && ((kind === "workers-ai" && env.AI && env.METER && NEURONS[model]) || (kind === "openrouter" && env.OPENROUTER_API_KEY && isFree(model))));
 }
 
 /**
@@ -119,13 +117,11 @@ export async function ask(route, env, request, upstreamFetch, signal) {
       throw new RouteError(short(message), limitState(message) ?? (/limit|capacity|overload|429/i.test(message) ? "busy" : "fault"));
     }
   } else {
-    const groq = route.kind === "groq";
-    const headers = { authorization: `Bearer ${groq ? env.GROQ_API_KEY : env.OPENROUTER_API_KEY}`, "content-type": "application/json", accept: "application/json" };
-    if (!groq) Object.assign(headers, { "http-referer": APP_URL, "x-title": "HOI4 Agentic Setup" });
-    const body = { model: route.model, ...input, ...(groq ? {} : { provider: { require_parameters: true, data_collection: "deny", max_price: { prompt: 0, completion: 0 } } }) };
+    const headers = { authorization: `Bearer ${env.OPENROUTER_API_KEY}`, "content-type": "application/json", accept: "application/json", "http-referer": APP_URL, "x-title": "HOI4 Agentic Setup" };
+    const body = { model: route.model, ...input, provider: { require_parameters: true, data_collection: "deny", max_price: { prompt: 0, completion: 0 } } };
     try {
       // Workers accept only "follow" or "manual" here ("error" throws), so a redirect is held back and refused below.
-      response = await upstreamFetch(groq ? GROQ : OPENROUTER, { method: "POST", headers, body: JSON.stringify(body), redirect: "manual", signal });
+      response = await upstreamFetch(OPENROUTER, { method: "POST", headers, body: JSON.stringify(body), redirect: "manual", signal });
     } catch {
       throw new RouteError("could not be reached");
     }
