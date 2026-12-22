@@ -4031,11 +4031,11 @@ export function IdentitySummary({ state, onChangeLocation, folderMessage }: { st
   return <section className="panel identity-summary" aria-label="Project summary">
     <div className="identity-summary-head"><h2 className="panel-title">{identity.displayName || "Your mod"}</h2>{state.codexAnalysis?.project_summary && <p><span className="identity-summary-source">Summary by Setup assistant</span>{state.codexAnalysis.project_summary}</p>}</div>
     <dl className="identity-summary-facts">
-      <div><dt>Project folder</dt><dd><code className="identity-summary-path" title={identity.projectRoot || undefined}>{identity.projectRoot || "Finding the HOI4 mod folder…"}</code><button type="button" className="text-button" onClick={onChangeLocation}>Change location</button></dd></div>
-      <div><dt>Project ID</dt><dd><code>{identity.projectId}</code></dd></div>
-      <div><dt>Script prefix and namespace</dt><dd><code>{identity.scriptPrefix}</code>{identity.primaryNamespace !== identity.scriptPrefix && <> and <code>{identity.primaryNamespace}</code></>}</dd></div>
-      <div><dt>Descriptor tags</dt><dd>{tags.length ? tags.join(", ") : "None"}</dd></div>
-      <div><dt>What will be created</dt><dd><ul className="identity-summary-files"><li><code>descriptor.mod</code> and the launcher file <code>{identity.projectId || "project"}.mod</code></li><li><code>thumbnail.png</code>, {state.contextThumbnail ? "from your chosen image" : "a placeholder you can replace"}</li>{folders.length > 0 && <li>Folders: {folders.join(", ")}</li>}</ul></dd></div>
+      <div><dt><Icon name="folder" size={24} />Project folder</dt><dd className="identity-summary-folder"><code className="identity-summary-path" title={identity.projectRoot || undefined}>{identity.projectRoot || "Finding the HOI4 mod folder…"}</code><button type="button" className="button secondary" onClick={onChangeLocation}>Change location</button></dd></div>
+      <div><dt><Icon name="tag" size={24} />Project ID</dt><dd><code>{identity.projectId}</code></dd></div>
+      <div><dt><Icon name="code" size={24} />Script prefix and namespace</dt><dd><code>{identity.scriptPrefix}</code>{identity.primaryNamespace !== identity.scriptPrefix && <> and <code>{identity.primaryNamespace}</code></>}</dd></div>
+      <div><dt><Icon name="tags" size={24} />Descriptor tags</dt><dd>{tags.length ? tags.join(", ") : "None"}</dd></div>
+      <div><dt><Icon name="list" size={24} />What will be created</dt><dd><ul className="identity-summary-files"><li><code>descriptor.mod</code> and the launcher file <code>{identity.projectId || "project"}.mod</code></li><li><code>thumbnail.png</code>, {state.contextThumbnail ? "from your chosen image" : "a placeholder you can replace"}</li>{folders.length > 0 && <li>Folders: {folders.join(", ")}</li>}</ul></dd></div>
     </dl>
     {state.projectPathMessage && <p className={pathProblem ? "callout review" : "muted"} role="status">{state.projectPathMessage}</p>}
     {folderMessage && <p className="muted" role="status">{folderMessage}</p>}

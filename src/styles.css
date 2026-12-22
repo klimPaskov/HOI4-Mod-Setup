@@ -1834,3 +1834,10 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .recovery-card { padding: 20px 60px 20px var(--inset); }
 .recovery-card .choice-radio { right: 24px; }
 @media (max-width: 640px) { :root { --inset: 18px; } .toggle-row, .consent-row, .image-install, .image-facts, .image-panel .image-backend-panel, .setup-assistant.home-assistant, .home-start .choice-card { padding-inline: var(--inset); } }
+.identity-summary-facts > div { grid-template-columns: 270px minmax(0, 1fr); align-items: start; }
+.identity-summary-facts dt { display: flex; align-items: center; gap: 14px; min-height: 24px; }
+.identity-summary-facts dt > .icon { flex: none; margin: 0; color: #fff; }
+.identity-summary-folder { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.identity-summary-folder > .button { flex: none; min-height: 40px; }
+@media (max-width: 1000px) { .identity-summary-facts > div { grid-template-columns: minmax(0, 1fr); } .identity-summary-facts dd { padding-left: 38px; } }
+@media (max-width: 640px) { .identity-summary-folder { flex-wrap: wrap; } }

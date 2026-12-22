@@ -442,3 +442,11 @@
   .ready-screen .completion-hero > .completion-hero-before { padding-left: 0; }
   .web-done-download .button.primary { flex: 1 1 100%; }
 }
+
+/* On a phone the note has its own line, and the main button takes the room beside Back. */
+@media (max-width: 640px) {
+  .web-shell .footer-bar { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 16px; }
+  .web-shell .footer-note { flex: none; }
+  .web-shell .footer-actions { flex-wrap: nowrap; }
+  .web-shell .footer-actions > .button.primary { flex: 1 1 auto; min-width: 0; }
+}
