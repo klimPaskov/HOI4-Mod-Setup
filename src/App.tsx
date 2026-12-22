@@ -5594,10 +5594,12 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     const mine = ++attempt.current;
     setPending(true);
     setMessage(undefined);
-    // A start that does not answer gives the button back with the reason. A later answer replaces it.
+    // Before a start, Setup repeats the final check, which takes a minute on a slow computer. The line says so while
+    // the button stays busy. A start that never answers gives the button back with the reason. A later answer replaces it.
+    const checkingLine = window.setTimeout(() => setMessage(`Setup is checking the mod before it opens ${label}. This can take a minute.`), AGENT_START_NOTICE_MS);
     const slow = window.setTimeout(() => {
       setPending(false);
-      setMessage(`${label} did not start within ${AGENT_START_TIMEOUT_MS / 1000} seconds. Check that it is installed, or open the mod folder in ${label} yourself.`);
+      setMessage(`${label} did not start within ${AGENT_START_TIMEOUT_MS / 60_000} minutes. Check that it is installed, or open the mod folder in ${label} yourself.`);
     }, AGENT_START_TIMEOUT_MS);
     try {
       const started = await openInCodingEnvironment(root, environment);
@@ -5609,6 +5611,7 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
       }
       setMessage(announce === "opened" && started.opened && !started.problem ? `${label} opened successfully.` : started.message);
     } finally {
+      window.clearTimeout(checkingLine);
       window.clearTimeout(slow);
       if (mine === attempt.current) setPending(false);
     }
@@ -5647,7 +5650,8 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
   />;
 }
 
-export const AGENT_START_TIMEOUT_MS = 10_000;
+const AGENT_START_NOTICE_MS = 4_000;
+export const AGENT_START_TIMEOUT_MS = 180_000;
 
 /** A command that enters the mod folder first: PowerShell on Windows, a POSIX shell elsewhere. */
 export function folderCommand(folder: string, command: string): string {

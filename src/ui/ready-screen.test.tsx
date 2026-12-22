@@ -84,9 +84,13 @@ describe("Ready hero", () => {
     render(<Ready state={{ ...finished, clientsOnComputer: ["codex"] } as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /^Open in Codex/ }));
     expect(screen.getByRole("button", { name: "Opening Codex…" })).toBeDisabled();
+    // The check before a start can take a minute. That is no failure, so the button stays busy and the line says what happens.
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByRole("button", { name: "Opening Codex…" })).toBeDisabled();
+    expect(screen.getByText("Setup is checking the mod before it opens Codex. This can take a minute.")).toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(AGENT_START_TIMEOUT_MS); });
     expect(screen.getByRole("button", { name: /^Open in Codex/ })).toBeEnabled();
-    expect(screen.getByText(/Codex did not start within 10 seconds/)).toBeInTheDocument();
+    expect(screen.getByText(/Codex did not start within 3 minutes/)).toBeInTheDocument();
   });
 
   it("says nothing about the client when it was found", () => {

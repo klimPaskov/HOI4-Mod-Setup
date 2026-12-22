@@ -1727,9 +1727,9 @@ async function pressStart(pattern, which) {
   const selector = which === "ready" ? ".agent-launch .agent-launch-status[role=status], .agent-launch .agent-launch-manual p[role=status]" : ".agent-start-panel .agent-launch-status[role=status], .agent-start-panel .agent-launch-manual p[role=status]";
   return session.waitUntil(async () => {
     const text = await session.run("return document.querySelector(arguments[0])?.innerText ?? '';", selector);
-    // After ten seconds the app shows an interim line, which the real answer replaces. A slow runner needs longer.
-    return text && !/^Starting|^Opening|did not start within/.test(text) ? text : false;
-  }, 120_000, `status line after ${which} start`);
+    // While the app repeats its final check before a start, it says so. The answer replaces that line.
+    return text && !/^Starting|^Opening|^Setup is checking the mod/.test(text) ? text : false;
+  }, 200_000, `status line after ${which} start`);
 }
 // The stand-ins are found on PATH but are not publisher-verified builds, so Setup starts nothing and shows one command
 // that enters the mod folder first. A client Setup cannot verify never gets the bypass flag (agent_launch.rs), so the
