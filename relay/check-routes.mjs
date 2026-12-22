@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 /** The faults, one line each. `get(url, key)` answers `{ status, text }`. */
-export async function checkRoutes(routes, get, { key, local }) {
+export async function checkRoutes(routes, get, { key, groqKey, local }) {
   const faults = [];
   for (const route of routes) {
     const [kind, model] = [route.slice(0, route.indexOf(":")), route.slice(route.indexOf(":") + 1).split("|")[0]];
@@ -12,6 +12,9 @@ export async function checkRoutes(routes, get, { key, local }) {
       const { status, text } = await get(`${local}/?model=${encodeURIComponent(model)}`);
       // A used-up day is no fault of the model.
       if (status !== 200 && !/neurons/i.test(text)) faults.push(`${model}: Workers AI answered ${status}: ${text.replace(/\s+/g, " ").slice(0, 200)}`);
+    } else if (kind === "groq" && groqKey) {
+      const { status } = await get(`https://api.groq.com/openai/v1/models/${model}`, groqKey);
+      if (status !== 200) faults.push(`${model}: Groq answered ${status}`);
     } else if (kind === "openrouter") {
       const { status, text } = await get(`https://openrouter.ai/api/v1/models/${model}/endpoints`);
       const endpoints = status === 200 ? (JSON.parse(text).data?.endpoints ?? []) : [];
@@ -33,7 +36,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const response = await fetch(url, { headers: key ? { authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(60_000) });
     return { status: response.status, text: await response.text() };
   };
-  const faults = await checkRoutes(routes, get, { key: process.env.OPENROUTER_API_KEY, local: "http://127.0.0.1:8787" });
+  const faults = await checkRoutes(routes, get, { key: process.env.OPENROUTER_API_KEY, groqKey: process.env.GROQ_API_KEY, local: "http://127.0.0.1:8787" });
   for (const fault of faults) console.log(`::error::${fault}`);
   if (faults.length === 0) console.log(`All ${routes.length} models answer and are free. The credit is untouched.`);
   process.exitCode = faults.length > 0 ? 1 : 0;

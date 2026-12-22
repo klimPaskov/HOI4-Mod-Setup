@@ -249,7 +249,9 @@ test("a used-up daily allowance moves on to the next provider, and only all of t
   assert.equal(served.status, 200);
   assert.equal((await served.json()).model, "c/three:free");
   assert.equal(calls.length, 1);
-  assert.equal((await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(429, "{}"))).status, 429);
+  const usedUp = await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(429, "{}"));
+  assert.equal(usedUp.status, 429);
+  assert.match(await usedUp.text(), /yourself or choose your own assistant.*00:00 UTC/);
   assert.equal((await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(500, "{}"))).status, 502);
 });
 

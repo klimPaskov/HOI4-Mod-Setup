@@ -97,7 +97,7 @@ export async function handle(request, env, upstreamFetch) {
   } catch (errors) {
     if (!Array.isArray(errors)) throw errors;
     // Never the user's fault and never their key: say which model refused and why, for the maintainer.
-    if (errors.every((error) => error.full)) return reply(429, "The free assistant has reached its limit for now. Try again later, or choose another assistant.", cors);
+    if (errors.every((error) => error.full)) return reply(429, "The free assistant is used up for today. Fill in the details yourself or choose your own assistant now. It is back at 00:00 UTC.", cors);
     const reasons = errors.map(({ route, message }) => `${route.model} ${message}`).join("; ");
     return reply(502, `The free assistant is not available right now (${reasons}). Choose another assistant.`, cors);
   }
