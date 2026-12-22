@@ -49,7 +49,7 @@ The setup assistant that plans the mod is separate from the coding client you
 choose later. Select any supported assistant provider and use its account
 sign-in, API key, or local connection. When the free model is offered, it is
 the default and needs no account: HOI4 Agentic Setup sends the request through its
-own relay to a free model on OpenRouter or Cloudflare, free models may keep what you send,
+own relay to a free model on OpenRouter, free models may keep what you send,
 and all users share one daily limit. **OpenRouter** also lets you sign in with
 your own account instead of pasting a key.
 

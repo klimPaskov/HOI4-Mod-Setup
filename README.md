@@ -160,8 +160,7 @@ makes under **Network requests**.
 > [!NOTE]
 > The setup assistant sends your description to the AI provider you pick. For an existing mod it also
 > sends a scan summary with short excerpts, plus any documents you attach. The free model, the default
-> in both editions, goes through a relay to free models on OpenRouter and Cloudflare, and free models
-> may keep what you send. Pick
+> in both editions, goes through a relay to OpenRouter, and free models may keep what you send. Pick
 > **Local model** to keep everything on your computer.
 
 ## License

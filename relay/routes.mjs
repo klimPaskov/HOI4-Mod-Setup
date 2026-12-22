@@ -21,7 +21,8 @@ const NEURONS = {
 /** Settings that keep a model from thinking at length: filling in a form is not a puzzle. */
 function quiet(kind, model) {
   if (model.includes("gpt-oss")) return { reasoning_effort: "low" };
-  if (kind === "openrouter") return { reasoning: { enabled: false } };
+  // Some hosts refuse to switch thinking off, so those models get the lowest level.
+  if (kind === "openrouter") return { reasoning: /glm-5|flint/.test(model) ? { effort: "low" } : { enabled: false } };
   if (kind === "groq") return { reasoning_effort: "none" };
   return { chat_template_kwargs: { enable_thinking: false } };
 }
@@ -78,7 +79,7 @@ export async function ask(route, env, request, upstreamFetch, signal) {
     const groq = route.kind === "groq";
     const headers = { authorization: `Bearer ${groq ? env.GROQ_API_KEY : env.OPENROUTER_API_KEY}`, "content-type": "application/json", accept: "application/json" };
     if (!groq) Object.assign(headers, { "http-referer": APP_URL, "x-title": "HOI4 Agentic Setup" });
-    const body = { model: route.model, ...input, ...(groq ? {} : { provider: { require_parameters: true, max_price: { prompt: 0, completion: 0 } } }) };
+    const body = { model: route.model, ...input, ...(groq ? {} : { provider: { require_parameters: true, data_collection: "deny", max_price: { prompt: 0, completion: 0 } } }) };
     try {
       // Workers accept only "follow" or "manual" here ("error" throws), so a redirect is held back and refused below.
       response = await upstreamFetch(groq ? GROQ : OPENROUTER, { method: "POST", headers, body: JSON.stringify(body), redirect: "manual", signal });
@@ -111,43 +112,62 @@ export async function ask(route, env, request, upstreamFetch, signal) {
 }
 
 /**
- * The first usable answer. `attempt(route, signal)` resolves with an answer or throws. The next route starts when a
+ * The best answer in time. `attempt(route, signal)` resolves with an answer or throws. The next route starts when a
  * route's `patience` (milliseconds, times `stretch`) passes without an answer, or as soon as one fails. Each has
- * `limit` milliseconds, and all of them together `total`.
+ * `limit` milliseconds, and all of them together `total`. The routes stand in order of quality: an answer from a
+ * later one waits until `prefer` milliseconds after the start for an earlier one that is still at work.
  */
-export function race(routes, attempt, { limit, total = 2 * limit, stretch = 1 }) {
+export function race(routes, attempt, { limit, total = 2 * limit, prefer = 0, stretch = 1 }) {
   return new Promise((resolve, reject) => {
+    const began = Date.now();
     const errors = [];
     const running = new Map();
     let next = 0;
     let timer;
+    let waiting;
+    let best = null;
     let done = false;
-    const end = setTimeout(() => finish(reject, [...errors, ...[...running.values()].map((route) => ({ route, message: "took too long", full: false }))]), total);
     const finish = (settle, value) => {
       done = true;
       clearTimeout(timer);
+      clearTimeout(waiting);
       clearTimeout(end);
-      for (const controller of running.keys()) controller.abort();
+      for (const { controller } of running.values()) controller.abort();
       settle(value);
     };
+    const accept = () => finish(resolve, { ...best, errors });
+    const end = setTimeout(() => {
+      if (best) accept();
+      else finish(reject, [...errors, ...[...running.values()].map(({ route }) => ({ route, message: "took too long", full: false }))]);
+    }, total);
     const start = () => {
       clearTimeout(timer);
-      if (done || next >= routes.length) return;
-      const route = routes[next++];
+      if (done || best || next >= routes.length) return;
+      const rank = next++;
+      const route = routes[rank];
       const controller = new AbortController();
-      running.set(controller, route);
+      running.set(rank, { route, controller });
       let clock;
       const expired = new Promise((_, fail) => { clock = setTimeout(() => { fail(new RouteError("took too long")); controller.abort(); }, limit); });
       Promise.race([Promise.resolve().then(() => attempt(route, controller.signal)), expired]).then(
-        (answer) => { if (!done) finish(resolve, { route, answer, errors }); },
-        (error) => {
-          errors.push({ route, message: error instanceof RouteError ? error.message : "failed", full: error?.full === true });
-          running.delete(controller);
-          if (done) return;
-          if (next < routes.length) start();
-          else if (running.size === 0) finish(reject, errors);
+        (answer) => {
+          running.delete(rank);
+          if (!best || rank < best.rank) best = { rank, route, answer };
         },
-      ).finally(() => clearTimeout(clock));
+        (error) => {
+          running.delete(rank);
+          errors.push({ route, message: error instanceof RouteError ? error.message : "failed", full: error?.full === true });
+        },
+      ).finally(() => {
+        clearTimeout(clock);
+        if (done) return;
+        if (best) {
+          const left = began + prefer - Date.now();
+          if (left <= 0 || ![...running.keys()].some((other) => other < best.rank)) accept();
+          else waiting ??= setTimeout(accept, left);
+        } else if (next < routes.length) start();
+        else if (running.size === 0) finish(reject, errors);
+      });
       if (next < routes.length) timer = setTimeout(start, route.patience * stretch);
     };
     start();

@@ -341,10 +341,22 @@ test("one visitor cannot use up the day, others go on, and the next hour is open
   assert.equal([...METER.kept.keys()].length, 2, "yesterday is gone");
 });
 
+test("a better model's answer is waited for, but not for long", async () => {
+  const run = (better, prefer) => race([to("better", 10), to("quick", 9_000)], (route, signal) => later(route.model === "better" ? better : 10, route.model, signal), { limit: 9_000, prefer });
+  assert.equal((await run(90, 400)).answer, "better");
+  const began = Date.now();
+  assert.equal((await run(8_000, 90)).answer, "quick");
+  assert.ok(Date.now() - began < 1_000);
+  const failed = await race([to("better", 10), to("quick", 9_000)], (route, signal) => (route.model === "better" ? later(60, 0, signal).then(() => { throw new Error("no"); }) : later(10, "quick", signal)), { limit: 9_000, prefer: 8_000 });
+  assert.equal(failed.answer, "quick");
+});
+
 test("OpenRouter is asked at a price of nothing only", async () => {
   const calls = [];
   await handle(post(body()), env(), upstreamReturning(200, DRAFT, calls));
-  assert.deepEqual(JSON.parse(calls[0].init.body).provider.max_price, { prompt: 0, completion: 0 });
+  const { provider } = JSON.parse(calls[0].init.body);
+  assert.deepEqual(provider.max_price, { prompt: 0, completion: 0 });
+  assert.equal(provider.data_collection, "deny");
   assert.equal((await handle(post(body()), env({ ROUTES: "openrouter:openai/gpt-5" }), async () => assert.fail("a paid model"))).status, 503);
 });
 

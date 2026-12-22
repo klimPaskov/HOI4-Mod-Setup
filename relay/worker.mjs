@@ -21,9 +21,9 @@ const MAX_REPLY_CHARS = 1024 * 1024;
 // The answer needs 500 to 1,500 tokens. The rest is room for a model that thinks a little first.
 const MAX_TOKENS = 4096;
 // When to give one model up, and all of them: a user gets an answer or a clear message in about half a minute.
-const TIMING = { limit: 28_000, total: 34_000 };
+const TIMING = { limit: 28_000, total: 34_000, prefer: 20_000 };
 // An existing mod's evidence is up to forty times as long as a new mod's description.
-const LONG_TIMING = { limit: 50_000, total: 80_000, stretch: 1.5 };
+const LONG_TIMING = { limit: 50_000, total: 80_000, prefer: 30_000, stretch: 1.5 };
 const ROUTE = "/v1/chat/completions";
 
 export { Meter } from "./meter.mjs";

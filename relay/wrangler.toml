@@ -13,8 +13,10 @@ MODEL = "nvidia/nemotron-3.5-super-vl:free"
 # The models that answer, in this order, each with the seconds to wait before the next is asked too (see
 # routes.mjs). Free models come and go: check
 # https://developers.cloudflare.com/workers-ai/models/ and https://openrouter.ai/api/v1/models/<id>/endpoints.
+# An OpenRouter model must be free and its host must not train on prompts: the relay asks for both in every
+# request (nvidia/nemotron-*:free, prime-intellect/intellect-4:free and particle-ai/particle-1:free do train).
 # A groq: route is used only once the GROQ_API_KEY secret exists.
-ROUTES = "workers-ai:@cf/google/gemma-4-26b-a4b-it|12,workers-ai:@cf/openai/gpt-oss-20b|10,openrouter:nvidia/nemotron-3.5-super-vl:free"
+ROUTES = "workers-ai:@cf/google/gemma-4-26b-a4b-it|12,workers-ai:@cf/openai/gpt-oss-20b|8,openrouter:z-ai/glm-5.3:free|8,openrouter:google/gemma-4-31b-it:free"
 # The website serves the web edition at /setup/, the GitHub page at /HOI4-Mod-Setup/app/.
 ALLOWED_ORIGINS = "https://hoi4factory.app,https://www.hoi4factory.app,https://hoops-mccann-dev.github.io"
 
