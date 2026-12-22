@@ -4148,8 +4148,21 @@ function clientGetLink(environment: CodingEnvironmentId, label: string, manifest
   return url ? <ExternalLink href={url}>{`Get ${label}`}<span className="visually-hidden"> (opens the official install page)</span></ExternalLink> : undefined;
 }
 
+/** The clients shown at once. The others are one click away, and one that is ticked or found is never hidden. */
+const CLIENTS_SHOWN_FIRST = 5;
+
 export function CodingEnvironments({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const options = codingEnvironmentOptions(state.manifestPreview);
+  const [allShown, setAllShown] = useState(false);
+  // The setup source names every client it supports. Without it this page knows only the five built-in ones.
+  useEffect(() => {
+    if (state.manifestPreview || !isTauriRuntime()) return;
+    let active = true;
+    void previewSourceManifestResult(state.sourceMode, state.pinnedRef).then((result) => {
+      if (active && result.value) update(loadedManifestPatch(state, result.value));
+    });
+    return () => { active = false; };
+  }, [Boolean(state.manifestPreview), state.sourceMode, state.pinnedRef]);
   const unavailable = (state.manifestPreview?.unavailable_coding_environments ?? []).filter((environment) => !/not supported on|only on (windows|macos|linux)/i.test(environment.reason));
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
   // A client from the account that this manifest does not offer is dropped, so the state holds only offered clients.
@@ -4210,14 +4223,18 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
     choose(primary, remaining.filter((candidate) => candidate !== primary));
   };
   const chooseMain = (primary: CodingEnvironmentId) => choose(primary, ticked.filter((candidate) => candidate !== primary));
+  const sorted = [...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary)));
+  const foldable = sorted.filter((environment, index) => index >= CLIENTS_SHOWN_FIRST && !tickedSet.has(environment.id) && !onComputer.has(environment.id));
+  const shown = allShown ? sorted : sorted.filter((environment) => !foldable.includes(environment));
   return <div className="stack narrow">
     <section className="panel coding-clients">
       <FromAccount settingKey="coding_client" value={selection.primary} also={[{ settingKey: "extra_clients", value: selection.additional, offered: options.map((option) => option.id).filter((id) => id !== selection.primary) }]} />
       <p className="muted">{sharedDetail ? `Each one gets: ${sharedDetail}.` : "Each client gets the project files it reads."}</p>
       {ticked.length > 1 && <div className="field coding-main-client"><label className="field-label" htmlFor="main-coding-client">Main client</label><select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={selection.primary} onChange={(event) => chooseMain(event.target.value as CodingEnvironmentId)}>{ticked.map((id) => <option key={id} value={id}>{options.find((environment) => environment.id === id)?.label ?? id}</option>)}</select><span id="main-coding-client-help" className="muted">Setup opens the project in it when it finishes.</span></div>}
       <div className="coding-environment-options" role="group" aria-label="Coding clients">
-        {[...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary))).map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
+        {shown.map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
       </div>
+      {foldable.length > 0 && <button type="button" className="button secondary show-more-clients" aria-expanded={allShown} onClick={() => setAllShown((value) => !value)}>{allShown ? "Show fewer clients" : `Show ${foldable.length} more client${foldable.length === 1 ? "" : "s"}`}</button>}
       {detectionKnown && <div className="coding-clients-check"><span className="muted">Installed a client just now? Setup can look again without restarting.</span><button type="button" className="button secondary small" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button></div>}
       {tickedMissing.length > 0 && <p className="muted coding-clients-note coding-client-missing" role="status">{`${tickedMissing.map((id) => codingEnvironmentLabel(id, state.manifestPreview)).join(", ")} ${tickedMissing.length === 1 ? "was" : "were"} not found here. ${tickedMissing.length === 1 ? "It stays" : "They stay"} ticked: Setup still adds the files, so you can install ${tickedMissing.length === 1 ? "it" : "them"} later.`}</p>}
       {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
@@ -4367,6 +4384,14 @@ export function AcceleratorEntry({ state, update, statusOverride }: { state: Wiz
   </div>;
 }
 
+/** What a freshly read setup source changes: the source itself, and an image service it does not offer. */
+function loadedManifestPatch(state: WizardState, manifest: SourceManifestPreview): Partial<WizardState> {
+  const selection: ImageGenerationSelection = state.imageGeneration ?? { primary_provider: IMAGEGEN_PROVIDER_ID, additional_providers: [], route_settings: {}, credential_references: {} };
+  const loaded = manifest.image_generation;
+  const known = loaded?.providers.some((provider) => provider.id === selection.primary_provider && !isRetiredImageProvider(provider));
+  return { manifestPreview: manifest, imageGeneration: { ...selection, primary_provider: known ? selection.primary_provider : defaultImageProvider(loaded) } };
+}
+
 export function ImageGenerationSetup({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const [loadMessage, setLoadMessage] = useState("Loading image providers…");
   const [savingKey, setSavingKey] = useState<string>();
@@ -4387,9 +4412,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
         setLoadMessage(result.error ?? "The provider list could not be loaded. Go back and try again.");
         return;
       }
-      const loaded = result.value.image_generation;
-      const known = loaded?.providers.some((provider) => provider.id === selection.primary_provider && !isRetiredImageProvider(provider));
-      update({ manifestPreview: result.value, imageGeneration: { ...selection, primary_provider: known ? selection.primary_provider : defaultImageProvider(loaded) } });
+      update(loadedManifestPatch(state, result.value));
       setLoadMessage("Image providers loaded.");
     });
     return () => { active = false; };

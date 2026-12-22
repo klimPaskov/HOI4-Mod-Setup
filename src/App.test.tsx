@@ -1726,6 +1726,31 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][10]).toEqual({ mode: "latest", selected_ref: undefined });
   });
 
+  it("reads the full client list on the Coding clients page, folds the rest and never hides one that was found", async () => {
+    // The page came before the first read of the setup source, so twelve of seventeen clients could not be chosen.
+    enableTauriRuntime();
+    const names = ["Claude Code", "Codex", "Cursor", "Qoder", "OpenCode", "GitHub Copilot", "Gemini CLI", "Antigravity"];
+    const ids = ["claude_code", "codex", "cursor", "qoder", "opencode", "github_copilot", "gemini_cli", "antigravity"];
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["gemini_cli"]);
+    vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: {
+      components: [], profiles: [], coding_environments: ids.map((id, index) => ({ id, display_name: names[index], default_primary: index === 0, mcp_support: "project" })),
+    } as unknown as SourceManifestPreview });
+    function Page() {
+      const [state, setState] = useState<WizardState>({ ...initialState, primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] });
+      return <CodingEnvironments state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
+    }
+    render(<Page />);
+    const more = await screen.findByRole("button", { name: "Show 2 more clients" });
+    expect(screen.getByRole("checkbox", { name: /Gemini CLI/ })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Antigravity/ })).not.toBeInTheDocument();
+    fireEvent.click(more);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Antigravity/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer clients" }));
+    expect(screen.getByRole("checkbox", { name: /Antigravity/ })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /GitHub Copilot/ })).not.toBeInTheDocument();
+  });
+
   it("defaults to Latest and invalidates review when the update target changes", () => {
     expect(initialState.sourceMode).toBe("latest");
     expect(initialState.pinnedRef).toBe("");

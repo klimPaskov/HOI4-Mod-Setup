@@ -428,6 +428,7 @@ input.text-input { line-height: 1.5; }
 .coding-clients-check { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 var(--inset) 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .coding-clients-check > .muted { min-width: 0; font-size: var(--text-body); line-height: 1.45; }
 .coding-clients-check > .button { flex: none; }
+.coding-clients > .show-more-clients { margin: 0 var(--inset) 16px; }
 @media (max-width: 640px) { .coding-clients-check { flex-direction: column; align-items: stretch; } }
 .coding-main-client > .muted { font-size: var(--text-body); }
 .coding-environment-unavailable ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--text-caption); line-height: 1.5; }
