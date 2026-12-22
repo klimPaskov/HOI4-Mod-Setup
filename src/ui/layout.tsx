@@ -121,7 +121,7 @@ export function CopyablePath({ path: raw, label, copyText = browserCopy, action 
   const { copy, live } = useCopy(copyText);
   return <div className="copyable-path">
     <span className="copyable-path-label">{label}</span>
-    <div className="copyable-path-row"><PathText path={path} />{action}<button type="button" className="button secondary copy-button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(path)}>Copy</button></div>
+    <div className="copyable-path-row"><PathText path={path} />{action}<button type="button" className="button secondary copy-button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(path)}><Icon name="copy" />Copy</button></div>
     {live}
   </div>;
 }
@@ -130,7 +130,7 @@ export function CopyablePath({ path: raw, label, copyText = browserCopy, action 
 export function CopyableCommand({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
   const { copy, live } = useCopy(copyText);
   return <div className="copyable-path">
-    <div className="copyable-path-row"><code className="path-text">{command.split(" ").map((word, index) => <Fragment key={index}>{index > 0 && " "}{word.startsWith("-") ? <span className="command-option">{word}</span> : word}</Fragment>)}</code><button type="button" className="button secondary copy-button" aria-label="Copy the command" onClick={() => void copy(command)}>Copy</button></div>
+    <div className="copyable-path-row"><code className="path-text">{command.split(" ").map((word, index) => <Fragment key={index}>{index > 0 && " "}{word.startsWith("-") ? <span className="command-option">{word}</span> : word}</Fragment>)}</code><button type="button" className="button secondary copy-button" aria-label="Copy the command" onClick={() => void copy(command)}><Icon name="copy" />Copy</button></div>
     {live}
   </div>;
 }
@@ -149,7 +149,7 @@ export function FirstMessage({ message = FIRST_MESSAGE, copyText = browserCopy }
   const { copy, live } = useCopy(copyText);
   return <section className="panel first-message" aria-labelledby="first-message-title">
     <h2 id="first-message-title" className="section-label">Try this as your first message</h2>
-    <div className="copyable-path-row"><p className="first-message-text">{message}</p><button type="button" className="button secondary copy-button" aria-label="Copy the first message" onClick={() => void copy(message)}>Copy</button></div>
+    <div className="copyable-path-row"><p className="first-message-text">{message}</p><button type="button" className="button secondary copy-button" aria-label="Copy the first message" onClick={() => void copy(message)}><Icon name="copy" />Copy</button></div>
     {live}
   </section>;
 }
