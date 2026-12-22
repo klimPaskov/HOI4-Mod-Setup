@@ -41,15 +41,14 @@ describe("free setup assistant once the relay is deployed", () => {
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
-  // 1.0 tour: a beginner saw a raw model id and "No live models were returned" on the first screen.
-  it("shows no model name in the default path", async () => {
+  // The relay picks the model, so a raw model id here was wrong as well as confusing. 1.0 tour: a beginner also saw "No live models were returned" on the first screen.
+  it("names no fixed model and stays quiet in the default path", async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     const { container } = render(<App />);
 
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
-    // The relay picks the model, so the page names none.
-    expect(container.querySelector("details.provider-model-choice")).toBeNull();
-    expect(container.textContent).not.toMatch(/nemotron|nvidia/i);
+    expect(screen.getByText("Best free model, chosen for you")).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/nemotron/i);
     expect(screen.queryByText(/No live models were returned|Using the built-in model list/i)).not.toBeInTheDocument();
   });
 });

@@ -902,7 +902,9 @@ describe("web edition", () => {
     const { client } = fakeCore();
     render(<WebApp client={client} />);
     fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
-    expect(screen.getByText(BROWSER_PROVIDERS[0].defaultModel)).toBeInTheDocument();
+    // The relay picks the model, so its fixed route ID is never shown.
+    expect(screen.getByText("Best free model, chosen for you")).toBeInTheDocument();
+    expect(screen.queryByText(BROWSER_PROVIDERS[0].defaultModel)).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Model" })).toBeNull();
   });
 });
