@@ -10,12 +10,13 @@ HOI4 Agentic Setup follows semantic versioning.
 - When your coding client is not on this computer, the main button gets it instead of trying to open it.
 - Back from the review of an update, a repair or a removal returns to **Update and repair**.
 - Web edition: waiting for the setup assistant shows the time and can be cancelled, and **Fill in the details myself** is right there.
+- "Setup complete" and "Done" appear only when the checks have ended. A grey Next says what is missing.
+- Linux: a missing Node.js comes with the right guide and a command to copy.
 - Many smaller fixes: error boxes put the way out first, the account window keeps its title in view, keyboard users stay inside an open window, and equal margins on a phone.
 - The free assistant now also uses models at Cloudflare. The note under **How this works** says so.
 - Setup assistant: "connected" now means that the service answered. A wrong key and a local model app that is not running are named as such.
 - Claude Sonnet 5.6, Opus 5.6 and Fable 5.2 can be chosen as setup assistant.
 - The free assistant works on hoi4factory.app and answers in seconds instead of minutes.
-- Linux: a missing Node.js is explained in two sentences, with the right place to get it.
 - Windows: an update still finds an older install in a folder you chose, now through the app's own uninstall entry.
 
 ## 1.0.0 - 2026-12-20
