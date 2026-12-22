@@ -11,6 +11,8 @@ import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
 import { RevealToggle } from "./ui/RevealToggle";
+import { assistantMode } from "./providerMethods";
+import { estimateSemanticPlanningProgress, PlanningProgressCard, Progress } from "./ui/progress";
 import { AssistantCard } from "./ui/AssistantCard";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
@@ -39,7 +41,7 @@ import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/a
 import { UsageDataSettings as UsageDataSwitch } from "./ui/usage-data";
 import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
-import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
+import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyableCommand, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
 import { Confetti } from "./ui/Confetti";
 import { HomeCard, StartCards as HomeStartCards, TutorialCard } from "./ui/home";
 import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
@@ -93,11 +95,17 @@ export function normalizeCodingEnvironmentSelection(
   return { primary: resolvedPrimary, additional: resolvedAdditional };
 }
 
-const DEFAULT_DESCRIPTION = "An Atlantis total conversion with a new Atlantic island, naval expansion, custom units, national focuses, and original mechanics.";
-const DEFAULT_GENERATED_IDENTITY = deriveGeneratedIdentity("Atlantis Rising", DEFAULT_DESCRIPTION);
+/** The names that follow from the mod's name. Without a name there are none yet, so nothing is made up. */
+function generatedIdentityFor(name: string, description: string) {
+  const generated = deriveGeneratedIdentity(name, description);
+  return name.trim() ? generated : { ...generated, projectId: "", scriptPrefix: "", primaryNamespace: "" };
+}
+
+// A new mod starts empty. The screens show examples only as grey placeholder text.
+const DEFAULT_GENERATED_IDENTITY = generatedIdentityFor("", "");
 
 const DEFAULT_IDENTITY: ProjectIdentity = {
-  displayName: "Atlantis Rising",
+  displayName: "",
   projectId: DEFAULT_GENERATED_IDENTITY.projectId,
   author: "",
   version: "0.1.0",
@@ -128,6 +136,8 @@ const DEFAULT_COMPONENTS: ComponentRow[] = [
 ];
 
 const PORTRAIT_REPOSITORY = "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits";
+/** Live Tools' own install section, for the case that Setup could not install it. */
+const LIVE_TOOLS_INSTALL_PAGE = "https://github.com/hoops-mccann-dev/HOI4-Live-Tools#from-the-command-line";
 const LIVE_TOOLS_GUIDE = "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/.claude/skills/hoi4-live-playtest/references/setup.md";
 const PORTRAIT_BRANCH = "codex/portrait-pipeline";
 const PORTRAIT_COMMIT = "b47222a77f2f6454704530865aa1441fad48bdd3";
@@ -222,6 +232,11 @@ function modelVisibleFindings(findings: ScanFinding[]): ScanFinding[] {
   return findings.filter((finding) => finding.status !== "rejected" && !LOCAL_ONLY_FINDING_IDS.has(finding.id));
 }
 
+/** `auth_mode` of a key that is stored but that the service could not confirm (src-tauri/src/ai.rs). */
+const UNCHECKED_AUTH_MODE = "api_key_unchecked";
+/** What the connection check says after it asked the service (src-tauri/src/ai.rs). */
+const SERVICE_ANSWER = /^(?:The key was not accepted|The service could not be reached|Nothing answers)/;
+
 const FREE_ASSISTANT = freeAssistantConfig as { endpoint: string | null; model: string };
 /** The free assistant runs through the maintainer's relay and needs no
  * account; it is offered, and is the default, once the relay is deployed. */
@@ -314,12 +329,36 @@ function unconfirmedRecord(record: WizardState["codexAnalysisRecord"]): WizardSt
   return record ? { ...record, confirmed_fields: [], confirmed_at: "" } : record;
 }
 
+/** The core refuses a review without a confirmation. Without one it uses the record of the installed setup. */
+function confirmedRecord(record: WizardState["maintenanceCodexAnalysisRecord"]): WizardState["maintenanceCodexAnalysisRecord"] {
+  return record?.confirmed_fields.length ? record : undefined;
+}
+
 function semanticProposalIsOverridden(state: WizardState, key: SemanticProposalKey): boolean {
   return state.semanticProposalOverrides?.includes(key) === true;
 }
 
 function semanticProposalOverrideSet(state: WizardState, key: SemanticProposalKey): SemanticProposalKey[] {
   return Array.from(new Set([...(state.semanticProposalOverrides ?? []), key]));
+}
+
+/** An opened mod has no description and no derived names in the app yet. An update takes them from its analysis, because
+ * the core confirms no empty value. Whatever is there already, read from the mod or typed by the user, stays. */
+export function emptyFieldsFromAnalysis(state: Pick<WizardState, "identity" | "description" | "folderProfile">, analysis: NonNullable<WizardState["codexAnalysis"]>): Pick<WizardState, "identity" | "description" | "folderProfile"> {
+  const text = (current: string | undefined, key: SemanticProposalKey) => current?.trim() ? current : proposalString(analysis, key, current ?? "");
+  const list = (current: string[] | undefined, key: SemanticProposalKey) => current?.length ? current : proposalStrings(analysis, key, current ?? []);
+  return {
+    identity: {
+      ...state.identity,
+      displayName: text(state.identity.displayName, "display_name"),
+      projectId: text(state.identity.projectId, "project_id"),
+      scriptPrefix: text(state.identity.scriptPrefix, "script_prefix"),
+      primaryNamespace: text(state.identity.primaryNamespace, "primary_namespace"),
+      descriptorTags: list(state.identity.descriptorTags, "descriptor_tags"),
+    },
+    description: text(state.description, "project_description"),
+    folderProfile: list(state.folderProfile, "folder_profile"),
+  };
 }
 
 export function buildAnalysisConfirmationValues(state: WizardState): CodexAnalysisConfirmationValues {
@@ -340,7 +379,7 @@ export const initialState: WizardState = {
   identityOverrides: [],
   projectPathsOverridden: false,
   projectPathStatus: "resolving",
-  description: DEFAULT_DESCRIPTION,
+  description: "",
   sourceMode: "latest",
   pinnedRef: "",
   aiProvider: FREE_PROFILE ? "free" : "claude_account",
@@ -470,6 +509,22 @@ export function maintenanceTaskStart(state: Pick<WizardState, "maintenanceTask" 
   return undefined;
 }
 
+/** Removal keeps a file for one of two reasons: the person changed it, or it is part of the mod. */
+export function removalKeepReason(operation: Pick<InstallationPlan["operations"][number], "action" | "local_state" | "local_sha256" | "resolution">): "changed" | "mod" | undefined {
+  // A file that is already gone is not kept.
+  if (operation.action !== "skip" || operation.local_sha256 === null) return undefined;
+  // The descriptors, thumbnail and documents are released as the mod's own, edited or not.
+  return operation.local_state === "modified" && operation.resolution !== "mcp_route_release" ? "changed" : "mod";
+}
+
+export function keptOnRemoval(operations: InstallationPlan["operations"]): { changed: string[]; modFiles: string[] } {
+  const of = (reason: "changed" | "mod") => operations.filter((operation) => removalKeepReason(operation) === reason).map((operation) => operation.destination);
+  return { changed: of("changed"), modFiles: of("mod") };
+}
+
+const keptChangedLine = (count: number) => `Kept ${count.toLocaleString("en-US")} ${count === 1 ? "file" : "files"} you changed`;
+const keptModLine = (count: number) => `Kept ${count.toLocaleString("en-US")} ${count === 1 ? "file that belongs" : "files that belong"} to your mod`;
+
 /** What an applied Manage plan changed, counted from its operations. */
 export function maintenanceResultFor(mode: MaintenanceResult["mode"], plan: Pick<InstallationPlan, "operations" | "source">): MaintenanceResult {
   const count = (actions: string[]) => plan.operations.filter((operation) => !operation.external && actions.includes(operation.action)).length;
@@ -478,6 +533,7 @@ export function maintenanceResultFor(mode: MaintenanceResult["mode"], plan: Pick
   return {
     mode,
     version: version || undefined,
+    ...(plan.source?.release || plan.source?.requested_ref ? { chosen: true } : {}),
     added: count(["create", "generate"]),
     updated: count(["replace", "merge", "rename"]),
     removed: count(["delete_managed"]),
@@ -501,10 +557,10 @@ export function maintenanceChangeSentence(result: MaintenanceResult): string {
 /** The title of the Manage result screen. The change counts are said once, in the hero line under the title. */
 export function maintenanceResultHeading(result: MaintenanceResult, projectName?: string): { title: string; supporting: string; status: { label: string; tone: StatusTone } } {
   const title = result.mode === "update"
-    ? result.version ? `Updated to ${result.version}` : "Update complete"
+    ? result.chosen ? "Update complete" : "Your mod is up to date"
     : result.mode === "repair" ? "Repair complete" : result.mode === "reinstall" ? "Reinstall complete" : "Components removed";
   const supporting = result.mode === "update"
-    ? "The selected version is installed."
+    ? result.version ? `Version ${result.version} is installed.` : "The selected version is installed."
     : result.mode === "repair" ? "Missing setup files are restored." : result.mode === "reinstall" ? "The setup files are replaced with the selected source." : `${projectName || "Your mod"} no longer has the app-managed setup.`;
   return { title, supporting, status: { label: "Done", tone: "pass" } };
 }
@@ -667,7 +723,9 @@ export function previousScreen(state: WizardState): ScreenId {
     case "mesh": return liveTestingSelected(state) || state.liveTestingVisited ? "live-testing" : "workflows";
     case "mcp": return beforeIntegrationReview(state);
     case "git": return integrationReviewNeeded(state) ? "mcp" : beforeIntegrationReview(state);
-    case "dry-run": return "git";
+    // A Manage review came from Update and repair, not from the first setup's Git step.
+    case "conflict": return state.maintenanceMode ? "update" : "welcome";
+    case "dry-run": return state.maintenanceMode ? "update" : "git";
     case "install": return "dry-run";
     case "ready": return "install";
     case "update": return "ready";
@@ -825,6 +883,31 @@ export function providerSelectionPatch(provider: AiProviderId, profiles: AiProvi
     codexAnalysis: undefined,
     codexAnalysisRecord: undefined,
     semanticComponentRecommendations: undefined,
+  };
+}
+
+/**
+ * The assistant an installed mod was set up with. An update is refused with another one, so Update switches to it.
+ * The mod folder can come from somebody else: only a local model's address is taken from it, never one that gets a key.
+ */
+export function installedAssistantPatch(findings: ScanFinding[], state: Pick<WizardState, "aiProvider" | "aiModel" | "aiEndpoint" | "aiProfiles">): Partial<WizardState> {
+  let lock: { valid?: boolean; ai_provider?: string; ai_model?: string; ai_reasoning_effort?: string; ai_local_endpoint?: string | null };
+  try {
+    lock = JSON.parse(findings.find((finding) => finding.id === "installation.managed")?.value ?? "{}") as typeof lock;
+  } catch {
+    return {};
+  }
+  const profiles = state.aiProfiles ?? [];
+  const provider = profiles.find((profile) => profile.id === lock.ai_provider)?.id;
+  if (!lock.valid || !provider || !lock.ai_model) return {};
+  if (provider === state.aiProvider && lock.ai_model === state.aiModel && (provider !== "local" || lock.ai_local_endpoint === state.aiEndpoint)) return {};
+  const patch = providerSelectionPatch(provider as AiProviderId, profiles);
+  return {
+    ...patch,
+    aiModel: lock.ai_model,
+    aiModelChoiceExplicit: true,
+    aiReasoningEffort: (lock.ai_reasoning_effort as WizardState["aiReasoningEffort"] | undefined) ?? patch.aiReasoningEffort,
+    ...(provider === "local" && lock.ai_local_endpoint ? { aiEndpoint: lock.ai_local_endpoint } : provider === state.aiProvider ? { aiEndpoint: state.aiEndpoint } : {}),
   };
 }
 
@@ -1411,7 +1494,7 @@ export default function App() {
       if (current.codexAnalysis && Object.prototype.hasOwnProperty.call(patch, field)) semanticOverrides.add(key);
     }
     if (Object.prototype.hasOwnProperty.call(patch, "displayName")) {
-      const generated = deriveGeneratedIdentity(identity.displayName, current.description);
+      const generated = generatedIdentityFor(identity.displayName, current.description);
       if (!overrides.has("projectId")) identity.projectId = generated.projectId;
       if (!overrides.has("scriptPrefix")) identity.scriptPrefix = generated.scriptPrefix;
       if (!overrides.has("primaryNamespace")) identity.primaryNamespace = generated.primaryNamespace;
@@ -1444,7 +1527,7 @@ export default function App() {
   const updateDescription = (description: string, preserveAnalysis = false) => setState((current) => {
     const overrides = new Set(current.identityOverrides ?? []);
     const oldProjectId = current.identity.projectId;
-    const generated = deriveGeneratedIdentity(current.identity.displayName, description);
+    const generated = generatedIdentityFor(current.identity.displayName, description);
     const identity = { ...current.identity };
     const semanticOverrides = new Set(current.semanticProposalOverrides ?? []);
     if (current.codexAnalysis && preserveAnalysis) semanticOverrides.add("project_description");
@@ -1622,7 +1705,7 @@ export default function App() {
     }));
     return true;
   };
-  const prepareMaintenanceReanalysis = async (): Promise<boolean> => {
+  const prepareMaintenanceReanalysis = async (left: () => boolean = () => false): Promise<boolean> => {
     if (!isTauriRuntime()) {
       update({ transactionError: `${assistantLabel(state.aiProvider, state.aiProfiles)} reanalysis is available in the packaged desktop app.` });
       return false;
@@ -1637,6 +1720,7 @@ export default function App() {
       undefined,
       state.identity.launcherDescriptorPath,
     );
+    if (left()) return false;
     if (!scanned) {
       update({ transactionError: "The installed project could not be scanned. Nothing was changed." });
       return false;
@@ -1644,7 +1728,9 @@ export default function App() {
     setFindings(scanned.findings);
     const managed = managedInstallationDetails(scanned.findings);
     const scanWasPartial = scanned.partial || scanned.cancelled;
+    const assistant = installedAssistantPatch(scanned.findings, state);
     update({
+      ...assistant,
       existingInstallationDetected: managed.present && managed.valid,
       installedComponentIds: managed.componentIds,
       primaryCodingEnvironment: managed.primaryCodingEnvironment,
@@ -1678,7 +1764,7 @@ export default function App() {
         ? scanned.cancelled
           ? "The scan was cancelled. Run it again before reviewing the project."
           : "The scan could not check every file. Complete the scan before reviewing the project."
-        : `Scan results are ready. Review them below, then ask ${assistantLabel(state.aiProvider, state.aiProfiles)} to review the project.`,
+        : `Scan results are ready. Review them below, then ask ${assistantLabel(assistant.aiProvider ?? state.aiProvider, state.aiProfiles)} to review the project.`,
     });
     return !scanWasPartial;
   };
@@ -1774,6 +1860,7 @@ export default function App() {
       aiAccount,
       codexAnalysis: result.analysis,
       codexAnalysisRecord: result.record,
+      ...emptyFieldsFromAnalysis(state, result.analysis),
       conventions: conventionsFromAnalysis(result.analysis, state.conventions, new Set(state.semanticProposalOverrides ?? [])),
       semanticComponentRecommendations: result.analysis.component_recommendations,
       maintenanceCodexAnalysisRecord: result.record,
@@ -1874,7 +1961,7 @@ export default function App() {
       const removalSummary = state.maintenanceMode === "remove"
         ? {
           removed: plan.operations.filter((operation) => operation.action === "delete_managed").length,
-          kept: plan.operations.filter((operation) => operation.action === "skip").length,
+          ...keptOnRemoval(plan.operations),
         }
         : undefined;
       update({
@@ -1923,8 +2010,16 @@ export default function App() {
     autoPreparedDryRun.current = true;
     void prepareSetupPlan();
   }, [state.screen, state.plan, planPreparationPending]);
+  // Once everything is installed Setup goes on to the checks by itself. There is nothing to decide here.
+  useEffect(() => {
+    if (state.screen !== "install" || state.installProgress < 100 || installationPending) return;
+    update({ screen: "ready", removalSummary: undefined });
+  }, [state.screen, state.installProgress, installationPending]);
+  // Counts the reviews started. An answer for one that was left is ignored, and its plan with it.
+  const preparation = useRef(0);
   const prepareSetupPlan = async () => {
     if (planPreparationPending) return;
+    const mine = ++preparation.current;
     const startedAt = Date.now();
     setPlanPreparationStartedAt(startedAt);
     setPlanPreparationNow(startedAt);
@@ -1932,6 +2027,7 @@ export default function App() {
     update({ transactionError: undefined });
     try {
       const result = await buildInstallationPlanResult({ ...state, conflictChoice: undefined });
+      if (mine !== preparation.current) return;
       const plan = result.value;
       if (!plan) {
         update({ transactionError: result.error ?? "The installation plan is unavailable. Nothing was changed." });
@@ -1939,19 +2035,21 @@ export default function App() {
       }
       update({ plan, conflictChoice: undefined, transactionError: undefined, screen: plan.conflicts.some((conflict) => !conflict.selected) ? "conflict" : "dry-run" });
     } catch {
-      update({ transactionError: "Preparing the installation stopped unexpectedly. Nothing was changed; try again." });
+      if (mine === preparation.current) update({ transactionError: "Preparing the installation stopped unexpectedly. Nothing was changed; try again." });
     } finally {
-      setPlanPreparationPending(false);
+      if (mine === preparation.current) setPlanPreparationPending(false);
     }
   };
   const startMaintenance = async (mode: "update" | "repair" | "reinstall" | "remove") => {
     if (maintenancePending) return;
+    const mine = ++preparation.current;
+    const left = () => mine !== preparation.current;
     setMaintenancePending(true);
     update({ transactionError: "Preparing the review…" });
     try {
     if (mode === "update" && !state.maintenanceCodexAnalysisRecord?.confirmed_fields.length) {
       if (!state.maintenanceEvidenceReady) {
-        await prepareMaintenanceReanalysis();
+        await prepareMaintenanceReanalysis(left);
       } else if (!state.maintenanceCodexAnalysisRecord) {
         update({ transactionError: `Run ${assistantLabel(state.aiProvider, state.aiProfiles)} reanalysis and confirm its proposals before checking for updates.` });
       } else {
@@ -1962,6 +2060,7 @@ export default function App() {
     let planningState = state;
     if (mode !== "update" && isTauriRuntime()) {
       const scanned = await scanProject(state.identity.projectRoot, undefined, undefined, state.identity.launcherDescriptorPath);
+      if (left()) return;
       if (!scanned || scanned.partial || scanned.cancelled) {
         update({ transactionError: "The project could not be fully scanned. Nothing was changed; try the review again." });
         return;
@@ -1982,6 +2081,10 @@ export default function App() {
         // The wizard's default live-testing provider is not what was installed;
         // sending it would make a repair add a workflow nobody chose.
         liveTesting: managed.liveTesting ?? state.liveTesting,
+        // The new scan replaces the one an earlier update review was bound to, and the core refuses that review
+        // from now on. So it is dropped here, and Update starts with a fresh one.
+        maintenanceEvidenceReady: false, maintenanceCodexAnalysisRecord: undefined,
+        codexAnalysis: undefined, codexAnalysisRecord: undefined,
       };
       planningState = { ...state, ...scannedState };
       update(scannedState);
@@ -1997,7 +2100,8 @@ export default function App() {
           : []),
       ]
       : [];
-    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined, mode === "remove" ? undefined : planningState.reportToolFaults);
+    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, confirmedRecord(planningState.maintenanceCodexAnalysisRecord), addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined, mode === "remove" ? undefined : planningState.reportToolFaults);
+    if (left()) return;
     const plan = planResult.value;
     if (!plan) {
       update({ transactionError: planResult.error ? `The maintenance plan is unavailable: ${planResult.error}` : "The maintenance plan is unavailable. Nothing was changed." });
@@ -2005,7 +2109,7 @@ export default function App() {
     }
     update({ plan, maintenanceMode: mode, removalSummary: undefined, maintenanceResult: undefined, transactionError: undefined, screen: maintenanceReviewScreen(plan) });
     } finally {
-      setMaintenancePending(false);
+      if (!left()) setMaintenancePending(false);
     }
   };
   const chooseConflict = async (choice: ConflictChoice) => {
@@ -2078,7 +2182,7 @@ export default function App() {
         screen: "dry-run",
       } : {
         transaction: result.value,
-        transactionError: `The partial setup was undone and your mod is as it was. ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
+        transactionError: `The partial setup was undone and your mod is as it was. ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false, undefined, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
         readiness: null,
         recoveryEntry: false,
         screen: "welcome",
@@ -2217,10 +2321,6 @@ export default function App() {
       // Continuing past the box is the confirmation: only now is the answer saved.
       await confirmUsageConsent(state.shareUsageData);
     }
-    if (state.screen === "install" && state.installProgress >= 100) {
-      update({ screen: "ready", removalSummary: undefined });
-      return;
-    }
     if (state.screen === "ready") {
       update({ finished: true, transactionError: undefined });
       return;
@@ -2228,9 +2328,19 @@ export default function App() {
     update({ screen: nextScreen(state), installProgress: state.installProgress });
   };
   // Back from an open Manage task returns to the task list, the way it came.
-  const goBack = () => state.screen === "update" && !state.plan && maintenanceTaskOf(state) !== "pick"
-    ? update({ maintenanceTask: "pick", transactionError: undefined })
-    : update({ screen: previousScreen(state) });
+  const goBack = () => {
+    // Leaving a review that is still being prepared drops it.
+    const preparing = maintenancePending || planPreparationPending;
+    if (preparing) {
+      preparation.current += 1;
+      setMaintenancePending(false);
+      setPlanPreparationPending(false);
+    }
+    const cleared = preparing ? { transactionError: undefined } : {};
+    if (state.screen === "update" && !state.plan && maintenanceTaskOf(state) !== "pick") update({ maintenanceTask: "pick", transactionError: undefined });
+    else if (state.maintenanceMode && (state.screen === "dry-run" || state.screen === "conflict")) update({ screen: "update", plan: undefined, maintenanceMode: undefined, conflictChoice: undefined, transactionError: undefined });
+    else update({ screen: previousScreen(state), ...cleared });
+  };
   // Forward navigation: the later screens already visited whose inputs are unchanged reopen from the rail or Return to.
   const keptScanReady = completedScan.current?.root === state.identity.projectRoot && findings.length > 0;
   const navigationBusy = semanticAnalysisPending || planPreparationPending || installationPending || recoveryPending || maintenancePending;
@@ -2311,12 +2421,16 @@ export default function App() {
   const recoveryStage = state.screen === "recovery" && state.transaction
     ? recoveryStagePosition(state.transaction)
     : undefined;
-  const maintenanceResultCopy = state.screen === "ready" && state.maintenanceResult && !state.removalSummary ? maintenanceResultHeading(state.maintenanceResult, state.identity.displayName) : undefined;
+  const resultHeading = state.screen === "ready" && state.maintenanceResult && !state.removalSummary ? maintenanceResultHeading(state.maintenanceResult, state.identity.displayName) : undefined;
+  // A chosen part that could not be installed is said in the title, never only in the details.
+  const missingPartCount = state.readiness?.coreReady ? partsNotInstalled(state.readiness).length : 0;
+  // "Done" is said only once the checks that follow the change have passed.
+  const maintenanceResultCopy = resultHeading && { ...resultHeading, status: !state.readiness ? { label: "Checking…", tone: "info" as const } : state.readiness.coreReady && !missingPartCount ? resultHeading.status : { label: "Needs review", tone: "review" as const } };
   const copy = maintenanceResultCopy
     ? maintenanceResultCopy
     // A stopped or finished scan no longer says Scanning.
     : state.screen === "scan" && (scanError || scanComplete)
-    ? { ...screenCopy.scan, title: scanError ? /cancelled/i.test(scanError) ? "The scan was cancelled" : "The scan stopped" : screenCopy.scan.title, supporting: scanError ? "Your folder was not changed." : screenCopy.scan.supporting, status: scanError ? undefined : { label: scanPartial ? "Partial" : "Scanned", tone: scanPartial ? "review" as const : "pass" as const } }
+    ? { ...screenCopy.scan, title: scanError ? /cancelled/i.test(scanError) ? "The scan was cancelled" : "The scan stopped" : scanPartial ? "Scan incomplete" : "Scan complete", supporting: scanError ? "Your folder was not changed." : "The mod's setup files were checked.", status: scanError ? undefined : { label: scanPartial ? "Partial" : "Scanned", tone: scanPartial ? "review" as const : "pass" as const } }
     : state.screen === "findings" && findings.length === 0
     ? { title: "Nothing to review", supporting: "The scan found no mod files in this folder." }
     : state.screen === "ready" && state.removalSummary
@@ -2329,8 +2443,9 @@ export default function App() {
     ? {
       // Each line says something new: the rail and the eyebrow name the step (Ready), the title says setup is done,
       // the line under it gives the check result, and the hero names the next action. No heading repeats "ready".
-      title: "Setup complete",
-      supporting: state.readiness ? state.readiness.coreReady ? "Every required check passed." : "Some checks need your attention." : "Checking the installed files.",
+      // Setup is not called complete while its checks still run.
+      title: state.readiness ? missingPartCount ? `Setup finished, but ${missingPartCount === 1 ? "one part is" : `${missingPartCount} parts are`} missing` : "Setup complete" : "Checking your setup",
+      supporting: state.readiness ? missingPartCount ? "Everything else is ready." : state.readiness.coreReady ? "Every required check passed." : "Some checks need your attention." : "This can take a minute or two.",
       status: state.readiness?.coreReady ? undefined : state.readiness ? { label: "Needs review", tone: "review" as const } : undefined,
     }
     : state.screen === "recovery" && state.transaction
@@ -2439,7 +2554,7 @@ export default function App() {
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
           {closeWarning && <div className="close-warning" role="alert">{closeWarning}</div>}
           <AccountDefaultsProvider value={{ preferences: accountPrefs, keys: state.accountDefaultKeys, open: () => setAccountOpenRequest((value) => value + 1) }}>
-          <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} scanStopped={Boolean(scanError)} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} forward={returnTarget && returnLabel ? { label: `Return to ${returnLabel}`, onClick: () => void jumpTo(returnTarget) } : undefined} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
+          <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} scanStopped={Boolean(scanError)} scanDone={scanComplete && !scanError} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} forward={returnTarget && returnLabel ? { label: `Return to ${returnLabel}`, onClick: () => void jumpTo(returnTarget) } : undefined} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
             {renderScreen(state, update, updateIdentity, updateDescription, findings, selectedFinding, setSelectedFinding, setFindings, scanComplete, scanError, scanProgress, scanPartial, scanLimitsHit, scanRequestId, scanCancellationRequested, cancelActiveScan, openMaintenance, startMaintenance, runMaintenanceReanalysis, chooseConflict, chooseProjectFolder, chooseLauncherFolder, async () => { await confirmAnalysis(); }, recoveryPending, maintenancePending)}
           </ScreenFrame>
           </AccountDefaultsProvider>
@@ -2470,8 +2585,6 @@ export function navigationSteps(state: WizardState): { manage: boolean; items: R
   if (inManageFlow(state)) {
     // Overview is a passed step only when Recovery was opened from it; a recovery found at start shows Recovery alone.
     if (screen === "recovery") return state.recoveryFromOverview ? { manage: true, items: [{ id: "overview", label: "Overview" }, { id: "recovery", label: "Recovery" }], active: 1 } : { manage: true, items: [{ id: "recovery", label: "Recovery" }], active: 0 };
-    // The Manage overview picks a task first, so the task rail stays hidden until one is picked.
-    if (screen === "update" && maintenanceTaskOf(state) === "pick" && !manageReviewReady(state)) return { manage: true, items: [], active: -1 };
     const mode = state.maintenanceResult?.mode ?? (state.removalSummary ? "remove" : state.maintenanceMode);
     const flow = maintenanceTaskOf(state) === "parts" && mode !== "remove" ? "Change parts" : mode ? MAINTENANCE_FLOW_LABEL[mode] : "Update";
     const conflicts = screen === "conflict" || (state.plan?.conflicts.length ?? 0) > 0;
@@ -2519,7 +2632,7 @@ function PhaseRail({ state, steps = [], onSelect, accountPreferences, onOpenMana
       // The desktop app opens the copy installed beside it, and the online copy only when that is missing.
       event.preventDefault();
       void openThirdPartyLicensesResult();
-    }}>Third-party licences</a>
+    }}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" /></svg>Third-party licences</a>
   </>} />;
 }
 
@@ -2583,8 +2696,7 @@ function primaryClientFound(state: WizardState): boolean {
 
 const HOME_VALUE_STATEMENT = "Prepare a Hearts of Iron IV mod so an AI coding agent can help you build it.";
 
-function ScreenFrame({ screen, copy, state, canAdvance, scanStopped = false, pending, semanticProgressStage, semanticProgressStartedAt, semanticProgressNow, preparingPlan, planPreparationStartedAt, planPreparationNow, headingRef, onBack, onNext, forward, onMaintenance, onPrepareConflicts, onGoTo, children }: { screen: ScreenId; copy: { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }; state: WizardState; canAdvance: boolean; scanStopped?: boolean; pending: boolean; semanticProgressStage: "preparing" | "analyzing" | "validating"; semanticProgressStartedAt?: number; semanticProgressNow: number; preparingPlan: boolean; planPreparationStartedAt?: number; planPreparationNow: number; headingRef: { current: HTMLHeadingElement | null }; onBack: () => void; onNext: () => void; forward?: { label: string; onClick: () => void }; onMaintenance: (screen: "update" | "conflict" | "recovery") => void; onPrepareConflicts: () => Promise<void>; onGoTo?: (screen: ScreenId) => void; children: ReactNode }) {
-  const installDone = screen === "install" && state.installProgress >= 100;
+function ScreenFrame({ screen, copy, state, canAdvance, scanStopped = false, scanDone = false, pending, semanticProgressStage, semanticProgressStartedAt, semanticProgressNow, preparingPlan, planPreparationStartedAt, planPreparationNow, headingRef, onBack, onNext, forward, onMaintenance, onPrepareConflicts, onGoTo, children }: { screen: ScreenId; copy: { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }; state: WizardState; canAdvance: boolean; scanStopped?: boolean; scanDone?: boolean; pending: boolean; semanticProgressStage: "preparing" | "analyzing" | "validating"; semanticProgressStartedAt?: number; semanticProgressNow: number; preparingPlan: boolean; planPreparationStartedAt?: number; planPreparationNow: number; headingRef: { current: HTMLHeadingElement | null }; onBack: () => void; onNext: () => void; forward?: { label: string; onClick: () => void }; onMaintenance: (screen: "update" | "conflict" | "recovery") => void; onPrepareConflicts: () => Promise<void>; onGoTo?: (screen: ScreenId) => void; children: ReactNode }) {
   const unresolvedConflicts = state.plan?.conflicts.some((conflict) => !conflict.selected) === true;
   const recoveryLabel = state.recoveryChoice === "rollback" ? "Undo changes" : state.recoveryChoice === "discard" ? "Discard prepared files" : "Continue setup";
   const assistant = assistantLabel(state.aiProvider, state.aiProfiles);
@@ -2594,7 +2706,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, scanStopped = false, pen
   const openTask = maintenanceTaskOf(state);
   // Until a review exists the primary prepares one; the task list itself has no primary.
   const updateTaskLabel = openTask === "pick" ? "" : "Review changes";
-  const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${assistant}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "identity" && state.mode === "new" && !state.recoveryEntry && state.codexAnalysis ? "Next" : screen === "findings" && !state.codexAnalysis ? `Review with ${assistant}` : screen === "dry-run" ? nothingToApply ? "Back to overview" : (state.maintenanceMode ? MAINTENANCE_REVIEW[state.maintenanceMode].action : "Start installation") : screen === "install" ? (installDone ? "Continue" : "") : screen === "ready" ? manageResult ? "Back to overview" : "" : screen === "recovery" ? (state.transaction ? recoveryLabel : "") : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (manageReviewReady(state) ? "Apply reviewed plan" : updateTaskLabel) : "Next";
+  const primaryLabel = pending && screen === "description" ? "Preparing details…" : pending && screen === "findings" && !state.codexAnalysis ? `Reviewing with ${assistant}…` : pending && screen === "recovery" ? state.recoveryChoice === "rollback" ? "Undoing changes…" : state.recoveryChoice === "discard" ? "Discarding files…" : "Continuing setup…" : screen === "welcome" ? "Continue" : screen === "identity" && state.mode === "new" && !state.recoveryEntry && state.codexAnalysis ? "Next" : screen === "findings" && !state.codexAnalysis ? `Review with ${assistant}` : screen === "dry-run" ? nothingToApply ? "Back to overview" : (state.maintenanceMode ? MAINTENANCE_REVIEW[state.maintenanceMode].action : "Start installation") : screen === "install" ? "" : screen === "ready" ? manageResult ? "Back to overview" : "" : screen === "recovery" ? (state.transaction ? recoveryLabel : "") : screen === "conflict" ? state.maintenanceMode ? "Apply" : "Review changes" : screen === "update" ? (manageReviewReady(state) ? "Apply reviewed plan" : updateTaskLabel) : "Next";
   // Enter presses the primary only where it just moves the setup on; never where it installs, applies or undoes.
   const enterContinues = FORWARD_SCREENS.has(screen) && screen !== "dry-run" && !manageResult && !state.maintenanceMode;
   // After an install there is nothing to go back to: Ready offers Update and repair instead.
@@ -2614,7 +2726,7 @@ function ScreenFrame({ screen, copy, state, canAdvance, scanStopped = false, pen
   if (banner?.kind === "client" && !state.maintenanceMode && onGoTo) bannerActions.push({ label: "Choose another client", primary: true, onClick: () => onGoTo("environments") });
   if (banner?.kind === "rollback" && screen === "welcome") bannerActions.push({ label: "Start setup again", primary: true, onClick: onNext, disabled: !canAdvance });
   // A stopped scan says so in its title; the footer does not keep saying it is reading files.
-  const note = screen === "scan" && scanStopped ? "" : footerNote(screen, state);
+  const note = continueNote ?? (screen === "scan" && scanStopped ? "" : screen === "scan" && scanDone ? "Check what was found." : footerNote(screen, state));
   // An error or a blocked step is announced at once, unless the screen banner already announces it.
   const noteIsProblem = Boolean(note) && /\b(?:cannot|could not|failed|stopped|blocked)\b/i.test(note) && !banner;
   return <>
@@ -2628,23 +2740,20 @@ function ScreenFrame({ screen, copy, state, canAdvance, scanStopped = false, pen
           <div><div className="eyebrow">{stepLabel(state)}</div><h1 id="screen-title" ref={headingRef} tabIndex={-1}>{copy.title}</h1>{copy.supporting && <p id="screen-supporting">{copy.supporting}</p>}</div>
           {copy.status && <Status label={copy.status.label} tone={copy.status.tone} />}
         </div>}
-      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} actionsExtra={showDiagnosticsCopy(state) ? <CopyDiagnosticsButton /> : undefined} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}{(banner.tone === "error" || showDiagnosticsCopy(state)) && <GetHelp />}</Banner></div>}
+      {banner && <div className="screen-banner"><Banner tone={banner.tone} heading={banner.heading} actions={bannerActions} actionsExtra={showDiagnosticsCopy(state) ? <CopyDiagnosticsButton /> : undefined} footer={banner.tone === "error" || showDiagnosticsCopy(state) ? <GetHelp /> : undefined} details={banner.details ? <code className="path-text">{banner.details}</code> : undefined}>{banner.body && <p>{banner.body}</p>}</Banner></div>}
       {pending && screen === "description" && <SemanticPlanningProgress stage={semanticProgressStage} startedAt={semanticProgressStartedAt} now={semanticProgressNow} />}
       {preparingPlan && screen === "dry-run" && <PlanPreparationProgress startedAt={planPreparationStartedAt} now={planPreparationNow} />}
       {children}
-      {/* The home screen's one way forward: a large Continue under the videos, centred, instead of a small button in the corner. */}
-      {screen === "welcome" && primaryLabel && <div className="home-continue"><button className="button primary home-continue-button" data-chaosx-avoid data-wizard-primary={enterContinues || undefined} onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined} aria-describedby={continueNote ? "home-continue-note" : undefined}>{primaryLabel}</button></div>}
-      {screen === "welcome" && primaryLabel && continueNote && <p className="muted home-continue-note" id="home-continue-note" role="status">{continueNote}</p>}
     </div>
     <footer className="footer-bar" data-chaosx-avoid>
-      <span className={`footer-note ${noteIsProblem ? "footer-note-problem" : ""}`} role={noteIsProblem ? "alert" : "status"}>{note}</span>
+      <span id="footer-note" className={`footer-note ${noteIsProblem ? "footer-note-problem" : ""}`} role={noteIsProblem ? "alert" : "status"}>{note}</span>
       <div className="footer-actions">
         {showBack && <button className="button secondary" data-wizard-back onClick={onBack}>Back</button>}
         {screen === "dry-run" && (!state.plan || unresolvedConflicts) && banner?.kind !== "download" && <button className="button secondary" onClick={() => void onPrepareConflicts()} disabled={preparingPlan} aria-busy={preparingPlan || undefined}>{preparingPlan ? "Preparing changes…" : state.plan ? "Resolve conflicts" : "Prepare changes"}</button>}
         {/* After Back: straight to the furthest screen already visited, with everything entered there kept. */}
         {forward && <button className="button secondary" onClick={forward.onClick}>{forward.label}</button>}
         {screen === "ready" && !manageResult && <button className="button secondary" onClick={() => onMaintenance("update")}>Manage installation</button>}{screen === "ready" && !manageResult && <button className="button secondary" data-chaosx-avoid onClick={() => void closeApp()}>Close</button>}
-        {primaryLabel && screen !== "welcome" && <button className={`button primary${state.maintenanceMode === "remove" && (screen === "dry-run" || screen === "conflict") ? " danger" : ""}`} data-chaosx-avoid data-wizard-primary={enterContinues || undefined} onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
+        {primaryLabel && <button className={`button primary${state.maintenanceMode === "remove" && (screen === "dry-run" || screen === "conflict") ? " danger" : ""}`} aria-describedby={continueNote ? "footer-note" : undefined} data-chaosx-avoid data-wizard-primary={enterContinues || undefined} onClick={manageResult ? () => onMaintenance("update") : onNext} disabled={!manageResult && !canAdvance} aria-busy={pending || undefined}>{primaryLabel}</button>}
       </div>
     </footer>
   </>;
@@ -2669,31 +2778,12 @@ const SEMANTIC_PROGRESS_COPY = {
   validating: "Checking the generated details",
 } as const;
 
-export function estimateSemanticPlanningProgress(stage: keyof typeof SEMANTIC_PROGRESS_COPY, startedAt = Date.now(), now = Date.now()): { percent: number; remaining: string } {
-  const elapsedSeconds = Math.max(0, (now - startedAt) / 1_000);
-  const bounds = stage === "preparing" ? { minimum: 5, maximum: 18 }
-    : stage === "analyzing" ? { minimum: 20, maximum: 88 }
-      : { minimum: 90, maximum: 98 };
-  const estimatedTotalSeconds = 90;
-  const timedProgress = bounds.minimum + (elapsedSeconds / estimatedTotalSeconds) * (bounds.maximum - bounds.minimum);
-  const percent = Math.min(bounds.maximum, Math.max(bounds.minimum, Math.floor(timedProgress)));
-  const remainingSeconds = Math.max(1, Math.ceil(estimatedTotalSeconds - elapsedSeconds));
-  const remaining = remainingSeconds <= 10
-    ? "Less than 10 seconds remaining"
-    : remainingSeconds < 60
-      ? `About ${Math.ceil(remainingSeconds / 10) * 10} seconds remaining`
-      : `About ${Math.ceil(remainingSeconds / 60)} minutes remaining`;
-  return { percent, remaining };
-}
+export { estimateSemanticPlanningProgress };
 
 function SemanticPlanningProgress({ stage, startedAt, now }: { stage: keyof typeof SEMANTIC_PROGRESS_COPY; startedAt?: number; now: number }) {
   const label = SEMANTIC_PROGRESS_COPY[stage];
   const progress = estimateSemanticPlanningProgress(stage, startedAt, now);
-  return <section className="panel semantic-planning-progress" role="status" aria-live="polite" aria-busy="true">
-    <div><strong>Preparing your mod details</strong><span>{label}</span></div>
-    <Progress value={progress.percent} label="Mod detail preparation progress" valueText={`${progress.percent}% complete. ${label}. Estimated time: ${progress.remaining}`} />
-    <div className="semantic-progress-meta" aria-hidden="true"><span>{progress.percent}%</span><span>Estimated time: {progress.remaining}</span></div>
-  </section>;
+  return <PlanningProgressCard line={label} percent={progress.percent} time={`Estimated time: ${progress.remaining}`} valueText={`${progress.percent}% complete. ${label}. Estimated time: ${progress.remaining}`} />;
 }
 
 export function estimatePlanPreparationProgress(startedAt = Date.now(), now = Date.now()): { percent: number; remaining: string; overdue?: boolean } {
@@ -2728,12 +2818,23 @@ export { CopyDiagnosticsButton };
 
 /** The footer's one short line: what to do to continue, or that the draft is saved. Problems go in the banner. */
 function footerNote(screen: ScreenId, state: WizardState): string {
-  // Home says what to do in its cards; the footer adds no instructions.
-  if (screen === "welcome") return "";
+  if (screen === "welcome") return "Choose Continue to begin.";
+  if (screen === "description" && state.mode === "new") {
+    if (!state.identity.displayName.trim()) return "Enter the mod name.";
+    if (!state.description.trim()) return "Describe the mod in a sentence or two.";
+  }
   if (screen === "identity" && state.mode === "new" && !state.recoveryEntry) {
     if (state.projectPathStatus === "collision" || state.projectPathStatus === "unavailable") return "Choose another location or name to continue.";
     if (projectFolderNameMismatch(state)) return "Name the project folder after the project ID to continue.";
     if (state.projectPathStatus === "resolving") return "Finding the HOI4 mod folder…";
+  }
+  if (screen === "identity" && (state.mode === "existing" || state.recoveryEntry) && !state.identity.projectRoot.trim()) return "Choose a folder first.";
+  if (screen === "findings" && state.codexAnalysis && !analysisConfirmed(state)) return "Confirm the suggestions to go on.";
+  if (screen === "image-generation" && state.imageGeneration?.primary_provider === IMAGEGEN_PROVIDER_ID) {
+    const backends = state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [];
+    const problem = backendSettingsProblem(backends, state.imageGeneration.route_settings[IMAGEGEN_PROVIDER_ID]);
+    // An empty server address is the common case, so it is said in plain words.
+    if (problem) return /url is required/i.test(problem) ? "Enter the server address to continue." : problem;
   }
   if (screen === "scan") return "Reading project setup files.";
   if (screen === "workflows") return "Optional workflows can be changed from Update and repair.";
@@ -2758,7 +2859,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     return state.maintenanceMode ? "The reviewed changes are ready to apply." : "The reviewed changes are ready to install.";
   }
   if (screen === "install") {
-    if (state.installProgress >= 100) return "Setup saved. Choose Continue to check readiness.";
+    if (state.installProgress >= 100) return "Setup saved.";
     const active = state.transaction?.stages.find((stage) => stage.status === "active");
     return active && INSTALL_CHECK_PROGRESS[active.id] ? `${installStageLabel(active.id)}…` : "Installing selected files…";
   }
@@ -2999,7 +3100,7 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
     case "welcome": return <Welcome state={state} update={update} />;
     case "description": return <Description state={state} update={update} updateDescription={updateDescription} updateIdentity={updateIdentity} />;
     case "identity": return <Identity state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onPickProjectFolder={onPickProjectFolder} onPickLauncherFolder={onPickLauncherFolder} onConfirmAnalysis={onConfirmAnalysis} />;
-    case "scan": return <Scan onChooseFolder={() => update({ screen: "identity", transactionError: undefined })} state={state} complete={scanComplete} error={scanError} progress={scanProgress} partial={scanPartial} limitsHit={scanLimitsHit} canCancel={Boolean(scanRequestId)} cancellationRequested={scanCancellationRequested} onCancel={onCancelScan} />;
+    case "scan": return <Scan onChooseFolder={() => update({ screen: "identity", transactionError: undefined })} state={state} findings={findings} complete={scanComplete} error={scanError} progress={scanProgress} partial={scanPartial} limitsHit={scanLimitsHit} canCancel={Boolean(scanRequestId)} cancellationRequested={scanCancellationRequested} onCancel={onCancelScan} />;
     case "findings": return <Findings state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} findings={findings} selected={selectedFinding} setSelected={setSelectedFinding} setFindings={setFindings} onConfirmAnalysis={onConfirmAnalysis} onManageExisting={() => onMaintenance("update")} />;
     case "environments": return <CodingEnvironments state={state} update={update} />;
     case "live-testing": return <LiveTestingSetup state={state} update={update} />;
@@ -3011,7 +3112,7 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
     case "git": return <Git state={state} update={update} />;
     case "dry-run": return <DryRun state={state} update={update} />;
     case "install": return <Install state={state} />;
-    case "ready": return <Ready state={state} update={update} onMaintenance={onMaintenance} />;
+    case "ready": return <Ready state={state} update={update} onMaintenance={onMaintenance} onRetryInstall={() => startMaintenance("repair")} />;
     case "update": return <Update state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} findings={findings} setFindings={setFindings} onMaintenance={onMaintenance} onStartMaintenance={startMaintenance} onReanalyze={onReanalyze} onConfirmAnalysis={onConfirmAnalysis} pending={maintenancePending} />;
     case "conflict": return <Conflict state={state} update={update} onChoice={chooseConflict} />;
     case "recovery": return <Recovery state={state} update={update} onPickProjectFolder={onPickProjectFolder} onStartMaintenance={startMaintenance} pending={recoveryPending} />;
@@ -3047,6 +3148,9 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
   // Key-related copy names the account that issues the key.
   const keyOwnerLabel = selectedProvider === "claude" ? "Anthropic" : selectedLabel.replace(/ API key$/, "");
   const providerNeedsManualDetails = selectedProvider === "local" || selectedProvider === "custom";
+  const [providerChecking, setProviderChecking] = useState(false);
+  // The provider, model and address Connect was last pressed for.
+  const [triedConnect, setTriedConnect] = useState<string>();
   useEffect(() => {
     // Claude Code has no model-catalog command; its verified built-in choices
     // are shown without being labelled as a live result.
@@ -3199,22 +3303,28 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
   };
   const refreshProvider = async () => {
     const next = await readAiAccount(selectedProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint);
-    if (next) update({ aiAccount: next, transactionError: next.error ?? undefined });
+    // The card shows the service's answer itself, so no banner repeats it.
+    if (next) update({ aiAccount: next, transactionError: undefined });
     else if (isTauriRuntime()) update({ aiAccount: { available: false, authenticated: false, provider: selectedProvider, model: state.aiModel, auth_mode: "unconfigured", usage_limited: false, error: "The selected provider could not be reached by the desktop bridge." } });
   };
   const connectProvider = async () => {
-    if (!aiKeyDraft.trim()) {
+    setTriedConnect(connectAsked);
+    setProviderChecking(true);
+    try {
+      if (aiKeyDraft.trim()) {
+        const credential = aiKeyDraft;
+        setAiKeyDraft("");
+        const stored = await storeAiProviderCredential(selectedProvider, credential);
+        if (!stored) {
+          update({ transactionError: `The ${selectedLabel} credential could not be stored. No project files were changed.` });
+          return;
+        }
+      }
+      // The check runs at once, for a fresh key too.
       await refreshProvider();
-      return;
+    } finally {
+      setProviderChecking(false);
     }
-    const credential = aiKeyDraft;
-    setAiKeyDraft("");
-    const stored = await storeAiProviderCredential(selectedProvider, credential);
-    if (!stored) {
-      update({ transactionError: `The ${selectedLabel} credential could not be stored. No project files were changed.` });
-      return;
-    }
-    update({ aiAccount: null, transactionError: undefined });
   };
   const removeProviderCredential = async () => {
     if (await removeAiProviderCredential(selectedProvider)) {
@@ -3235,9 +3345,18 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     const result = await openExternalUrlResult(profile.account_url);
     update({ transactionError: result.error });
   };
+  // A stored or typed key that the service could not confirm is saved, not connected.
+  const unchecked = state.aiAccount?.auth_mode === UNCHECKED_AUTH_MODE;
+  // Nothing is called wrong before Connect. Only the service's own answer about a stored key shows without it.
+  const connectAsked = JSON.stringify([selectedProvider, state.aiModel, state.aiEndpoint]);
+  const connectTried = triedConnect === connectAsked;
+  const showProviderError = assistantMode(selectedProvider) !== "apikey" || connectTried
+    || Boolean(profile?.requires_credential && SERVICE_ANSWER.test(state.aiAccount?.error ?? ""));
   const providerStatus = state.aiAccount?.authenticated
-    ? `${selectedLabel} is connected.`
-    : state.aiAccount?.error && !state.aiAccount.error.toLowerCase().includes("credential is not available") && !(providerNeedsManualDetails && !state.aiModel.trim())
+    ? unchecked
+      ? `${profile?.requires_credential ? "Key" : "Address"} saved. It is checked when you continue.`
+      : `${selectedLabel} is connected.`
+    : showProviderError && state.aiAccount?.error && !state.aiAccount.error.toLowerCase().includes("credential is not available") && !(providerNeedsManualDetails && !state.aiModel.trim())
       ? state.aiAccount.error
       : providerNeedsManualDetails
         ? `Enter the ${selectedLabel} details and connect.`
@@ -3318,7 +3437,8 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
       projectPathStatus: mode === "new" ? "resolving" : "manual",
     });
   };
-  const assistantProblem = assistantProblemMessage(state);
+  // With a key or a local model the card shows the service's own words once, beside Connect.
+  const assistantProblem = assistantMode(selectedProvider) === "apikey" && !state.aiAccount?.usage_limited ? undefined : assistantProblemMessage(state);
   // Settings shows only the assistant card: Home's start cards stay out.
   const StartCards = variant === "settings" ? () => null : HomeStartCards;
   return <div className="home-grid welcome-screen"><StartCards mode={state.mode} choices={WELCOME_CHOICES} onChoose={chooseMode} />
@@ -3331,6 +3451,8 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     selectedLabel={selectedLabel}
     keyOwnerLabel={keyOwnerLabel}
     providerStatus={providerStatus}
+    providerChecking={providerChecking}
+    showProviderError={showProviderError}
     desktopRuntime={desktopRuntime}
     aiModels={aiModels}
     modelListStatus={modelListStatus}
@@ -3385,8 +3507,10 @@ function SemanticInputManifest({ state, analysis }: { state: WizardState; analys
   </details>;
 }
 
+const DESCRIPTION_PLACEHOLDER = "A few sentences, for example: an Atlantis total conversion with a new island and its own focus trees.";
+
 function Description({ state, update, updateDescription, updateIdentity }: { state: WizardState; update: (patch: Partial<WizardState>) => void; updateDescription: (description: string) => void; updateIdentity: (patch: Partial<ProjectIdentity>) => void }) {
-  return <div className="stack narrow"><section className="panel form-panel"><Field label="Mod name" value={state.identity.displayName} onChange={(value) => updateIdentity({ displayName: value })} placeholder="For example, Atlantis Rising" /><label className="field"><span className="field-label">Description</span><textarea className="brief-input" aria-label="Mod description" placeholder="A few sentences: the setting, the main features, what makes it different."  value={state.description} onChange={(event) => updateDescription(event.target.value)} /></label><DescriptionWand description={state.description} assistantName={assistantLabel(state.aiProvider, state.aiProfiles)} onApply={updateDescription} draft={(note) => draftModDescription(state.aiProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint, note)} /><p className="muted">The project ID, script prefix, namespace, tags, and initial folders are filled from these two fields. You can edit any generated value on the next screen.</p></section><ContextAttachments state={state} update={update} resetAnalysisOnChange /><SemanticInputManifest state={state} analysis={state.codexAnalysis} /></div>;
+  return <div className="stack narrow"><section className="panel form-panel"><Field label="Mod name" value={state.identity.displayName} onChange={(value) => updateIdentity({ displayName: value })} placeholder="For example, Atlantis Rising" /><label className="field"><span className="field-label">Description</span><textarea className="brief-input" aria-label="Mod description" placeholder={DESCRIPTION_PLACEHOLDER} value={state.description} onChange={(event) => updateDescription(event.target.value)} /></label><DescriptionWand description={state.description} assistantName={assistantLabel(state.aiProvider, state.aiProfiles)} onApply={updateDescription} draft={(note) => draftModDescription(state.aiProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint, note)} /><p className="muted">The project ID, script prefix, namespace, tags, and initial folders are filled from these two fields. You can edit any generated value on the next screen.</p></section><ContextAttachments state={state} update={update} resetAnalysisOnChange /><SemanticInputManifest state={state} analysis={state.codexAnalysis} /></div>;
 }
 
 const CONTEXT_THUMBNAIL_SIZE = 600;
@@ -3738,7 +3862,7 @@ function ExistingProjectPicker({ state, updateIdentity, onPickProjectFolder }: {
     else if (selected?.error) setMessage(`The selected folder could not be used: ${selected.error}`);
     else setMessage("No folder selected.");
   };
-  return <div className="stack narrow"><section className="panel form-panel"><p className="muted">Choose the mod folder to check its descriptors and installed development setup.</p><Field label="Project folder" value={state.identity.projectRoot} placeholder="Choose an existing mod project" onChange={(value) => { setPendingSelection(undefined); updateIdentity({ projectRoot: value, launcherDescriptorPath: undefined }); }} action="Browse" onAction={() => void choose()} />{pendingSelection?.path && <button type="button" className="button secondary" onClick={() => { updateIdentity({ projectRoot: pendingSelection.path ?? "", launcherDescriptorPath: undefined }); setPendingSelection(undefined); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button>}{state.identity.launcherDescriptorPath && <div className="path-preview" role="status"><p className="muted"><strong>Launcher candidate:</strong> <code>{state.identity.launcherDescriptorPath}</code></p><p className="muted">Its path points to this mod, so the scan uses it. Leave it out only if it belongs to another mod.</p><button type="button" className="button secondary" onClick={() => { updateIdentity({ launcherDescriptorPath: undefined }); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button></div>}{message && <p className="muted" role="status">{message}</p>}</section></div>;
+  return <div className="stack narrow"><section className="panel form-panel"><Field label="Project folder" value={state.identity.projectRoot} placeholder="Choose an existing mod project" onChange={(value) => { setPendingSelection(undefined); updateIdentity({ projectRoot: value, launcherDescriptorPath: undefined }); }} action="Browse" onAction={() => void choose()} />{pendingSelection?.path && <button type="button" className="button secondary" onClick={() => { updateIdentity({ projectRoot: pendingSelection.path ?? "", launcherDescriptorPath: undefined }); setPendingSelection(undefined); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button>}{state.identity.launcherDescriptorPath && <div className="path-preview" role="status"><p className="muted"><strong>Launcher candidate:</strong> <code>{state.identity.launcherDescriptorPath}</code></p><p className="muted">Its path points to this mod, so the scan uses it. Leave it out only if it belongs to another mod.</p><button type="button" className="button secondary" onClick={() => { updateIdentity({ launcherDescriptorPath: undefined }); setMessage("The scan will continue without an external launcher file."); }}>Scan without launcher file</button></div>}{message && <p className="muted" role="status">{message}</p>}</section></div>;
 }
 
 export function Identity({ state, update, updateIdentity, updateDescription, onPickProjectFolder, onPickLauncherFolder, onConfirmAnalysis }: { state: WizardState; update: (patch: Partial<WizardState>) => void; updateIdentity: (patch: Partial<ProjectIdentity>) => void; updateDescription?: (description: string, preserveAnalysis?: boolean) => void; onPickProjectFolder: () => Promise<FolderSelection | null>; onPickLauncherFolder: () => Promise<FolderSelection | null>; onConfirmAnalysis: () => Promise<void> }) {
@@ -3902,13 +4026,17 @@ const SCAN_STAGE_LABELS: Record<string, string> = {
   cancelled: "Scan cancelled",
 };
 
+function scanCount(value: number, one: string, many = `${one}s`): string {
+  return `${value.toLocaleString()} ${value === 1 ? one : many}`;
+}
+
 function formatScanBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function Scan({ state, complete, error, progress, partial, limitsHit, canCancel, cancellationRequested, onCancel, onChooseFolder }: { state: WizardState; complete: boolean; error?: string; progress: ScanProgress; partial: boolean; limitsHit: string[]; canCancel: boolean; cancellationRequested: boolean; onCancel: () => Promise<void>; onChooseFolder?: () => void }) {
+export function Scan({ state, complete, error, progress, partial, limitsHit, canCancel, cancellationRequested, onCancel, onChooseFolder, findings = [] }: { findings?: ScanFinding[]; state: WizardState; complete: boolean; error?: string; progress: ScanProgress; partial: boolean; limitsHit: string[]; canCancel: boolean; cancellationRequested: boolean; onCancel: () => Promise<void>; onChooseFolder?: () => void }) {
   const currentCheck = cancellationRequested ? "Cancellation requested" : complete && partial ? "Scan incomplete" : SCAN_STAGE_LABELS[progress.stage] ?? "Reading selected mod metadata";
   const statusText = complete ? partial ? "Partial scan complete" : "100% complete" : cancellationRequested ? "Stopping scan" : "Scan in progress";
   if (error) {
@@ -3920,22 +4048,28 @@ export function Scan({ state, complete, error, progress, partial, limitsHit, can
       </section></div>
     );
   }
+  // A folder without a descriptor is said here, where it was chosen, and is not called an existing mod.
+  const notAMod = complete && state.mode === "existing" && findings.some((finding) => finding.id === "descriptor.project.missing");
   return (
-    <div className="scan-wrap"><section className="panel scan-panel">
-      <div className="scan-top"><div aria-live="polite"><span className="muted">Current check</span><strong>{currentCheck}</strong></div><strong className="scan-percent">{complete ? "100%" : "Working"}</strong></div>
+    <div className="scan-wrap">{notAMod && <NotAModBanner onChooseFolder={onChooseFolder} />}<section className="panel scan-panel">
+      <div className="scan-top"><div aria-live="polite"><span className="muted">{complete ? "Result" : "Current check"}</span><strong>{complete && !partial ? "All setup files checked" : currentCheck}</strong></div><strong className="scan-percent">{complete ? "100%" : "Working"}</strong></div>
       <Progress value={complete ? 100 : undefined} valueText={statusText} label="Project scan progress" />
       {partial && <Banner tone="warning" announce="status" heading="Some files were not checked"><p>Review the partial results below, or go Back and scan again.</p></Banner>}
       {partial && limitsHit.length > 0 && <details><summary>Show scan limits</summary><p className="muted">{limitsHit.join(", ")}</p></details>}
-      {!(error && progress.filesScanned === 0) && <div className="list-row no-border"><div><strong>{complete ? partial ? "Partial scan evidence saved for review" : "Scan evidence saved for review" : "Scanned so far"}</strong><span>Current path: <code className="scan-path" title={progress.currentPath || undefined}>{progress.currentPath || "."}</code></span><span>{progress.profileStats ? `${progress.profileStats.files_indexed.toLocaleString()} files indexed, ${progress.profileStats.samples_read} content samples, ${progress.filesScanned.toLocaleString()} setup files` : `${progress.filesScanned.toLocaleString()} setup files, ${progress.directoriesScanned.toLocaleString()} setup directories`}, {formatScanBytes(progress.bytesRead)} read</span></div><span className="muted">{state.mode === "existing" ? "Existing mod" : "New mod"}</span></div>}
+      {!(error && progress.filesScanned === 0) && <div className="list-row no-border"><div><strong>{complete ? partial ? "Partial scan evidence saved for review" : "Scan evidence saved for review" : "Scanned so far"}</strong>{!complete && <span>Current path: <code className="scan-path" title={progress.currentPath || undefined}>{progress.currentPath || "."}</code></span>}<span>{progress.profileStats ? `${scanCount(progress.profileStats.files_indexed, "file")} indexed, ${scanCount(progress.profileStats.samples_read, "content sample")}, ${scanCount(progress.filesScanned, "setup file")}` : `${scanCount(progress.filesScanned, "setup file")}, ${scanCount(progress.directoriesScanned, "setup directory", "setup directories")}`}, {formatScanBytes(progress.bytesRead)} read</span></div>{!notAMod && <span className="muted">{state.mode === "existing" ? "Existing mod" : "New mod"}</span>}</div>}
       {canCancel && !complete && <button type="button" className="button secondary scan-cancel" onClick={() => void onCancel()} disabled={cancellationRequested}>{cancellationRequested ? "Cancelling scan…" : "Cancel scan"}</button>}
     </section></div>
   );
 }
 
+function NotAModBanner({ onChooseFolder }: { onChooseFolder?: () => void }) {
+  return <Banner tone="warning" heading="This folder does not look like a mod yet" actions={onChooseFolder ? [{ label: "Choose another folder", onClick: onChooseFolder }] : undefined}><p>It has no descriptor.mod, the file every HOI4 mod starts with. Choose the mod's own folder, or continue and Setup creates the file during installation.</p></Banner>;
+}
+
 export function Findings({ state, update, updateIdentity, updateDescription, findings, selected, setSelected, setFindings, onConfirmAnalysis, onManageExisting }: { state: WizardState; update?: (patch: Partial<WizardState>) => void; updateIdentity?: (patch: Partial<ProjectIdentity>) => void; updateDescription?: (description: string, preserveAnalysis?: boolean) => void; findings: ScanFinding[]; selected: string; setSelected: (id: string) => void; setFindings: Dispatch<SetStateAction<ScanFinding[]>>; onConfirmAnalysis: () => Promise<void>; onManageExisting: () => void }) {
   const active = findings.find((finding) => finding.id === selected) ?? findings[0];
   const managed = managedInstallationDetails(findings);
-  return <div className="stack"><details><summary>{assistantLabel(state.aiProvider, state.aiProfiles)} input preview</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small></div>)}</div></details>{managed.present && managed.valid && <section className="callout info existing-setup-callout"><div><strong>Existing setup found</strong><p>This project already has a managed setup. You can repair it now or add the 3D workflow later without starting over.</p></div><button type="button" className="button secondary" onClick={onManageExisting}>Repair or add workflows</button></section>}{state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}{update && <ContextAttachments state={state} update={update} />}{findings.some((finding) => finding.id === "descriptor.project.missing") && <Banner tone="warning" heading="This folder does not look like a mod yet" actions={update ? [{ label: "Choose another folder", onClick: () => update({ screen: "identity" }) }] : undefined}><p>It has no descriptor.mod, the file every HOI4 mod starts with. Choose the mod's own folder, or continue and Setup creates the file during installation.</p></Banner>}{!findings.length ? <section className="panel empty-state"><p>Choose the folder that holds your mod's descriptor.mod.</p>{update && <div className="button-row"><button type="button" className="button primary" onClick={() => update({ screen: "identity" })}>Choose another folder</button></div>}</section> : <div className="two-column"><section className="panel"><PanelTitle title="Project facts" />{findings.length ? <div>{findings.map((finding) => { const added = findingWillBeAdded(state, finding); const review = finding.status === "needs_review" && !added; return <button type="button" key={finding.id} className={`finding-row ${review ? "review" : ""}`} aria-pressed={finding.id === active?.id} onClick={() => setSelected(finding.id)}><span className={`state-icon ${review ? "review" : added ? "info" : "pass"}`} aria-hidden="true">{review ? "!" : added ? "+" : "✓"}</span><span><strong>{finding.label}</strong><small>{added ? "Will be added" : finding.status === "edited" ? finding.value : finding.displayValue ?? finding.value}</small></span><span className="text-button">{review ? "Review" : finding.id.startsWith("profile.") || finding.id === "descriptor.metadata" ? "View" : "Edit"}</span></button>; })}</div> : <p className="muted" role="status">The scan found nothing to review yet. Go back and scan the project folder again.</p>}</section><section className="panel selected-finding"><PanelTitle title="Selected finding" />{active ? <div className="selected-body">{active.id.startsWith("profile.") || active.id === "descriptor.metadata" ? <><strong>{active.label}</strong><p>{active.displayValue}</p><details><summary>Observed facts and sample evidence</summary><FindingFacts raw={active.value} /></details></> : <><label className="field-label" htmlFor="finding-value">Editable project value: {active.label}</label><input id="finding-value" className="text-input focused" value={active.value} onChange={(event) => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, value: event.target.value, status: "edited" } : finding))} /></>}<span className="confidence">{Math.round(active.confidence * 100)}% confidence</span><button type="button" className="text-button" aria-pressed={active.status !== "rejected"} onClick={() => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, status: finding.status === "rejected" ? "accepted" : "rejected" } : finding))}>{active.status === "rejected" ? `Include in ${assistantLabel(state.aiProvider, state.aiProfiles)} input` : `Exclude from ${assistantLabel(state.aiProvider, state.aiProfiles) } input`}</button><div className="evidence-block"><span>Evidence</span><p>{active.evidence}</p></div>{active.evidencePath && <details><summary>Show matching files</summary><p className="muted">Found in <code>{active.evidencePath}</code>.</p></details>}</div> : <p className="muted">Choose a finding on the left to see its details.</p>}</section></div>}</div>;
+  return <div className="stack"><details><summary>{assistantLabel(state.aiProvider, state.aiProfiles)} input preview</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small></div>)}</div></details>{managed.present && managed.valid && <section className="callout info existing-setup-callout"><div><strong>Existing setup found</strong><p>This project already has a managed setup. You can repair it now or add the 3D workflow later without starting over.</p></div><button type="button" className="button secondary" onClick={onManageExisting}>Repair or add workflows</button></section>}{state.codexAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}{update && <ContextAttachments state={state} update={update} />}{findings.some((finding) => finding.id === "descriptor.project.missing") && <NotAModBanner onChooseFolder={update ? () => update({ screen: "identity" }) : undefined} />}{!findings.length ? <section className="panel empty-state"><p>Choose the folder that holds your mod's descriptor.mod.</p>{update && <div className="button-row"><button type="button" className="button primary" onClick={() => update({ screen: "identity" })}>Choose another folder</button></div>}</section> : <div className="two-column"><section className="panel"><PanelTitle title="Project facts" />{findings.length ? <div>{findings.map((finding) => { const added = findingWillBeAdded(state, finding); const review = finding.status === "needs_review" && !added; return <button type="button" key={finding.id} className={`finding-row ${review ? "review" : ""}`} aria-pressed={finding.id === active?.id} onClick={() => setSelected(finding.id)}><span className={`state-icon ${review ? "review" : added ? "info" : "pass"}`} aria-hidden="true">{review ? "!" : added ? "+" : "✓"}</span><span><strong>{finding.label}</strong><small>{added ? "Will be added" : finding.status === "edited" ? finding.value : finding.displayValue ?? finding.value}</small></span><span className="text-button">{review ? "Review" : finding.id.startsWith("profile.") || finding.id === "descriptor.metadata" ? "View" : "Edit"}</span></button>; })}</div> : <p className="muted" role="status">The scan found nothing to review yet. Go back and scan the project folder again.</p>}</section><section className="panel selected-finding"><PanelTitle title="Selected finding" />{active ? <div className="selected-body">{active.id.startsWith("profile.") || active.id === "descriptor.metadata" ? <><strong>{active.label}</strong><p>{active.displayValue}</p><details><summary>Observed facts and sample evidence</summary><FindingFacts raw={active.value} /></details></> : <><label className="field-label" htmlFor="finding-value">Editable project value: {active.label}</label><input id="finding-value" className="text-input focused" value={active.value} onChange={(event) => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, value: event.target.value, status: "edited" } : finding))} /></>}<span className="confidence">{Math.round(active.confidence * 100)}% confidence</span><button type="button" className="text-button" aria-pressed={active.status !== "rejected"} onClick={() => setFindings((current) => current.map((finding) => finding.id === active.id ? { ...finding, status: finding.status === "rejected" ? "accepted" : "rejected" } : finding))}>{active.status === "rejected" ? `Include in ${assistantLabel(state.aiProvider, state.aiProfiles)} input` : `Exclude from ${assistantLabel(state.aiProvider, state.aiProfiles) } input`}</button><div className="evidence-block"><span>Evidence</span><p>{active.evidence}</p></div>{active.evidencePath && <details><summary>Show matching files</summary><p className="muted">Found in <code>{active.evidencePath}</code>.</p></details>}</div> : <p className="muted">Choose a finding on the left to see its details.</p>}</section></div>}</div>;
 }
 
 /** On an import, setup files the mod does not have yet are added by the setup: that is expected, not a problem. */
@@ -4069,8 +4203,21 @@ function clientGetLink(environment: CodingEnvironmentId, label: string, manifest
   return url ? <ExternalLink href={url}>{`Get ${label}`}<span className="visually-hidden"> (opens the official install page)</span></ExternalLink> : undefined;
 }
 
+/** The clients shown at once. The others are one click away, and one that is ticked or found is never hidden. */
+const CLIENTS_SHOWN_FIRST = 5;
+
 export function CodingEnvironments({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const options = codingEnvironmentOptions(state.manifestPreview);
+  const [allShown, setAllShown] = useState(false);
+  // The setup source names every client it supports. Without it this page knows only the five built-in ones.
+  useEffect(() => {
+    if (state.manifestPreview || !isTauriRuntime()) return;
+    let active = true;
+    void previewSourceManifestResult(state.sourceMode, state.pinnedRef).then((result) => {
+      if (active && result.value) update(loadedManifestPatch(state, result.value));
+    });
+    return () => { active = false; };
+  }, [Boolean(state.manifestPreview), state.sourceMode, state.pinnedRef]);
   const unavailable = (state.manifestPreview?.unavailable_coding_environments ?? []).filter((environment) => !/not supported on|only on (windows|macos|linux)/i.test(environment.reason));
   const selection = import.meta.env.DEV && new URLSearchParams(window.location.search).get("coding-environments") === "none" && state.primaryCodingEnvironment === "" ? { primary: "", additional: state.additionalCodingEnvironments } : normalizeCodingEnvironmentSelection(state.primaryCodingEnvironment, state.additionalCodingEnvironments, options);
   // A client from the account that this manifest does not offer is dropped, so the state holds only offered clients.
@@ -4131,14 +4278,18 @@ export function CodingEnvironments({ state, update }: { state: WizardState; upda
     choose(primary, remaining.filter((candidate) => candidate !== primary));
   };
   const chooseMain = (primary: CodingEnvironmentId) => choose(primary, ticked.filter((candidate) => candidate !== primary));
+  const sorted = [...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary)));
+  const foldable = sorted.filter((environment, index) => index >= CLIENTS_SHOWN_FIRST && !tickedSet.has(environment.id) && !onComputer.has(environment.id));
+  const shown = allShown ? sorted : sorted.filter((environment) => !foldable.includes(environment));
   return <div className="stack narrow">
     <section className="panel coding-clients">
       <FromAccount settingKey="coding_client" value={selection.primary} also={[{ settingKey: "extra_clients", value: selection.additional, offered: options.map((option) => option.id).filter((id) => id !== selection.primary) }]} />
       <p className="muted">{sharedDetail ? `Each one gets: ${sharedDetail}.` : "Each client gets the project files it reads."}</p>
       {ticked.length > 1 && <div className="field coding-main-client"><label className="field-label" htmlFor="main-coding-client">Main client</label><select id="main-coding-client" className="text-input" aria-describedby="main-coding-client-help" value={selection.primary} onChange={(event) => chooseMain(event.target.value as CodingEnvironmentId)}>{ticked.map((id) => <option key={id} value={id}>{options.find((environment) => environment.id === id)?.label ?? id}</option>)}</select><span id="main-coding-client-help" className="muted">Setup opens the project in it when it finishes.</span></div>}
       <div className="coding-environment-options" role="group" aria-label="Coding clients">
-        {[...options].sort((a, b) => Number(Boolean(b.defaultPrimary)) - Number(Boolean(a.defaultPrimary))).map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
+        {shown.map((environment) => <ClientCheckboxCard key={environment.id} label={environment.label} detail={environment.detail !== sharedDetail ? environment.detail : undefined} checked={tickedSet.has(environment.id)} disabled={tickedSet.has(environment.id) && ticked.length === 1} lockedReason={tickedSet.has(environment.id) && ticked.length === 1 ? "Your mod needs at least one client. Tick another to change this one." : undefined} found={detectionKnown ? onComputer.has(environment.id) : undefined} note={mcpSupportNote(environment)} getIt={detectionKnown && !onComputer.has(environment.id) ? clientGetLink(environment.id, environment.label, state.manifestPreview) : undefined} main={environment.id === selection.primary && tickedSet.has(environment.id)} onChange={(checked) => toggleClient(environment.id, checked)} />)}
       </div>
+      {foldable.length > 0 && <button type="button" className="button secondary show-more-clients" aria-expanded={allShown} onClick={() => setAllShown((value) => !value)}>{allShown ? "Show fewer clients" : `Show ${foldable.length} more client${foldable.length === 1 ? "" : "s"}`}</button>}
       {detectionKnown && <div className="coding-clients-check"><span className="muted">Installed a client just now? Setup can look again without restarting.</span><button type="button" className="button secondary small" disabled={rechecking} onClick={() => void checkAgain()}>{rechecking ? "Checking…" : "Check again"}</button></div>}
       {tickedMissing.length > 0 && <p className="muted coding-clients-note coding-client-missing" role="status">{`${tickedMissing.map((id) => codingEnvironmentLabel(id, state.manifestPreview)).join(", ")} ${tickedMissing.length === 1 ? "was" : "were"} not found here. ${tickedMissing.length === 1 ? "It stays" : "They stay"} ticked: Setup still adds the files, so you can install ${tickedMissing.length === 1 ? "it" : "them"} later.`}</p>}
       {ticked.length === 1 && <p className="muted coding-clients-note">At least one client stays ticked.</p>}
@@ -4288,6 +4439,14 @@ export function AcceleratorEntry({ state, update, statusOverride }: { state: Wiz
   </div>;
 }
 
+/** What a freshly read setup source changes: the source itself, and an image service it does not offer. */
+function loadedManifestPatch(state: WizardState, manifest: SourceManifestPreview): Partial<WizardState> {
+  const selection: ImageGenerationSelection = state.imageGeneration ?? { primary_provider: IMAGEGEN_PROVIDER_ID, additional_providers: [], route_settings: {}, credential_references: {} };
+  const loaded = manifest.image_generation;
+  const known = loaded?.providers.some((provider) => provider.id === selection.primary_provider && !isRetiredImageProvider(provider));
+  return { manifestPreview: manifest, imageGeneration: { ...selection, primary_provider: known ? selection.primary_provider : defaultImageProvider(loaded) } };
+}
+
 export function ImageGenerationSetup({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const [loadMessage, setLoadMessage] = useState("Loading image providers…");
   const [savingKey, setSavingKey] = useState<string>();
@@ -4308,9 +4467,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
         setLoadMessage(result.error ?? "The provider list could not be loaded. Go back and try again.");
         return;
       }
-      const loaded = result.value.image_generation;
-      const known = loaded?.providers.some((provider) => provider.id === selection.primary_provider && !isRetiredImageProvider(provider));
-      update({ manifestPreview: result.value, imageGeneration: { ...selection, primary_provider: known ? selection.primary_provider : defaultImageProvider(loaded) } });
+      update(loadedManifestPatch(state, result.value));
       setLoadMessage("Image providers loaded.");
     });
     return () => { active = false; };
@@ -5145,10 +5302,10 @@ const DESKTOP_SETUP_DEFAULTS = [
 export function Git({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const onlineAction = state.gitOnlineAction ?? "none";
   const repository = state.gitHubRepository || state.identity?.projectId || "my-mod";
-  const chooseGitMode = (mode: WizardState["gitMode"]) => update({ gitMode: mode, ...(mode === "skip" ? { gitOnlineAction: "none" as const } : {}) });
+  const chooseGitMode = (mode: WizardState["gitMode"]) => update({ gitMode: mode, ...(mode === "skip" ? { gitOnlineAction: "none" as const } : {}), ...(mode !== "initialize" && !state.gitBranch.trim() ? { gitBranch: "main" } : {}) });
   const chooseOnlineAction = (action: GitOnlineAction) => update({ gitOnlineAction: action });
   const gitModes = state.mode === "new" && state.gitMode !== "preserve" ? (["initialize", "skip"] as const) : (["initialize", "preserve", "skip"] as const);
-  return <div className="stack narrow"><section className="panel"><FromAccount settingKey="git_mode" value={state.gitMode} />{gitModes.map((mode) => <label key={mode} className="radio-row"><input type="radio" name="git-mode" checked={state.gitMode === mode} onChange={() => chooseGitMode(mode)} /><span><strong>{mode === "initialize" ? "Initialize a Git repository" : mode === "preserve" ? "Preserve the existing repository" : "Skip Git setup"}</strong><small>{mode === "initialize" ? "Tracks your changes: creates the repository, a .gitignore and a first commit" : mode === "preserve" ? "Keep remotes, history, and branch state" : "Continue without creating a Git repository"}</small></span>{mode === "initialize" && <Status label="Recommended" tone="info" />}</label>)}{state.gitMode !== "skip" && <div className="git-details"><div className="form-grid"><Field label="Default branch" value={state.gitBranch} onChange={(value) => update({ gitBranch: value })} /><label className="field"><span className="field-label">Initial commit</span><select className="text-input" value={state.initialCommit ? "after-validation" : "none"} onChange={(event) => update({ initialCommit: event.target.value === "after-validation" })}><option value="after-validation">Create after setup checks</option><option value="none">Do not create</option></select></label></div></div>}</section>{state.gitMode !== "skip" && <section className="panel online-git-choices"><PanelTitle title="Online Git" /><p className="muted">Git keeps every version of your mod. A remote is an online copy, for example on GitHub.</p>{(["none", "push_remote", "create_public_github"] as const).map((action) => <label key={action} className="radio-row"><input type="radio" name="git-online-action" checked={onlineAction === action} onChange={() => chooseOnlineAction(action)} /><span><strong>{action === "none" ? "Keep this project local" : action === "push_remote" ? "Push to an existing remote" : "Create a public GitHub repository"}</strong><small>{action === "none" ? "No online action will run." : action === "push_remote" ? "Push this branch after setup." : "Create the repository as public, then push this project."}</small></span>{action === "create_public_github" && <Status label="Asks you first" tone="info" />}</label>)}{onlineAction === "push_remote" && <><div className="form-grid"><Field label="Remote name" value={state.gitRemoteName} onChange={(value) => update({ gitRemoteName: value })} placeholder="origin" /><Field label="Remote URL" value={state.gitRemoteUrl} onChange={(value) => update({ gitRemoteUrl: value })} placeholder="https://github.com/owner/repo.git" mono /></div><p className="muted">The remote must already be configured and signed in through your Git credential helper.</p></>}{onlineAction === "create_public_github" && <><Field label="GitHub repository" value={repository} onChange={(value) => update({ gitHubRepository: value })} placeholder="my-hoi4-mod" /><p className="muted">The app uses the GitHub sign-in already set up on this computer. It asks you to approve publication after setup.</p></>}</section>}</div>;
+  return <div className="stack narrow"><section className="panel"><FromAccount settingKey="git_mode" value={state.gitMode} />{gitModes.map((mode) => <label key={mode} className="radio-row"><input type="radio" name="git-mode" checked={state.gitMode === mode} onChange={() => chooseGitMode(mode)} /><span><strong>{mode === "initialize" ? "Initialize a Git repository" : mode === "preserve" ? "Preserve the existing repository" : "Skip Git setup"}</strong><small>{mode === "initialize" ? "Tracks your changes: creates the repository, a .gitignore and a first commit" : mode === "preserve" ? "Keep remotes, history, and branch state" : "Continue without creating a Git repository"}</small></span>{mode === "initialize" && <Status label="Recommended" tone="info" />}</label>)}{state.gitMode === "initialize" && <div className="git-details"><div className="form-grid"><Field label="Default branch" value={state.gitBranch} onChange={(value) => update({ gitBranch: value })} /><label className="field"><span className="field-label">Initial commit</span><select className="text-input" value={state.initialCommit ? "after-validation" : "none"} onChange={(event) => update({ initialCommit: event.target.value === "after-validation" })}><option value="after-validation">Create after setup checks</option><option value="none">Do not create</option></select></label></div></div>}</section>{state.gitMode !== "skip" && <section className="panel online-git-choices"><PanelTitle title="Online Git" /><p className="muted">Git keeps every version of your mod. A remote is an online copy, for example on GitHub.</p>{(["none", "push_remote", "create_public_github"] as const).map((action) => <label key={action} className="radio-row"><input type="radio" name="git-online-action" checked={onlineAction === action} onChange={() => chooseOnlineAction(action)} /><span><strong>{action === "none" ? "Keep this project local" : action === "push_remote" ? "Push to an existing remote" : "Create a public GitHub repository"}</strong><small>{action === "none" ? "No online action will run." : action === "push_remote" ? "Push this branch after setup." : "Create the repository as public, then push this project."}</small></span>{action === "create_public_github" && <Status label="Asks you first" tone="info" />}</label>)}{onlineAction === "push_remote" && <><div className="form-grid"><Field label="Remote name" value={state.gitRemoteName} onChange={(value) => update({ gitRemoteName: value })} placeholder="origin" /><Field label="Remote URL" value={state.gitRemoteUrl} onChange={(value) => update({ gitRemoteUrl: value })} placeholder="https://github.com/owner/repo.git" mono /></div><p className="muted">The remote must already be configured and signed in through your Git credential helper.</p></>}{onlineAction === "create_public_github" && <><Field label="GitHub repository" value={repository} onChange={(value) => update({ gitHubRepository: value })} placeholder="my-hoi4-mod" /><p className="muted">The app uses the GitHub sign-in already set up on this computer. It asks you to approve publication after setup.</p></>}</section>}</div>;
 }
 
 const TOOL_DOWNLOADS: Array<{ match: RegExp; name: string; url: string; why: string }> = [
@@ -5157,23 +5314,48 @@ const TOOL_DOWNLOADS: Array<{ match: RegExp; name: string; url: string; why: str
   { match: /^git\./, name: "Git", url: COMMUNITY_LINKS.gitDownload, why: "Setup keeps your mod's history with it." },
 ];
 
+/** The NodeSource commands for Ubuntu and Debian. Each step stops the next when it fails: a piped script would go on
+ * without curl or without a connection, and install the old Node.js of the distribution. On Linux a Node.js from nodejs.org is refused, so no link leads there. */
+export const LINUX_NODE_COMMAND = "sudo apt-get install -y curl && curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh && sudo -E bash nodesource_setup.sh && sudo apt-get install -y nodejs";
+
 /** A missing or too old tool: what it is for, where to get it, and whether setup can go on without it. */
 function MissingToolBanner({ requirement, onCheckAgain }: { requirement: { id: string; label: string; detail: string }; onCheckAgain: () => void }) {
   const tool = TOOL_DOWNLOADS.find((candidate) => candidate.match.test(requirement.id));
-  const tooOld = /was found[\s\S]*(?:or newer|or later) is needed|too old|unsupported version/i.test(requirement.detail);
+  const tooOld = /was found[\s\S]*(?:or newer|or later) is needed|too old|unsupported version|is older than Python \d\.\d+\./i.test(requirement.detail);
+  // The only place the found Python version shows is its folder or file name (Python38, python3.8).
+  const oldPython = /python\D?(3)\.?(\d{1,2})(?:[\\/][^\\/]*?)*? is older than Python \d/i.exec(requirement.detail);
+  const subject = oldPython ? `Python ${oldPython[1]}.${oldPython[2]}` : requirement.label;
+  // A detail that already says to choose Check again is not told so twice.
+  const saysCheckAgain = /choose Check again/i.test(requirement.detail);
   const blocking = requirement.id === "node.hoi4_agent_tools" || requirement.id === "git.project";
-  return <Banner tone={blocking ? "error" : "warning"} heading={`${requirement.label} is ${tooOld ? "too old" : "missing"}`} actions={[{ label: "Check again", primary: true, onClick: onCheckAgain }]}>
+  // Node.js on Linux comes from the package manager, so the box shows that way instead of the nodejs.org download.
+  const onLinux = currentUiPlatform() === "linux";
+  const linuxNode = tool?.name === "Node.js" && onLinux;
+  return <Banner tone={blocking ? "error" : "warning"} heading={`${subject} is ${tooOld ? "too old" : "missing"}`} actions={[{ label: "Check again", primary: true, onClick: onCheckAgain }]}>
     <p>{requirement.detail}{tool ? ` ${tool.why}` : ""}</p>
-    {tool && <p><ExternalLink href={tool.url}>{`Download ${tool.name}`}<span className="visually-hidden"> (opens the official download page)</span></ExternalLink></p>}
-    <p>{blocking ? "Install it, then choose Check again. Setup cannot start without it." : "You can install now and add it later with Repair."}</p>
+    {linuxNode ? <>
+      <p><ExternalLink href={COMMUNITY_LINKS.nodeSourceGuide}>NodeSource guide<span className="visually-hidden"> (opens the NodeSource page on GitHub)</span></ExternalLink></p>
+      <p>On Ubuntu or Debian, run this in a terminal:</p>
+      <CopyableCommand command={LINUX_NODE_COMMAND} />
+    </> : tool && !(onLinux && tool.name === "Python") && <p><ExternalLink href={tool.url}>{`Download ${tool.name}`}<span className="visually-hidden"> (opens the official download page)</span></ExternalLink></p>}
+    <p>{blocking ? `${saysCheckAgain || linuxNode ? "" : "Install it, then choose Check again. "}Setup cannot start without it.` : "You can install now and add it later with Repair."}</p>
   </Banner>;
 }
+
+/** The plan's placeholder for the mod folder, in words. */
+const inModFolder = (text?: string) => text?.replace(/<project_root>/g, "your mod folder");
 
 export function DryRun({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const [showFilePlan, setShowFilePlan] = useState(false);
   const plan = state.plan;
+  const removing = state.maintenanceMode === "remove";
   const counts = plan?.operations.reduce((summary, operation) => {
-    if (operation.action === "create" || operation.action === "generate") summary.create += 1;
+    if (removing && operation.action === "skip") {
+      const reason = removalKeepReason(operation);
+      if (reason === "changed") summary.skip += 1;
+      else if (reason === "mod") summary.unchanged += 1;
+    }
+    else if (operation.action === "create" || operation.action === "generate") summary.create += 1;
     else if (operation.action === "replace" || operation.action === "merge" || operation.action === "rename") summary.update += 1;
     // A kept file is one of two things: the person changed it, or it already matches.
     else if (operation.action === "skip" && operation.local_state === "modified") summary.skip += 1;
@@ -5200,8 +5382,16 @@ export function DryRun({ state, update }: { state: WizardState; update: (patch: 
       : componentId === "runtime.agent_sync"
         ? "Prepare the development tools"
         : "Check an installed integration";
-  return <div className="stack">{upToDate && <Banner tone="success" heading="Nothing to apply"><p>The installed files already match the selected version.</p></Banner>}{missingTools.map((requirement) => <MissingToolBanner key={requirement.id} requirement={requirement} onCheckAgain={() => update({ setupRequirements: undefined })} />)}{plan && !upToDate && state.maintenanceMode !== "remove" && <section className="panel permission-card" aria-label="Agent permissions"><PermissionNote detail={permissionScope} /></section>}{plan && !upToDate && (counts.update > 0 || counts.skip > 0 || counts.unchanged > 0 || counts.remove > 0 || (unresolved ?? 0) > 0) && <div className="metric-grid">{(!state.maintenanceMode || counts.create > 0) && <Metric label="Add" value={String(counts.create)} tone="pass" />}{counts.remove > 0 && <Metric label="Remove" value={String(counts.remove)} tone="review" />}{counts.update > 0 && <Metric label="Update" value={String(counts.update)} tone="info" />}{counts.skip > 0 && <Metric label="Your edits kept" value={String(counts.skip)} tone="muted" />}{counts.unchanged > 0 && <Metric label="Already up to date" value={String(counts.unchanged)} tone="muted" />}{(unresolved ?? 0) > 0 && <Metric label="Conflicts" value={String(unresolved)} tone="block" />}</div>}{!upToDate && <div className="two-column"><section className="panel"><PanelTitle title="Plan summary" />{state.maintenanceMode ? <>{counts.create > 0 && <ChangeRow title="Add files" detail="New files from the selected source" value={String(counts.create)} />}{counts.update > 0 && <ChangeRow title="Update files" detail="Replaced or merged. Files you changed are shown to you first" value={String(counts.update)} />}{counts.skip > 0 && <ChangeRow title="Keep your versions" detail="Left as they are because you changed them" value={String(counts.skip)} />}{counts.unchanged > 0 && <ChangeRow title="Unchanged" detail="Already up to date" value={String(counts.unchanged)} />}{counts.remove > 0 && <ChangeRow title="Remove files" detail="Only unchanged files this app installed" value={String(counts.remove)} />}{plan && plan.operations.length === 0 && <ChangeRow title="Nothing to change" detail="The installed setup already matches the selected source" />}{!plan && <ChangeRow title="Changes" detail="Prepared when you choose Check for updates" value="Pending" />}</> : <><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" status={plan ? "Ready" : "Pending"} /><ChangeRow title="Image generation" detail={imageGenerationSummary(state)} status={imageGenerationOn(state) ? plan ? "Ready" : "Pending" : undefined} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} status={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} /></>}{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>{state.maintenanceMode ? "Files to change" : "Files and folders to install"} · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list"><ShowMore items={[...profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>), ...plan.operations.map((operation) => <div key={operation.id}><strong><PathText path={operation.destination} /></strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? operation.local_state === "modified" ? "Keep your version" : "Already up to date" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)]} /></div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small>Command: {action.display_command ?? action.command_source}</small><small>Folder: {action.working_directory ?? "Project folder"}</small><small>Environment: {action.environment_names?.join(", ") || "None"}</small><small>Expected changes: {action.expected_writes?.join(", ") || "None"}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title={state.maintenanceMode ? "Before the changes" : "Before setup"} /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={!plan ? "Pending" : missingTools.length ? "Waiting for a tool" : setupChecks.length ? `${setupChecks.length} included` : "None needed"} tone={!plan ? "info" : missingTools.length ? "review" : "pass"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{(requirement.status === "installs" || requirement.status === "ready") && <p className="muted">{requirement.detail}</p>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? String(unresolved) : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div>}</div>;
+  return <div className="stack">{upToDate && <Banner tone="success" heading="Nothing to apply"><p>The installed files already match the selected version.</p></Banner>}{missingTools.map((requirement) => <MissingToolBanner key={requirement.id} requirement={requirement} onCheckAgain={() => update({ setupRequirements: undefined })} />)}{plan && !upToDate && state.maintenanceMode !== "remove" && <section className="panel permission-card" aria-label="Agent permissions"><PermissionNote detail={permissionScope} /></section>}{plan && !upToDate && (counts.update > 0 || counts.skip > 0 || counts.unchanged > 0 || counts.remove > 0 || (unresolved ?? 0) > 0) && <div className="metric-grid">{(!state.maintenanceMode || counts.create > 0) && <Metric label="Add" value={String(counts.create)} tone="pass" />}{counts.remove > 0 && <Metric label="Remove" value={String(counts.remove)} tone="review" />}{counts.update > 0 && <Metric label="Update" value={String(counts.update)} tone="info" />}{counts.skip > 0 && <Metric label={removing ? "Kept, you changed them" : "Your edits kept"} value={String(counts.skip)} tone="muted" />}{counts.unchanged > 0 && <Metric label={removing ? "Kept, part of your mod" : "Already up to date"} value={String(counts.unchanged)} tone="muted" />}{(unresolved ?? 0) > 0 && <Metric label="Conflicts" value={String(unresolved)} tone="block" />}</div>}{!upToDate && <div className="two-column"><section className="panel"><PanelTitle title="Plan summary" />{state.maintenanceMode ? <>{counts.create > 0 && <ChangeRow title="Add files" detail="New files from the selected source" value={String(counts.create)} />}{counts.update > 0 && <ChangeRow title="Update files" detail="Replaced or merged. Files you changed are shown to you first" value={String(counts.update)} />}{counts.skip > 0 && <ChangeRow title={removing ? "Keep files you changed" : "Keep your versions"} detail="Left as they are because you changed them" value={String(counts.skip)} />}{counts.unchanged > 0 && <ChangeRow title={removing ? "Keep files that belong to your mod" : "Unchanged"} detail={removing ? "They are part of your mod, so they stay" : "Already up to date"} value={String(counts.unchanged)} />}{counts.remove > 0 && <ChangeRow title="Remove files" detail="Only unchanged files this app installed" value={String(counts.remove)} />}{plan && plan.operations.length === 0 && <ChangeRow title="Nothing to change" detail="The installed setup already matches the selected source" />}{!plan && <ChangeRow title="Changes" detail="Prepared when you choose Check for updates" value="Pending" />}</> : <><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" status={plan ? "Ready" : "Pending"} /><ChangeRow title="Image generation" detail={imageGenerationSummary(state)} status={imageGenerationOn(state) ? plan ? "Ready" : "Pending" : undefined} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} status={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} /></>}{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>{removing ? "All files" : state.maintenanceMode ? "Files to change" : "Files and folders to install"} · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list"><ShowMore items={[...profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>), ...plan.operations.map((operation) => <div key={operation.id}><strong><PathText path={operation.destination} /></strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? removing ? removalKeepReason(operation) === "changed" ? "Keep, you changed it" : removalKeepReason(operation) === "mod" ? "Keep, part of your mod" : "Already gone" : operation.local_state === "modified" ? "Keep your version" : "Already up to date" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)]} /></div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small className="check-line">Command: {inModFolder(action.display_command ?? action.command_source)}</small><small className="check-line">Folder: {inModFolder(action.working_directory ?? "Project folder")}</small>{action.environment_names?.length ? <small className="check-line">Environment: {action.environment_names.join(", ")}</small> : null}<small className="check-line">Expected changes: {inModFolder(action.expected_writes?.join(", ") || "None")}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title={state.maintenanceMode ? "Before the changes" : "Before setup"} /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={!plan ? "Pending" : missingTools.length ? "Waiting for a tool" : setupChecks.length ? `${setupChecks.length} included` : "None needed"} tone={!plan ? "info" : missingTools.length ? "review" : "pass"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{(requirement.status === "installs" || requirement.status === "ready") && <p className="muted">{requirement.detail}</p>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? unresolved ? String(unresolved) : "None" : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div>}</div>;
 }
+
+/** The four steps the person sees, and the recorded stages behind each. */
+const INSTALL_STEPS = [
+  { id: "download", label: "Download", stages: ["preflight", "repository source resolution", "selective download"] },
+  { id: "check", label: "Check", stages: ["checksum verification", "dry-run review", "backup", "staging", "validation"] },
+  { id: "apply", label: "Install", stages: ["apply"] },
+  { id: "test", label: "Test", stages: ["post-install checks", "readiness report", "rollback record"] },
+];
 
 function Install({ state }: { state: WizardState }) {
   const [now, setNow] = useState(() => Date.now());
@@ -5211,13 +5401,12 @@ function Install({ state }: { state: WizardState }) {
     return () => window.clearInterval(timer);
   }, [state.transaction?.transaction_id, state.transaction?.state]);
   const stages = state.transaction?.stages ?? ["preflight", "repository source resolution", "selective download", "checksum verification", "dry-run review", "backup", "staging", "validation", "apply", "post-install checks", "readiness report", "rollback record"].map((id) => ({ id, status: "pending" }));
-  const stageLabel = installStageLabel;
   const isDone = (status: string) => status === "complete" || status === "completed";
   const completed = stages.filter((stage) => isDone(stage.status)).length;
   const activeStage = stages.find((stage) => stage.status === "active");
-  // The list is longer than the window, so the running step is kept in view.
-  const activeRowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { activeRowRef.current?.scrollIntoView?.({ block: "nearest" }); }, [activeStage?.id]);
+  const steps = INSTALL_STEPS.map((step) => ({ ...step, done: stages.filter((stage) => step.stages.includes(stage.id)).every((stage) => isDone(stage.status)) }));
+  // One step runs: the first unfinished one. The tools set up after the last record still count as testing.
+  const running = !state.transaction ? undefined : steps.find((step) => !step.done) ?? (state.installProgress < 100 ? steps[steps.length - 1] : undefined);
   const operations = state.transaction?.operations ?? [];
   const stagingOperations = operations.filter((operation) => !operation.external && !["skip", "external", "delete_managed"].includes(operation.action ?? ""));
   const applyingOperations = operations.filter((operation) => !operation.external && operation.action !== "external");
@@ -5257,7 +5446,7 @@ function Install({ state }: { state: WizardState }) {
     : applyingOperations.length
       ? `${applyingOperations.filter((operation) => ["applied", "verified"].includes(operation.status)).length.toLocaleString()} of ${applyingOperations.length.toLocaleString()} files`
       : progressLabel;
-  return <div className="center-column"><section className="panel install-panel"><div className="install-progress"><div className="install-progress-track"><Progress value={progress} label="Installation progress" valueText={`${fileProgressLabel}. ${progress}% complete.${remainingKnown ? ` ${remainingTime}` : ""}`} /><div className="install-progress-meta"><span className="install-progress-label">{fileProgressLabel}</span>{remainingKnown && <span className="install-eta">{remainingTime}</span>}</div></div><span className="install-percent" aria-hidden="true">{progress}%</span></div><div className="timeline" aria-live="polite">{stages.map((stage) => { const done = isDone(stage.status); const active = !done && stage.status === "active"; const measurement = active ? stageMeasurement(stage.id) : undefined; const stagePercent = done ? 100 : measurement ? Math.round((measurement.complete / measurement.total) * 100) : 0; const valueText = done ? `${stageLabel(stage.id)} complete` : active && measurement ? `${stageLabel(stage.id)} ${stagePercent}% complete` : active ? `${stageLabel(stage.id)} in progress` : `${stageLabel(stage.id)} not started`; return <div key={stage.id} ref={active ? activeRowRef : undefined} className={`timeline-row ${done ? "done" : active ? "active" : ""}`}><span className="timeline-icon" aria-hidden="true">{done ? "✓" : active ? "●" : ""}</span><div className="timeline-copy"><strong>{stageLabel(stage.id)}</strong>{active && measurement?.current && <small><PathText path={measurement.current} /></small>}</div>{active && <span className="timeline-percent">{measurement ? `${measurement.complete.toLocaleString()} of ${measurement.total.toLocaleString()}` : "Working…"}</span>}{active && <div className="stage-progress"><Progress value={measurement ? stagePercent : undefined} label={`${stageLabel(stage.id)} progress`} valueText={valueText} /></div>}</div>; })}</div>{progress < 100 && <p className="install-note">This cannot be stopped once it has started. Keep the window open. If the computer turns off, the next start offers to continue or undo it.</p>}<details><summary>Show setup details</summary><p className="muted">The app keeps a protected record of each step so an interrupted setup can continue safely.</p></details></section></div>;
+  return <div className="center-column"><section className="panel install-panel"><div className="install-progress"><div className="install-progress-track"><Progress value={progress} label="Installation progress" valueText={`${fileProgressLabel}. ${progress}% complete.${remainingKnown ? ` ${remainingTime}` : ""}`} /><div className="install-progress-meta"><span className="install-progress-label">{fileProgressLabel}</span>{remainingKnown && <span className="install-eta">{remainingTime}</span>}</div></div><span className="install-percent" aria-hidden="true">{progress}%</span></div><div className="timeline" aria-live="polite">{steps.map((step) => { const active = step.id === running?.id; const done = step.done && !active; const measurement = active && activeStage ? stageMeasurement(activeStage.id) : undefined; const stepPercent = measurement ? Math.round((measurement.complete / measurement.total) * 100) : 0; const doing = activeStage && step.stages.includes(activeStage.id) ? installStageLabel(activeStage.id) : undefined; return <div key={step.id} className={`timeline-row ${done ? "done" : active ? "active" : ""}`}><span className="timeline-icon" aria-hidden="true">{done ? "✓" : active ? "●" : ""}</span><div className="timeline-copy"><strong>{step.label}</strong>{active && doing && <small>{doing}</small>}{active && measurement?.current && <small><PathText path={measurement.current} /></small>}</div>{active && <span className="timeline-percent">{measurement ? `${measurement.complete.toLocaleString()} of ${measurement.total.toLocaleString()}` : "Working…"}</span>}{active && <div className="stage-progress"><Progress value={measurement ? stepPercent : undefined} label={`${step.label} progress`} valueText={measurement ? `${step.label} ${stepPercent}% complete` : `${step.label} in progress`} /></div>}</div>; })}</div>{progress < 100 && <p className="install-note">You can leave this window open and do something else. The install cannot be stopped once it has started. If the computer turns off, the next start offers to continue or undo it.</p>}<details><summary>Show setup details</summary><p className="muted">The app keeps a protected record of each step so an interrupted setup can continue safely.</p></details></section></div>;
 }
 
 export function estimateRemainingTime(progress: number, startedAt?: string, now = Date.now()): string {
@@ -5399,12 +5588,22 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     const value = await setCommandPermissions(root, enabled);
     setPermissions(value ?? !enabled);
   };
+  const attempt = useRef(0);
   const open = async () => {
     if (pending || !environment) return;
+    const mine = ++attempt.current;
     setPending(true);
     setMessage(undefined);
+    // Before a start, Setup repeats the final check, which takes a minute on a slow computer. The line says so while
+    // the button stays busy. A start that never answers gives the button back with the reason. A later answer replaces it.
+    const checkingLine = window.setTimeout(() => setMessage(`Setup is checking the mod before it opens ${label}. This can take a minute.`), AGENT_START_NOTICE_MS);
+    const slow = window.setTimeout(() => {
+      setPending(false);
+      setMessage(`${label} did not start within ${AGENT_START_TIMEOUT_MS / 60_000} minutes. Check that it is installed, or open the mod folder in ${label} yourself.`);
+    }, AGENT_START_TIMEOUT_MS);
     try {
       const started = await openInCodingEnvironment(root, environment);
+      if (mine !== attempt.current) return;
       setResult(started ?? undefined);
       if (!started) {
         setMessage(`${label} could not be started. Check its installation, or open the mod folder in ${label} yourself.`);
@@ -5412,7 +5611,9 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
       }
       setMessage(announce === "opened" && started.opened && !started.problem ? `${label} opened successfully.` : started.message);
     } finally {
-      setPending(false);
+      window.clearTimeout(checkingLine);
+      window.clearTimeout(slow);
+      if (mine === attempt.current) setPending(false);
     }
   };
   // On the last screen the mod folder has its own card; on Manage the command block names the folder too.
@@ -5439,7 +5640,7 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     manual={manual}
     followUp={result?.problem && !manual ? <AgentStartFollowUp result={result} onRepair={onRepair} /> : undefined}
     found={known ? found : undefined}
-    getIt={!found && getItUrl ? <ExternalLink href={getItUrl}>{`Get ${label}`}<span className="visually-hidden"> (opens the official install page)</span></ExternalLink> : undefined}
+    getIt={!found && getItUrl ? <ExternalLink className="button primary agent-launch-button" href={getItUrl}>{`Get ${label}`}<span className="visually-hidden"> (opens the official install page)</span></ExternalLink> : undefined}
     onCheckAgain={known ? () => void checkAgain() : undefined}
     checking={rechecking}
     permissions={permissions}
@@ -5448,6 +5649,9 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     features={showFeatures ? features : undefined}
   />;
 }
+
+const AGENT_START_NOTICE_MS = 4_000;
+export const AGENT_START_TIMEOUT_MS = 180_000;
 
 /** A command that enters the mod folder first: PowerShell on Windows, a POSIX shell elsewhere. */
 export function folderCommand(folder: string, command: string): string {
@@ -5534,14 +5738,35 @@ export function ReadinessCheckList({ checks, title, titleId }: { checks: Readine
   </div>;
 }
 
-export function Ready({ state, update, onMaintenance }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onMaintenance: (screen: "update" | "conflict" | "recovery") => void }) {
+/** The chosen parts that Setup downloads and installs itself, so they can fail while the setup around them works. */
+const INSTALLED_PARTS: Record<string, { name: string; guide?: string }> = {
+  "workflow.live_testing": { name: "Live testing", guide: LIVE_TOOLS_INSTALL_PAGE },
+  "imagegen.hoi4_imagegen": { name: "Image generation" },
+};
+
+export function partsNotInstalled(report: WizardState["readiness"]): Array<{ name: string; guide?: string; reason: string }> {
+  return (report?.checks ?? []).filter((check) => check.status === "warn" && INSTALLED_PARTS[check.id])
+    .map((check) => ({ ...INSTALLED_PARTS[check.id], reason: check.message }));
+}
+
+function PartsNotInstalledBanner({ parts, onRetry }: { parts: ReturnType<typeof partsNotInstalled>; onRetry?: () => void }) {
+  const names = parts.map((part) => part.name).join(" and ");
+  const guide = parts.find((part) => part.guide)?.guide;
+  return <Banner tone="warning" heading={`${names} could not be installed`} actions={onRetry ? [{ label: "Try again", primary: true, onClick: onRetry }] : []}
+    details={<>{parts.map((part) => <span className="check-line" key={part.name}>{part.reason}</span>)}</>}>
+    <p>The rest of your setup works. If trying again does not help, choose Manage installation, then Update everything, to get the newest version.</p>
+    {guide && <p><ExternalLink href={guide}>Install HOI4 Live Tools by hand</ExternalLink></p>}
+  </Banner>;
+}
+
+export function Ready({ state, update, onMaintenance, onRetryInstall }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onMaintenance: (screen: "update" | "conflict" | "recovery") => void; onRetryInstall?: () => void }) {
   const [mcpCheck, setMcpCheck] = useState<WorkflowHealthResult>();
   const [tripoSignedIn, setTripoSignedIn] = useState(false);
   if (state.removalSummary) {
-    const { removed, kept } = state.removalSummary;
+    const { removed, changed, modFiles } = state.removalSummary;
     return <section className="panel completion-panel" role="status">
       <span className="ready-icon" aria-hidden="true">✓</span>
-      <div><h2>What changed</h2><p>{`Removed ${removed.toLocaleString()} unchanged setup ${removed === 1 ? "file" : "files"} and the folders they emptied.`}</p>{kept > 0 && <p className="muted">{`Kept ${kept.toLocaleString()} ${kept === 1 ? "file" : "files"} you changed. Review ${kept === 1 ? "it" : "them"} before deleting.`}</p>}<p className="muted">Your own mod files were not touched.</p></div>
+      <div><h2>What changed</h2><p>{`Removed ${removed.toLocaleString()} unchanged setup ${removed === 1 ? "file" : "files"} and the folders they emptied.`}</p>{changed.length > 0 && <p className="muted">{`${keptChangedLine(changed.length)}. Review ${changed.length === 1 ? "it" : "them"} before deleting.`}</p>}{modFiles.length > 0 && <p className="muted">{`${keptModLine(modFiles.length)}.`}</p>}<p className="muted">Your own mod files were not touched.</p>{changed.length + modFiles.length > 0 && <details><summary>Show files</summary><ul className="kept-files">{[...changed, ...modFiles].map((path) => <li key={path}><PathText path={path} /></li>)}</ul></details>}</div>
     </section>;
   }
   const report = state.readiness;
@@ -5587,20 +5812,22 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   };
   // A repair or update ends here too, as a Manage result: what changed and Open in the client, without the first-run extras.
   const manageFinish = Boolean(state.maintenanceResult);
+  const clientMissing = state.clientsOnComputer !== undefined && !state.clientsOnComputer.includes(primaryEnvironment) && Boolean(clientInstallPage(primaryEnvironment, state.manifestPreview));
   // When Setup cannot start the client itself, the line says how to start it by hand.
   const [manualStart, setManualStart] = useState(false);
   const projectName = state.identity.displayName || "your mod";
   // A finished first run celebrates once: not a Manage result, not while the checks run, never again for the same setup.
-  const celebrate = useCelebrateOnce(state.transaction?.transaction_id ?? state.identity.projectRoot ?? projectName, !readinessPending && coreReady && !manageFinish);
+  const missingParts = coreReady ? partsNotInstalled(report) : [];
+  const celebrate = useCelebrateOnce(state.transaction?.transaction_id ?? state.identity.projectRoot ?? projectName, !readinessPending && coreReady && !manageFinish && missingParts.length === 0);
   // The first-run hero names the next action. A Manage result keeps its own status words.
   const title = readinessPending ? "Checking readiness" : !coreReady ? `${state.identity.displayName || "Project"} needs review` : manageFinish ? `${state.identity.displayName || "Project"} is ready` : `Start building ${projectName}`;
   return (
     <CompletionLayout
       celebration={<Confetti play={celebrate} />}
-      banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : undefined}
+      banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : missingParts.length ? <PartsNotInstalledBanner parts={missingParts} onRetry={onRetryInstall} /> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
-      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Setup is checking the installed files. Checking HOI4 Agent Tools can take a minute or two." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
+      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Testing the installed files and HOI4 Agent Tools." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : clientMissing ? `Get ${primaryLabel}, then tell the agent what to build.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
       start={(head) => <AgentStart lead={head} state={state} update={update} onRepair={() => onMaintenance("update")} showFeatures={coreReady} onManualChange={setManualStart} disabledReason={open ? undefined : readinessPending ? "Setup is still checking the installed files." : coreReady && opensCodex ? "Install the Codex configuration component to enable this action." : "Fix the checks under Readiness details first."} />}
       folder={state.identity.projectRoot ? <section className="panel completion-folder"><CopyablePath path={state.identity.projectRoot} label="Mod folder" /></section> : undefined}
       firstMessage={coreReady && !manageFinish ? <FirstMessage /> : undefined}
@@ -5617,7 +5844,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance <span aria-hidden="true">↗</span></ExternalLink></div>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
-          {coreReady && state.selectedComponents.includes("workflow.live_tools") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
+          {coreReady && state.selectedComponents.includes("workflow.live_tools") && !missingParts.some((part) => part.name === "Live testing") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide <span aria-hidden="true">↗</span></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
       </div>}
       </>}
       tutorial={manageFinish ? undefined : <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />}
@@ -6092,13 +6319,13 @@ export function UpdateSourceOptions({ state, update, disabled = false }: { state
     maintenanceCodexAnalysisRecord: undefined, maintenanceEvidenceReady: false, semanticComponentRecommendations: undefined,
     transactionError: undefined,
   });
-  return <fieldset className="stack update-source-options" disabled={disabled}>
-    <legend>Update source</legend>
+  // A heading inside the card: WebKit draws a legend on the card's frame.
+  return <fieldset className="stack update-source-options" disabled={disabled} aria-labelledby="update-source-title">
+    <h2 className="update-source-title" id="update-source-title">Update source</h2>
     <label className="field"><span className="field-label">Target version</span><select className="text-input" value={state.sourceMode ?? "latest"} onChange={(event) => choose(event.target.value as WizardState["sourceMode"], "")}>
       <option value="latest">Latest verified source</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option>
     </select></label>
-    {state.sourceMode !== "latest" && state.sourceMode && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => choose(state.sourceMode, value)} mono />}
-    {state.sourceMode !== "latest" && state.sourceMode && pinnedRefProblem(state) && <p className="field-hint field-problem" aria-live="polite">{pinnedRefProblem(state)}</p>}
+    {state.sourceMode !== "latest" && state.sourceMode && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => choose(state.sourceMode, value)} mono {...(state.pinnedRef?.trim() ? { error: pinnedRefProblem(state) } : { hint: pinnedRefProblem(state) })} />}
   </fieldset>;
 }
 
@@ -6147,6 +6374,10 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
   const portraitPipeline = state.portraitPipeline ?? DEFAULT_PORTRAIT_PIPELINE;
   const portraits = portraitPipeline.enabled ? `${portraitPipeline.provider} · ${portraitPipeline.providerStatus}` : "Not installed";
   const providerLabel = assistantLabel(state.aiProvider, state.aiProfiles);
+  // The pressed button says that its review is being prepared, where the person is looking.
+  const [pressed, setPressed] = useState<"repair" | "remove">();
+  const prepare = (mode: "repair" | "remove") => { setPressed(mode); onStartMaintenance(mode); };
+  const preparing = pending ? pressed : undefined;
   const reanalysisLabel = pending ? "Review in progress…" : state.maintenanceEvidenceReady ? state.maintenanceCodexAnalysisRecord ? "Run again" : `Run ${providerLabel} reanalysis` : "Scan the project";
   // The open task lives in the wizard state, so the footer and the sidebar follow it; the local copy keeps the page responsive on its own.
   const [task, setLocalTask] = useState(() => maintenanceTaskOf(state));
@@ -6166,7 +6397,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
   if (task === "parts") {
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
   }
-  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => onStartMaintenance("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail="Restore missing or damaged setup files." onClick={() => onStartMaintenance("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => onStartMaintenance("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">Remove components</button></div></fieldset>;
+  return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => prepare("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail={preparing === "repair" ? "Preparing…" : "Restore missing or damaged setup files."} onClick={() => prepare("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => prepare("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">{preparing === "remove" ? "Preparing…" : "Remove components"}</button></div></fieldset>;
 }
 
 export function Conflict({ state, update, onChoice }: { state: WizardState; update: (patch: Partial<WizardState>) => void; onChoice: (choice: ConflictChoice) => void | Promise<void> }) {
@@ -6316,10 +6547,12 @@ export function recoveryFailureHeadline(message: string | undefined): string | u
   return first ? `${first.charAt(0).toUpperCase()}${first.slice(1)}` : undefined;
 }
 
-export function recoveryNextStep(message: string | undefined, rollbackAllowed: boolean, platform: "windows" | "macos" | "linux" = currentUiPlatform()): string {
+export function recoveryNextStep(message: string | undefined, rollbackAllowed: boolean, platform: "windows" | "macos" | "linux" = currentUiPlatform(), resumeAllowed = true): string {
+  // Without Continue setup the way on is to undo (when offered) and set up again.
+  const retry = resumeAllowed ? "choose Continue setup" : rollbackAllowed ? "choose Undo changes and set up again" : "set up again";
   const undo = rollbackAllowed ? "Choose Undo changes to return your mod to how it was before this setup began, then" : "Choose an option below, then";
   if (message && /access is denied|os error (?:5|32|33)\b|being used by another process|\bEBUSY\b|\bEPERM\b/i.test(message)) {
-    return `Another program is using a file in this project. That is usually a coding client (Claude Code, Codex, Cursor and others) running the project's MCP servers, or the hoi4-imagegen sign-in window. Close it, then choose Continue setup.${rollbackAllowed ? " Undo changes alone does not help while that program stays open." : ""}`;
+    return `Another program is using a file in this project. That is usually a coding client (Claude Code, Codex, Cursor and others) running the project's MCP servers, or the hoi4-imagegen sign-in window. Close it, then ${retry}.${rollbackAllowed && resumeAllowed ? " Undo changes alone does not help while that program stays open." : ""}`;
   }
   if (message && /python/i.test(message)) {
     return platform === "linux"
@@ -6338,7 +6571,7 @@ export function recoveryNextStep(message: string | undefined, rollbackAllowed: b
     return `${undo} set up again. HOI4 Agent Tools needs Node.js 24, or 22.19 or later.`;
   }
   if (recoveryPathMismatch(message)) return "The project folder no longer matches the one setup prepared for, so continuing would stop again. Choose Discard prepared files, then start setup again and pick the project folder.";
-  if (message && /no space left|not enough (?:free )?space|os error 112|os error 28\b/i.test(message)) return "Free some space on this drive, then choose Continue setup.";
+  if (message && /no space left|not enough (?:free )?space|os error 112|os error 28\b/i.test(message)) return `Free some space on this drive, then ${retry}.`;
   return `${undo} try again. If it stops at the same point, choose Copy diagnostics and include it in a report.`;
 }
 
@@ -6431,7 +6664,7 @@ function Recovery({ state, update, onPickProjectFolder, onStartMaintenance, pend
   const cause = transaction.error?.message;
   // One banner explains the stop: what happened, what to do, and the raw record under Show details.
   const nextStep = cause
-    ? recoveryNextStep(cause, transaction.recovery.rollback_allowed)
+    ? recoveryNextStep(cause, transaction.recovery.rollback_allowed, undefined, transaction.recovery.resume_allowed)
     : transaction.recovery.project_apply_started
       ? transaction.recovery.rollback_allowed ? "Choose Undo changes to return your mod to how it was before this setup began, then run setup again and keep the app open until it says it is done." : "Choose an option below, then run setup again and keep the app open until it says it is done."
       : undefined;
@@ -6456,9 +6689,9 @@ function Recovery({ state, update, onPickProjectFolder, onStartMaintenance, pend
   </Banner><div className={`recovery-grid recovery-grid-${availableOptions.length}`}>{availableOptions.map((item) => <button type="button" key={item.id} className={`recovery-card ${state.recoveryChoice === item.id ? "selected" : ""}`} aria-pressed={state.recoveryChoice === item.id} onClick={() => update({ recoveryChoice: item.id })}><span className="choice-radio" aria-hidden="true" /><strong>{item.title}</strong><p>{item.detail}</p></button>)}</div></div>;
 }
 
-function Field({ label, value, onChange, placeholder, action, onAction, mono, hint }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; action?: string; onAction?: () => void; mono?: boolean; hint?: string }) {
+function Field({ label, value, onChange, placeholder, action, onAction, mono, hint, error }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; action?: string; onAction?: () => void; mono?: boolean; hint?: string; error?: string }) {
   const id = `field-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  return <div className="field"><label className="field-label" htmlFor={id}>{label}</label><span className="input-with-action"><input id={id} className={`text-input ${mono ? "mono" : ""}`} value={value} placeholder={placeholder} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(event) => onChange(event.target.value)} />{action && onAction && <button type="button" className="input-action" aria-label={`${action} ${label.toLowerCase()}`} onClick={onAction}>{action}</button>}</span>{hint && <small className="field-hint" id={`${id}-hint`}>{hint}</small>}</div>;
+  return <div className="field"><label className="field-label" htmlFor={id}>{label}</label><span className="input-with-action"><input id={id} className={`text-input ${mono ? "mono" : ""}`} value={value} placeholder={placeholder} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} onChange={(event) => onChange(event.target.value)} />{action && onAction && <button type="button" className="input-action" aria-label={`${action} ${label.toLowerCase()}`} onClick={onAction}>{action}</button>}</span>{hint && <small className="field-hint" id={`${id}-hint`}>{hint}</small>}{error && <small className="field-error" id={`${id}-error`} aria-live="polite">{error}</small>}</div>;
 }
 /** A key field that stays hidden until the user asks to see it, so a pasted key can be checked. */
 function SecretInput({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
@@ -6467,10 +6700,6 @@ function SecretInput({ id, value, onChange, placeholder }: { id: string; value: 
 }
 function PanelTitle({ title }: { title: string }) { return <h2 className="panel-title">{title}</h2>; }
 function Status({ label, tone }: { label: string; tone: StatusTone }) { const symbol = tone === "pass" ? "✓" : tone === "block" || tone === "review" ? "!" : ""; return <span className={`status status-${tone}`}>{symbol && <span className="status-symbol" aria-hidden="true">{symbol}</span>}{label}</span>; }
-function Progress({ value, label, valueText }: { value?: number; label: string; valueText?: string }) {
-  const bounded = value === undefined ? undefined : Math.min(100, Math.max(0, value));
-  return <div className={`progress ${bounded === undefined ? "indeterminate" : ""}`} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuetext={valueText ?? (bounded === undefined ? "In progress" : `${bounded}% complete`)} {...(bounded === undefined ? {} : { "aria-valuenow": bounded })}><span style={bounded === undefined ? undefined : { width: `${bounded}%` }} /></div>;
-}
 function ToggleRow({ label, detail, checked, disabled = false, onChange }: { label: string; detail: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) { return <button type="button" className="toggle-row" role="switch" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => onChange(!checked)}><span className="toggle-copy"><strong>{label}</strong><small>{detail}</small></span><span className={`toggle ${checked ? "on" : ""}`} aria-hidden="true"><i /></span></button>; }
 function ChangeRow({ title, detail, value, status }: { title: string; detail: string; value?: string; status?: string }) { return <div className="change-row"><span className="change-icon">◆</span><span><strong>{title}</strong><small>{detail}</small></span>{value && <span className="size">{value}</span>}{status && <Status label={status} tone={status === "Ready" ? "pass" : status === "Pending" ? "muted" : "review"} />}</div>; }
 function CheckRow({ label, status, tone }: { label: string; status: string; tone: StatusTone }) { return <div className="check-row"><strong>{label}</strong><Status label={status} tone={tone} /></div>; }

@@ -24,6 +24,7 @@ if (!window.__e2e) {
     radiogroup: '[role="radiogroup"]',
     heading: 'h1, h2, h3, h4, h5, h6, [role="heading"]',
     alert: '[role="alert"]',
+    region: 'section[aria-label], section[aria-labelledby], [role="region"]',
     textbox: 'input:not([type]), input[type="text"], textarea, [role="textbox"]',
   };
   const clean = (text) => (text ?? '').replace(/\s+/g, ' ').trim();

@@ -5,6 +5,7 @@
 
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from "react";
 import "./settings.css";
+import { keepFocusInside } from "../focus";
 
 export const SETTINGS_SECTIONS = [
   { id: "account", label: "Account", line: "Optional. It keeps your defaults and projects the same on every computer." },
@@ -41,8 +42,6 @@ const ICONS: Record<SettingsSectionId | "gear", ReactNode> = {
 export function SettingsIcon({ id }: { id: SettingsSectionId | "gear" }) {
   return <svg className="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[id]}</svg>;
 }
-
-const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])";
 
 /**
  * The frame. `content` renders the chosen section's rows; the host passes the
@@ -85,17 +84,6 @@ export function SettingsScreen({ section, onSection, onClose, content }: { secti
     onSection(SETTINGS_SECTIONS[next].id);
     nav.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
   };
-  // Tab stays inside the screen while it is open.
-  const keepFocusInside = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab" || !root.current) return;
-    const items = [...root.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.offsetParent !== null || item === document.activeElement);
-    if (items.length === 0) return;
-    const first = items[0];
-    const lastItem = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); lastItem.focus(); }
-    else if (!event.shiftKey && document.activeElement === lastItem) { event.preventDefault(); first.focus(); }
-  };
-
   return <div className="settings-backdrop">
     <div ref={root} className="settings-window" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={keepFocusInside}>
       <header className="settings-head">

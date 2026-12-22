@@ -23,6 +23,8 @@ export interface BrowserProvider {
   defaultEffort: string;
   optimizationProfile: string;
   keyUrl: string;
+  /** The name inside a sentence, when the label does not read well there. */
+  spoken?: string;
   /** A model server on this computer: an editable loopback address, no key. */
   local?: boolean;
   /** The maintainer's relay to a free model: no account and no key. */
@@ -36,7 +38,7 @@ export const OPENROUTER_FREE_MODEL = "nvidia/nemotron-3.5-super-vl:free";
 
 /** The free route, once its relay is deployed. */
 export const FREE_PROVIDER: BrowserProvider | null = FREE_ASSISTANT.endpoint
-  ? { id: "free", label: "Free model (no sign-up needed)", protocol: "openai_compatible", endpoint: FREE_ASSISTANT.endpoint, defaultModel: FREE_ASSISTANT.model, efforts: [], defaultEffort: "none", optimizationProfile: "Free setup analysis", keyUrl: "", free: true }
+  ? { id: "free", label: "Free model (no sign-up needed)", protocol: "openai_compatible", endpoint: FREE_ASSISTANT.endpoint, defaultModel: FREE_ASSISTANT.model, efforts: [], defaultEffort: "none", optimizationProfile: "Free setup analysis", keyUrl: "", spoken: "the free model", free: true }
   : null;
 
 /** Providers whose APIs accept requests from a web page. Routes match the
@@ -66,8 +68,14 @@ export function isLoopbackEndpoint(value: string): boolean {
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 /** What to do when an assistant cannot answer. */
 const RECOVER = "Try again later, or choose another assistant on the first step, such as OpenRouter (it has free models) or your own API key.";
-const REQUEST_TIMEOUT_MS = 120_000;
+// The free model usually answers within a minute, and takes longer when it is busy.
+export const REQUEST_TIMEOUT_MS = 300_000;
 export const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+
+/** A provider's name as a sentence says it. */
+export function spokenName(provider: Pick<BrowserProvider, "label" | "spoken">): string {
+  return provider.spoken ?? provider.label.replace(/ API key$/, "");
+}
 
 /** Model IDs to suggest for a provider; any other exact ID may be typed. */
 export function modelChoices(provider: BrowserProvider): string[] {
@@ -114,7 +122,7 @@ export function provenanceFor(route: AssistantRoute): AssistantProvenance {
   };
 }
 
-async function send(route: AssistantRoute, apiKey: string, headers: Array<[string, string]>, body: unknown): Promise<string> {
+async function send(route: AssistantRoute, apiKey: string, headers: Array<[string, string]>, body: unknown, signal?: AbortSignal): Promise<string> {
   const requestHeaders = new Headers(headers);
   if (route.protocol === "anthropic_messages") {
     requestHeaders.set("x-api-key", apiKey);
@@ -125,7 +133,12 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  // Cancel drops the request itself, not just the wait for it.
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel);
+  if (signal?.aborted) controller.abort();
   let response: Response;
+  let text: string;
   try {
     response = await fetch(route.endpoint, {
       method: "POST",
@@ -136,6 +149,8 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
       referrerPolicy: "no-referrer",
       signal: controller.signal,
     });
+    recordRequest(route.endpoint, response.status);
+    text = await response.text();
   } catch {
     recordRequest(route.endpoint, "failed");
     throw new AssistantError(route.provider === "local"
@@ -145,9 +160,8 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
         : `The provider could not be reached. Check your connection. ${RECOVER}`);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
   }
-  recordRequest(route.endpoint, response.status);
-  const text = await response.text();
   if (text.length > MAX_RESPONSE_BYTES) throw new AssistantError("The provider's reply was too large.");
   if (route.provider === "free" && !response.ok) throw new AssistantError(response.status === 429
     ? `The free assistant is busy or has reached its limit for now. ${RECOVER}`
@@ -159,12 +173,12 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
 }
 
 /** One analysis with at most one corrective turn, like the desktop app. */
-export async function runAssistant(core: CoreClient, route: AssistantRoute, apiKey: string, request: AnalysisRequest): Promise<Analysis> {
+export async function runAssistant(core: CoreClient, route: AssistantRoute, apiKey: string, request: AnalysisRequest, signal?: AbortSignal): Promise<Analysis> {
   const key = checkedKey(route, apiKey);
   let correction: string | null = null;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const turn: AssistantTurn = await core.call("assistantTurn", { request, route, correction });
-    const envelope = await send(route, key, turn.headers, turn.body);
+    const envelope = await send(route, key, turn.headers, turn.body, signal);
     const reply: AssistantReply = await core.call("assistantReply", { envelope, request, inputSha256: turn.inputSha256, analysisId: crypto.randomUUID() });
     if ("analysis" in reply) return reply.analysis;
     if ("error" in reply) throw new AssistantError(`The provider's reply was not usable: ${reply.error}`);

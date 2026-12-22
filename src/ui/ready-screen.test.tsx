@@ -3,11 +3,17 @@
 // Show all, and one confetti burst for a finished first run.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Ready, ReadinessCheckList, initialState, resetCelebrations } from "../App";
+import { AGENT_START_TIMEOUT_MS, Ready, ReadinessCheckList, initialState, resetCelebrations } from "../App";
+import { openInCodingEnvironment } from "../lib/tauri";
 import type { ReadinessReport, WizardState } from "../types";
 import { AgentLaunch } from "./agent-launch";
 import { Confetti, CONFETTI_MS } from "./Confetti";
 import confettiCss from "./confetti.css?raw";
+
+vi.mock("../lib/tauri", async () => {
+  const actual = await vi.importActual<typeof import("../lib/tauri")>("../lib/tauri");
+  return { ...actual, openInCodingEnvironment: vi.fn() };
+});
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 beforeEach(() => resetCelebrations());
@@ -50,17 +56,41 @@ describe("Ready hero", () => {
     expect(gear).toHaveTextContent("Agent settings");
   });
 
-  it("shows one compact line with Get <client> and Check again when the client was not found", () => {
+  it("puts no dot between the links for a missing client, so a wrapped line does not end with one", () => {
+    render(<Ready state={{ ...finished, clientsOnComputer: [], readiness: null } as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(document.querySelector(".agent-launch-missing")).not.toHaveTextContent("·");
+  });
+
+  it("leads with Get <client>, then Check again, when the client was not found", () => {
     render(<Ready state={{ ...finished, clientsOnComputer: [] } as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
-    const below = document.querySelector(".agent-launch-below") as HTMLElement;
-    expect(below).toHaveTextContent("Codex was not found on this computer.");
-    expect(within(below).getByRole("link", { name: /Get Codex/ })).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
-    // A separator keeps the Get link and Check again apart.
-    expect(below.querySelector(".agent-launch-separator")).toHaveTextContent("·");
-    expect(within(below).getByRole("button", { name: "Check again" })).toBeEnabled();
-    // Open stays available: the client may be a copy Setup cannot see.
-    expect(screen.getByRole("button", { name: /^Open in Codex/ })).toBeEnabled();
+    const actions = document.querySelector(".agent-launch-actions") as HTMLElement;
+    const get = within(actions).getByRole("link", { name: /Get Codex/ });
+    expect(get).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
+    expect(get).toHaveClass("button", "primary");
+    const again = within(actions).getByRole("button", { name: "Check again" });
+    expect(get.compareDocumentPosition(again)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(document.querySelector(".agent-launch-below")).toHaveTextContent("Codex was not found on this computer.");
+    // Open stays available, quietly: the client may be a copy Setup cannot see.
+    const open = screen.getByRole("button", { name: "Open in Codex anyway" });
+    expect(open).toBeEnabled();
+    expect(open).not.toHaveClass("primary");
+    expect(screen.getByText("Get Codex, then tell the agent what to build.")).toBeInTheDocument();
     expect(document.querySelector(".agent-launch")).toHaveAttribute("data-client-found", "false");
+  });
+
+  it("gives the Open button back with a reason when a start does not answer", async () => {
+    vi.useFakeTimers();
+    vi.mocked(openInCodingEnvironment).mockReturnValue(new Promise(() => undefined));
+    render(<Ready state={{ ...finished, clientsOnComputer: ["codex"] } as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Open in Codex/ }));
+    expect(screen.getByRole("button", { name: "Opening Codex…" })).toBeDisabled();
+    // The check before a start can take a minute. That is no failure, so the button stays busy and the line says what happens.
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByRole("button", { name: "Opening Codex…" })).toBeDisabled();
+    expect(screen.getByText("Setup is checking the mod before it opens Codex. This can take a minute.")).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(AGENT_START_TIMEOUT_MS); });
+    expect(screen.getByRole("button", { name: /^Open in Codex/ })).toBeEnabled();
+    expect(screen.getByText(/Codex did not start within 3 minutes/)).toBeInTheDocument();
   });
 
   it("says nothing about the client when it was found", () => {

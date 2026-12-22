@@ -245,11 +245,14 @@ test.describe("audit fixes", () => {
     await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
     // Recovery is the second item of its two-step rail, so Overview before it carries the tick.
     await expect(page.locator(".phase-item.active")).toHaveText(/Recovery/);
-    // The overview picks a task first, so the task rail stays hidden until one is picked.
+    // The overview shows the rail of the task ahead, on its first step, with nothing ticked.
     await openScene(page, scene("update-pick"));
     await expect(page.getByRole("navigation", { name: "Maintenance phases" })).toBeVisible();
-    await expect(page.locator(".phase-item")).toHaveCount(0);
-    await expect(page.locator(".rail-label")).toHaveCount(0);
+    await expect(page.locator(".phase-item")).toHaveCount(5);
+    await expect(page.locator(".phase-item.completed")).toHaveCount(0);
+    await expect(page.locator(".phase-item").first()).toHaveClass(/active/);
+    await expect(page.locator(".phase-item.active")).toHaveText(/Overview/);
+    await expect(page.locator(".rail-label")).toHaveText("MANAGE");
     await openScene(page, scene("update-parts"));
     await expect(page.locator(".phase-item.active")).toHaveText(/Change parts/);
     await expect(page.locator(".phase-item.completed")).toHaveCount(1);
@@ -351,9 +354,9 @@ test.describe("audit fixes", () => {
   test("a Manage result states its counts once, hides an empty follow-up panel, and does not repeat the removal title", async ({ page }) => {
     await openScene(page, scene("ready-after-update"));
     await expect(page.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toHaveCount(1);
-    await expect(page.getByText("The selected version is installed.")).toBeVisible();
+    await expect(page.getByText("Version v1.0.0 is installed.")).toBeVisible();
     await expect(page.locator(".ready-follow-ups")).toBeHidden();
-    await expect(page.locator("#screen-title")).toHaveText("Updated to v1.0.0");
+    await expect(page.locator("#screen-title")).toHaveText("Your mod is up to date");
     await openScene(page, scene("ready-after-removal"));
     await expect(page.locator("#screen-title")).toHaveText("Components removed");
     await expect(page.getByRole("heading", { name: "What changed" })).toBeVisible();

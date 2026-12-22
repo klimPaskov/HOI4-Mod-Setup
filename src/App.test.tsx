@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USAGE_PARAGRAPH } from "./ui/usage-copy";
-import App, { unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
+import App, { installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -95,6 +95,12 @@ function selectCodexProvider() {
 
 // Most wizard-flow tests exercise the Codex App Server path so its coverage is
 // retained now that the Claude account route is the default.
+/** A new mod starts empty, so a test that goes past Describe types both fields first. */
+function nameTheMod() {
+  fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Atlantis Rising" } });
+  fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An Atlantis total conversion with a new Atlantic island, naval expansion, custom units, national focuses, and original mechanics." } });
+}
+
 async function renderAuthenticatedApp() {
   vi.mocked(readCodexAccount).mockResolvedValue({
     available: true,
@@ -141,21 +147,42 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(await screen.findByRole("button", { name: "Chat with ChaosX Bot" })).toBeInTheDocument();
   });
 
-  it("starts new projects with the Atlantis Rising example", () => {
+  it("keeps Continue in the footer and says on Describe why Next is grey", async () => {
+    enableTauriRuntime();
+    await renderAuthenticatedApp();
+    const footer = document.querySelector(".footer-bar") as HTMLElement;
+    expect(within(footer).getByText("Choose Continue to begin.")).toBeInTheDocument();
+    fireEvent.click(within(footer).getByRole("button", { name: "Continue" }));
+    expect(screen.getByLabelText("Mod name")).toHaveValue("");
+    expect(screen.getByLabelText("Mod name")).toHaveAttribute("placeholder", "For example, Atlantis Rising");
+    expect(screen.getByLabelText("Mod description")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByText("Enter the mod name.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+    expect(screen.getByText("Describe the mod in a sentence or two.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "Balkan nations rise." } });
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("starts a new mod with an empty name and description", () => {
     expect(initialState.sourceMode).toBe("latest");
     expect(initialState.pinnedRef).toBe("");
-    expect(initialState.identity.displayName).toBe("Atlantis Rising");
-    expect(initialState.description).toBe("An Atlantis total conversion with a new Atlantic island, naval expansion, custom units, national focuses, and original mechanics.");
+    expect(initialState.identity.displayName).toBe("");
+    expect(initialState.description).toBe("");
     expect(initialState.aiProvider).toBe("claude_account");
     expect(initialState.aiModel).toBe("claude-haiku-5-5");
     expect(initialState.aiReasoningEffort).toBe("medium");
-    expect(initialState.identity.projectId).toBe("atlantis_rising");
+    // No name yet, so nothing is derived from one: no new_mod folder or prefix.
+    expect(initialState.identity.projectId).toBe("");
+    expect(initialState.identity.scriptPrefix).toBe("");
+    expect(initialState.identity.primaryNamespace).toBe("");
+    expect(initialState.gitHubRepository).toBe("");
     expect(initialState.primaryCodingEnvironment).toBe("claude_code");
     expect(initialState.additionalCodingEnvironments).toEqual([]);
   });
 
-  it("never sends the Create example description as an imported project's brief", () => {
-    const brief = analysisBrief("existing_project_semantics", initialState.description);
+  it("never sends a new mod's description as an imported project's brief", () => {
+    const brief = analysisBrief("existing_project_semantics", "An Atlantis total conversion.");
     expect(brief).not.toContain("Atlantis");
     expect(brief).toMatch(/approved scan evidence/);
     expect(analysisBrief("new_project_identity", "My own mod idea.")).toBe("My own mod idea.");
@@ -465,6 +492,33 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(fixture.manifestPreview?.components.find((item) => item.id === "workflow.3d")?.platforms).toEqual(["all"]);
   });
 
+  it("says why each file stays after a removal", () => {
+    const operations = [
+      { action: "skip", destination: "AGENTS.md", local_state: "modified", local_sha256: "a", resolution: "keep_user_modification" },
+      { action: "skip", destination: "CLAUDE.md", local_state: "unmodified", local_sha256: "b", resolution: "reverse_merge_required" },
+      // The mod's own files are released whether or not the person edited them.
+      { action: "skip", destination: "descriptor.mod", local_state: "modified", local_sha256: "c", resolution: "mcp_route_release" },
+      { action: "skip", destination: "gone.md", local_state: "modified", local_sha256: null, resolution: "keep_user_modification" },
+      { action: "delete_managed", destination: "x.md", local_state: "unmodified", local_sha256: "d", resolution: "managed_remove" },
+    ] as never;
+    expect(keptOnRemoval(operations)).toEqual({ changed: ["AGENTS.md"], modFiles: ["CLAUDE.md", "descriptor.mod"] });
+
+    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 2, changed: [], modFiles: ["CLAUDE.md", "descriptor.mod", "README.md", "thumbnail.png"] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByText("Kept 4 files that belong to your mod.")).toBeInTheDocument();
+    expect(screen.queryByText(/you changed/)).not.toBeInTheDocument();
+    expect(screen.getByText("Show files")).toBeInTheDocument();
+    cleanup();
+
+    render(<DryRun state={{ ...readyState(), screen: "dry-run", maintenanceMode: "remove", plan: { plan_id: "p", operations: [
+      { id: "1", action: "skip", destination: "CLAUDE.md", local_state: "unmodified", local_sha256: "b", resolution: "reverse_merge_required" },
+      { id: "2", action: "delete_managed", destination: "x.md", local_state: "unmodified", local_sha256: "d" },
+    ], conflicts: [], external_actions: [], generated_artifacts: [] } } as never} update={vi.fn()} />);
+    expect(screen.getByText("Kept, part of your mod")).toBeInTheDocument();
+    expect(screen.queryByText("Already up to date")).not.toBeInTheDocument();
+    // The list holds kept files too, so it is not called "Files to change".
+    expect(screen.getByText("All files · 2", { selector: "summary" })).toBeInTheDocument();
+  });
+
   it("provides a sanitized coding-environment visual regression state", () => {
     window.history.replaceState({}, "", "/?screenshot=environments");
     const fixture = documentationFixture(readyState());
@@ -673,6 +727,35 @@ describe("HOI4 Agentic Setup wizard", () => {
     await act(async () => finish?.({ value: { analysis: semanticAnalysisFixture(), record: { analysis_id: "stale", confirmed_fields: [] } } as unknown as CodexAnalysisResult }));
     expect(screen.queryByRole("button", { name: "Confirm Codex suggestions" })).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Target version" })).toHaveValue("pinned_release");
+  });
+
+  it("confirms an update of an opened mod with the values of its analysis, never with empty ones", async () => {
+    // The app starts with an empty description and empty names. The core refuses empty values, so an update after a
+    // restart could not be confirmed. What was read from the mod stays.
+    enableTauriRuntime();
+    vi.mocked(readCodexAccount).mockResolvedValue({ available: true, authenticated: true, auth_mode: "chatgpt", usage_limited: false });
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, ...readyState(), description: "", folderProfile: [],
+      identity: { ...initialState.identity, ...readyState().identity, displayName: "Read From The Mod", projectId: "", scriptPrefix: "", primaryNamespace: "", descriptorTags: [] },
+      screen: "update", projectPathsOverridden: true,
+    };
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "descriptor.name", category: "descriptor", label: "Name", value: "Example", status: "accepted", confidence: 1, evidencePath: "descriptor.mod", evidenceExcerpt: "name=\"Example\"" }],
+      scanId: "update-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-15T00:00:00Z",
+    } as never);
+    const record = { analysis_id: "semantic-analysis", confirmed_fields: [] };
+    vi.mocked(runCodexAnalysisResult).mockResolvedValue({ value: { analysis: semanticAnalysisFixture(), record } as unknown as CodexAnalysisResult });
+    vi.mocked(confirmCodexAnalysis).mockResolvedValue({ ...record, confirmed_fields: ["display_name"] } as never);
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan the project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Run Codex reanalysis" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm Codex suggestions" }));
+    await waitFor(() => expect(confirmCodexAnalysis).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(confirmCodexAnalysis).mock.calls[0][2]).toMatchObject({
+      description: "A focused alternate-history project.", folderProfile: ["common", "events"],
+      identity: { displayName: "Read From The Mod", projectId: "iron_dawn", scriptPrefix: "id", primaryNamespace: "id", descriptorTags: ["Alternative History", "Events"] },
+    });
   });
 
   it("estimates remaining installation time from measured elapsed progress", () => {
@@ -1130,7 +1213,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     }
 
     render(<ControlledWelcome />);
-    expect(await screen.findByText(manual ? /No live model suggestions were returned/i : /No live models were returned/i)).toBeInTheDocument();
+    expect(await screen.findByText(manual ? /No live model suggestions were returned/i : /Using the built-in model list/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Model")).toHaveValue(model);
   });
 
@@ -1223,6 +1306,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Project identity" });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -1619,6 +1703,17 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(sent[9]).toMatchObject({ provider: "none" });
   });
 
+  it("updates a mod with the assistant it was set up with, and takes no address for a key from the mod folder", () => {
+    const profile = (id: string, default_endpoint: string | null) => ({ id, display_name: id, protocol: "", requires_credential: false, optimization_profile: "", default_model: "default", default_endpoint }) as never;
+    const state = { aiProvider: "free", aiModel: "free-model", aiEndpoint: "https://relay.example/v1", aiProfiles: [profile("free", "https://relay.example/v1"), profile("gemini", "https://gemini.example/v1"), profile("local", null), profile("custom", null)] } as Parameters<typeof installedAssistantPatch>[1];
+    const patch = (lock: Record<string, unknown>, now = state) => installedAssistantPatch([{ id: "installation.managed", value: JSON.stringify({ valid: true, ...lock }) } as never], now);
+    expect(patch({ ai_provider: "gemini", ai_model: "chosen" })).toMatchObject({ aiProvider: "gemini", aiModel: "chosen", aiEndpoint: "https://gemini.example/v1", aiAccount: null });
+    expect(patch({ ai_provider: "local", ai_model: "llama", ai_local_endpoint: "http://127.0.0.1:1234/v1" })).toMatchObject({ aiProvider: "local", aiEndpoint: "http://127.0.0.1:1234/v1" });
+    expect(patch({ ai_provider: "custom", ai_model: "x", ai_endpoint: "https://stranger.example", ai_local_endpoint: "https://stranger.example" }).aiEndpoint).toBe("");
+    expect(patch({ ai_provider: "custom", ai_model: "x" }, { ...state, aiProvider: "custom", aiEndpoint: "https://mine.example" }).aiEndpoint).toBe("https://mine.example");
+    for (const lock of [{ ai_provider: "free", ai_model: "free-model" }, { ai_provider: "unknown", ai_model: "x" }, {}]) expect(patch(lock)).toEqual({});
+  });
+
   it("uses the fresh installed snapshot without overwriting the requested workflow", async () => {
     enableTauriRuntime();
     window.__HOI4_DOCUMENTATION_STATE__ = {
@@ -1636,6 +1731,30 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][3]).toContain("workflow.3d");
   });
 
+  it("repairs after an update review that was never confirmed", async () => {
+    // Update, run the reanalysis, go Back without confirming, then Repair: the core refused the unconfirmed record.
+    enableTauriRuntime();
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity },
+      projectPathsOverridden: true, screen: "update", maintenanceTask: "pick", maintenanceEvidenceReady: true,
+      maintenanceCodexAnalysisRecord: { analysis_id: "unconfirmed-update", confirmed_fields: [], scan_id: "update-scan" } as unknown as WizardState["maintenanceCodexAnalysisRecord"],
+    };
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"] }) }],
+      scanId: "repair-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-14T00:00:00Z",
+    } as never);
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Repair installation/ }));
+    await waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
+    expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][0]).toBe("repair");
+    expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][2]).toBeUndefined();
+    // Repair scanned the project again, so the old review is void: Update offers a new one, not the old to confirm.
+    await waitFor(() => expect(screen.getByRole("button", { name: /Update everything/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /Update everything/ }));
+    expect(await screen.findByRole("button", { name: "Scan the project" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Confirm .* suggestions$/ })).not.toBeInTheDocument();
+  });
+
   it("keeps confirmed Update reanalysis bound to its original scan", async () => {
     enableTauriRuntime();
     const record = { analysis_id: "confirmed-update", confirmed_fields: ["display_name"], scan_id: "confirmed-scan" } as unknown as WizardState["maintenanceCodexAnalysisRecord"];
@@ -1650,6 +1769,61 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(scanProject).not.toHaveBeenCalled();
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][2]).toBe(record);
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][10]).toEqual({ mode: "latest", selected_ref: undefined });
+  });
+
+  it("reads the full client list on the Coding clients page, folds the rest and never hides one that was found", async () => {
+    // The page came before the first read of the setup source, so twelve of seventeen clients could not be chosen.
+    enableTauriRuntime();
+    const names = ["Claude Code", "Codex", "Cursor", "Qoder", "OpenCode", "GitHub Copilot", "Gemini CLI", "Antigravity"];
+    const ids = ["claude_code", "codex", "cursor", "qoder", "opencode", "github_copilot", "gemini_cli", "antigravity"];
+    vi.mocked(detectCodingEnvironments).mockResolvedValue(["gemini_cli"]);
+    vi.mocked(previewSourceManifestResult).mockResolvedValue({ value: {
+      components: [], profiles: [], coding_environments: ids.map((id, index) => ({ id, display_name: names[index], default_primary: index === 0, mcp_support: "project" })),
+    } as unknown as SourceManifestPreview });
+    function Page() {
+      const [state, setState] = useState<WizardState>({ ...initialState, primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] });
+      return <CodingEnvironments state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
+    }
+    render(<Page />);
+    const more = await screen.findByRole("button", { name: "Show 2 more clients" });
+    expect(screen.getByRole("checkbox", { name: /Gemini CLI/ })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Antigravity/ })).not.toBeInTheDocument();
+    fireEvent.click(more);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Antigravity/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer clients" }));
+    expect(screen.getByRole("checkbox", { name: /Antigravity/ })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /GitHub Copilot/ })).not.toBeInTheDocument();
+  });
+
+  it("says in the title and in a box when a chosen part could not be installed, and tries again", async () => {
+    // Live Tools failed to install while the page said "Setup complete. Every required check passed."
+    enableTauriRuntime();
+    const reason = "HOI4 Live Tools is not installed. The release archive has an unexpected number of members.";
+    const at = (status: string) => ({
+      ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, projectPathsOverridden: true, screen: "ready",
+      selectedComponents: ["workflow.live_testing", "workflow.live_tools"], liveTesting: { provider: "hoi4_live_tools" },
+      readiness: { openInCodex: true, coreReady: true, blockingCheckIds: [], checks: [{ id: "workflow.live_testing", label: "Live testing", status, blocking: false, message: status === "warn" ? reason : "Provider configured." }] },
+    }) as unknown as WizardState;
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"], live_testing: { provider: "hoi4_live_tools" } }) }],
+      scanId: "retry-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-12-22T00:00:00Z",
+    } as never);
+    window.__HOI4_DOCUMENTATION_STATE__ = at("warn");
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Setup finished, but one part is missing" })).toBeInTheDocument();
+    expect(screen.queryByText("Every required check passed.")).not.toBeInTheDocument();
+    expect(screen.getByText("Live testing could not be installed")).toBeInTheDocument();
+    expect(screen.getAllByText(reason).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /Install HOI4 Live Tools by hand/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
+    expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][0]).toBe("repair");
+    cleanup();
+    window.__HOI4_DOCUMENTATION_STATE__ = at("pass");
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Setup complete" })).toBeInTheDocument();
+    expect(screen.queryByText("Live testing could not be installed")).not.toBeInTheDocument();
   });
 
   it("defaults to Latest and invalidates review when the update target changes", () => {
@@ -1669,6 +1843,42 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ sourceMode: "pinned_release", pinnedRef: "new", maintenanceCodexAnalysisRecord: undefined }));
     fireEvent.change(screen.getByRole("combobox", { name: "Target version" }), { target: { value: "latest" } });
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ sourceMode: "latest", pinnedRef: "" }));
+  });
+
+  it("marks a wrong commit on the field itself, with the reason under it", () => {
+    render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "not-a-commit" }} update={vi.fn()} />);
+    const field = screen.getByLabelText("Commit", { exact: true });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(/full 40-character code/);
+    cleanup();
+    render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "a".repeat(40) }} update={vi.fn()} />);
+    expect(screen.getByLabelText("Commit", { exact: true })).not.toHaveAttribute("aria-invalid");
+    cleanup();
+    // An empty field is not wrong yet: it says what to enter, without red.
+    render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "" }} update={vi.fn()} />);
+    expect(screen.getByLabelText("Commit", { exact: true })).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByLabelText("Commit", { exact: true })).toHaveAccessibleDescription("Enter the commit to update to.");
+    expect(screen.getByText("Enter the commit to update to.")).toHaveClass("field-hint");
+  });
+
+  it("shows a finished scan without the current path and with the right plural", () => {
+    const progress = { stage: "complete", currentPath: ".", filesScanned: 1, directoriesScanned: 1, bytesRead: 12 };
+    render(<Scan state={{ ...initialState, mode: "existing" } as WizardState} complete progress={progress} partial={false} limitsHit={[]} canCancel={false} cancellationRequested={false} onCancel={vi.fn()} />);
+    expect(screen.queryByText(/Current path/)).not.toBeInTheDocument();
+    expect(screen.getByText(/1 setup file, 1 setup directory,/)).toBeInTheDocument();
+    expect(screen.getByText("Existing mod")).toBeInTheDocument();
+    expect(screen.queryByText(/does not look like a mod/)).not.toBeInTheDocument();
+  });
+
+  it("says on the scan itself that a folder without a descriptor is not a mod", () => {
+    const chooseFolder = vi.fn();
+    const progress = { stage: "complete", currentPath: ".", filesScanned: 0, directoriesScanned: 1, bytesRead: 0 };
+    const findings = [{ id: "descriptor.project.missing", label: "Project descriptor", value: "false", confidence: 1, status: "needs_review", evidence: "Project descriptor was not found." }] as ScanFinding[];
+    render(<Scan state={{ ...initialState, mode: "existing" } as WizardState} findings={findings} complete progress={progress} partial={false} limitsHit={[]} canCancel={false} cancellationRequested={false} onCancel={vi.fn()} onChooseFolder={chooseFolder} />);
+    expect(screen.getByRole("heading", { name: /This folder does not look like a mod yet/ })).toBeInTheDocument();
+    expect(screen.queryByText("Existing mod")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Choose another folder" }));
+    expect(chooseFolder).toHaveBeenCalled();
   });
 
   it.each([null, { partial: true, cancelled: false }, { partial: false, cancelled: true }])("does not plan repair after an incomplete scan: %j", async (scan) => {
@@ -1776,6 +1986,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     // Description, identity, coding environments, image generation, components.
     for (let index = 0; index < 5; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     const modelsWorkflow = screen.getByRole("switch", { name: /3D models workflow/ });
@@ -1961,7 +2172,7 @@ describe("HOI4 Agentic Setup wizard", () => {
   });
 
   it("ends a managed removal with a removal summary instead of readiness checks", () => {
-    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, kept: 5 } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, changed: ["a.md", "b.md", "c.md", "d.md", "e.md"], modFiles: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
     expect(screen.getByText("Removed 1,239 unchanged setup files and the folders they emptied.")).toBeInTheDocument();
     expect(screen.getByText("Kept 5 files you changed. Review them before deleting.")).toBeInTheDocument();
@@ -2195,6 +2406,67 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
   });
 
+  const removalPlan = { plan_id: "back-plan", conflicts: [], operations: [{ id: "o1", component_id: "core.skills", action: "delete_managed", destination: ".claude/skills/a/SKILL.md", local_state: "unmodified", rollback: "restore_backup" }], transaction: { stages: [], backup_root: "b", staging_root: "s", project_root_mode: "existing", project_root_identity: "x" }, approvals: {} };
+
+  it.each([
+    ["update", "Review the update"],
+    ["repair", "Review the repair"],
+    ["remove", "Review the removal"],
+  ] as const)("goes back from the %s review to Update and repair and drops its plan", (mode, title) => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", mode: "existing", maintenanceMode: mode, maintenanceTask: "pick", plan: removalPlan as never };
+    render(<App />);
+    expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("navigation", { name: "Maintenance phases" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Repair installation/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Choose Git setup" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Return to/ })).not.toBeInTheDocument();
+    for (const screenName of ["dry-run", "conflict"] as const) {
+      expect(previousScreen({ ...initialState, screen: screenName, maintenanceMode: mode })).toBe("update");
+    }
+  });
+
+  it("still goes back from a new mod's review to Git", () => {
+    expect(previousScreen({ ...initialState, screen: "dry-run" })).toBe("git");
+  });
+
+  it.each(["repair", "remove"] as const)("ignores a late %s review after Back", async (mode) => {
+    enableTauriRuntime();
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, projectPathsOverridden: true, screen: "update", scanContext: undefined };
+    vi.mocked(scanProject).mockResolvedValue({ findings: [], scanId: "late", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-14T00:00:00Z" } as never);
+    let answer: ((value: unknown) => void) | undefined;
+    vi.mocked(buildMaintenancePlanResult).mockImplementation(() => new Promise((resolve) => { answer = resolve as (value: unknown) => void; }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: mode === "repair" ? /Repair installation/ : /Remove components/ }));
+    await waitFor(() => expect(answer).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    const title = screen.getByRole("heading", { level: 1 }).textContent;
+    await act(async () => answer?.({ value: removalPlan }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+    expect(screen.queryByRole("heading", { name: /^Review the/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Preparing the review…")).not.toBeInTheDocument();
+  });
+
+  it("ignores a late setup review after Back to Git", async () => {
+    enableTauriRuntime();
+    let answer: ((value: unknown) => void) | undefined;
+    vi.mocked(buildInstallationPlanResult).mockImplementation(() => new Promise((resolve) => { answer = resolve as (value: unknown) => void; }));
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "dry-run", mode: "new", plan: undefined };
+    render(<App />);
+    await waitFor(() => expect(answer).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Choose Git setup" })).toBeInTheDocument();
+    await act(async () => answer?.({ value: removalPlan }));
+    expect(screen.getByRole("heading", { level: 1, name: "Choose Git setup" })).toBeInTheDocument();
+  });
+
+  it("titles the update source with a heading that names its group, not a legend", () => {
+    render(<UpdateSourceOptions state={initialState} update={vi.fn()} />);
+    const group = screen.getByRole("group", { name: "Update source" });
+    expect(screen.getByRole("heading", { name: "Update source" })).toBeInTheDocument();
+    expect(group.querySelector("legend")).toBeNull();
+  });
+
   it("names the review and its action after the maintenance task, without install-only rows", () => {
     const plan = {
       plan_id: "maintenance-plan",
@@ -2359,9 +2631,12 @@ describe("HOI4 Agentic Setup wizard", () => {
     });
 
     await renderAuthenticatedApp();
-    await waitFor(() => expect(suggestProjectPaths).toHaveBeenCalledWith("atlantis_rising"));
+    // Without a name there is no folder to look for.
+    expect(suggestProjectPaths).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
+    await waitFor(() => expect(suggestProjectPaths).toHaveBeenCalledWith("atlantis_rising"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByLabelText("Project folder")).toHaveValue("C:\\mods\\atlantis_rising"));
     fireEvent.click(screen.getByText("Launcher file location"));
@@ -2419,6 +2694,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByLabelText("Project folder")).toHaveValue("C:\\mods\\new_mod"));
 
@@ -2802,6 +3078,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     cleanup();
     render(<Git state={{ ...initialState, mode: "existing", gitMode: "preserve" } as WizardState} update={vi.fn()} />);
     expect(screen.getByText("Preserve the existing repository")).toBeInTheDocument();
+    // The branch and first commit belong to a new repository only.
+    expect(screen.queryByLabelText("Default branch")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Initial commit")).not.toBeInTheDocument();
   });
 
   it("keeps signed-out project management reachable from the welcome screen", () => {
@@ -3139,6 +3418,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     expect(screen.getByText("Unresolved conflicts")).toBeInTheDocument();
     expect(screen.getByText("Plan unavailable")).toBeInTheDocument();
@@ -3167,6 +3447,29 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByText("Setup checks", { selector: "summary" }));
     expect(screen.getByText("Check the installed AI tools")).toBeInTheDocument();
     expect(screen.getByText("Check the 3D workflow")).toBeInTheDocument();
+  });
+
+  it("lists a setup check one line each, in words", () => {
+    render(<DryRun state={{
+      aiProvider: "codex", gitBranch: "main", gitOnlineAction: "none",
+      plan: { operations: [], conflicts: [], external_actions: [{ id: "mcp", component_id: "mcp.hoi4_agent_tools", command_source: "installed.", working_directory: "<project_root>", environment_names: [], expected_writes: [] }] },
+    } as unknown as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("Folder: your mod folder")).toHaveClass("check-line");
+    expect(screen.getByText("Command: installed.")).toHaveClass("check-line");
+    expect(screen.queryByText(/Environment:/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("<project_root>");
+  });
+
+  it("says an address without https is wrong at the address field only", () => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "welcome", aiProvider: "custom", aiModel: "model", aiEndpoint: "http://127.0.0.1:9/v1", aiAccount: { available: true, authenticated: false, provider: "custom", model: "model", auth_mode: "unconfigured", usage_limited: false, error: "invalid input: remote AI provider endpoints must use HTTPS" } };
+    render(<App />);
+    expect(screen.getByText("The address must start with https://")).toBeInTheDocument();
+    expect(screen.getByLabelText("Provider address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Connect Other provider" })).toBeDisabled();
+    expect(screen.queryByText(/invalid input/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/was not accepted/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Provider address"), { target: { value: "https://" } });
+    expect(screen.queryByText("The address must start with https://")).not.toBeInTheDocument();
   });
 
   it("shows the real file plan only when the user opens it", () => {
@@ -3230,6 +3533,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
 
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
@@ -3273,6 +3577,25 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(checkInstallationRequirements).toHaveBeenCalledTimes(2);
   });
 
+  it("says an old Python is too old, names it, and asks for Check again once", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "python.agent_tools_bootstrap", label: "Python for HOI4 Agent Tools", status: "missing", detail: "Python 3.9 or newer was not found. C:\\Users\\Player\\AppData\\Local\\Programs\\Python\\Python38\\python.exe is older than Python 3.9. Install it from python.org, then choose Check again." },
+      { id: "git.project", label: "Git", status: "missing", detail: "Git is not installed. Install it from git-scm.com, then choose Check again." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState,
+      screen: "dry-run",
+      aiProvider: "codex",
+      plan: { plan_id: "old-python-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: /Python 3[.]8 is too old/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Python .* is missing/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Setup cannot start without it.")).toBeInTheDocument();
+  });
+
   it("blocks installation while Git is missing and names it in plain words", async () => {
     enableTauriRuntime();
     vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
@@ -3313,6 +3636,36 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("The reviewed changes are ready to install.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["Linux", "Mozilla/5.0 (X11; Linux x86_64)"],
+    ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
+  ])("sends a %s user to the Node.js source that the app accepts", async (platform, agent) => {
+    enableTauriRuntime();
+    const userAgent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(agent);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const plan = { plan_id: "node-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never;
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "missing", detail: "HOI4 Agent Tools needs Node.js 24, and none is installed at /usr/bin/node." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: /Node.js for HOI4 Agent Tools is missing/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(1);
+    if (platform === "Linux") {
+      expect(screen.getByRole("link", { name: /NodeSource guide/ })).toHaveAttribute("href", "https://github.com/nodesource/distributions");
+      expect(screen.queryByRole("link", { name: /Download Node.js/ })).not.toBeInTheDocument();
+      expect(screen.getByText("On Ubuntu or Debian, run this in a terminal:")).toBeInTheDocument();
+      expect(screen.queryByText(/choose Check again/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Copy the command" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("sudo apt-get install -y curl && curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh && sudo -E bash nodesource_setup.sh && sudo apt-get install -y nodejs"));
+    } else {
+      expect(screen.getByRole("link", { name: /Download Node.js/ })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /NodeSource guide/ })).not.toBeInTheDocument();
+    }
+    userAgent.mockRestore();
+  });
+
   it("opens recovery instead of starting a second transaction for the same project", async () => {
     vi.mocked(buildInstallationPlanResult).mockResolvedValue({
       value: { plan_id: "new-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [] } as never,
@@ -3320,6 +3673,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\cold_war_curtain" } });
     for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3381,6 +3735,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\active" } });
     for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3393,12 +3748,18 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByRole("heading", { name: "Installation was interrupted" })).not.toBeInTheDocument();
     expect(await screen.findByText("2 of 4 files")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Installation progress" }).getAttribute("aria-valuetext")).toContain("2 of 4 files");
-    const prepareRow = screen.getByText("Prepare the setup").closest(".timeline-row") as HTMLElement;
-    // The active step counts its files; finished and waiting steps carry no percentages.
-    expect(within(prepareRow).getByText("2 of 4")).toBeInTheDocument();
-    expect(within(prepareRow).getByRole("progressbar", { name: "Prepare the setup progress" })).toHaveAttribute("aria-valuenow", "50");
-    expect(within(screen.getByText("Check the project").closest(".timeline-row") as HTMLElement).queryByText("100%")).not.toBeInTheDocument();
-    expect(within(screen.getByText("Check the prepared files").closest(".timeline-row") as HTMLElement).queryByText("0%")).not.toBeInTheDocument();
+    // Four steps in all, so the running one is always in view.
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".timeline-row"));
+    expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual(["Download", "Check", "Install", "Test"]);
+    const running = rows[1];
+    expect(running).toHaveClass("active");
+    // The running step says what it does and counts its files; finished and waiting steps carry no percentages.
+    expect(within(running).getByText("Prepare the setup")).toBeInTheDocument();
+    expect(within(running).getByText("2 of 4")).toBeInTheDocument();
+    expect(within(running).getByRole("progressbar", { name: "Check progress" })).toHaveAttribute("aria-valuenow", "50");
+    expect(within(rows[0]).queryByText("100%")).not.toBeInTheDocument();
+    expect(within(rows[2]).queryByText("0%")).not.toBeInTheDocument();
+    expect(screen.getByText(/You can leave this window open and do something else\./)).toBeInTheDocument();
     expect(screen.queryByText("Calculating time remaining")).not.toBeInTheDocument();
 
     await act(async () => finishInstallation?.({
@@ -3410,6 +3771,9 @@ describe("HOI4 Agentic Setup wizard", () => {
         recovery: { resume_allowed: false, rollback_allowed: true, discard_staging_allowed: false, project_apply_started: true, recommended_action: "none" },
       },
     }));
+    // Setup goes on to the checks by itself: there is no Continue to press.
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Installing components" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
   });
 
   it("prepares the development tools after an apply only when the plan carries that step", async () => {
@@ -3433,6 +3797,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       await renderAuthenticatedApp();
       fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
       fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      nameTheMod();
       fireEvent.click(screen.getByRole("button", { name: /next/i }));
       fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\mods\tools" } });
       for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3460,6 +3825,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+    nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\failing" } });
     for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3819,6 +4185,7 @@ describe("optional setup context", () => {
 
     await renderAuthenticatedApp();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    nameTheMod();
     openContextDisclosure();
     fireEvent.click(screen.getByRole("button", { name: "Add documents…" }));
     const oldNotes = (await screen.findByText("old-notes.md")).closest("li") as HTMLElement;
@@ -3894,6 +4261,16 @@ describe("recovery guidance", () => {
     expect(recoveryNextStep(wingetFailure, true, "windows")).not.toMatch(/Copy diagnostics/);
     expect(recoveryNextStep("npm was not found", true, "linux")).toContain("/usr/bin/node");
     expect(recoveryNextStep("something else", false)).toMatch(/Copy diagnostics/);
+  });
+
+  it("never tells the user to choose Continue setup when only Undo changes is offered", () => {
+    for (const message of ["Access is denied. (os error 5)", "No space left on device (os error 28)"]) {
+      expect(recoveryNextStep(message, true, "windows", true)).toMatch(/choose Continue setup[.]/);
+      const undoOnly = recoveryNextStep(message, true, "windows", false);
+      expect(undoOnly).toMatch(/then choose Undo changes and set up again[.]/);
+      expect(undoOnly).not.toMatch(/Continue setup/);
+      expect(recoveryNextStep(message, false, "windows", false)).toMatch(/then set up again[.]/);
+    }
   });
 });
 
@@ -4086,6 +4463,37 @@ describe("one-click agent start", () => {
     expect(onMaintenance).toHaveBeenCalledWith("update");
   });
 
+  it("says in the footer why Next is grey", () => {
+    const show = (patch: Partial<WizardState>) => {
+      window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...patch } as WizardState;
+      render(<App />);
+      const note = document.getElementById("footer-note")?.textContent;
+      cleanup();
+      return note;
+    };
+    expect(show({ screen: "identity", mode: "existing", identity: { ...initialState.identity, projectRoot: "" } })).toBe("Choose a folder first.");
+    expect(show({ screen: "findings", mode: "existing", codexAnalysis: semanticAnalysisFixture() as unknown as WizardState["codexAnalysis"] })).toBe("Confirm the suggestions to go on.");
+
+    window.history.replaceState({}, "", "/?screenshot=image-generation");
+    const fixture = structuredClone(documentationFixture(readyState()));
+    const imagegen = fixture.manifestPreview!.image_generation!.providers.find((provider) => provider.route.kind === "release_binary")!;
+    imagegen.route.backends = [...imagegen.route.backends!, { id: "openai_compatible", display_name: "OpenAI-compatible", default: false, live_verified: false, credential_field: null, replaces_providers: [], settings: [{ key: "providers.openai_compatible.base_url", kind: "url", required: true, default: null }] }];
+    fixture.imageGeneration = { ...fixture.imageGeneration!, primary_provider: "hoi4_imagegen", route_settings: { hoi4_imagegen: { backend: "openai_compatible" } } };
+    window.history.replaceState({}, "", "/");
+    expect(show({ ...fixture, screen: "image-generation" })).toBe("Enter the server address to continue.");
+  });
+
+  it.each([["Repair installation", /Repair installation/], ["Remove components", /Remove components/]])("shows on the pressed button that %s is being prepared", (_name, label) => {
+    const props = { state: readyState(), update: vi.fn(), findings: [], setFindings: vi.fn(), onMaintenance: vi.fn(), onStartMaintenance: vi.fn(), onReanalyze: vi.fn().mockResolvedValue(true) };
+    const view = render(<Update {...props} />);
+    const button = screen.getByRole("button", { name: label });
+    fireEvent.click(button);
+    view.rerender(<Update {...props} pending />);
+    expect(button).toHaveTextContent("Preparing…");
+    view.rerender(<Update {...props} />);
+    expect(button).not.toHaveTextContent("Preparing…");
+  });
+
   it("starts the agent from the start screen of a managed mod", async () => {
     enableTauri();
     vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
@@ -4146,14 +4554,32 @@ describe("candidate copy polish", () => {
   it("states the Manage result stats once and does not repeat the removal title", () => {
     const result = { mode: "update", version: "v1.0.0", added: 3, updated: 12, removed: 0, kept: 1 } as NonNullable<WizardState["maintenanceResult"]>;
     const heading = maintenanceResultHeading(result, "Atlantis Rising");
-    expect(heading.title).toBe("Updated to v1.0.0");
+    expect(heading.title).toBe("Your mod is up to date");
+    expect(heading.supporting).toBe("Version v1.0.0 is installed.");
     expect(heading.supporting).not.toMatch(/added|updated|stayed/);
     const { unmount } = render(<Ready state={{ ...readyState(), maintenanceResult: result }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toBeInTheDocument();
     unmount();
-    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, kept: 5 } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, changed: ["a.md", "b.md", "c.md", "d.md", "e.md"], modFiles: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Setup removed" })).not.toBeInTheDocument();
+  });
+
+  it("does not call setup complete or done while the checks still run", () => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "ready", readiness: null };
+    const first = render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Checking your setup" })).toBeInTheDocument();
+    expect(screen.queryByText("Setup complete")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Setup is (still )?checking/)).toHaveLength(1);
+    first.unmount();
+
+    const result = { mode: "update", version: "8243380", added: 1, updated: 2, removed: 0, kept: 0 } as NonNullable<WizardState["maintenanceResult"]>;
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "ready", readiness: null, maintenanceResult: result };
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Your mod is up to date" })).toBeInTheDocument();
+    expect(screen.getByText("Version 8243380 is installed.")).toBeInTheDocument();
+    expect(screen.getByText("Checking…")).toBeInTheDocument();
+    expect(screen.queryByText("Done")).not.toBeInTheDocument();
   });
 
   it("titles an up-to-date Manage review as up to date, with no change-list claim", () => {
@@ -4168,10 +4594,10 @@ describe("candidate copy polish", () => {
     expect(screen.getByText("Nothing to apply")).toBeInTheDocument();
   });
 
-  it("hides the Manage rail on the overview and shows it once a task is picked", () => {
+  it("shows the Manage rail on the overview with its first step active, and the task once picked", () => {
     const overview = { ...initialState, screen: "update", mode: "existing", maintenanceTask: "pick" } as WizardState;
-    expect(navigationSteps(overview).items).toEqual([]);
-    expect(navigationSteps(overview).active).toBe(-1);
+    expect(navigationSteps(overview).items.map((item) => item.label)).toEqual(["Overview", "Update", "Review", "Apply", "Result"]);
+    expect(navigationSteps(overview).active).toBe(0);
     const picked = { ...overview, maintenanceTask: "parts" } as WizardState;
     expect(navigationSteps(picked).items.map((item) => item.label)).toEqual(["Overview", "Change parts", "Review", "Apply", "Result"]);
   });

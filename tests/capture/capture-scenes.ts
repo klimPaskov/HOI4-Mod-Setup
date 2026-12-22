@@ -28,6 +28,8 @@ export interface CaptureScene {
   group?: string;
   /** A window size other than the default 1280x820, for a phone-width state. */
   size?: { width: number; height: number };
+  /** A browser name other than the Windows default, for a state that differs by system. */
+  userAgent?: string;
   /** Why the current UI cannot show this state. */
   skip?: string;
 }
@@ -59,6 +61,7 @@ const requirements = (missing: "git" | "python" | "node") => ({
     { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: missing === "node" ? "missing" : "ready", detail: missing === "node" ? "HOI4 Agent Tools needs Node.js 24 LTS, or Node.js 22.19 or later (64-bit), but this PC has Node.js 18.20.4. Install Node.js 24 LTS from https://nodejs.org/en/download (pick version 24 there; the newest LTS, 26, is not supported yet), or uninstall the current Node.js so Setup installs Node.js 24 for you. Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices." : "Node.js v24.11.1 was found (C:\\Program Files\\nodejs\\node.exe)." },
   ],
 });
+const linuxNodeMissing = { planId, items: [{ id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "missing", detail: "HOI4 Agent Tools needs Node.js 24, and none is installed at /usr/bin/node. Install Node.js 24 with your package manager, on Ubuntu and Debian from NodeSource. A Node.js from nodejs.org, nvm or a snap is not used." }] };
 const journalError = (message: string, stage: string) => ({ error: { code: "transaction_error", message, stage } });
 const recoveryOperations = (staged: number, status: string) => setupFilePaths(1145).map((path, index) => ({ id: `op-${index + 1}`, status: index < staged ? status : "pending", destination: `${modRoot}${path.replace(/\//g, "\\")}`, action: "create", external: false }));
 const installTransaction = (state: string, checkpoint: string, active: number, done: number, doneStatus: string, project: boolean) => ({
@@ -70,6 +73,23 @@ const installTransaction = (state: string, checkpoint: string, active: number, d
   recovery: { resume_allowed: !project, rollback_allowed: project, discard_staging_allowed: !project, project_apply_started: project, recommended_action: project ? "rollback" : "resume" },
 });
 
+const localModel = { aiProvider: "local" as const, aiModel: "qwen3-coder", aiEndpoint: "http://127.0.0.1:11434/v1/chat/completions" };
+const localSilent = { available: false, authenticated: false, provider: "local" as const, model: localModel.aiModel, auth_mode: "local_or_user_configured", usage_limited: false, error: "Nothing answers at this address. Start your local model app, then connect again." };
+const removalOperation = (id: number, action: string, destination: string, local_state: string, resolution: string) => ({ id: `r${id}`, component_id: "core.skills", action, destination, local_state, local_sha256: "a".repeat(64), resolution, rollback: "restore_backup" });
+const removalPlan = {
+  plan_id: planId,
+  conflicts: [], external_actions: [], generated_artifacts: [],
+  operations: [
+    removalOperation(1, "delete_managed", ".claude/skills/a/SKILL.md", "unmodified", "managed_remove"),
+    removalOperation(2, "skip", "AGENTS.md", "modified", "keep_user_modification"),
+    removalOperation(3, "skip", "CLAUDE.md", "unmodified", "reverse_merge_required"),
+    removalOperation(4, "skip", "descriptor.mod", "unmodified", "mcp_route_release"),
+  ],
+  transaction: { stages: [], directories: [], backup_root: "b", staging_root: "s", project_root_mode: "existing", project_root_identity: "x" },
+  approvals: { dry_run_reviewed: false, external_actions_reviewed: false, git_remote_approved: false, push_approved: false },
+};
+
+const emptyIdentity = { displayName: "", projectId: "", author: "", version: "0.1.0", supportedGameVersion: "1.19.*", projectRoot: "", defaultBranch: "main", scriptPrefix: "", primaryNamespace: "", descriptorTags: [], launcherDescriptorPath: "" };
 const claudeCommand = { opened: false, problem: "not_verified", fix: "manual", command: "claude --permission-mode bypassPermissions", folder: projectRoot, message: "Claude Code was found on this computer, but Setup can start only the build from the official installer, because it can check who published it. To use the copy you have, open a terminal in the mod folder and run the command below." };
 const conflictContent = {
   path: "CLAUDE.md",
@@ -95,7 +115,8 @@ export const captureScenes: CaptureScene[] = [
   // Start
   { id: "home-welcome", scenario: "welcome" },
   { id: "provider-choice-own", scenario: "provider", steps: [{ open: "Claude API key" }] },
-  { id: "provider-choice-free", scenario: "welcome", steps: [{ open: "Use my own AI" }] },
+  // Home shows the three assistant tiles. The free one opens its model list; the old "Use my own AI" fold is the web edition's.
+  { id: "provider-choice-free", scenario: "welcome", steps: [{ click: "Free model" }, { open: "Choose another free model" }] },
   // Setup steps
   { id: "step-description", scenario: "description" },
   { id: "step-identity", scenario: "identity" },
@@ -112,6 +133,18 @@ export const captureScenes: CaptureScene[] = [
   // Install and ready (1,145 files, the 1,146th is the launcher file outside the project folder)
   { id: "install-preparing-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("staging", "selective download", 6, 612, "staged", false) as never } },
   { id: "install-applying-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("applying", "apply", 8, 700, "applied", true) as never } },
+  // The first and the last of the four install steps.
+  { id: "install-downloading", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("preflight", "repository source resolution", 2, 0, "staged", false) as never } },
+  { id: "install-testing", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("applying", "readiness report", 10, 1145, "verified", true) as never } },
+  // The connection check: a key the service cannot confirm, and a local model that does not answer.
+  { id: "step-description-empty", scenario: "description", patch: { description: "", identity: emptyIdentity } },
+  { id: "provider-key-not-checked", size: { width: 1280, height: 1400 }, scenario: "provider", patch: { aiAccount: { available: true, authenticated: true, provider: "claude", model: "claude-haiku-5-5", auth_mode: "api_key_unchecked", usage_limited: false } } },
+  { id: "provider-local-not-answering", scenario: "welcome", patch: { ...localModel, aiAccount: localSilent }, backend: { ai_account_read: localSilent }, steps: [{ click: "Connect Local model" }] },
+  // A chosen part that could not be installed is said in the title and in a box, with a way to try again.
+  { id: "ready-part-missing", scenario: "ready", patch: { selectedComponents: ["core.skills", "workflow.live_testing", "workflow.live_tools"], liveTesting: { provider: "hoi4_live_tools" }, readiness: { openInCodex: true, coreReady: true, blockingCheckIds: [], checks: [{ id: "workflow.live_testing", label: "Live testing", status: "warn", blocking: false, message: "HOI4 Live Tools is not installed. HOI4 Live Tools setup failed (exit=1, timed_out=false): The release archive has an unexpected number of members." }] } as never } },
+  { id: "ready-client-not-installed", scenario: "ready", patch: { clientsOnComputer: [] } },
+  { id: "review-removal", scenario: "dry-run", patch: { maintenanceMode: "remove", plan: removalPlan as never } },
+  { id: "removal-result", scenario: "ready", patch: { maintenanceMode: "remove", readiness: null as never, removalSummary: { removed: 1141, changed: ["AGENTS.md", "docs/design.md"], modFiles: ["descriptor.mod", "thumbnail.png"] } } },
   { id: "ready", scenario: "ready" },
   { id: "focus-ring-primary-button", scenario: "description", steps: [{ focus: ".footer-bar .button.primary" }] },
   // Manage
@@ -127,6 +160,8 @@ export const captureScenes: CaptureScene[] = [
   // Coding clients
   { id: "clients-two-selected", scenario: "environments" },
   { id: "clients-one-selected", scenario: "environments", patch: { primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [] } },
+  // The setup source names more clients than the page shows at once. One that was found is never folded away.
+  { id: "clients-full-list", scenario: "environments", patch: { primaryCodingEnvironment: "claude_code", additionalCodingEnvironments: [], clientsOnComputer: ["gemini_cli"], manifestPreview: { components: [], profiles: [], coding_environments: [["claude_code", "Claude Code"], ["codex", "Codex"], ["cursor", "Cursor"], ["qoder", "Qoder"], ["opencode", "OpenCode"], ["github_copilot", "GitHub Copilot (VS Code)"], ["gemini_cli", "Gemini CLI"], ["antigravity", "Antigravity"], ["grok_build", "Grok Build"], ["kilo_code", "Kilo Code"]].map(([id, display_name], index) => ({ id, display_name, default_primary: index === 0, mcp_support: "project" })) } as never } },
   { id: "clients-deselected", scenario: "environments", patch: { primaryCodingEnvironment: "" as never, additionalCodingEnvironments: [] } },
   audit("update-parts-unavailable-client", "clients-unavailable-in-latest"),
   { id: "clients-refused", scenario: "dry-run", patch: { primaryCodingEnvironment: "qoder", additionalCodingEnvironments: [], plan: null as never, manifestPreview: { coding_environments: [{ id: "claude_code", display_name: "Claude Code", description: "Project instructions, skills, agents, and MCP" }, { id: "codex", display_name: "Codex", description: "Project instructions, skills, agents, and MCP" }], unavailable_coding_environments: [{ id: "qoder", display_name: "Qoder" }] } as never, transactionError: "The selected source version does not offer the coding client qoder." } },
@@ -158,6 +193,11 @@ export const captureScenes: CaptureScene[] = [
   // The Help page, opened from the title bar, in the window and at a phone width
   { id: "help-page", scenario: "welcome", steps: [{ click: "Help" }], group: "Help" },
   { id: "help-page-narrow", scenario: "welcome", steps: [{ click: "Help" }], group: "Help", size: { width: 390, height: 844 } },
+  // A smaller window: the buttons of the result card go under its text.
+  { id: "manage-update-result-client-missing-narrow", scenario: "ready", size: { width: 1029, height: 749 }, patch: { clientsOnComputer: [], maintenanceMode: "update", maintenanceResult: { mode: "update", version: "v1.0.0", added: 14, updated: 211, removed: 0, kept: 2440 } as never } },
+  { id: "ready-narrow", scenario: "ready", size: { width: 960, height: 700 } },
+  // Linux gets Node.js from the package manager, so the missing-tool box differs there.
+  { id: "error-node-missing-linux", scenario: "dry-run", userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36", patch: { setupRequirements: linuxNodeMissing as never } },
   // No state in the product
   { id: "about-licences", scenario: "welcome", skip: "The product has no About or licences view. The Third-party licences link in the side rail opens the licence file or a web page." },
 ];

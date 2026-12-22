@@ -5,7 +5,11 @@
 //! They are rewritten to the current name when they are read, before any check
 //! runs. The former name is never requested: once an account is renamed,
 //! somebody else can register the old name.
+//!
+//! The relay of the free assistant moved to its own address in the same month.
+//! It is ours, so a lock that names an earlier address means the current one.
 
+use crate::free_assistant::{free_assistant, FREE_PROVIDER_ID};
 use crate::manifest::{SOURCE_NAME, SOURCE_OWNER};
 use serde_json::Value;
 
@@ -61,7 +65,16 @@ pub fn read_with_current_owner(value: &mut Value) {
             }
         }
         Value::Array(items) => items.iter_mut().for_each(read_with_current_owner),
-        Value::Object(fields) => fields.values_mut().for_each(read_with_current_owner),
+        Value::Object(fields) => {
+            fields.values_mut().for_each(read_with_current_owner);
+            if fields.get("ai_provider").and_then(Value::as_str) == Some(FREE_PROVIDER_ID) {
+                if let (Some(address), Some(relay)) =
+                    (fields.get_mut("ai_endpoint"), free_assistant())
+                {
+                    *address = Value::String(relay.endpoint);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -119,6 +132,19 @@ mod tests {
             "https://hoops-mccann-dev.github.io/Agentic-HOI4-Modding/"
         );
         assert_eq!(value["kept"], kept);
+    }
+
+    #[test]
+    fn a_lock_of_the_free_assistant_means_the_current_relay() {
+        let earlier = "https://earlier-relay.example/v1/chat/completions";
+        let mut lock = json!({"ai_provider": "free", "ai_endpoint": earlier});
+        read_with_current_owner(&mut lock);
+        assert_eq!(lock["ai_endpoint"], free_assistant().unwrap().endpoint);
+        for provider in ["custom", "local", "openrouter"] {
+            let mut lock = json!({"ai_provider": provider, "ai_endpoint": earlier});
+            read_with_current_owner(&mut lock);
+            assert_eq!(lock["ai_endpoint"], earlier, "{provider}");
+        }
     }
 
     #[test]

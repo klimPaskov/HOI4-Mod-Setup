@@ -1,5 +1,7 @@
-/* The bubble sits above the Account dialog (50) and the Help page (60). */
+/* The chat sits above the Help page (60), which can open it. Under any open window the closed bubble
+   is hidden, so it never covers that window's fields and buttons. */
 .cx-root { z-index: 100; }
+body:has([aria-modal="true"]) .cx-root:not(.open) { display: none; }
 
 /* Room under the last row of every screen, so the end of a page can scroll clear of the bubble. */
 .content-scroll { padding-bottom: max(104px, 64px) !important; scroll-padding-bottom: 104px; }
@@ -15,8 +17,4 @@
     height: min(560px, calc(100vh - var(--cx-bottom, 20px) - 64px - 16px));
     max-height: calc(100vh - var(--cx-bottom, 20px) - 64px - 16px);
   }
-}
-@media (max-width: 600px) {
-  .content-scroll,
-  .web-shell .content-scroll { padding-right: 72px !important; }
 }

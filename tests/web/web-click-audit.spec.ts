@@ -272,7 +272,8 @@ for (const width of WIDTHS) {
       await expect(button(page, "Copy details")).toBeVisible();
       await a.controls("error-rate-limit", ERROR_BAR);
       // The details can be copied or, where the browser refuses, selected.
-      await button(page, "Copy details").click();
+      // The sweep above pressed it once: where the browser allows copying it now reads "Copied".
+      await page.getByRole("button", { name: /^(Copy details|Copied)$/ }).click({ timeout: 10_000 });
       a.flow("error-rate-limit", "Copy details");
       a.net.github = "ok";
       await go(a, "error-rate-limit", "Try again");

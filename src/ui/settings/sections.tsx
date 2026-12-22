@@ -265,7 +265,7 @@ export function PrivacySettings({ usage, onUsageChange, faults, onFaultsChange, 
   };
   const usageLine = usageOn
     ? status ? `On. ${status.sent} reports sent, ${status.pending} waiting.` : "On."
-    : usage === undefined && saved == null ? "Not chosen yet. Nothing is sent until you turn this on." : "Off. Nothing is sent.";
+    : usage === undefined && saved == null ? "Not chosen yet. Setup asks you before anything is sent." : "Off. Nothing is sent.";
   const pendingAnswer = usage !== undefined && typeof saved === "boolean" && usage !== saved;
   const toggleSent = async () => {
     if (sent !== undefined) { setSent(undefined); return; }

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { AccountsProvider } from "../accounts/AccountsContext";
 import { AccountController } from "../../accounts/session";
 import { ChaosXChatEmbed, type ChaosXContext } from "./ChaosXChatEmbed";
+import chatCss from "./chaosx-chat.css?raw";
 
 type Call = { method: string; url: string; body?: unknown };
 
@@ -59,6 +60,26 @@ describe("ChaosXChatEmbed", () => {
     act(() => { window.ChaosXChat!.open(); });
     fireEvent.click(await screen.findByRole("link", { name: "Sign in" }));
     expect(onSignIn).toHaveBeenCalled();
+  });
+
+  it("closes an open chat when a window opens, so one Escape closes only that window", async () => {
+    setup(() => ({ status: 200, json: { messages: [] } }));
+    await waitFor(() => expect(document.querySelector(".cx-root")).toBeTruthy());
+    act(() => { window.ChaosXChat!.open(); });
+    const root = document.querySelector(".cx-root")!;
+    expect(root.classList.contains("open")).toBe(true);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    act(() => { document.body.appendChild(dialog); });
+    await waitFor(() => expect(root.classList.contains("open")).toBe(false));
+    // A chat opened from inside the window (the Help page button) stays open.
+    act(() => { window.ChaosXChat!.open(); dialog.appendChild(document.createElement("span")); });
+    await waitFor(() => expect(root.classList.contains("open")).toBe(true));
+    dialog.remove();
+  });
+
+  it("hides the closed bubble under any open window", () => {
+    expect(chatCss).toContain('body:has([aria-modal="true"]) .cx-root:not(.open) { display: none; }');
   });
 
   it("says the chat is not available yet on a 404", async () => {

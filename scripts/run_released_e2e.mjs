@@ -95,7 +95,7 @@ async function record(name) {
   result.screenshots.push(file);
   console.log(`E2E ${scenario}: ${name}`);
 }
-const MANAGE_RESULT_TITLE = /^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/;
+const MANAGE_RESULT_TITLE = /^(Your mod is up to date|Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/;
 async function next(name = "Next") { await page.getByRole("button", { name, exact: true }).click({ timeout: 180_000 }); }
 // The first-run finish screen: "Setup complete" since 1.0.1, "Project ready" in earlier builds. Its hero is "Start building <name>" (earlier "<name> is ready").
 const READY_TITLE = /^(Setup complete|Project ready)$/;
@@ -275,9 +275,12 @@ async function applyAndReady(maintenance = false) {
   const journal = await clock.measure(maintenance ? "maintenance: apply (journal completed)" : "install: apply (journal completed)", () => completedTransaction(previousIds));
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
+  // Since 1.0.1 Setup goes on by itself after the install. An earlier release still waits for Continue.
   if (!maintenance) {
-    await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled({ timeout: 60_000 });
-    await next("Continue");
+    const onward = page.getByRole("button", { name: "Continue", exact: true });
+    const installing = async () => (await heading().innerText()) === "Installing components";
+    await expect.poll(async () => !(await installing()) || (await onward.count() === 1 && await onward.isEnabled()), { timeout: 60_000 }).toBe(true);
+    if (await installing()) await next("Continue");
   }
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
     // A first run ends on "Setup complete" with "Start building <name>" ("Project ready" and "<name> is ready" before 1.0.1). A Manage run ends on its result: "Updated to X" or "Repair complete".
@@ -589,7 +592,7 @@ try {
     await record("confirmed-identity"); await next("Next");
   } else {
     await at(/^(Project identity|Choose the mod folder)$/); await page.getByLabel("Project folder", { exact: true }).fill(project);
-    await next(); await at("Scanning project"); await next(); await at("Confirm scan findings");
+    await next(); await at(/^Scan(ning project| complete| incomplete)$/); await next(); await at("Confirm scan findings");
     await assertOriginals(project, original, { exact: true });
     await next(new RegExp(`^Review with ${ASSISTANT}$`));
     await approveSuggestions();

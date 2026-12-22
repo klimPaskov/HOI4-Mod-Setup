@@ -9,6 +9,7 @@ import { useAccountServices, useAuthState, useMaybeAccountServices } from "./acc
 import { ACCOUNT_PAGE, DISCORD_INVITE, openInBrowser } from "./accounts/openUrl";
 import { CommunityIcon } from "./community";
 import { openChaosXChat } from "./chaosx/ChaosXChatEmbed";
+import { keepFocusInside } from "./focus";
 import type { ApiError } from "../accounts/client";
 import "./help-page.css";
 
@@ -92,11 +93,11 @@ export function HelpPage({ onBack, diagnostics }: { onBack: () => void; diagnost
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     page.current?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onBack(); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) onBack(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onBack]);
-  return <div ref={page} className="help-overlay" role="dialog" aria-modal="true" aria-label="Help" tabIndex={-1}>
+  return <div ref={page} className="help-overlay" role="dialog" aria-modal="true" aria-label="Help" tabIndex={-1} onKeyDown={keepFocusInside}>
     <div className="help-top">
       <button type="button" className="button secondary help-back" onClick={onBack}>Back</button>
       <span className="help-top-label">Help</span>

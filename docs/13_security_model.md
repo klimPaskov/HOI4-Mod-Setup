@@ -371,7 +371,9 @@ core in a browser tab and never mutates a project in place.
 - The free assistant sends no user credential. Its relay holds the
   maintainer's OpenRouter key as a Cloudflare Worker secret; the key is never
   in the repository, the page, the desktop app, a lock, or a log. The relay
-  forwards only the core's request shape to one model, with size and
+  sends only what the core's request holds, in a shorter form, to the models
+  listed in `relay/wrangler.toml` (OpenRouter with that key, Cloudflare Workers
+  AI through the Worker's own binding), with size and
   per-address rate limits, and reports upstream key failures as the free
   route being unavailable (`relay/README.md`).
 - OpenRouter sign-in uses OAuth PKCE. The verifier stays in the setup tab's

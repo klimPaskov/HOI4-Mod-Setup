@@ -28,6 +28,7 @@ const SCENARIOS = {
   offline: "No network for the app",
   locked: "A managed file held open while Remove components deletes it, then Undo",
   workflows: "Super Events, portraits, 3D and live testing selected together",
+  "live-tools": "Windows: a kit whose Live Tools install fails is reported on the last page, and Update everything installs them",
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
   upgrade: "Install the previous release, make a mod, install the candidate over it, update the same mod (B4 before publishing)",
   repeat: "Install a new mod, repair it twice and update it once: the second run changes nothing (B7)",
@@ -285,8 +286,8 @@ async function importExisting(project, { expectExisting = false } = {}) {
   await session.waitUntil(async () => ["Project identity", "Choose the mod folder"].includes(await heading()), 60_000, "mod folder screen");
   await session.fill("Project folder", project);
   await next();
-  await session.waitUntil(async () => ["Scanning project", "Confirm scan findings"].includes(await heading()), 120_000, "scan");
-  if (await heading() === "Scanning project") { await session.waitUntil(() => session.isEnabled("button", "Next"), 300_000, "scan done"); await next(); }
+  await session.waitUntil(async () => /^(Scan(ning project| complete| incomplete)|Confirm scan findings)$/.test(await heading() ?? ""), 120_000, "scan");
+  if (/^Scan(ning project| complete| incomplete)$/.test(await heading() ?? "")) { await session.waitUntil(() => session.isEnabled("button", "Next"), 300_000, "scan done"); await next(); }
   await at("Confirm scan findings");
   await record("findings");
   if (expectExisting) return;
@@ -306,6 +307,8 @@ async function chooseEnvironments(primary, additional = []) {
   } else {
     for (const label of [primary, ...additional]) {
       const name = new RegExp(`^${label}(\\s|$)`);
+      // Since 1.0.1 the less used clients are behind "Show N more clients".
+      if (!await session.has("checkbox", name, scope) && await session.has("button", /^Show \d+ more clients?$/)) await session.click("button", /^Show \d+ more clients?$/);
       if (await session.isChecked("checkbox", name, { scope })) continue;
       await session.run("arguments[0].click();", await session.element("checkbox", name, { scope }));
       // Since 1.0 a client Setup did not find on this computer is asked about once. The user keeps it.
@@ -356,7 +359,8 @@ async function chooseGit(mode, { initialCommit = true } = {}) {
   await at("Choose Git setup");
   const label = { initialize: /^Initialize a Git repository/, preserve: /^Preserve the existing repository/, skip: /^Skip Git setup/ }[mode];
   await session.check("radio", label);
-  if (mode !== "skip") await session.selectOption("Initial commit", initialCommit ? "after-validation" : "none");
+  // Since 1.0.1 the branch and the first commit are asked only for a new repository. They never applied to an existing one.
+  if (mode === "initialize") await session.selectOption("Initial commit", initialCommit ? "after-validation" : "none");
   await record(`git-${mode}`); await next();
 }
 // Wait for the reviewed plan. Returns "ready" with the apply button enabled, or the refusal text shown instead.
@@ -412,7 +416,7 @@ async function readinessDetails() {
 }
 // `needsReview`: the install completes, but the Ready screen must say the mod needs review (a tools install left
 // for Repair). Its core readiness in the transaction report is still checked.
-async function applyAndReady(maintenance = false, { needsReview = false } = {}) {
+async function applyAndReady(maintenance = false, { needsReview = false, title = READY_TITLE } = {}) {
   const previousIds = (await journals()).map((item) => item.transaction_id);
   const label = reviewedApplyLabel(await heading(), maintenance);
   assert.ok(label, `No reviewed-plan action on "${await heading()}"`);
@@ -420,10 +424,14 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   const journal = await clock.measure(maintenance ? "maintenance: apply" : "install: apply", () => completedJournal(previousIds));
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
-  if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
+  // Since 1.0.1 Setup goes on by itself after the install. An earlier release still waits for Continue.
+  if (!maintenance) {
+    await session.waitUntil(async () => (await heading()) !== "Installing components" || await session.isEnabled("button", "Continue").catch(() => false), 60_000, "the install screen to finish");
+    if ((await heading()) === "Installing components") await next("Continue");
+  }
   // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
-  if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
-  else await at(READY_TITLE);
+  if (maintenance) await at(/^(Your mod is up to date|Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
+  else await at(title);
   await session.waitUntil(async () => maintenance ? true : (needsReview ? /\bneeds review\b/ : /\bis ready\b|\bStart building\b/).test(await session.text()), 120_000, needsReview ? "needs review heading" : "ready heading")
     .catch(async (error) => {
       // An unexpected "needs review": open Readiness details and keep what they say, so the failure names its cause.
@@ -682,6 +690,30 @@ async function startLinuxCredentialStore() {
 const KIT_BEFORE_RENAME = "b9a09aa2e";
 const FORMER_SOURCE = "klimPaskov/Agentic-HOI4-Modding";
 const CURRENT_SOURCE = "hoops-mccann-dev/Agentic-HOI4-Modding";
+// 0.9.8 looks for an update once, right after its start, and installs a newer release by itself. This scenario needs
+// it to stay 0.9.8, so github.com cannot be reached during that moment. Hosted runners only: it edits the hosts file.
+async function launchWithoutUpdate() {
+  assert.equal(process.env.GITHUB_ACTIONS, "true", "the upgrade scenario edits the hosts file, so it runs only on a hosted runner");
+  const hosts = platform === "windows" ? join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts") : "/etc/hosts";
+  const original = await readFile(hosts, "utf8");
+  const write = async (text) => {
+    if (platform === "windows") {
+      await writeFile(hosts, text);
+      await exec("ipconfig.exe", ["/flushdns"], { windowsHide: true, timeout: 30_000 });
+      return;
+    }
+    const staged = join(workRoot, "hosts");
+    await writeFile(staged, text);
+    await exec("/usr/bin/sudo", ["-n", "/usr/bin/cp", staged, hosts], { timeout: 30_000 });
+  };
+  await write(`${original.trimEnd()}\n127.0.0.1 github.com\n::1 github.com\n`);
+  try {
+    await launch();
+    await pause(10_000);
+  } finally {
+    await write(original);
+  }
+}
 async function scenarioUpgrade() {
   const previousDeb = process.env.HOI4_E2E_PREVIOUS_DEB;
   const previousExe = process.env.HOI4_E2E_PREVIOUS_EXE;
@@ -701,16 +733,18 @@ async function scenarioUpgrade() {
     step("the previous release is installed", { package: await installDeb(previousDeb) });
   }
   // Recorded, not asserted: what the previous release does with today's kit is a fact about that release.
-  await launch();
+  await launchWithoutUpdate();
   const today = await invokeApp("preview_source_manifest", { sourceMode: "latest", pinnedRef: "" });
   result.previousReleaseWithTodaysKit = today.refusal ? { refused: today.refusal.slice(0, 600) } : { accepted: true };
   step("the previous release was asked to read today's kit", result.previousReleaseWithTodaysKit);
-  const kit = join(workRoot, "kit-before-rename");
+  // A short folder: 0.9.8 passes "commit:path" to Git, which Windows also measures as a file path.
+  const kit = await mkdtemp(join(dirname(workRoot), "k-"));
   await exec("git", ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "clone", "-q", "--no-checkout", `https://github.com/${CURRENT_SOURCE}.git`, kit], { timeout: 600_000 });
+  await git(kit, ["config", "core.longpaths", "true"]);
   await git(kit, ["update-ref", "refs/heads/main", (await git(kit, ["rev-parse", KIT_BEFORE_RENAME])).trim()]);
   await git(kit, ["symbolic-ref", "HEAD", "refs/heads/main"]);
   appOverrides = { ...appOverrides, HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
-  await launch();
+  await launchWithoutUpdate();
   for (const [provider, field] of SAVED_KEYS) {
     const stored = await invokeApp("store_image_generation_credential", { provider, field, value: `synthetic-${provider}-value-0001` });
     assert.ok(stored.value, `the previous release did not store the ${provider} key: ${stored.refusal}`);
@@ -736,6 +770,7 @@ async function scenarioUpgrade() {
   // Kept with the result, so the unit tests can use what the released app really writes.
   result.previousReleaseFiles = { lock: lockBefore, state: await readJson(join(project, ".hoi4-mod-setup/state.json")).catch((error) => String(error.message)) };
   delete appOverrides.HOI4_MOD_SETUP_SOURCE_REPOSITORY;
+  await rm(kit, { recursive: true, force: true }).catch(() => {});
   const dataBefore = await dataSnapshot(join(profile, "data"));
   previousReleaseRunning = false;
   await stopApp();
@@ -791,13 +826,26 @@ async function scenarioUpgrade() {
   await session.click("button", "Repair or add workflows"); await at("Update and repair");
   const [removable] = await managedSample(project, lockAfter, 1);
   const earlier = (await journals()).map((item) => item.transaction_id);
+  result.gitignoreBeforeRemoval = { locked: lockAfter.files.find((file) => file.path === ".gitignore") ?? null, sha256: await fileHash(join(project, ".gitignore")) };
   await session.click("button", /^Remove components/);
-  assert.equal(await waitForReview(true), undefined);
+  const removal = await waitForReview(true, { conflicts: "allow" });
+  assert.equal(removal, undefined, `removal was refused: ${removal}`);
+  // Known and harmless: the kit's own tool adds lines to .gitignore, and the removal asks about that file.
+  // It is recorded, and a question about any other file still fails.
+  result.removalQuestions = [];
+  for (let round = 0; round < 5 && (await heading()) === "Resolve file conflicts"; round += 1) {
+    if (await session.isEnabled("button", "Apply")) break;
+    const asked = (await session.text()).match(/Choose what to do with (.+?)\. Any merged/)?.[1];
+    assert.equal(asked, ".gitignore", `Remove components asked about ${asked}, which nobody edited`);
+    result.removalQuestions.push(asked);
+    await session.click("button", /^Keep current/);
+    await pause(500);
+  }
   await next(reviewedApplyLabel(await heading(), true));
   await completedJournal(earlier);
   assert.ok(!existsSync(join(project, removable.path)), "Remove components kept a managed file");
   assert.ok(existsSync(join(project, "descriptor.mod")) && existsSync(launcher), "Remove components deleted the mod");
-  step("Remove components took the setup out and kept the mod", { removed: removable.path });
+  step("Remove components took the setup out and kept the mod", { removed: removable.path, asked: result.removalQuestions });
 }
 
 // D3: the main path of a new mod with the keyboard only (Tab, Shift+Tab, Space, Enter and typing), on the real app.
@@ -884,8 +932,6 @@ async function scenarioKeyboard() {
   await keyTo("Start installation", isButton("^Start installation$"), { max: 160 }); await session.pressKeys("Enter");
   const journal = await completedJournal(previousIds);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
-  await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled");
-  await keyTo("Continue", isButton("^Continue$")); await session.pressKeys("Enter");
   await at(READY_TITLE);
   await record("keyboard-ready");
   // Shift+Tab goes back through the same controls.
@@ -1428,6 +1474,53 @@ async function scenarioWorkflows() {
   await assertMcpWorks(project);
 }
 
+// Kit 7277a2f4 refused the Live Tools 1.5.0 archive (436 files, limit 400), so every setup made between 21 and
+// 22 December 2026 has no Live Tools. The last page must say so, and Update everything must repair it.
+const KIT_WITHOUT_LIVE_TOOLS = "7277a2f4";
+async function scenarioLiveTools() {
+  assert.equal(platform, "windows", "this scenario runs on Windows");
+  const project = join(mods, "live_acceptance_mod");
+  const launcher = join(mods, "live_acceptance_mod.mod");
+  planner = await startPlannerFixture({ projectName: "Live Acceptance Mod" });
+  const kit = await mkdtemp(join(dirname(workRoot), "k-"));
+  await exec("git", ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "clone", "-q", "--no-checkout", `https://github.com/${CURRENT_SOURCE}.git`, kit], { timeout: 600_000 });
+  await git(kit, ["config", "core.longpaths", "true"]);
+  await git(kit, ["update-ref", "refs/heads/main", (await git(kit, ["rev-parse", KIT_WITHOUT_LIVE_TOOLS])).trim()]);
+  await git(kit, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+  appOverrides = { HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
+  await launch();
+  await createNew({ name: "Live Acceptance Mod", project, launcher });
+  await next();
+  await chooseEnvironments("Claude Code", ["Codex"]);
+  await chooseImage(false);
+  await at("Optional workflows");
+  await chooseWorkflows(["HOI4 Live"], /^HOI4 Live Tools/);
+  await chooseGit("skip");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady(false, { title: /^Setup finished, but one part is missing$/ });
+  const said = await session.text();
+  assert.match(said, /Live testing could not be installed/);
+  assert.doesNotMatch(said, /Every required check passed/);
+  const liveState = async () => (await lockOf(project)).optional_workflows["workflow.live_tools"];
+  const failed = await liveState();
+  assert.equal(failed.state, "incomplete");
+  step("the last page says that live testing could not be installed", { reason: failed.reason });
+  appOverrides = {};
+  await rm(kit, { recursive: true, force: true }).catch(() => {});
+  await stopApp(); await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  await reanalyse();
+  await session.click("button", /^Review changes/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  const repaired = await liveState();
+  assert.equal(repaired.state, "ready", `Live Tools after the update: ${repaired.reason}`);
+  await assertMcpWorks(project);
+  step("Update everything installed Live Tools, and its server answers");
+}
+
 // A project the user has made their own: learned notes, their own skill, edits to two installed skills and
 // their own lines in CLAUDE.md and AGENTS.md, all committed. Update to an older kit and back to the latest,
 // and after each update compare every file before and after. The user's bytes must survive, each clash must be
@@ -1634,8 +1727,9 @@ async function pressStart(pattern, which) {
   const selector = which === "ready" ? ".agent-launch .agent-launch-status[role=status], .agent-launch .agent-launch-manual p[role=status]" : ".agent-start-panel .agent-launch-status[role=status], .agent-start-panel .agent-launch-manual p[role=status]";
   return session.waitUntil(async () => {
     const text = await session.run("return document.querySelector(arguments[0])?.innerText ?? '';", selector);
-    return text && !/^Starting|^Opening/.test(text) ? text : false;
-  }, 120_000, `status line after ${which} start`);
+    // While the app repeats its final check before a start, it says so. The answer replaces that line.
+    return text && !/^Starting|^Opening|^Setup is checking the mod/.test(text) ? text : false;
+  }, 200_000, `status line after ${which} start`);
 }
 // The stand-ins are found on PATH but are not publisher-verified builds, so Setup starts nothing and shows one command
 // that enters the mod folder first. A client Setup cannot verify never gets the bypass flag (agent_launch.rs), so the
@@ -2032,7 +2126,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
+        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);

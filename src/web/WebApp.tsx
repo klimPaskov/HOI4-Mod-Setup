@@ -10,7 +10,8 @@ import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
 import { renderCoverPng, renderReferenceJpeg } from "../lib/images";
 import { startCoreWorker } from "./core-client";
 import type { CoreClient } from "./core-client";
-import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant } from "./assistant";
+import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant, spokenName } from "./assistant";
+import { estimateSemanticPlanningProgress, PlanningProgressCard } from "../ui/progress";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
 import { DISCORD, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
@@ -321,6 +322,17 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [byHand, setByHand] = useState(false);
   // The error on screen came from asking the setup assistant.
   const [assistantFailed, setAssistantFailed] = useState(false);
+  // While the assistant is asked: since when, and the switch that drops the request.
+  const [asking, setAsking] = useState<{ startedAt: number; abort: AbortController } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!asking) return undefined;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [asking]);
+  // A cancelled task must not clear or fail the one started after it.
+  const runSequence = useRef(0);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [provenance, setProvenance] = useState<AssistantProvenance | null>(null);
   const [suggested, setSuggested] = useState<Set<keyof Identity>>(new Set());
@@ -392,16 +404,21 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const run = useCallback(async (label: string, task: () => Promise<void>) => {
     // Read before the first await: the footer sets it only while its handler runs.
     const fromMainButton = mainButton.current;
+    const mine = ++runSequence.current;
     setError(null);
     setAssistantFailed(false);
     setBusy({ label, done: 0, total: 0 });
     try {
       await task();
     } catch (cause) {
+      if (mine !== runSequence.current) return;
       setError(cause instanceof Error ? cause.message : String(cause));
       setRetryable(fromMainButton);
     } finally {
-      setBusy(null);
+      if (mine === runSequence.current) {
+        setBusy(null);
+        setAsking(null);
+      }
     }
   }, []);
 
@@ -687,13 +704,15 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setThumbnailId(image.id);
   });
 
-  const assistantName = provenance ? (BROWSER_PROVIDERS.find((item) => item.id === provenance.provider)?.label ?? provenance.provider).replace(/ API key$/, "") : "";
+  // The assistant that filled in the details, as a sentence names it.
+  const provenanceProvider = provenance ? BROWSER_PROVIDERS.find((item) => item.id === provenance.provider) : undefined;
+  const assistantName = provenance ? provenanceProvider ? spokenName(provenanceProvider) : provenance.provider : "";
   // An existing mod's folder name is its ID when it is a valid one.
   const folderDecidesId = kind === "existing" && folder !== null && PROJECT_ID.test(folder.name);
   const badge = (key: keyof Identity, detectedKey?: string): string | undefined => {
     if (key === "projectId" && folderDecidesId && !edited.has(key)) return "Detected";
     if (kind === "existing" && detectedKey && !edited.has(key) && detectedString(scan, detectedKey) !== undefined) return "Detected";
-    if (suggested.has(key)) return `Suggested by ${assistantName}`;
+    if (suggested.has(key)) return "Suggested";
     return undefined;
   };
 
@@ -733,7 +752,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       setSignInAbort((current) => current === controller ? null : current);
     }
   };
+  // The long name is for the choice itself. Sentences use the short one.
   const assistantLabel = assistantProvider.label.replace(/ API key$/, "");
+  const assistantSpoken = spokenName(assistantProvider);
   const assistantProblem = assistantProvider.free
     ? null
     : assistantProvider.local
@@ -766,7 +787,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   }));
 
   /** Ask the assistant for every value, then show them for review. */
-  const analyze = () => run(`Asking ${assistantLabel}`, async () => {
+  const analyze = () => run(`Asking ${assistantSpoken}`, async () => {
+    const abort = new AbortController();
+    setAsking({ startedAt: Date.now(), abort });
     if (!preview) await loadSource();
     const registry = await client().call("registry", {});
     const scanEvidence = kind === "existing" ? await client().call("evidence", { excluded: [...excluded] }) : [];
@@ -783,12 +806,14 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
         ...(kind === "new" && name ? { requested_mod_name: name } : {}),
       },
     };
-    if (kind === "existing" && request.evidence.length === 0) throw new Error(`Include at least one scan finding or document for ${assistantLabel} to read.`);
+    if (kind === "existing" && request.evidence.length === 0) throw new Error(`Include at least one scan finding or document for ${assistantSpoken} to read.`);
     const route = routeFor(assistantProvider, assistantModel.trim(), assistantEffort, assistantProvider.local ? assistantEndpoint.trim() : assistantProvider.endpoint);
-    const result = await runAssistant(client(), route, apiKey, request).catch((cause: unknown) => {
-      setAssistantFailed(true);
+    if (abort.signal.aborted) return;
+    const result = await runAssistant(client(), route, apiKey, request, abort.signal).catch((cause: unknown) => {
+      if (!abort.signal.aborted) setAssistantFailed(true);
       throw cause;
     });
+    if (abort.signal.aborted) return;
     const text = (key: string) => {
       const value = proposal(result, key);
       return typeof value === "string" ? value : undefined;
@@ -840,6 +865,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setStep("details");
   };
   const canFillInMyself = usesAssistant && (kind === "new" || (kind === "existing" && scan !== null));
+
+  /** Stop waiting for the assistant. Everything typed stays as it is. */
+  const cancelAsking = () => {
+    asking?.abort.abort();
+    runSequence.current += 1;
+    setAsking(null);
+    setBusy(null);
+  };
+  const askedSeconds = asking ? Math.max(0, Math.floor((now - asking.startedAt) / 1_000)) : 0;
+  const askingLine = askedSeconds >= 60
+    ? assistantProvider.free ? "Still working, the free model is busy." : `Still working. ${capitalize(assistantSpoken)} has not answered yet.`
+    : `${askedSeconds >= 20 ? "Still working." : `Asking ${assistantSpoken}.`} ${assistantProvider.free ? "This usually takes less than a minute." : "This can take a minute or two."}`;
 
   /** The route the setup records when the user filled in the details. */
   const chosenRouteProvenance = (): AssistantProvenance => {
@@ -907,7 +944,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   });
 
   const goToComponents = () => run("Reading the setup source", async () => {
-    if (!byHand && (!analysis || !provenance)) throw new Error(`Ask ${assistantLabel} for the project details first.`);
+    if (!byHand && (!analysis || !provenance)) throw new Error(`Ask ${assistantSpoken} for the project details first.`);
     const current = preview ?? await loadSource();
     // The assistant's recommendations are preselected once per analysis;
     // later changes are the user's.
@@ -1296,7 +1333,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
           <AccountEntry onContinueProject={continueOnThisComputer} openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={webSetupDefaults(preview)} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
-          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener">Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
+          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" /></svg>Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
@@ -1355,7 +1392,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         ? <Banner tone="warning" announce="status" heading="descriptor.mod could not be read"><p>The setup offers a new one. Check the file first.</p></Banner>
                         : <Banner tone="warning" announce="status" heading="This folder has no descriptor.mod at its top level"><p>If it is a folder of mods, drop one mod's own folder instead. If it is the right folder, the setup adds a descriptor.</p></Banner>}</div>
                     )}
-                    {usesAssistant && <div className="web-panel-text"><FindingsPanel findings={scan.findings} excluded={excluded} onToggle={(id, include) => { setExcluded((current) => { const next = new Set(current); if (include) next.delete(id); else next.add(id); return next; }); resetAnalysis(); }} assistantName={assistantLabel} /></div>}
+                    {usesAssistant && <div className="web-panel-text"><FindingsPanel findings={scan.findings} excluded={excluded} onToggle={(id, include) => { setExcluded((current) => { const next = new Set(current); if (include) next.delete(id); else next.add(id); return next; }); resetAnalysis(); }} assistantName={assistantSpoken} /></div>}
                   </section>
                 )}
                 {usesAssistant && (
@@ -1363,8 +1400,9 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                   <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
                     {/* On a phone the footer has room only for Continue, so the free model's privacy note sits here, where it is chosen. */}
                     {usesAssistant && assistantProvider.free && <p className="web-card-privacy">{FREE_MODEL_NOTE} The free model is shared and may keep what you send.</p>}
+                    {assistantProvider.free && kind === "existing" && <p className="muted">After Continue, the free model reads the findings. This usually takes less than a minute.</p>}
                     <details className="home-card-more"><summary>How this works</summary><p>{assistantProvider.free
-                      ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit. It is not the AI you build the mod with."
+                      ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. No account or key is needed: HOI4 Agentic Setup's relay sends the request to a free model at Cloudflare or OpenRouter. Free models may keep what you send, and everyone shares one daily limit. It is not the AI you build the mod with."
                       : assistantProvider.local
                       ? "It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Requests go only to the model server on this computer."
                       : `It fills in the mod's details and recommends components, and you review everything before the ZIP is made. Your API key stays in this tab's memory, is sent only to ${new URL(assistantProvider.endpoint).host}, and is forgotten when you close or reload the page.`}</p></details>
@@ -1432,7 +1470,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     onImage={(id, change) => setImages((current) => current.map((image) => image.id === id ? { ...image, ...change } : image))}
                     onRemoveDocument={(id) => { setDocuments((current) => current.filter((entry) => entry.document.id !== id)); resetAnalysis(); }}
                     onRemoveImage={(id) => setImages((current) => current.filter((image) => image.id !== id))}
-                    onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantLabel} disabled={busy !== null} />
+                    onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantSpoken} disabled={busy !== null} />
                 )}
                 <TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />
                 {!maintaining && (
@@ -1450,31 +1488,32 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "describe" && (
-              <Screen phase={eyebrow} title={SCREEN_COPY.description.title} sentence={`${assistantLabel} fills in the ID, namespace, prefix, tags, and starter folders from this.`} headingRef={headingRef}>
+              <Screen phase={eyebrow} title={SCREEN_COPY.description.title} sentence={`${capitalize(assistantSpoken)} fills in the ID, namespace, prefix, tags, and starter folders from this.`} headingRef={headingRef}>
                 <div className="panel form-panel">
-                  <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} />
+                  <TextField label="Mod name" value={identity.displayName} onChange={(value) => updateIdentity("displayName", value)} placeholder="For example, Atlantis Rising" />
                   <label className="field">
                     <span className="field-label">What the mod is about</span>
-                    <textarea className="brief-input web-brief" value={brief} onChange={(event) => { setBrief(event.target.value); resetAnalysis(); }} />
+                    <textarea className="brief-input web-brief" placeholder="A few sentences, for example: an Atlantis total conversion with a new island and its own focus trees." value={brief} onChange={(event) => { setBrief(event.target.value); resetAnalysis(); }} />
                   </label>
-                  <DescriptionWand description={brief} assistantName={assistantLabel} onApply={(value) => { setBrief(value); resetAnalysis(); }} draft={draftBrief} disabled={busy !== null} />
+                  <DescriptionWand description={brief} assistantName={assistantSpoken} onApply={(value) => { setBrief(value); resetAnalysis(); }} draft={draftBrief} disabled={busy !== null} />
+                  {assistantProvider.free && <p className="muted">After Continue, the free model fills in the details. This usually takes less than a minute.</p>}
                 </div>
                 <ContextPanel documents={documents} images={images} refused={refused} onAddDocuments={addDocuments} onAddImages={addImages}
                   onDocument={(id, change) => { setDocuments((current) => current.map((entry) => entry.document.id === id ? { ...entry, ...change } : entry)); if ("include" in change) resetAnalysis(); }}
                   onImage={(id, change) => setImages((current) => current.map((image) => image.id === id ? { ...image, ...change } : image))}
                   onRemoveDocument={(id) => { setDocuments((current) => current.filter((entry) => entry.document.id !== id)); resetAnalysis(); }}
                   onRemoveImage={(id) => setImages((current) => current.filter((image) => image.id !== id))}
-                  onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantLabel} disabled={busy !== null} />
+                  onThumbnail={takeThumbnail} thumbnailId={thumbnailId} assistantName={assistantSpoken} disabled={busy !== null} />
               </Screen>
             )}
 
             {step === "details" && (analysis || byHand) && (
               <Screen phase={eyebrow} title={analysis ? SCREEN_COPY.identity.title : "Fill in the details"} sentence={!analysis
                 ? kind === "existing" ? "Values found in the folder are filled in. Add or change the rest." : "The mod ID, namespace, prefix, and tags follow from the name. Check them and change anything you like."
-                : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${assistantName} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
-                {analysis && <section className="panel web-assistant-result" aria-label={`${assistantName} summary`}>
+                : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${capitalize(assistantName)} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
+                {analysis && <section className="panel web-assistant-result" aria-label={`${capitalize(assistantName)} summary`}>
                   <p>{analysis.project_summary}</p>
-                  {analysis.warnings.map((warning) => <Banner key={warning} tone="warning" announce="status" heading={`${assistantName} noted`}><p>{warning}</p></Banner>)}
+                  {analysis.warnings.map((warning) => <Banner key={warning} tone="warning" announce="status" heading={`${capitalize(assistantName)} noted`}><p>{warning}</p></Banner>)}
                   {conventionSuggestions.length > 0 && (
                     <dl className="web-conventions">
                       {conventionSuggestions.map(([label, value]) => <div key={label}><dt className="field-label">{label}</dt><dd>{value}</dd></div>)}
@@ -1526,7 +1565,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "components" && preview && (
-              <Screen phase={eyebrow} title={SCREEN_COPY.components.title} sentence={`Agentic HOI4 Modding at ${preview.revision.slice(0, 12)}.`} headingRef={headingRef}>
+              <Screen phase={eyebrow} title={SCREEN_COPY.components.title} sentence={SCREEN_COPY.components.supporting} headingRef={headingRef}>
                 <div className="two-column">
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>
@@ -1633,7 +1672,13 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           </div>
           <div className="web-bottom">
           {(busy || error) && <div className="web-status">
-            {busy && (
+            {busy && asking && <PlanningProgressCard line={askingLine} percent={estimateSemanticPlanningProgress("analyzing", asking.startedAt, now).percent}
+              time={`${askedSeconds} ${askedSeconds === 1 ? "second" : "seconds"} so far`} valueText={askingLine}
+              actions={<>
+                <button type="button" className="button secondary" onClick={cancelAsking}>Cancel</button>
+                {canFillInMyself && (step === "start" || step === "describe") && <button type="button" className="button secondary" onClick={() => { cancelAsking(); fillInMyself(); }}>Fill in the details myself</button>}
+              </>} />}
+            {busy && !asking && (
               <div className="web-progress" role="status" aria-live="polite">
                 <span>{busy.label}{busy.total > 0 ? ` (${busy.done} of ${busy.total})` : "…"}</span>
                 <progress max={busy.total || undefined} ref={(element) => { if (element && busy.total) element.value = busy.done; }} />
@@ -1647,11 +1692,12 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 // The only way to type the details: offered once the assistant has failed.
                 ...(assistantFailed && canFillInMyself && (step === "start" || step === "describe") ? [{ label: "Fill in myself", disabled: busy !== null, onClick: fillInMyself }] : []),
               ];
-              return <Banner tone={message.tone} announce="alert" className="web-error-banner" heading={message.heading} actions={actions}
+              // With nothing to retry, the first way on is the main button.
+              if (actions.length > 0 && !actions.some((action) => action.primary)) actions[0] = { ...actions[0], primary: true };
+              return <Banner tone={message.tone} announce="alert" className="web-error-banner" heading={message.heading} actions={actions} footer={<GetHelp />}
                 details={message.details ? <code className="path-text">{message.details}</code> : undefined}>
                 {message.body && <p>{message.body}</p>}
                 <p><CopyDetails error={error} step={eyebrow || "Home"} revision={source?.revision ?? null} network={network} /></p>
-                <GetHelp />
               </Banner>;
             })()}
           </div>}
@@ -1765,11 +1811,11 @@ function Screen({ phase, title, sentence, children, headingRef, hero = false }: 
   );
 }
 
-function TextField({ label, value, onChange, mono, badge }: { label: string; value: string; onChange: (value: string) => void; mono?: boolean; badge?: string }) {
+function TextField({ label, value, onChange, mono, badge, placeholder }: { label: string; value: string; onChange: (value: string) => void; mono?: boolean; badge?: string; placeholder?: string }) {
   return (
     <label className="field">
       <span className="field-label">{label}{badge && <span className={`status ${badge === "Detected" ? "status-pass" : "status-info"} web-detected-label`}> · {badge}</span>}</span>
-      <input className={`text-input${mono ? " mono" : ""}`} value={value} onChange={(event) => onChange(event.target.value)} />
+      <input className={`text-input${mono ? " mono" : ""}`} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
     </label>
   );
 }

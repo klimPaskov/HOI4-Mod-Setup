@@ -7,7 +7,7 @@ export const SCREEN_COPY = {
   welcome: { title: "Start a mod project", supporting: "Choose a starting point." },
   description: { title: "Describe the mod", supporting: "A few sentences are enough." },
   identity: { title: "Project identity", supporting: "Check the mod name and where the project is created." },
-  components: { title: "Choose what to install", supporting: "Recommended components are selected." },
+  components: { title: "Choose what to install", supporting: "Recommended parts are ticked." },
   dryRun: { title: "Review changes" },
 } as const;
 

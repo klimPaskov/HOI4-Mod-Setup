@@ -893,6 +893,18 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_set_up_with_the_free_assistant_of_1_0_0_can_be_maintained() {
+        let example = include_str!("../../docs/examples/installation-lock.example.json");
+        let mut lock: Value = serde_json::from_str(example).unwrap();
+        lock["ai_provider"] = json!("free");
+        lock["ai_endpoint"] = json!("https://earlier-relay.example/v1/chat/completions");
+        let lock = migrate_lock(lock).unwrap();
+        // Update, repair, changed parts and removal all pass this check of the lock's address.
+        crate::ai::validate_endpoint_for_provider(&lock.ai_provider, lock.ai_endpoint.as_deref())
+            .unwrap();
+    }
+
+    #[test]
     fn the_lock_and_state_the_0_9_8_release_shipped_read_with_the_current_owner() {
         let owner = crate::source::SOURCE_OWNER;
         let lock = include_str!("../tests/fixtures/release-0.9.8/installation-lock.json");

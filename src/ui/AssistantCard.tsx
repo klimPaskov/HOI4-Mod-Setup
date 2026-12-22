@@ -21,6 +21,10 @@ export interface AssistantCardProps {
   selectedLabel: string;
   keyOwnerLabel: string;
   providerStatus: string;
+  /** Connect was pressed and the service has not answered yet. */
+  providerChecking?: boolean;
+  /** Whether a failed check may show as a warning yet. */
+  showProviderError?: boolean;
   desktopRuntime: boolean;
   aiModels: AiModelOption[];
   modelListStatus: AiModelCatalogStatus;
@@ -104,9 +108,16 @@ function AdvancedDetails({ children }: { children: ReactNode }) {
   return <details className="setup-provider-advanced"><summary>Advanced</summary><div className="provider-advanced">{children}</div></details>;
 }
 
-function EndpointField({ label, value, placeholder, onChange }: { label: string; value: string; placeholder: string; onChange: (value: string) => void }) {
+/** Only the local model may use http; a half-typed "https://" is not called wrong yet. */
+export function providerAddressProblem(provider: string, address: string): string | undefined {
+  const value = address.trim().toLowerCase();
+  if (provider === "local" || "https://".startsWith(value) || value.startsWith("https://")) return undefined;
+  return "The address must start with https://";
+}
+
+function EndpointField({ label, value, placeholder, problem, onChange }: { label: string; value: string; placeholder: string; problem?: string; onChange: (value: string) => void }) {
   const id = `setup-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-  return <div className="field"><label className="field-label" htmlFor={id}>{label}</label><span className="input-with-action"><input id={id} className="text-input mono" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></span></div>;
+  return <div className="field"><label className="field-label" htmlFor={id}>{label}</label><span className="input-with-action"><input id={id} className="text-input mono" value={value} placeholder={placeholder} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${id}-error` : undefined} onChange={(event) => onChange(event.target.value)} /></span>{problem && <small className="field-error" id={`${id}-error`} aria-live="polite">{problem}</small>}</div>;
 }
 
 function SecretKeyField({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (value: string) => void; placeholder: string }) {
@@ -121,9 +132,14 @@ export function AssistantCard(props: AssistantCardProps) {
   const {
     state, update, profiles, profile, selectedProvider, selectedLabel, keyOwnerLabel, providerStatus, desktopRuntime,
     aiModels, modelListStatus, reasoningEfforts, showReasoningEffort, effortLabel, providerNeedsManualDetails,
-    assistantProblem, aiKeyDraft, setAiKeyDraft, claudeAccount, claudeLoginPending, claudeNotInstalled, openRouterPending,
+    assistantProblem, aiKeyDraft, setAiKeyDraft, claudeAccount, claudeLoginPending, claudeNotInstalled, openRouterPending, providerChecking, showProviderError = true,
   } = props;
+  const keyUnchecked = state.aiAccount?.auth_mode === "api_key_unchecked";
+  // The service refused the stored key or did not answer, so Connect can ask again without a new key.
+  const serviceRefused = Boolean(state.aiAccount && !state.aiAccount.authenticated && state.aiAccount.error && !state.aiAccount.error.includes("credential is not available"));
   const mode = assistantMode(selectedProvider);
+  // Said once, at the address field, instead of the service's own message further down.
+  const addressProblem = mode === "apikey" ? providerAddressProblem(state.aiProvider, state.aiEndpoint) : undefined;
   const hasFree = selectedProvider === "free" || profiles.some((candidate) => candidate.id === "free");
   const switchMode = (next: AssistantMode) => {
     if (next === mode) return;
@@ -141,7 +157,7 @@ export function AssistantCard(props: AssistantCardProps) {
 
   const modelStatusNotes = <>
     {selectedProvider === "claude_account" && <p className="muted provider-help" role="status">Built-in Claude model choices are available; Claude Code does not provide a live model catalog.</p>}
-    {modelListStatus === "fallback-empty" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "No live model suggestions were returned. Enter the model name used by this provider." : "No live models were returned. The built-in model remains available."}</p>}
+    {modelListStatus === "fallback-empty" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "No live model suggestions were returned. Enter the model name used by this provider." : "Using the built-in model list."}</p>}
     {modelListStatus === "fallback-error" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "Live model suggestions could not be refreshed. Enter the model name used by this provider." : "Using the built-in model while live choices refresh."}</p>}
     {modelListStatus === "live-missing" && selectedProvider !== "claude_account" && selectedProvider !== "gemini_account" && selectedProvider !== "grok_account" && <p className="callout review" role="alert">The selected model is not in the live catalog. Choose a listed model before continuing.</p>}
   </>;
@@ -252,15 +268,19 @@ export function AssistantCard(props: AssistantCardProps) {
     </div>}
     {modelFields}
     {providerNeedsManualDetails
-      ? <div className="provider-manual-details"><EndpointField label={state.aiProvider === "local" ? "Local model address" : "Provider address"} value={state.aiEndpoint} onChange={(value) => update({ aiEndpoint: value, aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })} placeholder={state.aiProvider === "local" ? "http://127.0.0.1:…" : "https://…"} /></div>
-      : <AdvancedDetails><EndpointField label="Provider address" value={state.aiEndpoint} onChange={(value) => update({ aiEndpoint: value, aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })} placeholder="Filled automatically" /></AdvancedDetails>}
+      ? <div className="provider-manual-details"><EndpointField label={state.aiProvider === "local" ? "Local model address" : "Provider address"} value={state.aiEndpoint} onChange={(value) => update({ aiEndpoint: value, aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })} placeholder={state.aiProvider === "local" ? "http://127.0.0.1:…" : "https://…"} problem={addressProblem} /></div>
+      : <AdvancedDetails><EndpointField label="Provider address" value={state.aiEndpoint} onChange={(value) => update({ aiEndpoint: value, aiAccount: null, codexAnalysis: undefined, codexAnalysisRecord: undefined })} placeholder="Filled automatically" problem={addressProblem} /></AdvancedDetails>}
     {state.aiProvider === "local" && <p className="muted provider-help">Enter the address shown by your local model app. No online account is needed.</p>}
     {modelStatusNotes}
     <div className="button-row setup-connect-row">
-      <button type="button" className="button primary setup-connect" onClick={() => void props.onConnectProvider()} disabled={!state.aiModel.trim() || !state.aiEndpoint.trim() || (profile?.requires_credential === true && !aiKeyDraft.trim() && !state.aiAccount?.authenticated)}>{state.aiAccount?.authenticated ? `Check ${selectedLabel}` : `Connect ${selectedLabel}`}</button>
+      <button type="button" className="button primary setup-connect" onClick={() => void props.onConnectProvider()} disabled={providerChecking || Boolean(addressProblem) || !state.aiModel.trim() || !state.aiEndpoint.trim() || (profile?.requires_credential === true && !aiKeyDraft.trim() && !state.aiAccount?.authenticated && !serviceRefused)} aria-busy={providerChecking || undefined}>{providerChecking ? "Checking…" : state.aiAccount?.authenticated ? `Check ${selectedLabel}` : `Connect ${selectedLabel}`}</button>
       {state.aiAccount?.authenticated && profile?.requires_credential && <button type="button" className="text-button" onClick={() => void props.onRemoveCredential()}>Disconnect</button>}
     </div>
-    {state.aiAccount && <p className="callout" role="status">{providerStatus}</p>}
+    {!addressProblem && state.aiAccount && (state.aiAccount.authenticated
+      ? keyUnchecked
+        ? <p className="callout info" role="status">{providerStatus}</p>
+        : <p className="callout pass" role="status"><span className="status-pass" aria-hidden="true">✓ </span>{providerStatus}</p>
+      : <p className={state.aiAccount.error && showProviderError ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 
   // Free mode keeps the model list behind a closed disclosure and says what happens next in one line.
@@ -298,7 +318,7 @@ export function AssistantCard(props: AssistantCardProps) {
       <p className="setup-assistant-note">Only used to prepare the mod. It does not choose the AI you build the mod with.</p>
       <div className="setup-assistant-links">
         {mode === "account" && (codexAdvanced ?? accountModelAdvanced)}
-        <details className="home-card-more setup-assistant-how"><summary>How this works</summary><p>{state.aiProvider === "free" ? "Setup sends your description through its relay to a free model on OpenRouter. Free models may keep what you send, and everyone shares one daily limit." : "Setup sends your description to the AI you chose, with your own account or key. It is only used to prepare the mod, not to build it."}</p></details>
+        <details className="home-card-more setup-assistant-how"><summary>How this works</summary><p>{state.aiProvider === "free" ? "Setup sends your description through its relay to a free model at Cloudflare or OpenRouter. Free models may keep what you send, and everyone shares one daily limit." : "Setup sends your description to the AI you chose, with your own account or key. It is only used to prepare the mod, not to build it."}</p></details>
       </div>
     </div>
   </section>;

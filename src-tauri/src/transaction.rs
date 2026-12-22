@@ -6018,6 +6018,23 @@ fn build_transaction_readiness(
             .get("workflow.live_tools")
             .cloned()
             .unwrap_or_default(),
+        live_testing_runtime_reason: install_failure_reason(journal, "workflow.live_tools")
+            .unwrap_or_default(),
+        imagegen_state: plan
+            .optional_workflows
+            .get(hoi4_setup_core::release_binary::COMPONENT_ID)
+            .filter(|_| {
+                plan.image_generation
+                    .as_ref()
+                    .is_some_and(|selection| selection.uses("hoi4_imagegen"))
+            })
+            .cloned()
+            .unwrap_or_default(),
+        imagegen_reason: install_failure_reason(
+            journal,
+            hoi4_setup_core::release_binary::COMPONENT_ID,
+        )
+        .unwrap_or_default(),
         portrait_provider,
         portrait_provider_status,
         source_license_status: plan
@@ -6062,6 +6079,21 @@ fn build_transaction_readiness(
         }
     }
     Ok(report)
+}
+
+/// Why a part that Setup installs itself is missing: what its installer said in this run. The journal keeps it
+/// bounded and without secrets.
+fn install_failure_reason(journal: &TransactionJournal, component_id: &str) -> Option<String> {
+    let prefix = format!("external-action:{component_id}:incomplete:");
+    journal
+        .stages
+        .iter()
+        .filter(|stage| stage.id == "post-install checks")
+        .flat_map(|stage| stage.evidence.iter())
+        .filter_map(|evidence| evidence.strip_prefix(prefix.as_str()))
+        .next_back()
+        .map(|reason| redact_secrets(reason, &[]))
+        .filter(|reason| !reason.trim().is_empty())
 }
 
 fn looks_like_coding_environment_destination(path: &str) -> bool {
@@ -6501,6 +6533,14 @@ fn build_lock(
                 state: state.clone(),
                 reason: if state == "planned_unavailable" {
                     Some("Automated setup is not implemented in version 1.".into())
+                } else if state == "incomplete"
+                    && matches!(
+                        id.as_str(),
+                        "workflow.live_tools" | hoi4_setup_core::release_binary::COMPONENT_ID
+                    )
+                {
+                    // The last page names it, also after the app was closed.
+                    install_failure_reason(journal, id)
                 } else {
                     None
                 },
@@ -14458,6 +14498,56 @@ description: Example skill.
         plan.operations[0].local_state = LocalState::Unmodified;
 
         validate_plan(&plan).unwrap();
+    }
+
+    /// HOI4 Live Tools 1.5.0 was refused by the kit's own installer. The setup around it works, and both the
+    /// report and the lock say why the part is missing.
+    #[test]
+    fn a_part_that_could_not_be_installed_keeps_its_reason() {
+        fn refused(
+            _: &Path,
+            _: &InstallationPlan,
+            component_id: &str,
+        ) -> Result<PostInstallActionOutcome, AppError> {
+            Ok(PostInstallActionOutcome {
+                component_id: component_id.into(),
+                state: "incomplete".into(),
+                evidence: "version-check-failed: it did not start".into(),
+            })
+        }
+        let project = tempdir().unwrap();
+        let app = tempdir().unwrap();
+        let (action, selection) = crate::imagegen_tests::arm_fake_release("0.2.0");
+        let mut plan = ready_plan(project.path());
+        plan.image_generation = Some(selection);
+        plan.optional_workflows.insert(
+            hoi4_setup_core::release_binary::COMPONENT_ID.into(),
+            "selected_pending".into(),
+        );
+        plan.external_actions = vec![action];
+        let prepared = vec![PreparedFile {
+            operation_id: "op-1".into(),
+            destination: "AGENTS.md".into(),
+            bytes: b"safe".to_vec(),
+            expected_sha256: sha256_bytes(b"safe"),
+        }];
+        let (_, lock) = run_test_transaction(
+            project.path(),
+            &plan,
+            &prepared,
+            &TransactionOptions {
+                app_data_root: Some(app.path().into()),
+                post_install_action_runner: Some(refused),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let recorded = &lock.optional_workflows[hoi4_setup_core::release_binary::COMPONENT_ID];
+        assert_eq!(recorded.state, "incomplete");
+        assert_eq!(
+            recorded.reason.as_deref(),
+            Some("version-check-failed: it did not start")
+        );
     }
 
     /// A fresh install of the hoi4-imagegen release route runs the reviewed

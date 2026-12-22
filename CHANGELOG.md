@@ -2,8 +2,30 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## 1.0.1 - 2026-12-23
+
+- Home: Continue is always in view at the bottom. A new mod starts with empty fields.
+- Installing shows four steps and goes on by itself when it is done.
+- After a removal, Setup says why each remaining file stayed: you changed it, or it belongs to your mod.
+- When your coding client is not on this computer, the main button gets it instead of trying to open it.
+- Back from the review of an update, a repair or a removal returns to **Update and repair**.
+- Web edition: waiting for the setup assistant shows the time and can be cancelled, and **Fill in the details myself** is right there.
+- "Setup complete" and "Done" appear only when the checks have ended. A grey Next says what is missing.
+- Linux: a missing Node.js comes with the right guide and a command to copy.
+- When a chosen part, such as live testing, could not be installed, the last page says so and offers to try again.
+- **Coding clients** offers every supported client on the first visit, Gemini CLI and GitHub Copilot among them. Before, only five were listed.
+- **Repair** works after an update review that you left without confirming it.
+- **Update** uses the setup assistant your mod was set up with, also after a restart of the app.
+- Many smaller fixes: error boxes put the way out first, the account window keeps its title in view, keyboard users stay inside an open window, and equal margins on a phone.
+- The free assistant now also uses models at Cloudflare. The note under **How this works** says so.
+- Setup assistant: "connected" now means that the service answered. A wrong key and a local model app that is not running are named as such.
+- Claude Sonnet 5.6, Opus 5.6 and Fable 5.2 can be chosen as setup assistant.
+- The free assistant works on hoi4factory.app and answers in seconds instead of minutes. Several free models now stand in for each other when one is slow or full.
+- Windows: an update still finds an older install in a folder you chose, now through the app's own uninstall entry.
+
 ## 1.0.0 - 2026-12-20
 
+- Version 0.9.8 and older can no longer set up a new mod, because the project's address on GitHub changed. Update in the app, or download the 1.0.0 installer and run it.
 - Going back no longer starts over. The step list opens any earlier step and every later one you reached; Return to jumps to the furthest with your entries kept. Changing a dependency (description, mod folder, source version) walks later steps again; the same folder's scan is reused. The web edition also skips re-asking the assistant or re-downloading when nothing changed.
 - Help in the title bar opens a Help page inside the app: ask in the Discord server or chat with ChaosX Bot, watch the video tutorials, read the docs, copy diagnostics, and report a problem.
 - ChaosX Bot chat sits at the bottom right of the app and the web edition, with the same conversation as in Discord. It knows which step you are on and the last error code.
