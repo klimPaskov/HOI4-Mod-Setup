@@ -4,6 +4,14 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## Unreleased
 
+- Home: Continue is always in view at the bottom. A new mod starts with empty fields.
+- Installing shows four steps and goes on by itself when it is done.
+- After a removal, Setup says why each remaining file stayed: you changed it, or it belongs to your mod.
+- When your coding client is not on this computer, the main button gets it instead of trying to open it.
+- Back from the review of an update, a repair or a removal returns to **Update and repair**.
+- Web edition: waiting for the setup assistant shows the time and can be cancelled, and **Fill in the details myself** is right there.
+- Many smaller fixes: error boxes put the way out first, the account window keeps its title in view, keyboard users stay inside an open window, and equal margins on a phone.
+- The free assistant now also uses models at Cloudflare. The note under **How this works** says so.
 - Setup assistant: "connected" now means that the service answered. A wrong key and a local model app that is not running are named as such.
 - Claude Sonnet 5.6, Opus 5.6 and Fable 5.2 can be chosen as setup assistant.
 - The free assistant works on hoi4factory.app and answers in seconds instead of minutes.
