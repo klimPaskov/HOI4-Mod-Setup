@@ -283,10 +283,9 @@ export function AssistantCard(props: AssistantCardProps) {
       : <p className={state.aiAccount.error && showProviderError ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 
-  // Free mode keeps the model list behind a closed disclosure and says what happens next in one line.
+  // The relay picks among several free models, so there is no model to choose and no name to show.
   const freePanel = <>
     <p className="setup-free-line">No account or key is needed. The free model is ready; it may be rate limited.</p>
-    <details className="provider-model-choice setup-free-models"><summary>Choose another free model</summary>{modelFields}</details>
     {modelStatusNotes}
   </>;
 
