@@ -141,8 +141,8 @@ signing in anywhere, using the maintainer's OpenRouter account.
   installer are public, so a key in either would be readable by anyone.
   `relay/worker.mjs` is a Cloudflare Worker that keeps the key as a Worker
   secret and asks free models for the answer, in the order of `ROUTES` in
-  `relay/wrangler.toml`: OpenRouter with that key, then Cloudflare Workers AI
-  through the Worker's own binding. A slow or full model does not hold the user
+  `relay/wrangler.toml`: Cloudflare Workers AI through the Worker's own
+  binding, then OpenRouter with that key. A slow or full model does not hold the user
   up, because the next one is asked as well after a few seconds.
 - The relay reads the core's setup request, asks the model only for what it has
   to decide, and writes the fixed parts of the answer itself
