@@ -118,7 +118,7 @@ export async function stubNetwork(context: BrowserContext): Promise<Net> {
   await context.route(/^https:\/\/openrouter\.ai\/api\//, (route) => answerAssistant(route, net));
   await context.route(FREE_RELAY, (route) => answerAssistant(route, net));
   // Links the page opens in a new tab land on a blank stand-in.
-  await context.route(/^https:\/\/(github\.com|openrouter\.ai|platform\.claude\.com|aistudio\.google\.com|console\.x\.ai|platform\.deepseek\.com|bigmodel\.cn|docs\.ollama\.com|hoi4factory\.app)\/(?!api\/)/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>stand-in</p>" }));
+  await context.route(/^https:\/\/(github\.com|openrouter\.ai|platform\.claude\.com|aistudio\.google\.com|console\.x\.ai|ko-fi\.com|platform\.deepseek\.com|bigmodel\.cn|docs\.ollama\.com|hoi4factory\.app)\/(?!api\/)/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>stand-in</title><p>stand-in</p>" }));
   return net;
 }
 

@@ -297,15 +297,41 @@ jobs:
           name: web-edition-site
           path: web-edition-site.zip
           retention-days: 7
-      # Pull requests test Chromium. Main runs all three engines.
-      - name: Install browser engines
-        run: pnpm exec playwright install --with-deps ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium firefox webkit' }}
-      - name: Test the web edition in ${{ github.event_name == 'pull_request' && 'Chromium' || 'Chromium, Firefox, and WebKit' }}
-        run: pnpm test:web ${{ github.event_name == 'pull_request' && '--project=chromium' || '' }}
+
+  # Pull requests test Chromium. Main runs all three engines. One engine takes
+  # about half an hour in one piece, so each is split into parts.
+  web-tests:
+    name: Web edition in ${{ matrix.engine }} (${{ matrix.part }} of 6)
+    needs: web
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(github.event_name == 'pull_request' && '["chromium"]' || '["chromium", "firefox", "webkit"]') }}
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Enable package manager
+        run: corepack enable
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-edition
+          path: dist-web
+      - name: Install the browser engine
+        run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
+      - name: Test the built web edition
+        run: pnpm test:web --project=${{ matrix.engine }} --fully-parallel --shard=${{ matrix.part }}/6
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: web-edition-test-results
+          name: web-edition-test-results-${{ matrix.engine }}-${{ matrix.part }}
           path: test-results
           retention-days: 7
 
