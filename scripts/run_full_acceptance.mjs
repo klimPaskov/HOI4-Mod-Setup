@@ -295,7 +295,8 @@ async function importExisting(project, { expectExisting = false } = {}) {
   await next();
 }
 async function chooseEnvironments(primary, additional = []) {
-  await at("Coding clients");
+  // "Coding environments" is the 0.9.8 name of this screen (upgrade scenario).
+  await at(/^Coding (clients|environments)$/);
   // Since 1.0 every client is one checkbox in the "Coding clients" group, with a Main client choice when several are ticked.
   const scope = '[aria-label="Coding clients"]';
   if (await session.has("radio", new RegExp(`^${primary}(\\s|$)`))) {
@@ -732,6 +733,8 @@ async function scenarioUpgrade() {
   const lockBefore = await lockOf(project);
   assert.equal(lockBefore.source.repository, FORMER_SOURCE, "HARNESS: the mod does not carry the former account name");
   step("the previous release set up a mod from the kit before the rename", { source: lockBefore.source.repository, revision: lockBefore.source.revision, portrait: lockBefore.portrait_pipeline?.workflow_repository ?? null });
+  // Kept with the result, so the unit tests can use what the released app really writes.
+  result.previousReleaseFiles = { lock: lockBefore, state: await readJson(join(project, ".hoi4-mod-setup/state.json")).catch((error) => String(error.message)) };
   delete appOverrides.HOI4_MOD_SETUP_SOURCE_REPOSITORY;
   const dataBefore = await dataSnapshot(join(profile, "data"));
   previousReleaseRunning = false;

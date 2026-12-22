@@ -908,7 +908,11 @@ mod tests {
 
         let state = include_str!("../tests/fixtures/release-0.9.8/project-state.json");
         assert!(state.contains("klimPaskov/comfyui-hoi4-portraits"));
-        let state = migrate_state(serde_json::from_str(state).unwrap()).unwrap();
+        let mut state: Value = serde_json::from_str(state).unwrap();
+        // The example names its vault entry in words. The app writes a UUID.
+        state["credential_references"][0]["reference"] =
+            json!("credential://meshy_api_key/2f0c6f0e-6f0b-4a55-9a53-0d3a1d7c9b10");
+        let state = migrate_state(state).unwrap();
         assert_eq!(
             state["portrait_pipeline"]["workflow_repository"],
             crate::portraits::PORTRAIT_REPOSITORY

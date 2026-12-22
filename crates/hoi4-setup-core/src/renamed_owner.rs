@@ -127,7 +127,12 @@ mod tests {
             "../../../docs/source-manifest/hoi4-mod-setup.manifest.json"
         ))
         .unwrap();
-        let former = published.replace(SOURCE_OWNER, FORMER_OWNER);
+        // An author credit is a plain name, not an address, so it is no part of
+        // the rename and stays as it was published.
+        let author = format!("\"author\": \"{FORMER_OWNER}\"");
+        let former = published
+            .replace(SOURCE_OWNER, FORMER_OWNER)
+            .replace(&author, &format!("\"author\": \"{SOURCE_OWNER}\""));
         assert_ne!(former, published);
         let manifest = parse_manifest(former.as_bytes(), None).unwrap();
         assert_eq!(manifest.repository.owner, SOURCE_OWNER);
