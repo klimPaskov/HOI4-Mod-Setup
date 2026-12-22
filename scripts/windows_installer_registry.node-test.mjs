@@ -187,3 +187,12 @@ test("cleanup refuses a caller-supplied root outside the minted E2E namespace", 
   );
   assert.deepEqual(registry.deleted, []);
 });
+
+test("the installer hook and this module name the registry key of the bundle's publisher", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = (path) => readFile(new URL(`../src-tauri/${path}`, import.meta.url), "utf8");
+  const { bundle, productName } = JSON.parse(await read("tauri.conf.json"));
+  const key = `Software\\${bundle.publisher}\\${productName}`;
+  assert.equal(installLocationKey, `HKCU\\${key}`);
+  assert.ok((await read("windows/installer-hooks.nsh")).includes(`!define PUBLISHER_KEY "${key}"`));
+});

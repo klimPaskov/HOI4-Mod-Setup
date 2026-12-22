@@ -123,7 +123,7 @@ Linux application-menu entry (`src-tauri/linux/main.desktop`), release titles, a
 the new name.
 
 `productName` in `src-tauri/tauri.conf.json` stays `HOI4 Mod Setup`. The Windows installer derives the install
-folder, the `HKCU\Software\klimpaskov\HOI4 Mod Setup` and uninstall registry keys, the Start menu and desktop
+folder, the `HKCU\Software\Hoops McCann\HOI4 Mod Setup` and uninstall registry keys, the Start menu and desktop
 shortcut names, and its own window text from it; the macOS app bundle and the Debian package
 (`hoi4-mod-setup`) are named from it too. An update runs the new installer over the old install, so changing it
 would install a second copy beside the first. The Tauri bundle identifier, the app data folders, and the

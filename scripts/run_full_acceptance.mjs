@@ -641,8 +641,8 @@ async function windowsUninstallCandidate() {
   for (let i = 0; i < 120 && existsSync(executable); i += 1) await pause(500);
   assert.ok(!existsSync(executable), "the candidate did not uninstall before the previous release");
 }
-async function windowsInstall(installer) {
-  await exec(installer, ["/S", `/D=${dirname(executable)}`], { windowsHide: true, timeout: 180_000 });
+async function windowsInstall(installer, options = ["/S", `/D=${dirname(executable)}`]) {
+  await exec(installer, options, { windowsHide: true, timeout: 180_000 });
   for (let i = 0; i < 60 && !existsSync(executable); i += 1) await pause(500);
   assert.ok(existsSync(executable), `the installer did not leave the app: ${installer}`);
   const { stdout } = await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(Get-Item -LiteralPath $env:TARGET).VersionInfo.ProductVersion"],
@@ -678,7 +678,9 @@ async function scenarioUpgrade() {
   previousReleaseRunning = false;
   await stopApp();
   if (platform === "windows") {
-    const productVersion = await windowsInstall(join(workRoot, "installer.exe"));
+    // As the updater starts it, with no folder named: it must find the previous release's folder by itself.
+    const productVersion = await windowsInstall(join(workRoot, "installer.exe"), ["/P", "/UPDATE"]);
+    assert.ok(!existsSync(join(process.env.LOCALAPPDATA, "HOI4 Mod Setup", "hoi4-mod-setup.exe")), "the update left a second copy in the default folder");
     assert.ok(productVersion.startsWith(version), `the installed app is ${productVersion}, not the candidate ${version}`);
     step("the candidate is installed over the previous release", { productVersion });
   } else {

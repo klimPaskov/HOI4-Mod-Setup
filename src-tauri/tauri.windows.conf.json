@@ -1,5 +1,6 @@
 {
   "bundle": {
-    "licenseFile": "../LICENSE"
+    "licenseFile": "../LICENSE",
+    "windows": { "nsis": { "installerHooks": "windows/installer-hooks.nsh" } }
   }
 }
