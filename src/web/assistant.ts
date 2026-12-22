@@ -9,6 +9,7 @@
 
 import claudeModels from "../claude-models.json";
 import freeAssistantConfig from "../free-assistant.json";
+import { BEST_FREE_MODEL, OPENROUTER_ANY_FREE } from "../freeModels";
 import { recordRequest } from "./github";
 import type { CoreClient } from "./core-client";
 import type { Analysis, AnalysisRequest, AssistantProvenance, AssistantReply, AssistantRoute, AssistantTurn } from "./protocol";
@@ -34,7 +35,6 @@ export interface BrowserProvider {
 }
 
 const FREE_ASSISTANT = freeAssistantConfig as { endpoint: string | null; model: string };
-export const OPENROUTER_FREE_MODEL = "nvidia/nemotron-3.5-super-vl:free";
 
 /** The free route, once its relay is deployed. */
 export const FREE_PROVIDER: BrowserProvider | null = FREE_ASSISTANT.endpoint
@@ -45,7 +45,7 @@ export const FREE_PROVIDER: BrowserProvider | null = FREE_ASSISTANT.endpoint
  * desktop app's checked-in defaults. */
 export const BROWSER_PROVIDERS: BrowserProvider[] = [
   ...(FREE_PROVIDER ? [FREE_PROVIDER] : []),
-  { id: "openrouter", label: "OpenRouter", protocol: "openai_compatible", endpoint: "https://openrouter.ai/api/v1/chat/completions", defaultModel: OPENROUTER_FREE_MODEL, efforts: [], defaultEffort: "none", optimizationProfile: "OpenRouter setup analysis", keyUrl: "https://openrouter.ai/settings/keys", signIn: true },
+  { id: "openrouter", label: "OpenRouter", protocol: "openai_compatible", endpoint: "https://openrouter.ai/api/v1/chat/completions", defaultModel: OPENROUTER_ANY_FREE, efforts: [], defaultEffort: "none", optimizationProfile: "OpenRouter setup analysis", keyUrl: "https://openrouter.ai/settings/keys", signIn: true },
   { id: "claude", label: "Claude API key", protocol: "anthropic_messages", endpoint: "https://api.anthropic.com/v1/messages", defaultModel: claudeModels[0]?.id ?? "claude-haiku-5-5", efforts: claudeModels[0]?.supported_reasoning_efforts ?? ["medium"], defaultEffort: claudeModels[0]?.default_reasoning_effort ?? "medium", optimizationProfile: "Claude setup analysis", keyUrl: "https://platform.claude.com/settings/keys" },
   { id: "gemini", label: "Gemini API key", protocol: "openai_compatible", endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", defaultModel: "gemini-3.8-flash", efforts: ["low", "medium", "high"], defaultEffort: "high", optimizationProfile: "Gemini setup analysis", keyUrl: "https://aistudio.google.com/api-keys" },
   { id: "grok", label: "Grok API key", protocol: "openai_responses", endpoint: "https://api.x.ai/v1/responses", defaultModel: "grok-4.7", efforts: ["low", "medium", "high"], defaultEffort: "high", optimizationProfile: "Grok setup analysis", keyUrl: "https://console.x.ai" },
@@ -88,6 +88,8 @@ export function needsKey(provider: Pick<BrowserProvider, "local" | "free">): boo
 }
 
 export class AssistantError extends Error {}
+/** The service answered with an error that is neither a limit nor the key. */
+class RefusedError extends AssistantError {}
 
 function supportsEffort(provider: BrowserProvider, model: string): boolean {
   if (provider.id === "claude") {
@@ -99,7 +101,6 @@ function supportsEffort(provider: BrowserProvider, model: string): boolean {
 
 export function routeFor(provider: BrowserProvider, model: string, effort: string, endpoint: string = provider.endpoint): AssistantRoute {
   if (!MODEL_PATTERN.test(model)) throw new AssistantError("Enter a model ID without spaces.");
-  if (provider.free && model !== provider.defaultModel) throw new AssistantError("The free assistant runs only its own model.");
   if (provider.local ? !isLoopbackEndpoint(endpoint) : endpoint !== provider.endpoint) throw new AssistantError("A local model must use an address on this computer, such as http://127.0.0.1:11434/v1/chat/completions.");
   return {
     provider: provider.id,
@@ -112,17 +113,29 @@ export function routeFor(provider: BrowserProvider, model: string, effort: strin
   };
 }
 
-export function provenanceFor(route: AssistantRoute): AssistantProvenance {
+export function provenanceFor(route: AssistantRoute, answeredBy?: string | null): AssistantProvenance {
   return {
     provider: route.provider,
-    model: route.model,
+    // A model chosen within the free assistant is not the route: the lock keeps the route's ID for every version.
+    model: route.provider === "free" ? BEST_FREE_MODEL : route.model,
+    ...(answeredBy ? { answeredBy } : {}),
     reasoningEffort: route.supportsEffort ? route.reasoningEffort : "none",
     endpoint: route.endpoint,
     optimizationProfile: route.optimizationProfile,
   };
 }
 
+/** OpenRouter's free router may pick a model that refuses the answer's form. Asked once more, it picks another. */
 async function send(route: AssistantRoute, apiKey: string, headers: Array<[string, string]>, body: unknown, signal?: AbortSignal): Promise<string> {
+  try {
+    return await sendOnce(route, apiKey, headers, body, signal);
+  } catch (error) {
+    if (!(error instanceof RefusedError) || route.model !== OPENROUTER_ANY_FREE || signal?.aborted) throw error;
+    return sendOnce(route, apiKey, headers, body, signal);
+  }
+}
+
+async function sendOnce(route: AssistantRoute, apiKey: string, headers: Array<[string, string]>, body: unknown, signal?: AbortSignal): Promise<string> {
   const requestHeaders = new Headers(headers);
   if (route.protocol === "anthropic_messages") {
     requestHeaders.set("x-api-key", apiKey);
@@ -168,19 +181,33 @@ async function send(route: AssistantRoute, apiKey: string, headers: Array<[strin
     : `The free assistant is not available right now. ${RECOVER}`);
   if (response.status === 429) throw new AssistantError(`Provider usage is limited right now. ${RECOVER}`);
   if (response.status === 401 || response.status === 403) throw new AssistantError("The provider did not accept the API key.");
-  if (!response.ok) throw new AssistantError(`The provider returned HTTP ${response.status}. ${RECOVER}`);
+  if (!response.ok) throw new RefusedError(`The provider returned HTTP ${response.status}. ${RECOVER}`);
   return text;
 }
 
-/** One analysis with at most one corrective turn, like the desktop app. */
-export async function runAssistant(core: CoreClient, route: AssistantRoute, apiKey: string, request: AnalysisRequest, signal?: AbortSignal): Promise<Analysis> {
+/** The model a reply names, for the two services that choose it themselves. */
+export function answeringModel(route: Pick<AssistantRoute, "provider">, envelope: string): string | null {
+  if (route.provider !== "free" && route.provider !== "openrouter") return null;
+  try {
+    const model = (JSON.parse(envelope) as { model?: unknown }).model;
+    return typeof model === "string" && MODEL_PATTERN.test(model) ? model : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One analysis with at most one corrective turn, like the desktop app. `onAnswered` hears which model gave it. */
+export async function runAssistant(core: CoreClient, route: AssistantRoute, apiKey: string, request: AnalysisRequest, signal?: AbortSignal, onAnswered?: (model: string | null) => void): Promise<Analysis> {
   const key = checkedKey(route, apiKey);
   let correction: string | null = null;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const turn: AssistantTurn = await core.call("assistantTurn", { request, route, correction });
     const envelope = await send(route, key, turn.headers, turn.body, signal);
     const reply: AssistantReply = await core.call("assistantReply", { envelope, request, inputSha256: turn.inputSha256, analysisId: crypto.randomUUID() });
-    if ("analysis" in reply) return reply.analysis;
+    if ("analysis" in reply) {
+      onAnswered?.(answeringModel(route, envelope));
+      return reply.analysis;
+    }
     if ("error" in reply) throw new AssistantError(`The provider's reply was not usable: ${reply.error}`);
     correction = reply.retry;
   }

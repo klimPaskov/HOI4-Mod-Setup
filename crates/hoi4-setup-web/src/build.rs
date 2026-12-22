@@ -27,7 +27,8 @@ use hoi4_setup_core::export::{
     MAX_EXPORT_FILE_BYTES,
 };
 use hoi4_setup_core::free_assistant::{
-    free_assistant, FREE_AUTH_MODE, FREE_PROVIDER_ID, OPENROUTER_ENDPOINT, OPENROUTER_PROVIDER_ID,
+    free_assistant, is_model_id, FREE_AUTH_MODE, FREE_PROVIDER_ID, OPENROUTER_ENDPOINT,
+    OPENROUTER_PROVIDER_ID,
 };
 use hoi4_setup_core::image_generation::{
     adapt_image_generation_client_config_with_launch, adapt_image_generation_guidance,
@@ -109,6 +110,9 @@ struct ContextCopyInput {
 pub(crate) struct AssistantProvenance {
     provider: String,
     model: String,
+    /// The model that really answered, when the service chose it itself.
+    #[serde(default)]
+    answered_by: Option<String>,
     reasoning_effort: String,
     endpoint: Option<String>,
     optimization_profile: String,
@@ -146,6 +150,10 @@ pub(crate) fn assistant_provenance(
     if !WEB_ASSISTANT_PROVIDERS.contains(&assistant.provider.as_str())
         || !valid_text(&assistant.model)
         || !valid_text(&assistant.optimization_profile)
+        || assistant
+            .answered_by
+            .as_deref()
+            .is_some_and(|model| !is_model_id(model))
         || !matches!(
             assistant.reasoning_effort.as_str(),
             "none" | "low" | "medium" | "high" | "xhigh" | "max"
@@ -1002,6 +1010,10 @@ pub(crate) fn prepare(
         (Some(_), Some(lock)) => (lock.installed_at.clone(), Some(options.installed_at)),
         _ => (options.installed_at, None),
     };
+    let ai_answered_by = match (&provenance, lock.as_ref()) {
+        (Some(assistant), _) => assistant.answered_by.clone(),
+        (None, lock) => lock.and_then(|lock| lock.ai_answered_by.clone()),
+    };
     let lock_inputs = LockInputs {
         project_id: identity.project_id.clone(),
         script_prefix: identity.script_prefix.clone(),
@@ -1023,6 +1035,7 @@ pub(crate) fn prepare(
         },
         ai_provider,
         ai_model,
+        ai_answered_by,
         ai_reasoning_effort,
         ai_endpoint,
         ai_optimization_profile,
@@ -1181,6 +1194,7 @@ pub(crate) fn prepare_removal(project: &Project, request_json: &str) -> Result<E
         source: lock.source.clone(),
         ai_provider: lock.ai_provider.clone(),
         ai_model: lock.ai_model.clone(),
+        ai_answered_by: lock.ai_answered_by.clone(),
         ai_reasoning_effort: lock.ai_reasoning_effort.clone(),
         ai_endpoint: lock.ai_endpoint.clone(),
         ai_optimization_profile: lock.ai_optimization_profile.clone(),
@@ -1790,13 +1804,19 @@ mod tests {
         if let Some(free) = free_assistant() {
             request["assistant"]["endpoint"] = json!(free.endpoint);
             request["assistant"]["model"] = json!(free.model);
+            // The relay chooses the model, so the lock also names the one that answered.
+            request["assistant"]["answeredBy"] = json!("google/gemma-4-26b-a4b-it");
+            let lock = prepare(&source, &request.to_string(), None).unwrap().lock;
             assert_eq!(
-                prepare(&source, &request.to_string(), None)
-                    .unwrap()
-                    .lock
-                    .ai_provider,
-                "free"
+                (lock.ai_provider.as_str(), lock.ai_model.as_str()),
+                ("free", free.model.as_str())
             );
+            assert_eq!(
+                lock.ai_answered_by.as_deref(),
+                Some("google/gemma-4-26b-a4b-it")
+            );
+            request["assistant"]["answeredBy"] = json!("not a model\nid");
+            assert!(prepare(&source, &request.to_string(), None).is_err());
         }
     }
 

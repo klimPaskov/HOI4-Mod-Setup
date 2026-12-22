@@ -490,6 +490,7 @@ pub fn builtin_models(provider: &str) -> Vec<AiModelOption> {
         display_name: default_model(provider).into(),
         default_reasoning_effort: "high".into(),
         supported_reasoning_efforts: vec!["high".into()],
+        ..Default::default()
     }]
 }
 
@@ -2142,6 +2143,7 @@ pub(crate) fn analyze_with_runner(
             source_manifest_sha256: None,
         },
         analysis,
+        answered_by: None,
     })
 }
 

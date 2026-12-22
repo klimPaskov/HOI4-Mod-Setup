@@ -8287,6 +8287,11 @@ fn build_maintenance_plan_blocking(
         source: plan_source,
         ai_provider: lock.ai_provider.clone(),
         ai_model: lock.ai_model.clone(),
+        // A review done now names its own model. Without one the lock's record stays.
+        ai_answered_by: codex_analysis
+            .as_ref()
+            .and_then(|record| ai::answered_by(record.analysis_id))
+            .or_else(|| lock.ai_answered_by.clone()),
         ai_reasoning_effort: lock.ai_reasoning_effort.clone(),
         ai_endpoint: lock.ai_endpoint.clone(),
         ai_optimization_profile: lock.ai_optimization_profile.clone(),
@@ -11600,6 +11605,15 @@ mod tests {
     fn explicitly_empty_model_is_not_replaced_with_a_default_model() {
         assert_eq!(ai_model_from_state(&serde_json::json!({"aiModel": ""})), "");
         assert_eq!(ai_model_from_state(&serde_json::json!({})), "default");
+        // A model chosen within the free assistant never reaches the lock: 1.0.0 and 1.0.1 accept only the route's ID.
+        if let Some(free) = hoi4_setup_core::free_assistant::free_assistant() {
+            assert_eq!(
+                ai_model_from_state(
+                    &serde_json::json!({"aiProvider": "free", "aiModel": "openai/gpt-oss-20b"})
+                ),
+                free.model
+            );
+        }
     }
 
     #[test]
@@ -13048,7 +13062,11 @@ developer_instructions = "Work on the named files."
         let mut record: CodexAnalysisRecord =
             serde_json::from_value(lock["codex_analysis"].clone()).unwrap();
         record.analysis_id = analysis.analysis_id;
-        let completed = CodexAnalysisResult { analysis, record };
+        let completed = CodexAnalysisResult {
+            analysis,
+            record,
+            answered_by: None,
+        };
         let request = AiAnalysisRequest {
             provider: "claude_account".into(),
             model: crate::claude_code::DEFAULT_MODEL.into(),
@@ -14870,6 +14888,7 @@ developer_instructions = "Work on the named files."
                 },
                 ai_provider: "codex".into(),
                 ai_model: "gpt-5.6-luna".into(),
+                ai_answered_by: None,
                 ai_reasoning_effort: "xhigh".into(),
                 ai_endpoint: None,
                 ai_optimization_profile: "Codex setup analysis".into(),

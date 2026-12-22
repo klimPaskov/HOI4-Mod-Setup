@@ -320,13 +320,14 @@ pub(crate) fn ai_provider_from_state(state: &Value) -> Result<String, AppError> 
     Ok(provider.to_string())
 }
 
+/// The model as the plan and the lock record it. A choice within the free
+/// assistant is a matter between the person and the relay.
 pub(crate) fn ai_model_from_state(state: &Value) -> String {
-    state
-        .get("aiModel")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .unwrap_or("default")
-        .to_string()
+    let text = |key: &str| state.get(key).and_then(Value::as_str).map(str::trim);
+    hoi4_setup_core::free_assistant::recorded_model(
+        text("aiProvider").unwrap_or_default(),
+        text("aiModel").unwrap_or("default"),
+    )
 }
 
 pub(crate) fn ai_reasoning_effort_from_state(state: &Value) -> String {

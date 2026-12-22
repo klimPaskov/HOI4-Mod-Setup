@@ -9,6 +9,7 @@ import type { AcceleratorStatus, AiModelCatalogStatus, AiModelOption, AiProvider
 import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
+import { answeredByName, OPENROUTER_ANY_FREE } from "./freeModels";
 import DescriptionWand from "./DescriptionWand";
 import { RevealToggle } from "./ui/RevealToggle";
 import { assistantMode } from "./providerMethods";
@@ -256,7 +257,7 @@ const FALLBACK_AI_PROFILES: AiProviderProfile[] = [
   { id: "kimi", display_name: "Kimi", protocol: "openai_compatible", requires_credential: true, optimization_profile: "Kimi setup analysis", default_model: "kimi-k2.6", default_endpoint: "https://api.moonshot.ai/v1/chat/completions", account_url: "https://platform.kimi.ai/console/api-keys" },
   { id: "glm", display_name: "GLM", protocol: "openai_compatible", requires_credential: true, optimization_profile: "GLM setup analysis", default_model: "glm-5.2", default_endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions", account_url: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys" },
   { id: "deepseek", display_name: "DeepSeek", protocol: "openai_compatible", requires_credential: true, optimization_profile: "DeepSeek setup analysis", default_model: "deepseek-flash", default_reasoning_effort: "high", default_endpoint: "https://api.deepseek.com/chat/completions", account_url: "https://platform.deepseek.com/api_keys" },
-  { id: "openrouter", display_name: "OpenRouter", protocol: "openai_compatible", requires_credential: true, optimization_profile: "OpenRouter setup analysis", default_model: "nvidia/nemotron-3.5-super-vl:free", default_reasoning_effort: "high", default_endpoint: "https://openrouter.ai/api/v1/chat/completions", account_url: "https://openrouter.ai/settings/keys" },
+  { id: "openrouter", display_name: "OpenRouter", protocol: "openai_compatible", requires_credential: true, optimization_profile: "OpenRouter setup analysis", default_model: OPENROUTER_ANY_FREE, default_reasoning_effort: "high", default_endpoint: "https://openrouter.ai/api/v1/chat/completions", account_url: "https://openrouter.ai/settings/keys" },
   { id: "local", display_name: "Local model", protocol: "openai_compatible", requires_credential: false, optimization_profile: "Local setup analysis" },
   { id: "custom", display_name: "Other provider", protocol: "openai_compatible", requires_credential: true, optimization_profile: "Custom setup analysis" },
 ];
@@ -1683,6 +1684,7 @@ export default function App() {
       aiAccount: provider === "codex" ? current.aiAccount : providerAccount,
       codexAnalysis: result.analysis,
       codexAnalysisRecord: result.record,
+      aiAnsweredBy: result.answered_by,
       identity: {
         ...current.identity,
         displayName: semanticProposalIsOverridden(current, "display_name") ? current.identity.displayName : typeof displayName === "string" ? displayName : current.identity.displayName,
@@ -1860,6 +1862,7 @@ export default function App() {
       aiAccount,
       codexAnalysis: result.analysis,
       codexAnalysisRecord: result.record,
+      aiAnsweredBy: result.answered_by,
       ...emptyFieldsFromAnalysis(state, result.analysis),
       conventions: conventionsFromAnalysis(result.analysis, state.conventions, new Set(state.semanticProposalOverrides ?? [])),
       semanticComponentRecommendations: result.analysis.component_recommendations,
@@ -3154,7 +3157,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
   useEffect(() => {
     // Claude Code has no model-catalog command; its verified built-in choices
     // are shown without being labelled as a live result.
-    const canLoad = selectedProvider !== "claude_account" && !isAccountCli(selectedProvider) && (selectedProvider === "codex" || state.aiAccount?.authenticated || (selectedProvider === "local" && Boolean(state.aiEndpoint.trim())));
+    const canLoad = selectedProvider !== "claude_account" && !isAccountCli(selectedProvider) && (selectedProvider === "codex" || selectedProvider === "free" || selectedProvider === "openrouter" || state.aiAccount?.authenticated || (selectedProvider === "local" && Boolean(state.aiEndpoint.trim())));
     if (!desktopRuntime || !canLoad) {
       setLiveAiModels([]);
       setModelListStatus("idle");
@@ -3171,7 +3174,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
       const selected = models.find((model) => model.id === currentModel.current);
       const preferred = !selected && selectedProvider === "codex" && !explicit && currentModel.current === profile?.default_model
         ? models.find((model) => model.is_default) ?? models[0] : undefined;
-      const nextStatus: AiModelCatalogStatus = models.length === 0 ? "fallback-empty" : selected || preferred ? "live" : "live-missing";
+      const nextStatus: AiModelCatalogStatus = models.length === 0 ? "fallback-empty" : selected || preferred || selectedProvider === "free" ? "live" : "live-missing";
       setModelListStatus(nextStatus);
       update({ aiModelCatalogStatus: nextStatus });
       if (preferred) update({ aiModel: preferred.id, aiReasoningEffort: preferred.default_reasoning_effort });
@@ -3207,7 +3210,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     const nextCatalogStatus: AiModelCatalogStatus = selectedProvider === "claude_account" || isAccountCli(selectedProvider)
       ? "idle"
       : liveAiModels.length > 0
-      ? liveAiModels.some((candidate) => candidate.id === modelId) ? "live" : "live-missing"
+      ? selectedProvider === "free" || liveAiModels.some((candidate) => candidate.id === modelId) ? "live" : "live-missing"
       : modelListStatus;
     update({
       aiModel: modelId,
@@ -3803,7 +3806,7 @@ function CodexReview({ state, update, updateIdentity, updateDescription, onConfi
     }
   };
   return <section className="panel proposal-review" aria-label={`${providerLabel} proposal review`}>
-    <div className="list-row"><div><strong>{confirmed ? `${providerLabel} suggestions confirmed` : `Suggested by ${providerLabel}`}</strong><span>{analysis.project_summary}</span></div><Status label={confirmed ? "Confirmed" : hideConfirm ? "Not confirmed yet" : "Review required"} tone={confirmed ? "pass" : hideConfirm ? "info" : "review"} /></div>
+    <div className="list-row"><div><strong>{confirmed ? `${providerLabel} suggestions confirmed` : `Suggested by ${providerLabel}`}{state.aiAnsweredBy ? ` (${answeredByName(state.aiAnsweredBy)})` : ""}</strong><span>{analysis.project_summary}</span></div><Status label={confirmed ? "Confirmed" : hideConfirm ? "Not confirmed yet" : "Review required"} tone={confirmed ? "pass" : hideConfirm ? "info" : "review"} /></div>
     {analysis.mode === "new_project_identity" && <SemanticInputManifest state={state} analysis={analysis} />}
     <details open={!confirmed}><summary>{analysis.proposals.length} suggested values</summary><div className="manifest-details proposal-list">{analysis.proposals.map((proposal) => {
       const label = PROPOSAL_LABELS[proposal.key] ?? proposal.key.replaceAll("_", " ");

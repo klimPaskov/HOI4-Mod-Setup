@@ -107,6 +107,10 @@ const OPEN_IN_BLOCK = [".completion-hero", '[data-testid="open-in-client"]', ".a
 const OPEN_IN_PRIMARY = '.agent-launch .button.primary, [data-testid="open-in-client"] .button.primary, .open-in-client .button.primary, .ready-action .button.primary, .ready-action button';
 const centrepiece = { group: "Centrepiece", scale: 2, element: OPEN_IN_BLOCK, scenario: "ready" as const };
 
+// The relay's list as the desktop core hands it over.
+const freeModelList = [["google/gemma-4-26b-a4b-it", "Gemma 4 26B", "Cloudflare", "best answers, about 20 seconds", "ready"], ["openai/gpt-oss-20b", "GPT-OSS 20B", "Cloudflare", "fastest, simpler texts", "ready"], ["z-ai/glm-5.3:free", "GLM 5.3", "OpenRouter", "large model, often busy", "busy"]]
+  .map(([id, display_name, host, good_at, state], index) => ({ id, display_name, host, good_at, state, free: true, is_default: index === 0, default_reasoning_effort: "high", supported_reasoning_efforts: ["high"] }));
+
 export const captureScenes: CaptureScene[] = [
   // Centrepiece
   { ...centrepiece, id: "centrepiece-open-in-normal" },
@@ -116,7 +120,7 @@ export const captureScenes: CaptureScene[] = [
   { id: "home-welcome", scenario: "welcome" },
   { id: "provider-choice-own", scenario: "provider", steps: [{ open: "Claude API key" }] },
   // Home shows the three assistant tiles. The free one opens its model list; the old "Use my own AI" fold is the web edition's.
-  { id: "provider-choice-free", scenario: "welcome", steps: [{ click: "Free model" }] },
+  { id: "provider-choice-free", scenario: "welcome", steps: [{ click: "Free model" }], backend: { ai_model_list: freeModelList } },
   // Setup steps
   { id: "step-description", scenario: "description" },
   { id: "step-identity", scenario: "identity" },

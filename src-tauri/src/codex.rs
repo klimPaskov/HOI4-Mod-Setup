@@ -111,6 +111,9 @@ pub struct AiAnalysisRequest {
 pub struct CodexAnalysisResult {
     pub analysis: CodexAnalysis,
     pub record: CodexAnalysisRecord,
+    /// The model that really answered, when the service chose it itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<String>,
 }
 
 /// A small transport trait lets protocol and failure tests run without a
@@ -573,7 +576,11 @@ impl<T: JsonlTransport> AppServerProtocol<T> {
             source_revision: None,
             source_manifest_sha256: None,
         };
-        Ok(CodexAnalysisResult { analysis, record })
+        Ok(CodexAnalysisResult {
+            analysis,
+            record,
+            answered_by: None,
+        })
     }
 
     /// The magic wand on the description step: one turn in a dedicated
@@ -711,6 +718,7 @@ impl<T: JsonlTransport> AppServerProtocol<T> {
                     } else {
                         efforts
                     },
+                    ..Default::default()
                 });
             }
             cursor = page

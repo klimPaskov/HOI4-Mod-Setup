@@ -901,6 +901,7 @@ pub(crate) fn analyze_with_runner(
     };
     let output_sha256 = crate::security::sha256_bytes(&serde_json::to_vec(&analysis)?);
     Ok(CodexAnalysisResult {
+        answered_by: None,
         analysis: analysis.clone(),
         record: crate::models::CodexAnalysisRecord {
             engine: ENGINE.into(),

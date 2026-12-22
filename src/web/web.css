@@ -24,7 +24,7 @@
 .web-provider-choice[open] > .web-provider-panel { display: grid; gap: 12px; margin-top: var(--space-3); }
 .web-provider-panel .form-grid { margin: 0; }
 
-.web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
+.web-fixed-model { align-self: end; margin: 0; padding: 0 !important; overflow-wrap: anywhere; }
 .web-fixed-model .field-label { display: block; margin-bottom: 8px; }
 .web-manual-copy { flex-basis: 100%; }
 /* A stack inside a screen's stack keeps the full width. */
