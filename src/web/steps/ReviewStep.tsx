@@ -172,8 +172,8 @@ export default function ReviewStep(props: Props) {
         {allFiles}
       </section>}
       {existing && (
-        <fieldset className="panel update-source-options">
-          <legend className="field-label">ZIP contents</legend>
+        <fieldset className="panel update-source-options" aria-labelledby="zip-contents-title">
+          <h2 className="update-source-title" id="zip-contents-title">ZIP contents</h2>
           <label className="radio-row"><input type="radio" name="layout" checked={layout === "overlay"} onChange={() => onLayout("overlay")} /> {removal ? "Only the change list, naming the files to delete" : "Only new and changed files, to copy over your folder"}</label>
           <label className="radio-row"><input type="radio" name="layout" checked={layout === "full_copy"} onChange={() => onLayout("full_copy")} /> {removal ? "A full copy of the mod without the setup files" : "A full copy of the mod with the setup included"}</label>
         </fieldset>

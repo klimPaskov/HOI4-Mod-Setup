@@ -111,7 +111,7 @@ async function applyAndReady(maintenance = false) {
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   await clock.measure(maintenance ? "maintenance: ready screen" : "install: ready screen", async () => {
-    if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
+    // A first run goes on to the Ready screen by itself once everything is installed.
     // A first run ends on "Setup complete" with "Start building <name>". A Manage run ends on its result: "Updated to X" or "Repair complete".
     if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
     else {

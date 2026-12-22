@@ -86,13 +86,19 @@ const primary = () => document.querySelector<HTMLButtonElement>(".footer-actions
 const next = () => fireEvent.click(primary());
 const back = () => fireEvent.click(screen.getByRole("button", { name: "Back" }));
 
+/** A new mod starts empty, so both fields are typed before Next opens. */
+function nameTheMod() {
+  fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
+  fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "Balkan nations rise in 1936." } });
+}
+
 /** Home to the Git step of a new mod, with a description of its own. */
 async function reachGit() {
   await renderSignedIn();
   fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await heading("Describe the mod");
-  fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "Balkan nations rise in 1936." } });
+  nameTheMod();
   next();
   await heading("Project identity");
   next();
@@ -318,6 +324,7 @@ describe("desktop setup: keyboard shortcuts and focus", () => {
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     fireEvent.keyDown(document.body, { key: "Enter" });
     await heading("Describe the mod");
+    nameTheMod();
     // Enter in the description is a new line, not Continue.
     fireEvent.keyDown(screen.getByLabelText("Mod description"), { key: "Enter" });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Describe the mod");
@@ -355,6 +362,7 @@ describe("desktop setup: keyboard shortcuts and focus", () => {
       await waitFor(() => expect(title).toHaveFocus());
       expect(scrollTo).toHaveBeenLastCalledWith({ top: 0 });
       expect(scrollTo.mock.contexts.at(-1)).toHaveClass("content-scroll");
+      nameTheMod();
       next();
       await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Project identity" })).toHaveFocus());
     } finally {

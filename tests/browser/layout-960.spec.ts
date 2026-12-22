@@ -153,11 +153,11 @@ for (const size of [{ width: 960, height: 640 }, { width: 1280, height: 820 }]) 
         panelInView: panel.top >= 0 && panel.bottom <= footer.top + 1,
         activeInTimeline: active.top >= timelineBox.top - 1 && active.bottom <= timelineBox.bottom + 1,
         activeAboveFooter: active.bottom <= footer.top + 1,
-        timelineScrolls: timeline.scrollHeight > timeline.clientHeight,
+        timelineFits: timeline.scrollHeight <= timeline.clientHeight + 1,
         contentScrollerKeepsTop: scroller.scrollTop === 0,
       };
       return { ...checks, ok: Object.values(checks).every(Boolean) };
-    })).toEqual({ titleInView: true, panelTopBelowTitle: true, panelInView: true, activeInTimeline: true, activeAboveFooter: true, timelineScrolls: true, contentScrollerKeepsTop: true, ok: true });
+    })).toEqual({ titleInView: true, panelTopBelowTitle: true, panelInView: true, activeInTimeline: true, activeAboveFooter: true, timelineFits: true, contentScrollerKeepsTop: true, ok: true });
     await context.close();
   });
 }

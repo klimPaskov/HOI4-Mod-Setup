@@ -420,7 +420,11 @@ async function applyAndReady(maintenance = false, { needsReview = false } = {}) 
   const journal = await clock.measure(maintenance ? "maintenance: apply" : "install: apply", () => completedJournal(previousIds));
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
-  if (!maintenance) { await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled"); await next("Continue"); }
+  // Since 1.0.1 Setup goes on by itself after the install. An earlier release still waits for Continue.
+  if (!maintenance) {
+    await session.waitUntil(async () => (await heading()) !== "Installing components" || await session.isEnabled("button", "Continue").catch(() => false), 60_000, "the install screen to finish");
+    if ((await heading()) === "Installing components") await next("Continue");
+  }
   // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
   if (maintenance) await at(/^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/);
   else await at(READY_TITLE);
@@ -705,8 +709,10 @@ async function scenarioUpgrade() {
   const today = await invokeApp("preview_source_manifest", { sourceMode: "latest", pinnedRef: "" });
   result.previousReleaseWithTodaysKit = today.refusal ? { refused: today.refusal.slice(0, 600) } : { accepted: true };
   step("the previous release was asked to read today's kit", result.previousReleaseWithTodaysKit);
-  const kit = join(workRoot, "kit-before-rename");
+  // A short folder: 0.9.8 passes "commit:path" to Git, which Windows also measures as a file path.
+  const kit = await mkdtemp(join(dirname(workRoot), "k-"));
   await exec("git", ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "clone", "-q", "--no-checkout", `https://github.com/${CURRENT_SOURCE}.git`, kit], { timeout: 600_000 });
+  await git(kit, ["config", "core.longpaths", "true"]);
   await git(kit, ["update-ref", "refs/heads/main", (await git(kit, ["rev-parse", KIT_BEFORE_RENAME])).trim()]);
   await git(kit, ["symbolic-ref", "HEAD", "refs/heads/main"]);
   appOverrides = { ...appOverrides, HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
@@ -736,6 +742,7 @@ async function scenarioUpgrade() {
   // Kept with the result, so the unit tests can use what the released app really writes.
   result.previousReleaseFiles = { lock: lockBefore, state: await readJson(join(project, ".hoi4-mod-setup/state.json")).catch((error) => String(error.message)) };
   delete appOverrides.HOI4_MOD_SETUP_SOURCE_REPOSITORY;
+  await rm(kit, { recursive: true, force: true }).catch(() => {});
   const dataBefore = await dataSnapshot(join(profile, "data"));
   previousReleaseRunning = false;
   await stopApp();
@@ -791,13 +798,26 @@ async function scenarioUpgrade() {
   await session.click("button", "Repair or add workflows"); await at("Update and repair");
   const [removable] = await managedSample(project, lockAfter, 1);
   const earlier = (await journals()).map((item) => item.transaction_id);
+  result.gitignoreBeforeRemoval = { locked: lockAfter.files.find((file) => file.path === ".gitignore") ?? null, sha256: await fileHash(join(project, ".gitignore")) };
   await session.click("button", /^Remove components/);
-  assert.equal(await waitForReview(true), undefined);
+  const removal = await waitForReview(true, { conflicts: "allow" });
+  assert.equal(removal, undefined, `removal was refused: ${removal}`);
+  // Known and harmless: the kit's own tool adds lines to .gitignore, and the removal asks about that file.
+  // It is recorded, and a question about any other file still fails.
+  result.removalQuestions = [];
+  for (let round = 0; round < 5 && (await heading()) === "Resolve file conflicts"; round += 1) {
+    if (await session.isEnabled("button", "Apply")) break;
+    const asked = (await session.text()).match(/Choose what to do with (.+?)\. Any merged/)?.[1];
+    assert.equal(asked, ".gitignore", `Remove components asked about ${asked}, which nobody edited`);
+    result.removalQuestions.push(asked);
+    await session.click("button", /^Keep current/);
+    await pause(500);
+  }
   await next(reviewedApplyLabel(await heading(), true));
   await completedJournal(earlier);
   assert.ok(!existsSync(join(project, removable.path)), "Remove components kept a managed file");
   assert.ok(existsSync(join(project, "descriptor.mod")) && existsSync(launcher), "Remove components deleted the mod");
-  step("Remove components took the setup out and kept the mod", { removed: removable.path });
+  step("Remove components took the setup out and kept the mod", { removed: removable.path, asked: result.removalQuestions });
 }
 
 // D3: the main path of a new mod with the keyboard only (Tab, Shift+Tab, Space, Enter and typing), on the real app.
@@ -884,8 +904,6 @@ async function scenarioKeyboard() {
   await keyTo("Start installation", isButton("^Start installation$"), { max: 160 }); await session.pressKeys("Enter");
   const journal = await completedJournal(previousIds);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
-  await session.waitUntil(() => session.isEnabled("button", "Continue"), 60_000, "Continue enabled");
-  await keyTo("Continue", isButton("^Continue$")); await session.pressKeys("Enter");
   await at(READY_TITLE);
   await record("keyboard-ready");
   // Shift+Tab goes back through the same controls.

@@ -70,6 +70,23 @@ const installTransaction = (state: string, checkpoint: string, active: number, d
   recovery: { resume_allowed: !project, rollback_allowed: project, discard_staging_allowed: !project, project_apply_started: project, recommended_action: project ? "rollback" : "resume" },
 });
 
+const localModel = { aiProvider: "local" as const, aiModel: "qwen3-coder", aiEndpoint: "http://127.0.0.1:11434/v1/chat/completions" };
+const localSilent = { available: false, authenticated: false, provider: "local" as const, model: localModel.aiModel, auth_mode: "local_or_user_configured", usage_limited: false, error: "Nothing answers at this address. Start your local model app, then connect again." };
+const removalOperation = (id: number, action: string, destination: string, local_state: string, resolution: string) => ({ id: `r${id}`, component_id: "core.skills", action, destination, local_state, local_sha256: "a".repeat(64), resolution, rollback: "restore_backup" });
+const removalPlan = {
+  plan_id: planId,
+  conflicts: [], external_actions: [], generated_artifacts: [],
+  operations: [
+    removalOperation(1, "delete_managed", ".claude/skills/a/SKILL.md", "unmodified", "managed_remove"),
+    removalOperation(2, "skip", "AGENTS.md", "modified", "keep_user_modification"),
+    removalOperation(3, "skip", "CLAUDE.md", "unmodified", "reverse_merge_required"),
+    removalOperation(4, "skip", "descriptor.mod", "unmodified", "mcp_route_release"),
+  ],
+  transaction: { stages: [], directories: [], backup_root: "b", staging_root: "s", project_root_mode: "existing", project_root_identity: "x" },
+  approvals: { dry_run_reviewed: false, external_actions_reviewed: false, git_remote_approved: false, push_approved: false },
+};
+
+const emptyIdentity = { displayName: "", projectId: "", author: "", version: "0.1.0", supportedGameVersion: "1.19.*", projectRoot: "", defaultBranch: "main", scriptPrefix: "", primaryNamespace: "", descriptorTags: [], launcherDescriptorPath: "" };
 const claudeCommand = { opened: false, problem: "not_verified", fix: "manual", command: "claude --permission-mode bypassPermissions", folder: projectRoot, message: "Claude Code was found on this computer, but Setup can start only the build from the official installer, because it can check who published it. To use the copy you have, open a terminal in the mod folder and run the command below." };
 const conflictContent = {
   path: "CLAUDE.md",
@@ -112,6 +129,16 @@ export const captureScenes: CaptureScene[] = [
   // Install and ready (1,145 files, the 1,146th is the launcher file outside the project folder)
   { id: "install-preparing-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("staging", "selective download", 6, 612, "staged", false) as never } },
   { id: "install-applying-files", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("applying", "apply", 8, 700, "applied", true) as never } },
+  // The first and the last of the four install steps.
+  { id: "install-downloading", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("preflight", "repository source resolution", 2, 0, "staged", false) as never } },
+  { id: "install-testing", scenario: "recovery", patch: { screen: "install", recoveryChoice: null as never, transaction: installTransaction("applying", "readiness report", 10, 1145, "verified", true) as never } },
+  // The connection check: a key the service cannot confirm, and a local model that does not answer.
+  { id: "step-description-empty", scenario: "description", patch: { description: "", identity: emptyIdentity } },
+  { id: "provider-key-not-checked", size: { width: 1280, height: 1400 }, scenario: "provider", patch: { aiAccount: { available: true, authenticated: true, provider: "claude", model: "claude-haiku-5-5", auth_mode: "api_key_unchecked", usage_limited: false } } },
+  { id: "provider-local-not-answering", scenario: "welcome", patch: { ...localModel, aiAccount: localSilent }, backend: { ai_account_read: localSilent }, steps: [{ click: "Connect Local model" }] },
+  { id: "ready-client-not-installed", scenario: "ready", patch: { clientsOnComputer: [] } },
+  { id: "review-removal", scenario: "dry-run", patch: { maintenanceMode: "remove", plan: removalPlan as never } },
+  { id: "removal-result", scenario: "ready", patch: { maintenanceMode: "remove", readiness: null as never, removalSummary: { removed: 1141, changed: ["AGENTS.md", "docs/design.md"], modFiles: ["descriptor.mod", "thumbnail.png"] } } },
   { id: "ready", scenario: "ready" },
   { id: "focus-ring-primary-button", scenario: "description", steps: [{ focus: ".footer-bar .button.primary" }] },
   // Manage

@@ -284,7 +284,10 @@ details p { margin: 0; padding: 0 var(--inset) 16px; line-height: 1.55; }
 .field { width: 100%; min-width: 0; display: grid; gap: 7px; margin-bottom: 16px; }
 .update-source-options { min-width: 0; margin: 0; padding: 16px; border: 0; border-bottom: 1px solid var(--line); }
 .update-source-options legend { padding: 0; font-size: var(--text-body); font-weight: 600; }
+.update-source-title { margin: 0 0 var(--space-3); color: var(--text); font-size: var(--text-title); font-weight: 700; }
 .update-source-options .field { margin-bottom: 0; }
+.stack.update-source-options > .update-source-title { margin: 0; }
+fieldset.update-source-options > legend { margin-bottom: var(--space-3); color: var(--text); font-size: var(--text-title); font-weight: 700; }
 .maintenance-content { min-width: 0; padding: 0; margin: 0; border: 0; }
 .field-label { color: var(--muted-strong); font-size: var(--text-body); letter-spacing: 0; line-height: 1.35; text-transform: none; }
 .tag-picker { grid-column: 1 / -1; padding: 0; border: 0; }
@@ -316,6 +319,8 @@ input.text-input { line-height: 1.5; }
 .semantic-planning-progress { width: min(100%, 920px); display: grid; gap: 14px; margin: 0 auto 18px; padding: 18px 20px; }
 .semantic-planning-progress > div { display: grid; gap: 4px; }
 .semantic-planning-progress span { color: var(--muted); }
+.semantic-planning-progress > .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.web-status .semantic-planning-progress { margin-bottom: 0; }
 .semantic-planning-progress .semantic-progress-meta { display: flex; grid-template-columns: none; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; font-size: var(--text-caption); }
 .scan-panel .progress { margin: 24px 0 21px; }
 .no-border { margin-top: 23px; padding: 0; border-bottom: 0; }
@@ -473,6 +478,12 @@ input.text-input { line-height: 1.5; }
 .change-icon { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; color: var(--link); background: #172844; font-size: var(--text-caption); }
 .change-row .status { margin-left: auto; }.change-row { min-height: 58px; }
 .install-panel { padding: 26px; }
+/* On a low window the four steps and the note still fit above the footer. */
+@media (max-height: 700px) {
+  .install-panel { padding: 16px 22px; }
+  .install-panel .install-progress { margin-bottom: 10px; }
+  .install-panel .timeline-row { min-height: 38px; }
+}
 .install-progress { display: flex; align-items: flex-start; gap: 18px; margin-bottom: 22px; }
 .install-progress-track { min-width: 0; display: grid; flex: 1; gap: 8px; }
 .install-progress-label { color: var(--muted-strong); font-size: var(--text-caption); }
@@ -714,8 +725,6 @@ input.text-input { line-height: 1.5; }
 .stack > .stack { width: 100%; }
 /* On Update and repair the source choice stands alone, so it gets the panel frame its siblings have. */
 .maintenance-content > .update-source-options { border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); padding: 18px; }
-.maintenance-content > .update-source-options > legend { float: left; width: 100%; margin-bottom: 12px; }
-.maintenance-content > .update-source-options > legend + * { clear: both; }
 
 /* Audit B: recovery picker buttons sit inside the panel, and a footer failure reads as one. */
 .recovery-picker-actions { justify-content: flex-start; padding: 0 18px 18px; }
@@ -809,9 +818,6 @@ small, .muted small { font-size: var(--text-caption); }
 .home-grid > .home-start { grid-column: 1 / -1; max-width: none; }
 .home-grid > .home-assistant, .home-grid > .home-manage { min-width: 0; }
 .home-grid > .tutorial-card { grid-column: 1 / -1; }
-.home-continue { display: flex; justify-content: center; margin: var(--space-5) auto 0; }
-.home-continue-button { min-width: 280px; min-height: 52px; padding: 14px 40px; font-size: 1.125rem; border-radius: 14px; }
-@media (max-width: 640px) { .home-continue-button { width: 100%; min-width: 0; } }
 .home-assistant-help { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-body); }
 .tutorial-card { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
 .tutorial-card h2 { margin: 0 0 2px; font-size: var(--text-body); }
@@ -1046,7 +1052,6 @@ summary.button::-webkit-details-marker { display: none; }
 .workflow-provider-panel .radio-row { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 /* Manage screens wrap their content in fieldsets: no browser margin, padding or border, so every screen shares one left edge. */
 fieldset.stack, fieldset.maintenance-content, fieldset.update-source-options { min-width: 0; margin: 0; padding: 0; border: 0; }
-fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space-2); color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .field-hint { display: block; margin-top: var(--space-1); color: var(--muted-strong); font-size: var(--text-caption); }
 .footer-note-problem { color: var(--amber); }
 /* Home's assistant card: How this works is a plain link-style disclosure, and Use my own AI a plain secondary button at the card's left edge, with no frame of its own. */
@@ -1219,6 +1224,10 @@ input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
    to run by hand or the one-line note when the client was not found. */
 .completion-hero-row > .ready-start { padding-left: 0; }
 .agent-launch-hero { display: grid; gap: var(--space-3); }
+.agent-launch-get { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+a.agent-launch-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
+.completion-panel details { margin-top: var(--space-3); }
+.kept-files { margin: var(--space-2) 0 0; padding-left: var(--space-5); color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
 .agent-launch-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-width: 0; }
 .agent-launch-lead { flex: 1 1 auto; min-width: 0; }
 .agent-launch-actions { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-2); }
@@ -1270,7 +1279,6 @@ summary.button.agent-launch-settings-icon { width: 44px; height: 44px; min-heigh
 .preview-gallery-message { flex: 1 0 100%; margin: 0; color: var(--amber); font-size: var(--text-caption); }
 
 /* Home: why Continue waits for the setup assistant, one centred line under it. */
-.home-continue-note { max-width: 560px; margin: var(--space-2) auto 0; font-size: var(--text-body); text-align: center; }
 
 /* Ready: the follow-ups (image sign-in, Tripo, guides) as one card in the page's column. */
 .ready-follow-ups.panel { display: grid; padding: 0 16px; }
@@ -1348,7 +1356,6 @@ input[type="checkbox"]:not(.switch):disabled:checked { opacity: 1; border-color:
 /* A fold-out standing on its own in a step's column is framed like every other block there, not a bare line. */
 .stack > details:not(.panel) { border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
 /* A section title inside a Manage panel reads like every other panel title, not like a small caps label. */
-fieldset.update-source-options > legend { margin-bottom: var(--space-3); color: var(--text); font-size: var(--text-title); font-weight: 700; letter-spacing: 0; text-transform: none; }
 /* A button beside an input (Browse, Copy) has the type and border of the other secondary buttons. */
 .input-action { border-color: var(--field-line); color: var(--link-hover); font-size: var(--text-body); font-weight: 700; }
 .input-action:hover { border-color: #8ea0bd; }
@@ -1528,18 +1535,6 @@ a.button { line-height: 1.25; }
   .identity-edit .two-column,
   .identity-edit .form-grid,
   .identity-edit .proposal-list { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* Install progress: the heading and progress stay in place; only the stage list scrolls. */
-.content-scroll:has(.install-panel) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 24px !important; }
-.content-scroll:has(.install-panel) > .screen-heading,
-.content-scroll:has(.install-panel) > .screen-banner { flex: 0 0 auto; width: 100%; }
-.content-scroll:has(.install-panel) > .center-column { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; }
-.content-scroll:has(.install-panel) .install-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.content-scroll:has(.install-panel) .install-panel .timeline { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px; }
-@media (max-height: 700px) {
-  .content-scroll:has(.install-panel) .install-panel { padding: 18px 22px; }
-  .content-scroll:has(.install-panel) .install-progress { margin-bottom: 14px; }
 }
 
 /* Coding clients and picture services: an odd last card/tile spans the row so no half-empty row is left. */

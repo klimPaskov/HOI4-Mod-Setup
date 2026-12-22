@@ -77,8 +77,9 @@ test("the sidebar link names the project, not the app a second time", async ({ p
 test("the free assistant is ready, so Continue and the first Next are not blocked", async ({ page }) => {
   await openScene(page, "welcome");
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
-  // Home says what to do in its cards, so the footer note is empty.
-  await expect(page.locator(".footer-note")).toHaveText("");
+  // Continue sits in the fixed footer, as on every step, with one short line beside it.
+  await expect(page.locator(".footer-note")).toHaveText("Choose Continue to begin.");
+  await expect(page.locator(".footer-bar").getByRole("button", { name: "Continue", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Manage an existing project" })).toHaveClass(/button/);
   await openScene(page, "components");
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
@@ -258,21 +259,15 @@ test("Git: the branch and first-commit fields show without a fold-out", async ({
   await expect(page.getByText("Branch and first commit")).toHaveCount(0);
 });
 
-test("Recovery: a link styled as a button is the same height as the buttons beside it", async ({ page }) => {
-  await openScene(page, "recovery");
-  const heights = await page.evaluate(() => {
-    // The screen's own link is a plain text link now (the fix stands out), so one is put beside the footer buttons.
-    const link = document.createElement("a");
-    link.className = "button secondary";
-    link.href = "#";
-    link.textContent = "Link styled as a button";
-    document.querySelector(".footer-actions")!.append(link);
-    return {
-      link: link.getBoundingClientRect().height,
-      buttons: Array.from(document.querySelectorAll("button.button")).map((button) => button.getBoundingClientRect().height),
-    };
-  });
-  expect(heights.buttons.length).toBeGreaterThan(0);
+test("Settings, About: a link styled as a button is the same height as the buttons beside it", async ({ page }) => {
+  // Settings, About has both kinds beside each other: links out and a button that opens the licences.
+  await openScene(page, "welcome");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "About", exact: true }).or(page.getByRole("tab", { name: "About", exact: true })).click();
+  const heights = await page.evaluate(() => ({
+    link: document.querySelector(".setting-row a.button, a.button")!.getBoundingClientRect().height,
+    buttons: Array.from(document.querySelector("a.button")!.closest("section, .settings-content, main, body")!.querySelectorAll("button.button")).map((button) => button.getBoundingClientRect().height),
+  }));
   expect(heights.link).toBeGreaterThan(0);
   for (const height of heights.buttons) expect(Math.abs(height - heights.link)).toBeLessThanOrEqual(0.5);
 });

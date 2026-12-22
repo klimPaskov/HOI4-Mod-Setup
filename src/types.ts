@@ -924,7 +924,7 @@ export interface WizardState {
   plan?: InstallationPlan;
   maintenanceMode?: "update" | "repair" | "reinstall" | "remove";
   /** Set after a managed removal commits, in place of a readiness report. */
-  removalSummary?: { removed: number; kept: number };
+  removalSummary?: { removed: number; changed: string[]; modFiles: string[] };
   /** Which Manage task the overview opened: the task list, Update, or the parts to add or remove. */
   maintenanceTask?: "pick" | "update" | "parts";
   /** The "Help improve these tools" box. Undefined until shown or answered, which the box shows ticked. Saved only when the user continues. */

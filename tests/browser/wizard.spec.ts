@@ -76,8 +76,8 @@ test("Claude offers the verified catalog with Haiku 5.5 as its default model", a
   await page.getByLabel("AI provider").selectOption("claude_account");
   await page.locator("details.setup-provider-advanced > summary").click();
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toHaveValue("claude-haiku-5-5");
-  await expect(page.getByRole("combobox", { name: "Model", exact: true }).locator("option")).toHaveCount(14);
-  await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("claude-sonnet-5-5");
+  await expect(page.getByRole("combobox", { name: "Model", exact: true }).locator("option")).toHaveCount(15);
+  await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("claude-sonnet-5-6");
   await expect(page.getByRole("combobox", { name: "Reasoning effort" })).toHaveValue("medium");
 });
 
