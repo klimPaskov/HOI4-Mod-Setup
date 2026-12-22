@@ -42,6 +42,9 @@ struct WindowsInstaller {
     sha256: &'static str,
     publisher: &'static str,
     arguments: &'static [&'static str],
+    /// The argument that names the folder, and the folder under %LOCALAPPDATA%.
+    /// These are the installers' own defaults, said out loud because Setup looks there afterwards.
+    folder: (&'static str, &'static str),
 }
 
 const WINDOWS_GIT: WindowsInstaller = WindowsInstaller {
@@ -59,6 +62,7 @@ const WINDOWS_GIT: WindowsInstaller = WindowsInstaller {
         "/SP-",
         "/CURRENTUSER",
     ],
+    folder: ("/DIR=", "Programs\\Git"),
 };
 
 /// 3.13.17 is the last 3.13 with an installer on python.org.
@@ -78,6 +82,7 @@ const WINDOWS_PYTHON: WindowsInstaller = WindowsInstaller {
         "Include_test=0",
         "Shortcuts=0",
     ],
+    folder: ("TargetDir=", "Programs\\Python\\Python313"),
 };
 
 const INSTALLER_TIMEOUT: Duration = Duration::from_secs(20 * 60);
@@ -116,6 +121,21 @@ impl PackageManager {
         ]
         .into_iter()
         .find_map(|(path, manager)| Path::new(path).is_file().then_some(manager))
+    }
+
+    fn command(self, tool: Tool) -> String {
+        let package = match (tool, self) {
+            (Tool::Git, _) => "git",
+            (Tool::Python, Self::Pacman) => "python",
+            (Tool::Python, _) => "python3",
+            (Tool::Node, _) => "nodejs",
+        };
+        match self {
+            Self::Apt => format!("sudo apt-get install -y {package}"),
+            Self::Dnf => format!("sudo dnf install -y {package}"),
+            Self::Pacman => format!("sudo pacman -S --needed {package}"),
+            Self::Zypper => format!("sudo zypper install {package}"),
+        }
     }
 
     /// The commands that install the tools, or `None` when this manager has no
@@ -193,6 +213,14 @@ pub fn offer(tool: Tool) -> Option<Offer> {
     }
 }
 
+/// The command a user can run in a terminal instead, on Linux.
+pub fn manual_command(tool: Tool) -> Option<String> {
+    if Platform::current() != Platform::Linux || tool == Tool::Node {
+        return None;
+    }
+    PackageManager::detect().map(|manager| manager.command(tool))
+}
+
 /// Install the tools. Nothing in a mod is touched. `report` gets one line for
 /// each thing that happens.
 pub fn install(tools: &[Tool], report: &dyn Fn(String)) -> Result<(), AppError> {
@@ -242,6 +270,12 @@ fn install_windows(installer: &WindowsInstaller, report: &dyn Fn(String)) -> Res
     report(format!("Installing {}", installer.name));
     let mut command = Command::new(&file);
     command.args(installer.arguments);
+    let (argument, folder) = installer.folder;
+    let local = std::env::var_os("LOCALAPPDATA")
+        .ok_or_else(|| AppError::Process("Windows names no folder for programs".into()))?;
+    let mut target = std::ffi::OsString::from(argument);
+    target.push(PathBuf::from(local).join(folder));
+    command.arg(target);
     let code = run(command, INSTALLER_TIMEOUT)?;
     // 3010 and 1641: installed, Windows wants a restart for something else.
     if matches!(code, Some(0 | 3010 | 1641)) {

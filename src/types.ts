@@ -733,10 +733,12 @@ export interface AgentSetupResult {
 export interface SetupRequirement {
   id: string;
   label: string;
-  /** "installs": not present, and setup installs it itself (Node.js on Windows). */
+  /** "installs": not present, and setup installs it itself before anything else. */
   status: "ready" | "installs" | "missing";
   /** What was found and, when missing, the safe next step. */
   detail: string;
+  /** Linux: the exact terminal command that installs it. */
+  command?: string | null;
 }
 
 export interface InstallationPlan {
@@ -948,6 +950,8 @@ export interface WizardState {
   transactionError?: string;
   /** Tools the prepared plan needs; cleared to check again. */
   setupRequirements?: { planId: string; items: SetupRequirement[] };
+  /** The last try to install the missing programs failed or was refused. */
+  programInstallFailed?: boolean;
   readiness: ReadinessReport | null;
   codexAccount: CodexAccountStatus | null;
   codexLogin?: CodexLoginStart;

@@ -731,6 +731,7 @@ fn node_requirement(node: &McpNode, platform: Platform) -> SetupRequirement {
         label: "Node.js for HOI4 Agent Tools".into(),
         status: status.into(),
         detail,
+        command: None,
     }
 }
 
@@ -3726,6 +3727,9 @@ struct SetupRequirement {
     status: String,
     /// What was found and, when missing, the safe next step.
     detail: String,
+    /// Linux: the exact terminal command that installs it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
 }
 
 const PYTHON_REQUIREMENT_ID: &str = "python.agent_tools_bootstrap";
@@ -3772,6 +3776,7 @@ fn python_requirement(check: Result<PathBuf, McpPython>, platform: Platform) -> 
         label: "Python for HOI4 Agent Tools".into(),
         status: status.into(),
         detail,
+        command: None,
     }
 }
 
@@ -3790,6 +3795,7 @@ fn git_requirement(found: Option<PathBuf>) -> SetupRequirement {
         label: "Git".into(),
         status: status.into(),
         detail,
+        command: None,
     }
 }
 
@@ -3811,17 +3817,23 @@ fn offered(
 /// The checked Git, Python and Node.js, with what Setup installs itself. A
 /// Node.js that is there but too old is never replaced.
 fn checked_git() -> SetupRequirement {
-    offered(
+    use crate::system_tools::{manual_command, offer, Tool};
+    let mut requirement = offered(
         git_requirement(crate::git::find_git_executable().ok()),
-        crate::system_tools::offer(crate::system_tools::Tool::Git),
-    )
+        offer(Tool::Git),
+    );
+    requirement.command = manual_command(Tool::Git).filter(|_| requirement.status != "ready");
+    requirement
 }
 
 fn checked_python() -> SetupRequirement {
-    offered(
+    use crate::system_tools::{manual_command, offer, Tool};
+    let mut requirement = offered(
         python_requirement(mcp_bootstrap_python(), Platform::current()),
-        crate::system_tools::offer(crate::system_tools::Tool::Python),
-    )
+        offer(Tool::Python),
+    );
+    requirement.command = manual_command(Tool::Python).filter(|_| requirement.status != "ready");
+    requirement
 }
 
 fn checked_node(node: &McpNode) -> SetupRequirement {
