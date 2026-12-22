@@ -63,6 +63,7 @@ export interface AssistantCardProps {
 }
 
 const MODES: AssistantMode[] = ["free", "account", "apikey"];
+const MODE_ICONS = { free: "assistant", account: "user", apikey: "key" } as const;
 
 function SparkleIcon() {
   return <Icon name="assistant" size={32} />;
@@ -298,8 +299,9 @@ export function AssistantCard(props: AssistantCardProps) {
         const active = id === mode;
         const disabled = id === "free" && !hasFree;
         return <button key={id} type="button" className={`setup-mode-tile${active ? " selected" : ""}`} aria-pressed={active} disabled={disabled} title={disabled ? "The free model is not available in this build." : undefined} onClick={() => switchMode(id)}>
-          <span className="setup-mode-title">{modeTileLabel(id)}</span>
-          {id === "free" && <span className="setup-mode-pill">May be rate limited</span>}
+          <Icon name={MODE_ICONS[id]} size={24} />
+          <span className="setup-mode-text"><span className="setup-mode-title">{modeTileLabel(id)}</span>
+          {id === "free" && <span className="setup-mode-pill">May be rate limited</span>}</span>
         </button>;
       })}
     </div>

@@ -1462,7 +1462,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     </div>
                     </details>
                   </HomeCard>
-                  {kind !== "existing" && <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
+                  {kind !== "existing" && <HomeCard icon="folder" className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
                   </>
                 )}
                 {kind === "existing" && usesAssistant && scan && (
