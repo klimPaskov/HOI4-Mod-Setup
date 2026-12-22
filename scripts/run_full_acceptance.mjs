@@ -306,6 +306,8 @@ async function chooseEnvironments(primary, additional = []) {
   } else {
     for (const label of [primary, ...additional]) {
       const name = new RegExp(`^${label}(\\s|$)`);
+      // Since 1.0.1 the less used clients are behind "Show N more clients".
+      if (!await session.has("checkbox", name, { scope }) && await session.has("button", /^Show \d+ more clients?$/)) await session.click("button", /^Show \d+ more clients?$/);
       if (await session.isChecked("checkbox", name, { scope })) continue;
       await session.run("arguments[0].click();", await session.element("checkbox", name, { scope }));
       // Since 1.0 a client Setup did not find on this computer is asked about once. The user keeps it.
@@ -356,7 +358,8 @@ async function chooseGit(mode, { initialCommit = true } = {}) {
   await at("Choose Git setup");
   const label = { initialize: /^Initialize a Git repository/, preserve: /^Preserve the existing repository/, skip: /^Skip Git setup/ }[mode];
   await session.check("radio", label);
-  if (mode !== "skip") await session.selectOption("Initial commit", initialCommit ? "after-validation" : "none");
+  // Since 1.0.1 the branch and the first commit are asked only for a new repository. They never applied to an existing one.
+  if (mode === "initialize") await session.selectOption("Initial commit", initialCommit ? "after-validation" : "none");
   await record(`git-${mode}`); await next();
 }
 // Wait for the reviewed plan. Returns "ready" with the apply button enabled, or the refusal text shown instead.
