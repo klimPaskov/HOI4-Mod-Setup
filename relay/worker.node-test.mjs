@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { compactMessages, expandAnswer, KEYS, parseObject, readAnalysisRequest } from "./compact.mjs";
+import { Meter, NEURONS_A_DAY, VISITS_AN_HOUR } from "./meter.mjs";
 import { race, readRoutes } from "./routes.mjs";
 import { checkBody, handle } from "./worker.mjs";
 
@@ -173,16 +174,25 @@ const SHORT = {
   components: [{ id: "workflow.3d", why: "Ships." }, { id: "made.up", why: "No." }, { id: "runtime.codex.skills", why: "No." }],
   warnings: [],
 };
-const ROUTES = "workers-ai:@cf/a/one,workers-ai:@cf/b/gpt-oss-two,openrouter:c/three:free";
+const ONE = "@cf/google/gemma-4-26b-a4b-it";
+const TWO = "@cf/openai/gpt-oss-20b";
+const ROUTES = `workers-ai:${ONE},workers-ai:${TWO},openrouter:c/three:free`;
+function counters(now) {
+  const kept = new Map();
+  const storage = { get: async (key) => structuredClone(kept.get(key)), put: async (key, value) => { kept.set(key, structuredClone(value)); }, deleteAll: async () => kept.clear() };
+  const object = new Meter({ storage });
+  if (now) object.now = now;
+  return { kept, idFromName: (name) => name, get: () => ({ fetch: (url, init) => object.fetch(new Request(url, init)) }) };
+}
 const ai = (run) => ({ run: async (model, input, options) => { const [status, text] = await run(model, input, options); return new Response(text, { status }); } });
 
 test("the setup request is asked in its short form and answered in the app's full form", async () => {
   const calls = [];
   const AI = ai(async (model, input) => { calls.push({ model, input }); return [200, envelope(SHORT)]; });
-  const response = await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(500, "{}"));
+  const response = await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(500, "{}"));
   assert.equal(response.status, 200);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].model, "@cf/a/one");
+  assert.equal(calls[0].model, ONE);
   assert.deepEqual(calls[0].input.chat_template_kwargs, { enable_thinking: false });
   const sent = calls[0].input.messages.map((message) => message.content).join("\n");
   assert.match(sent, /Lakes of iron: a 1936 lake republic/);
@@ -225,25 +235,25 @@ test("an answer the app would refuse is a problem, so the next model is asked", 
   assert.match(expandAnswer(parseObject("Sorry."), request).problem, /no JSON/);
   const asked = [];
   const AI = ai(async (model) => { asked.push(model); return [200, asked.length === 1 ? envelope({ summary: "x" }) : envelope(SHORT)]; });
-  const response = await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(500, "{}"));
+  const response = await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(500, "{}"));
   assert.equal(response.status, 200);
-  assert.deepEqual(asked, ["@cf/a/one", "@cf/b/gpt-oss-two"]);
+  assert.deepEqual(asked, [ONE, TWO]);
 });
 
 test("a used-up daily allowance moves on to the next provider, and only all of them together are a limit", async () => {
   const AI = { run: async () => { throw new Error("4006: you have used up your daily free allocation of 10,000 neurons"); } };
   const calls = [];
-  const served = await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(200, envelope(SHORT), calls));
+  const served = await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(200, envelope(SHORT), calls));
   assert.equal(served.status, 200);
   assert.equal((await served.json()).model, "c/three:free");
   assert.equal(calls.length, 1);
-  assert.equal((await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(429, "{}"))).status, 429);
-  assert.equal((await handle(post(analysisBody()), env({ AI, ROUTES }), upstreamReturning(500, "{}"))).status, 502);
+  assert.equal((await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(429, "{}"))).status, 429);
+  assert.equal((await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(500, "{}"))).status, 502);
 });
 
 test("a cut-off answer is never passed on", async () => {
   const AI = ai(async () => [200, envelope(SHORT, { finish_reason: "length" })]);
-  const response = await handle(post(analysisBody()), env({ AI, ROUTES: "workers-ai:@cf/a/one" }), upstreamReturning(500, "{}"));
+  const response = await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES: `workers-ai:${ONE}` }), upstreamReturning(500, "{}"));
   assert.equal(response.status, 502);
   assert.match(await response.text(), /cut off/);
 });
@@ -273,10 +283,10 @@ test("a model that never answers is given up at its limit, also when it ignores 
 });
 
 test("routes without their binding or key are left out", () => {
-  const all = "workers-ai:@cf/a/one,groq:openai/gpt-oss-20b,openrouter:c/three:free,other:x";
+  const all = "workers-ai:@cf/openai/gpt-oss-20b,workers-ai:@cf/un/counted,openrouter:openai/gpt-5,openrouter:~z-ai/glm-latest,openrouter:c/three:free:nitro,groq:openai/gpt-oss-20b,openrouter:c/three:free,other:x";
   assert.deepEqual(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY }), [{ kind: "openrouter", model: "c/three:free", patience: 10_000 }]);
   assert.equal(readRoutes({ ROUTES: "openrouter:c/three:free|8", OPENROUTER_API_KEY: KEY })[0].patience, 8_000);
-  assert.equal(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g", AI: {} }).length, 3);
+  assert.equal(readRoutes({ ROUTES: all, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g", AI: {}, METER: {} }).length, 3);
 });
 
 test("the relay reads the request as the app's core writes it", () => {
@@ -290,8 +300,54 @@ test("the relay reads the request as the app's core writes it", () => {
 
 test("the deployed routes use two providers, so one that is down stops nobody", () => {
   const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
-  const routes = readRoutes({ ROUTES: toml.match(/^ROUTES = "(.*)"$/m)[1], AI: {}, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g" });
+  const routes = readRoutes({ ROUTES: toml.match(/^ROUTES = "(.*)"$/m)[1], AI: {}, METER: {}, OPENROUTER_API_KEY: KEY, GROQ_API_KEY: "g" });
+  assert.equal(routes.length, toml.match(/^ROUTES = "(.*)"$/m)[1].split(",").length, "every route can be counted or is free");
   assert.match(toml, /^\[ai\]\nbinding = "AI"$/m);
   assert.ok(new Set(routes.map((route) => route.kind)).size >= 2);
   assert.ok(routes.every((route) => /^[\w@./:-]+$/.test(route.model)));
+});
+
+test("Workers AI stops below its free amount, and the next provider answers", async () => {
+  const METER = counters();
+  let asked = 0;
+  const AI = ai(async () => { asked += 1; return [200, JSON.stringify({ ...JSON.parse(envelope(SHORT)), usage: { prompt_tokens: 700, completion_tokens: 700, neurons: 3_000 } })]; });
+  const models = [];
+  for (let i = 0; i < 4; i += 1) models.push((await (await handle(post(analysisBody()), env({ AI, METER, ROUTES: `workers-ai:${ONE},openrouter:c/three:free` }), upstreamReturning(200, envelope(SHORT)))).json()).model);
+  assert.deepEqual(models, [ONE, ONE, ONE, "c/three:free"]);
+  assert.equal(asked, 3);
+  assert.ok(METER.kept.get("today").neurons <= NEURONS_A_DAY);
+});
+
+test("without a working counter Workers AI is not asked", async () => {
+  const AI = { run: async () => assert.fail("must not be asked") };
+  const METER = { idFromName: () => "all", get: () => ({ fetch: async () => { throw new Error("down"); } }) };
+  const response = await handle(post(analysisBody()), env({ AI, METER, ROUTES }), upstreamReturning(200, envelope(SHORT)));
+  assert.equal((await response.json()).model, "c/three:free");
+});
+
+test("one visitor cannot use up the day, others go on, and the next hour is open again", async () => {
+  let now = Date.parse("2026-12-22T10:00:00Z");
+  const METER = counters(() => now);
+  const visit = async (address) => (await handle(post(body(), { "cf-connecting-ip": address }), env({ METER }), upstreamReturning(200, DRAFT))).status;
+  for (let i = 0; i < VISITS_AN_HOUR; i += 1) assert.equal(await visit("203.0.113.9"), 200);
+  assert.equal(await visit("203.0.113.9"), 429);
+  assert.equal(await visit("203.0.113.10"), 200);
+  assert.ok(![...METER.kept.keys()].join().includes("203.0.113"), "no address is stored");
+  now += 3_600_000;
+  assert.equal(await visit("203.0.113.9"), 200);
+  now += 86_400_000;
+  await visit("203.0.113.9");
+  assert.equal([...METER.kept.keys()].length, 2, "yesterday is gone");
+});
+
+test("OpenRouter is asked at a price of nothing only", async () => {
+  const calls = [];
+  await handle(post(body()), env(), upstreamReturning(200, DRAFT, calls));
+  assert.deepEqual(JSON.parse(calls[0].init.body).provider.max_price, { prompt: 0, completion: 0 });
+  assert.equal((await handle(post(body()), env({ ROUTES: "openrouter:openai/gpt-5" }), async () => assert.fail("a paid model"))).status, 503);
+});
+
+test("all models together end after the total time", async () => {
+  const errors = await race([to("a", 10), to("b", 10_000)], () => new Promise(() => {}), { limit: 10_000, total: 40 }).then(() => assert.fail("no answer expected"), (reasons) => reasons);
+  assert.deepEqual(errors.map((error) => error.message), ["took too long", "took too long"]);
 });

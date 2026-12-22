@@ -11,6 +11,7 @@
 // requests per minute from each address. Everything else is refused.
 
 import { compactMessages, compactSchema, expandAnswer, parseObject, readAnalysisRequest } from "./compact.mjs";
+import { meter } from "./meter.mjs";
 import { ask, race, readRoutes, RouteError } from "./routes.mjs";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -18,12 +19,14 @@ const MAX_MESSAGE_CHARS = 160_000;
 const MAX_SCHEMA_BYTES = 48 * 1024;
 const MAX_REPLY_CHARS = 1024 * 1024;
 // The answer needs 500 to 1,500 tokens. The rest is room for a model that thinks a little first.
-const MAX_TOKENS = 6144;
-// When to give a model up. The web page waits 120 seconds in all.
-const TIMING = { limit: 35_000 };
+const MAX_TOKENS = 4096;
+// When to give one model up, and all of them: a user gets an answer or a clear message in about half a minute.
+const TIMING = { limit: 28_000, total: 34_000 };
 // An existing mod's evidence is up to forty times as long as a new mod's description.
-const LONG_TIMING = { limit: 60_000, stretch: 1.5 };
+const LONG_TIMING = { limit: 50_000, total: 80_000, stretch: 1.5 };
 const ROUTE = "/v1/chat/completions";
+
+export { Meter } from "./meter.mjs";
 
 export default {
   async fetch(request, env) {
@@ -67,6 +70,13 @@ export async function handle(request, env, upstreamFetch) {
   }
   const problem = checkBody(body, env.MODEL);
   if (problem) return reply(400, problem, cors);
+
+  if (env.METER) {
+    const visitor = request.headers.get("cf-connecting-ip") ?? "unknown";
+    // A counter that fails must not lock everybody out: the limit per minute above still holds.
+    const { ok } = await meter(env, { op: "visit", visitor }).catch(() => ({ ok: true }));
+    if (!ok) return reply(429, "You have asked the free assistant very often. Try again in an hour, or choose another assistant.", cors);
+  }
 
   const question = readQuestion(body);
   try {

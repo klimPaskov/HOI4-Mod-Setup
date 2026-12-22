@@ -4,9 +4,19 @@
 // asks the first; when it has not answered after a few seconds, or as soon as it fails, the next one is asked as
 // well, and the first usable answer wins.
 
+import { meter } from "./meter.mjs";
+
 const OPENROUTER = "https://openrouter.ai/api/v1/chat/completions";
 const GROQ = "https://api.groq.com/openai/v1/chat/completions";
 const APP_URL = "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/";
+
+// Neurons for a million tokens in and out, from https://developers.cloudflare.com/workers-ai/platform/pricing/.
+// A model that is not listed is never asked, because its use could not be counted.
+const NEURONS = {
+  "@cf/google/gemma-4-26b-a4b-it": [9_091, 27_273],
+  "@cf/openai/gpt-oss-20b": [18_182, 27_273],
+  "@cf/openai/gpt-oss-120b": [31_818, 68_182],
+};
 
 /** Settings that keep a model from thinking at length: filling in a form is not a puzzle. */
 function quiet(kind, model) {
@@ -30,7 +40,12 @@ export function readRoutes(env) {
       const colon = address.indexOf(":");
       return { kind: address.slice(0, colon), model: address.slice(colon + 1), patience: (Number(seconds) || 10) * 1000 };
     })
-    .filter(({ kind, model }) => model && ((kind === "workers-ai" && env.AI) || (kind === "openrouter" && env.OPENROUTER_API_KEY) || (kind === "groq" && env.GROQ_API_KEY)));
+    .filter(({ kind, model }) => model && ((kind === "workers-ai" && env.AI && env.METER && NEURONS[model]) || (kind === "openrouter" && env.OPENROUTER_API_KEY && isFree(model)) || (kind === "groq" && env.GROQ_API_KEY)));
+}
+
+/** Only OpenRouter's free models, so that the account's credit is never touched. */
+function isFree(model) {
+  return /^[\w.-]+\/[\w.-]+:free$/.test(model);
 }
 
 export class RouteError extends Error {
@@ -45,7 +60,14 @@ export class RouteError extends Error {
 export async function ask(route, env, request, upstreamFetch, signal) {
   const input = { messages: request.messages, max_tokens: request.maxTokens, ...(request.format ? { response_format: request.format } : {}), ...quiet(route.kind, route.model) };
   let response;
+  let reserved = 0;
   if (route.kind === "workers-ai") {
+    // Set the most it can use aside first. An answer gives the rest back. One that was broken off does not,
+    // because what it used is then unknown.
+    const [tokensIn, tokensOut] = NEURONS[route.model];
+    const characters = JSON.stringify(input).length;
+    reserved = Math.ceil((characters / 2 * tokensIn + request.maxTokens * tokensOut) / 1_000_000);
+    if (!(await meter(env, { op: "reserve", neurons: reserved }).catch(() => ({ ok: false }))).ok) throw new RouteError("has no free allowance left today", true);
     try {
       response = await env.AI.run(route.model, input, { returnRawResponse: true, signal });
     } catch (error) {
@@ -56,7 +78,7 @@ export async function ask(route, env, request, upstreamFetch, signal) {
     const groq = route.kind === "groq";
     const headers = { authorization: `Bearer ${groq ? env.GROQ_API_KEY : env.OPENROUTER_API_KEY}`, "content-type": "application/json", accept: "application/json" };
     if (!groq) Object.assign(headers, { "http-referer": APP_URL, "x-title": "HOI4 Agentic Setup" });
-    const body = { model: route.model, ...input, ...(groq ? {} : { provider: { require_parameters: true } }) };
+    const body = { model: route.model, ...input, ...(groq ? {} : { provider: { require_parameters: true, max_price: { prompt: 0, completion: 0 } } }) };
     try {
       // Workers accept only "follow" or "manual" here ("error" throws), so a redirect is held back and refused below.
       response = await upstreamFetch(groq ? GROQ : OPENROUTER, { method: "POST", headers, body: JSON.stringify(body), redirect: "manual", signal });
@@ -75,6 +97,11 @@ export async function ask(route, env, request, upstreamFetch, signal) {
     throw new RouteError("the reply was not JSON");
   }
   reply = reply?.choices ? reply : (reply?.result ?? reply);
+  if (reserved > 0 && Number.isFinite(reply?.usage?.completion_tokens)) {
+    const [tokensIn, tokensOut] = NEURONS[route.model];
+    const used = Math.ceil(reply.usage.neurons ?? (reply.usage.prompt_tokens * tokensIn + reply.usage.completion_tokens * tokensOut) / 1_000_000);
+    await meter(env, { op: "settle", reserved, neurons: used }).catch(() => {});
+  }
   const choice = reply?.choices?.[0];
   if (choice?.finish_reason === "length") throw new RouteError("the answer was cut off");
   const raw = choice?.message?.content ?? reply?.response;
@@ -86,19 +113,21 @@ export async function ask(route, env, request, upstreamFetch, signal) {
 /**
  * The first usable answer. `attempt(route, signal)` resolves with an answer or throws. The next route starts when a
  * route's `patience` (milliseconds, times `stretch`) passes without an answer, or as soon as one fails. Each has
- * `limit` milliseconds.
+ * `limit` milliseconds, and all of them together `total`.
  */
-export function race(routes, attempt, { limit, stretch = 1 }) {
+export function race(routes, attempt, { limit, total = 2 * limit, stretch = 1 }) {
   return new Promise((resolve, reject) => {
     const errors = [];
-    const running = new Set();
+    const running = new Map();
     let next = 0;
     let timer;
     let done = false;
+    const end = setTimeout(() => finish(reject, [...errors, ...[...running.values()].map((route) => ({ route, message: "took too long", full: false }))]), total);
     const finish = (settle, value) => {
       done = true;
       clearTimeout(timer);
-      for (const controller of running) controller.abort();
+      clearTimeout(end);
+      for (const controller of running.keys()) controller.abort();
       settle(value);
     };
     const start = () => {
@@ -106,7 +135,7 @@ export function race(routes, attempt, { limit, stretch = 1 }) {
       if (done || next >= routes.length) return;
       const route = routes[next++];
       const controller = new AbortController();
-      running.add(controller);
+      running.set(controller, route);
       let clock;
       const expired = new Promise((_, fail) => { clock = setTimeout(() => { fail(new RouteError("took too long")); controller.abort(); }, limit); });
       Promise.race([Promise.resolve().then(() => attempt(route, controller.signal)), expired]).then(

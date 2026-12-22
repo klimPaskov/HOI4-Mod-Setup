@@ -27,7 +27,16 @@ namespace_id = "4041"
   limit = 6
   period = 60
 
-# Workers AI: 10,000 neurons a day are free, about 300 setups with the first model. On the free
-# plan it stops there, a call then fails at once, and the last route answers.
+# Workers AI: 10,000 neurons a day are free, about 300 setups with the first model. The relay
+# stops at 9,000 by its own count, and the last route answers.
 [ai]
 binding = "AI"
+
+# The counters that keep Workers AI below its free amount and one visitor from using up the day (meter.mjs).
+[[durable_objects.bindings]]
+name = "METER"
+class_name = "Meter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Meter"]
