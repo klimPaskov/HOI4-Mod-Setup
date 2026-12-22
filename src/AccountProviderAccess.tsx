@@ -178,6 +178,8 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     setLinkNote(result.error ? `The sign-in page could not be opened: ${result.error}` : "Opened the sign-in page in your browser.");
   };
 
+  // Before the first sign-in the official client is not there yet. That is not a fault.
+  const accountError = state.aiAccount?.error?.includes("account runtime is not prepared") ? undefined : state.aiAccount?.error;
   const signingIn = windowAction === "login";
   const site = provider === "gemini_account" ? "Google" : "xAI";
   const link = signingIn ? progress?.url ?? null : null;
@@ -193,10 +195,10 @@ export function AccountProviderAccess({ state, update, desktop, onUseApi }: {
     : error ? `${label} sign-in did not finish.`
       : signingIn && phase === "signed_in" ? `Signed in to ${label}.`
         : signingIn ? opening
-          : state.aiAccount?.authenticated ? `Signed in to ${label}` : state.aiAccount?.error ?? (desktop ? "Not signed in yet" : "Not signed in yet.");
+          : state.aiAccount?.authenticated ? `Signed in to ${label}` : accountError ?? (desktop ? "Not signed in yet" : "Not signed in yet.");
   const refusal = provider === "gemini_account" ? [failure, state.aiAccount?.error].find(geminiAccountRefused) ?? null : null;
   const signedIn = Boolean(state.aiAccount?.authenticated);
-  const statusProblem = Boolean(state.aiAccount?.error && !signingIn && !state.aiAccount?.authenticated);
+  const statusProblem = Boolean(accountError && !signingIn && !state.aiAccount?.authenticated);
   return <div className="provider-access setup-account-access" role="group" aria-label={`${label} account access`}>
     <div className={`setup-status-row${signedIn ? " is-ready" : ""}${statusProblem ? " is-problem" : ""}`}>
       <span className="setup-status-dot" aria-hidden="true" />

@@ -68,7 +68,7 @@ export function isLoopbackEndpoint(value: string): boolean {
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 /** What to do when an assistant cannot answer. */
 const RECOVER = "Try again later, or choose another assistant on the first step, such as OpenRouter (it has free models) or your own API key.";
-// The free model can take one to two minutes, and longer when it is busy.
+// The free model usually answers within a minute, and takes longer when it is busy.
 export const REQUEST_TIMEOUT_MS = 300_000;
 export const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 

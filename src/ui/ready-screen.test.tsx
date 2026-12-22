@@ -56,6 +56,11 @@ describe("Ready hero", () => {
     expect(gear).toHaveTextContent("Agent settings");
   });
 
+  it("puts no dot between the links for a missing client, so a wrapped line does not end with one", () => {
+    render(<Ready state={{ ...finished, clientsOnComputer: [], readiness: null } as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(document.querySelector(".agent-launch-missing")).not.toHaveTextContent("·");
+  });
+
   it("leads with Get <client>, then Check again, when the client was not found", () => {
     render(<Ready state={{ ...finished, clientsOnComputer: [] } as WizardState} update={vi.fn()} onMaintenance={vi.fn()} />);
     const actions = document.querySelector(".agent-launch-actions") as HTMLElement;

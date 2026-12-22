@@ -95,7 +95,7 @@ async function record(name) {
   result.screenshots.push(file);
   console.log(`E2E ${scenario}: ${name}`);
 }
-const MANAGE_RESULT_TITLE = /^(Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/;
+const MANAGE_RESULT_TITLE = /^(Your mod is up to date|Updated to .+|Update complete|Repair complete|Reinstall complete|Components removed)$/;
 async function next(name = "Next") { await page.getByRole("button", { name, exact: true }).click({ timeout: 180_000 }); }
 // The first-run finish screen: "Setup complete" since 1.0.1, "Project ready" in earlier builds. Its hero is "Start building <name>" (earlier "<name> is ready").
 const READY_TITLE = /^(Setup complete|Project ready)$/;

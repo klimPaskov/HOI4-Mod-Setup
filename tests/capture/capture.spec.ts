@@ -38,7 +38,7 @@ captureScenes.forEach((scene, index) => {
       test.skip(true, scene.skip);
       return;
     }
-    const context = await browser.newContext({ viewport: scene.size ?? { width: 1280, height: 820 }, deviceScaleFactor: scene.scale ?? 1, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
+    const context = await browser.newContext({ viewport: scene.size ?? { width: 1280, height: 820 }, deviceScaleFactor: scene.scale ?? 1, reducedMotion: "reduce", userAgent: scene.userAgent ?? windowsAgent, baseURL: "http://127.0.0.1:1421" });
     const page = await context.newPage();
     await page.addInitScript(([patch, scan, backend]) => {
       if (patch) window.__HOI4_FIXTURE_PATCH__ = patch as never;
@@ -84,7 +84,7 @@ for (const viewport of ACCOUNT_VIEWPORTS) accountScenes.forEach((scene, index) =
   const number = `a${String(index + 1).padStart(2, "0")}${viewport.suffix}`;
   const file = `${number}-${scene.id}.png`;
   test(`${number} ${scene.id}`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: "http://127.0.0.1:1421" });
+    const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, reducedMotion: "reduce", userAgent: scene.userAgent ?? windowsAgent, baseURL: "http://127.0.0.1:1421" });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));

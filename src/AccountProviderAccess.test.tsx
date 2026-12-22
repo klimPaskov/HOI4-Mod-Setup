@@ -37,6 +37,12 @@ describe("Gemini and Grok account access", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Not signed in yet");
   });
 
+  it("says not signed in yet, not the program's words, before the client is prepared", () => {
+    render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account", aiAccount: { available: false, authenticated: false, provider: "gemini_account", model: "gemini-3.8-flash", auth_mode: "provider_account", usage_limited: false, error: "account runtime is not prepared; choose Sign in to prepare it" } }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Not signed in yet$/);
+    expect(screen.getByRole("status")).not.toHaveClass("callout");
+  });
+
   it("warns with a Get link and Check again when the account client is not ready, and keeps the choice open", () => {
     render(<AccountProviderAccess state={{ ...initialState, aiProvider: "gemini_account", aiProfiles: [{ id: "gemini_account", display_name: "Gemini (account)", protocol: "provider_cli", requires_credential: false, optimization_profile: "p", account_url: "https://geminicli.com/docs/get-started/authentication/" }], aiAccount: { available: false, authenticated: false, provider: "gemini_account", model: "gemini-3.8-flash", auth_mode: "provider_account", usage_limited: false, error: "Gemini CLI is not installed. Install it, then choose Check again." } }} update={vi.fn()} desktop onUseApi={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveClass("callout", "review");

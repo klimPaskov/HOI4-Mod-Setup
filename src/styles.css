@@ -80,6 +80,9 @@ html { scrollbar-color: #34445c transparent; }
 .phase-item.unavailable .phase-link { cursor: not-allowed; opacity: .62; }
 .phase-item.visited { color: var(--muted-strong); }
 /* A short command in a sentence with its own small Copy. */
+.check-line { display: block; overflow-wrap: anywhere; }
+/* A wrapped command never splits an option from its dash. */
+.command-option { white-space: nowrap; }
 .copy-command { display: inline-flex; align-items: baseline; gap: 6px; margin-left: 6px; }
 .copy-command-button { font-size: var(--text-caption); }
 /* The held close during an install says why, above the screen. */
@@ -92,7 +95,8 @@ html { scrollbar-color: #34445c transparent; }
 .rail-licences:hover { color: var(--link-hover); text-decoration: underline; text-underline-offset: 3px; }
 
 .main-viewport { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.content-scroll { min-height: 0; flex: 1; overflow: auto; padding: 42px clamp(28px, 5vw, 80px) 50px; }
+/* The scroll bar keeps its place, so a long page does not move its content sideways. */
+.content-scroll { min-height: 0; flex: 1; overflow: auto; scrollbar-gutter: stable; padding: 42px clamp(28px, 5vw, 80px) 50px; }
 .screen-heading { max-width: 920px; margin: 0 auto 28px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .screen-heading > div:first-child { min-width: 0; flex: 1 1 20rem; max-width: 100%; }
 .screen-heading h1 { margin: 9px 0 4px; font-size: var(--text-page); line-height: 1.08; letter-spacing: -.04em; }
@@ -511,7 +515,7 @@ input.text-input { line-height: 1.5; }
 .ready-banner.checking { border-color: #2f4778; background: rgba(93, 137, 255, .07); }
 .ready-banner.checking .ready-icon { color: var(--blue); background: transparent; border: 2px solid var(--blue); }
 .ready-banner h2 { margin: 0 0 3px; font-size: var(--text-heading); }.ready-banner p { margin: 0; color: var(--muted); font-size: var(--text-body); }.ready-banner .button { margin-left: auto; }.ready-action { display: grid; justify-items: end; gap: 7px; margin-left: auto; }.ready-action .button { margin-left: 0; }.ready-action-message { max-width: 360px; text-align: right; }
-.completion-panel { min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 18px; text-align: left; }.completion-panel h2 { margin: 0 0 5px; font-size: var(--text-heading); }.completion-panel p { margin: 0; color: var(--muted); }
+.completion-panel { min-height: 180px; display: flex; align-items: center; justify-content: center; gap: 18px; text-align: left; }.completion-panel h2 { margin: 0 0 5px; font-size: var(--text-heading); line-height: 1.3; }.completion-panel p { margin: 0; color: var(--muted); }
 .ready-options-panel { display: grid; gap: 14px; padding: 0 16px 16px; }
 /* Each Ready card is as tall as its own rows. A long sign-in notice on the right never stretches the left card. */
 .ready-columns { align-items: start; }
@@ -1224,9 +1228,15 @@ input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
    to run by hand or the one-line note when the client was not found. */
 .completion-hero-row > .ready-start { padding-left: 0; }
 .agent-launch-hero { display: grid; gap: var(--space-3); }
-.agent-launch-get { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.agent-launch-get { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-3); }
+/* "Check again" stands as tall as the client button beside it. */
+.agent-launch-actions > button.button.secondary { min-height: 52px; border-radius: 12px; }
 a.agent-launch-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
 .completion-panel details { margin-top: var(--space-3); }
+/* The same space on every side, and the tick level with the title. */
+.completion-panel { align-items: flex-start; padding: var(--space-5); }
+.completion-panel > div { margin-top: 9px; }
+.completion-panel details > summary:last-child { margin-bottom: 0; }
 .kept-files { margin: var(--space-2) 0 0; padding-left: var(--space-5); color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
 .agent-launch-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-width: 0; }
 .agent-launch-lead { flex: 1 1 auto; min-width: 0; }
@@ -1242,7 +1252,13 @@ summary.button.agent-launch-settings-icon { width: 44px; height: 44px; min-heigh
 .agent-launch-settings-icon svg { width: 20px; height: 20px; }
 .agent-launch-settings-menu > .agent-launch-settings-body { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: min(340px, 80vw); gap: var(--space-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
 .agent-launch-settings-menu .agent-start-features { padding-top: var(--space-2); border-top: 1px solid var(--line); }
+/* A narrower window leaves no room beside the text, so the buttons go under it. */
+@media (max-width: 1100px) {
+  .agent-launch-head { flex-direction: column; align-items: flex-start; }
+  .agent-launch-actions { flex-wrap: wrap; padding-left: calc(64px + var(--space-5)); }
+}
 @media (max-width: 640px) {
+  .agent-launch-actions { padding-left: 0; }
   .agent-launch-head { flex-wrap: wrap; }
   .agent-launch-below { padding-left: 0; }
 }
@@ -1514,7 +1530,6 @@ a.button { line-height: 1.25; }
 .scan-error { display: grid; gap: 16px; }
 .scan-error > .callout { margin: 0; }
 .scan-wrap > .banner { margin-bottom: var(--space-4); }
-.agent-launch-separator { color: var(--muted); }
 
 /* ---- fix/layout-960: 960px layouts, grid polish and the install stage scroll ---- */
 

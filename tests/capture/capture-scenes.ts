@@ -28,6 +28,8 @@ export interface CaptureScene {
   group?: string;
   /** A window size other than the default 1280x820, for a phone-width state. */
   size?: { width: number; height: number };
+  /** A browser name other than the Windows default, for a state that differs by system. */
+  userAgent?: string;
   /** Why the current UI cannot show this state. */
   skip?: string;
 }
@@ -59,6 +61,7 @@ const requirements = (missing: "git" | "python" | "node") => ({
     { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: missing === "node" ? "missing" : "ready", detail: missing === "node" ? "HOI4 Agent Tools needs Node.js 24 LTS, or Node.js 22.19 or later (64-bit), but this PC has Node.js 18.20.4. Install Node.js 24 LTS from https://nodejs.org/en/download (pick version 24 there; the newest LTS, 26, is not supported yet), or uninstall the current Node.js so Setup installs Node.js 24 for you. Then choose Check again. You can also turn off HOI4 Agent Tools in the setup choices." : "Node.js v24.11.1 was found (C:\\Program Files\\nodejs\\node.exe)." },
   ],
 });
+const linuxNodeMissing = { planId, items: [{ id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "missing", detail: "HOI4 Agent Tools needs Node.js 24, and none is installed at /usr/bin/node. Install Node.js 24 with your package manager, on Ubuntu and Debian from NodeSource. A Node.js from nodejs.org, nvm or a snap is not used." }] };
 const journalError = (message: string, stage: string) => ({ error: { code: "transaction_error", message, stage } });
 const recoveryOperations = (staged: number, status: string) => setupFilePaths(1145).map((path, index) => ({ id: `op-${index + 1}`, status: index < staged ? status : "pending", destination: `${modRoot}${path.replace(/\//g, "\\")}`, action: "create", external: false }));
 const installTransaction = (state: string, checkpoint: string, active: number, done: number, doneStatus: string, project: boolean) => ({
@@ -112,7 +115,8 @@ export const captureScenes: CaptureScene[] = [
   // Start
   { id: "home-welcome", scenario: "welcome" },
   { id: "provider-choice-own", scenario: "provider", steps: [{ open: "Claude API key" }] },
-  { id: "provider-choice-free", scenario: "welcome", steps: [{ open: "Use my own AI" }] },
+  // Home shows the three assistant tiles. The free one opens its model list; the old "Use my own AI" fold is the web edition's.
+  { id: "provider-choice-free", scenario: "welcome", steps: [{ click: "Free model" }, { open: "Choose another free model" }] },
   // Setup steps
   { id: "step-description", scenario: "description" },
   { id: "step-identity", scenario: "identity" },
@@ -185,6 +189,11 @@ export const captureScenes: CaptureScene[] = [
   // The Help page, opened from the title bar, in the window and at a phone width
   { id: "help-page", scenario: "welcome", steps: [{ click: "Help" }], group: "Help" },
   { id: "help-page-narrow", scenario: "welcome", steps: [{ click: "Help" }], group: "Help", size: { width: 390, height: 844 } },
+  // A smaller window: the buttons of the result card go under its text.
+  { id: "manage-update-result-client-missing-narrow", scenario: "ready", size: { width: 1029, height: 749 }, patch: { clientsOnComputer: [], maintenanceMode: "update", maintenanceResult: { mode: "update", version: "v1.0.0", added: 14, updated: 211, removed: 0, kept: 2440 } as never } },
+  { id: "ready-narrow", scenario: "ready", size: { width: 960, height: 700 } },
+  // Linux gets Node.js from the package manager, so the missing-tool box differs there.
+  { id: "error-node-missing-linux", scenario: "dry-run", userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36", patch: { setupRequirements: linuxNodeMissing as never } },
   // No state in the product
   { id: "about-licences", scenario: "welcome", skip: "The product has no About or licences view. The Third-party licences link in the side rail opens the licence file or a web page." },
 ];

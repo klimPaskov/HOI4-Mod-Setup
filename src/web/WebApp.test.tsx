@@ -1350,7 +1350,7 @@ describe("web edition, waiting for the assistant", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create new mod/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByText("The free model fills in the ID, namespace, prefix, tags, and starter folders from this.")).toBeInTheDocument();
-    expect(screen.getByText("After Continue, the free model fills in the details. This takes one to two minutes.")).toBeInTheDocument();
+    expect(screen.getByText("After Continue, the free model fills in the details. This usually takes less than a minute.")).toBeInTheDocument();
   });
 
   it("marks a filled field with the word Suggested only", async () => {

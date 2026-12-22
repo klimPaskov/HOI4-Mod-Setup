@@ -515,6 +515,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     ], conflicts: [], external_actions: [], generated_artifacts: [] } } as never} update={vi.fn()} />);
     expect(screen.getByText("Kept, part of your mod")).toBeInTheDocument();
     expect(screen.queryByText("Already up to date")).not.toBeInTheDocument();
+    // The list holds kept files too, so it is not called "Files to change".
+    expect(screen.getByText("All files · 2", { selector: "summary" })).toBeInTheDocument();
   });
 
   it("provides a sanitized coding-environment visual regression state", () => {
@@ -3328,6 +3330,29 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("Check the 3D workflow")).toBeInTheDocument();
   });
 
+  it("lists a setup check one line each, in words", () => {
+    render(<DryRun state={{
+      aiProvider: "codex", gitBranch: "main", gitOnlineAction: "none",
+      plan: { operations: [], conflicts: [], external_actions: [{ id: "mcp", component_id: "mcp.hoi4_agent_tools", command_source: "installed.", working_directory: "<project_root>", environment_names: [], expected_writes: [] }] },
+    } as unknown as WizardState} update={vi.fn()} />);
+    expect(screen.getByText("Folder: your mod folder")).toHaveClass("check-line");
+    expect(screen.getByText("Command: installed.")).toHaveClass("check-line");
+    expect(screen.queryByText(/Environment:/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("<project_root>");
+  });
+
+  it("says an address without https is wrong at the address field only", () => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "welcome", aiProvider: "custom", aiModel: "model", aiEndpoint: "http://127.0.0.1:9/v1", aiAccount: { available: true, authenticated: false, provider: "custom", model: "model", auth_mode: "unconfigured", usage_limited: false, error: "invalid input: remote AI provider endpoints must use HTTPS" } };
+    render(<App />);
+    expect(screen.getByText("The address must start with https://")).toBeInTheDocument();
+    expect(screen.getByLabelText("Provider address")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: "Connect Other provider" })).toBeDisabled();
+    expect(screen.queryByText(/invalid input/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/was not accepted/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Provider address"), { target: { value: "https://" } });
+    expect(screen.queryByText("The address must start with https://")).not.toBeInTheDocument();
+  });
+
   it("shows the real file plan only when the user opens it", () => {
     render(<DryRun state={{
       aiProvider: "codex",
@@ -3490,6 +3515,36 @@ describe("HOI4 Agentic Setup wizard", () => {
     render(<App />);
     expect(await screen.findByText("Installed by setup")).toBeInTheDocument();
     expect(screen.getByText("The reviewed changes are ready to install.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Linux", "Mozilla/5.0 (X11; Linux x86_64)"],
+    ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
+  ])("sends a %s user to the Node.js source that the app accepts", async (platform, agent) => {
+    enableTauriRuntime();
+    const userAgent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(agent);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const plan = { plan_id: "node-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never;
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "missing", detail: "HOI4 Agent Tools needs Node.js 24, and none is installed at /usr/bin/node." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: /Node.js for HOI4 Agent Tools is missing/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(1);
+    if (platform === "Linux") {
+      expect(screen.getByRole("link", { name: /NodeSource guide/ })).toHaveAttribute("href", "https://github.com/nodesource/distributions");
+      expect(screen.queryByRole("link", { name: /Download Node.js/ })).not.toBeInTheDocument();
+      expect(screen.getByText("On Ubuntu or Debian, run this in a terminal:")).toBeInTheDocument();
+      expect(screen.queryByText(/choose Check again/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Copy the command" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs"));
+    } else {
+      expect(screen.getByRole("link", { name: /Download Node.js/ })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /NodeSource guide/ })).not.toBeInTheDocument();
+    }
+    userAgent.mockRestore();
   });
 
   it("opens recovery instead of starting a second transaction for the same project", async () => {
@@ -4289,6 +4344,37 @@ describe("one-click agent start", () => {
     expect(onMaintenance).toHaveBeenCalledWith("update");
   });
 
+  it("says in the footer why Next is grey", () => {
+    const show = (patch: Partial<WizardState>) => {
+      window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...patch } as WizardState;
+      render(<App />);
+      const note = document.getElementById("footer-note")?.textContent;
+      cleanup();
+      return note;
+    };
+    expect(show({ screen: "identity", mode: "existing", identity: { ...initialState.identity, projectRoot: "" } })).toBe("Choose a folder first.");
+    expect(show({ screen: "findings", mode: "existing", codexAnalysis: semanticAnalysisFixture() as unknown as WizardState["codexAnalysis"] })).toBe("Confirm the suggestions to go on.");
+
+    window.history.replaceState({}, "", "/?screenshot=image-generation");
+    const fixture = structuredClone(documentationFixture(readyState()));
+    const imagegen = fixture.manifestPreview!.image_generation!.providers.find((provider) => provider.route.kind === "release_binary")!;
+    imagegen.route.backends = [...imagegen.route.backends!, { id: "openai_compatible", display_name: "OpenAI-compatible", default: false, live_verified: false, credential_field: null, replaces_providers: [], settings: [{ key: "providers.openai_compatible.base_url", kind: "url", required: true, default: null }] }];
+    fixture.imageGeneration = { ...fixture.imageGeneration!, primary_provider: "hoi4_imagegen", route_settings: { hoi4_imagegen: { backend: "openai_compatible" } } };
+    window.history.replaceState({}, "", "/");
+    expect(show({ ...fixture, screen: "image-generation" })).toBe("Enter the server address to continue.");
+  });
+
+  it.each([["Repair installation", /Repair installation/], ["Remove components", /Remove components/]])("shows on the pressed button that %s is being prepared", (_name, label) => {
+    const props = { state: readyState(), update: vi.fn(), findings: [], setFindings: vi.fn(), onMaintenance: vi.fn(), onStartMaintenance: vi.fn(), onReanalyze: vi.fn().mockResolvedValue(true) };
+    const view = render(<Update {...props} />);
+    const button = screen.getByRole("button", { name: label });
+    fireEvent.click(button);
+    view.rerender(<Update {...props} pending />);
+    expect(button).toHaveTextContent("Preparing…");
+    view.rerender(<Update {...props} />);
+    expect(button).not.toHaveTextContent("Preparing…");
+  });
+
   it("starts the agent from the start screen of a managed mod", async () => {
     enableTauri();
     vi.mocked(detectCodingEnvironments).mockResolvedValue(["codex"]);
@@ -4349,7 +4435,8 @@ describe("candidate copy polish", () => {
   it("states the Manage result stats once and does not repeat the removal title", () => {
     const result = { mode: "update", version: "v1.0.0", added: 3, updated: 12, removed: 0, kept: 1 } as NonNullable<WizardState["maintenanceResult"]>;
     const heading = maintenanceResultHeading(result, "Atlantis Rising");
-    expect(heading.title).toBe("Updated to v1.0.0");
+    expect(heading.title).toBe("Your mod is up to date");
+    expect(heading.supporting).toBe("Version v1.0.0 is installed.");
     expect(heading.supporting).not.toMatch(/added|updated|stayed/);
     const { unmount } = render(<Ready state={{ ...readyState(), maintenanceResult: result }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toBeInTheDocument();
@@ -4357,6 +4444,23 @@ describe("candidate copy polish", () => {
     render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, changed: ["a.md", "b.md", "c.md", "d.md", "e.md"], modFiles: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Setup removed" })).not.toBeInTheDocument();
+  });
+
+  it("does not call setup complete or done while the checks still run", () => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "ready", readiness: null };
+    const first = render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Checking your setup" })).toBeInTheDocument();
+    expect(screen.queryByText("Setup complete")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Setup is (still )?checking/)).toHaveLength(1);
+    first.unmount();
+
+    const result = { mode: "update", version: "8243380", added: 1, updated: 2, removed: 0, kept: 0 } as NonNullable<WizardState["maintenanceResult"]>;
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "ready", readiness: null, maintenanceResult: result };
+    render(<App />);
+    expect(screen.getByRole("heading", { level: 1, name: "Your mod is up to date" })).toBeInTheDocument();
+    expect(screen.getByText("Version 8243380 is installed.")).toBeInTheDocument();
+    expect(screen.getByText("Checking…")).toBeInTheDocument();
+    expect(screen.queryByText("Done")).not.toBeInTheDocument();
   });
 
   it("titles an up-to-date Manage review as up to date, with no change-list claim", () => {

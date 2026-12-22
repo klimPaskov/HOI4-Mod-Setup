@@ -990,6 +990,8 @@ export interface MaintenanceResult {
   mode: "update" | "repair" | "reinstall" | "remove";
   /** The release, tag or short commit the setup now matches, when known. */
   version?: string;
+  /** The person chose this version, so it need not be the newest. */
+  chosen?: boolean;
   added: number;
   updated: number;
   removed: number;

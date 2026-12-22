@@ -16,6 +16,8 @@ export const COMMUNITY_LINKS = links as {
   /** Official download pages for the tools Setup checks before installing. */
   pythonDownload: string;
   nodeDownload: string;
+  /** NodeSource, where Linux gets a Node.js that Setup accepts. */
+  nodeSourceGuide: string;
   gitDownload: string;
   /** The desktop app download page, linked from the web edition. */
   desktopDownload: string;
