@@ -21,6 +21,8 @@ export interface AssistantCardProps {
   selectedLabel: string;
   keyOwnerLabel: string;
   providerStatus: string;
+  /** Connect was pressed and the service has not answered yet. */
+  providerChecking?: boolean;
   desktopRuntime: boolean;
   aiModels: AiModelOption[];
   modelListStatus: AiModelCatalogStatus;
@@ -121,8 +123,11 @@ export function AssistantCard(props: AssistantCardProps) {
   const {
     state, update, profiles, profile, selectedProvider, selectedLabel, keyOwnerLabel, providerStatus, desktopRuntime,
     aiModels, modelListStatus, reasoningEfforts, showReasoningEffort, effortLabel, providerNeedsManualDetails,
-    assistantProblem, aiKeyDraft, setAiKeyDraft, claudeAccount, claudeLoginPending, claudeNotInstalled, openRouterPending,
+    assistantProblem, aiKeyDraft, setAiKeyDraft, claudeAccount, claudeLoginPending, claudeNotInstalled, openRouterPending, providerChecking,
   } = props;
+  const keyUnchecked = state.aiAccount?.auth_mode === "api_key_unchecked";
+  // The service refused the stored key or did not answer, so Connect can ask again without a new key.
+  const serviceRefused = Boolean(state.aiAccount && !state.aiAccount.authenticated && state.aiAccount.error && !state.aiAccount.error.includes("credential is not available"));
   const mode = assistantMode(selectedProvider);
   const hasFree = selectedProvider === "free" || profiles.some((candidate) => candidate.id === "free");
   const switchMode = (next: AssistantMode) => {
@@ -257,11 +262,13 @@ export function AssistantCard(props: AssistantCardProps) {
     {state.aiProvider === "local" && <p className="muted provider-help">Enter the address shown by your local model app. No online account is needed.</p>}
     {modelStatusNotes}
     <div className="button-row setup-connect-row">
-      <button type="button" className="button primary setup-connect" onClick={() => void props.onConnectProvider()} disabled={!state.aiModel.trim() || !state.aiEndpoint.trim() || (profile?.requires_credential === true && !aiKeyDraft.trim() && !state.aiAccount?.authenticated)}>{state.aiAccount?.authenticated ? `Check ${selectedLabel}` : `Connect ${selectedLabel}`}</button>
+      <button type="button" className="button primary setup-connect" onClick={() => void props.onConnectProvider()} disabled={providerChecking || !state.aiModel.trim() || !state.aiEndpoint.trim() || (profile?.requires_credential === true && !aiKeyDraft.trim() && !state.aiAccount?.authenticated && !serviceRefused)} aria-busy={providerChecking || undefined}>{providerChecking ? "Checking…" : state.aiAccount?.authenticated ? `Check ${selectedLabel}` : `Connect ${selectedLabel}`}</button>
       {state.aiAccount?.authenticated && profile?.requires_credential && <button type="button" className="text-button" onClick={() => void props.onRemoveCredential()}>Disconnect</button>}
     </div>
     {state.aiAccount && (state.aiAccount.authenticated
-      ? <p className="callout pass" role="status"><span className="status-pass" aria-hidden="true">✓ </span>{providerStatus}</p>
+      ? keyUnchecked
+        ? <p className="callout info" role="status">{providerStatus}</p>
+        : <p className="callout pass" role="status"><span className="status-pass" aria-hidden="true">✓ </span>{providerStatus}</p>
       : <p className={state.aiAccount.error ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 

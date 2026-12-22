@@ -11,6 +11,7 @@ import claudeModels from "./claude-models.json";
 import freeAssistantConfig from "./free-assistant.json";
 import DescriptionWand from "./DescriptionWand";
 import { RevealToggle } from "./ui/RevealToggle";
+import { assistantMode } from "./providerMethods";
 import { AssistantCard } from "./ui/AssistantCard";
 import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
@@ -221,6 +222,9 @@ const LOCAL_ONLY_FINDING_IDS = new Set(["installation.portrait_routes"]);
 function modelVisibleFindings(findings: ScanFinding[]): ScanFinding[] {
   return findings.filter((finding) => finding.status !== "rejected" && !LOCAL_ONLY_FINDING_IDS.has(finding.id));
 }
+
+/** `auth_mode` of a key that is stored but that the service could not confirm (src-tauri/src/ai.rs). */
+const UNCHECKED_AUTH_MODE = "api_key_unchecked";
 
 const FREE_ASSISTANT = freeAssistantConfig as { endpoint: string | null; model: string };
 /** The free assistant runs through the maintainer's relay and needs no
@@ -469,6 +473,22 @@ export function maintenanceTaskStart(state: Pick<WizardState, "maintenanceTask" 
   if (task === "parts") return state.maintenanceCodexAnalysisRecord?.confirmed_fields.length ? "update" : "repair";
   return undefined;
 }
+
+/** Removal keeps a file for one of two reasons: the person changed it, or it is part of the mod. */
+export function removalKeepReason(operation: Pick<InstallationPlan["operations"][number], "action" | "local_state" | "local_sha256" | "resolution">): "changed" | "mod" | undefined {
+  // A file that is already gone is not kept.
+  if (operation.action !== "skip" || operation.local_sha256 === null) return undefined;
+  // The descriptors, thumbnail and documents are released as the mod's own, edited or not.
+  return operation.local_state === "modified" && operation.resolution !== "mcp_route_release" ? "changed" : "mod";
+}
+
+export function keptOnRemoval(operations: InstallationPlan["operations"]): { changed: string[]; modFiles: string[] } {
+  const of = (reason: "changed" | "mod") => operations.filter((operation) => removalKeepReason(operation) === reason).map((operation) => operation.destination);
+  return { changed: of("changed"), modFiles: of("mod") };
+}
+
+const keptChangedLine = (count: number) => `Kept ${count.toLocaleString("en-US")} ${count === 1 ? "file" : "files"} you changed`;
+const keptModLine = (count: number) => `Kept ${count.toLocaleString("en-US")} ${count === 1 ? "file that belongs" : "files that belong"} to your mod`;
 
 /** What an applied Manage plan changed, counted from its operations. */
 export function maintenanceResultFor(mode: MaintenanceResult["mode"], plan: Pick<InstallationPlan, "operations" | "source">): MaintenanceResult {
@@ -1874,7 +1894,7 @@ export default function App() {
       const removalSummary = state.maintenanceMode === "remove"
         ? {
           removed: plan.operations.filter((operation) => operation.action === "delete_managed").length,
-          kept: plan.operations.filter((operation) => operation.action === "skip").length,
+          ...keptOnRemoval(plan.operations),
         }
         : undefined;
       update({
@@ -3045,6 +3065,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
   // Key-related copy names the account that issues the key.
   const keyOwnerLabel = selectedProvider === "claude" ? "Anthropic" : selectedLabel.replace(/ API key$/, "");
   const providerNeedsManualDetails = selectedProvider === "local" || selectedProvider === "custom";
+  const [providerChecking, setProviderChecking] = useState(false);
   useEffect(() => {
     // Claude Code has no model-catalog command; its verified built-in choices
     // are shown without being labelled as a live result.
@@ -3197,22 +3218,27 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
   };
   const refreshProvider = async () => {
     const next = await readAiAccount(selectedProvider, state.aiModel, state.aiReasoningEffort, state.aiEndpoint);
-    if (next) update({ aiAccount: next, transactionError: next.error ?? undefined });
+    // The card shows the service's answer itself, so no banner repeats it.
+    if (next) update({ aiAccount: next, transactionError: undefined });
     else if (isTauriRuntime()) update({ aiAccount: { available: false, authenticated: false, provider: selectedProvider, model: state.aiModel, auth_mode: "unconfigured", usage_limited: false, error: "The selected provider could not be reached by the desktop bridge." } });
   };
   const connectProvider = async () => {
-    if (!aiKeyDraft.trim()) {
+    setProviderChecking(true);
+    try {
+      if (aiKeyDraft.trim()) {
+        const credential = aiKeyDraft;
+        setAiKeyDraft("");
+        const stored = await storeAiProviderCredential(selectedProvider, credential);
+        if (!stored) {
+          update({ transactionError: `The ${selectedLabel} credential could not be stored. No project files were changed.` });
+          return;
+        }
+      }
+      // The check runs at once, for a fresh key too.
       await refreshProvider();
-      return;
+    } finally {
+      setProviderChecking(false);
     }
-    const credential = aiKeyDraft;
-    setAiKeyDraft("");
-    const stored = await storeAiProviderCredential(selectedProvider, credential);
-    if (!stored) {
-      update({ transactionError: `The ${selectedLabel} credential could not be stored. No project files were changed.` });
-      return;
-    }
-    update({ aiAccount: null, transactionError: undefined });
   };
   const removeProviderCredential = async () => {
     if (await removeAiProviderCredential(selectedProvider)) {
@@ -3233,8 +3259,12 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     const result = await openExternalUrlResult(profile.account_url);
     update({ transactionError: result.error });
   };
+  // A stored or typed key that the service could not confirm is saved, not connected.
+  const unchecked = state.aiAccount?.auth_mode === UNCHECKED_AUTH_MODE;
   const providerStatus = state.aiAccount?.authenticated
-    ? `${selectedLabel} is connected.`
+    ? unchecked
+      ? `${profile?.requires_credential ? "Key" : "Address"} saved. It is checked when you continue.`
+      : `${selectedLabel} is connected.`
     : state.aiAccount?.error && !state.aiAccount.error.toLowerCase().includes("credential is not available") && !(providerNeedsManualDetails && !state.aiModel.trim())
       ? state.aiAccount.error
       : providerNeedsManualDetails
@@ -3316,7 +3346,8 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
       projectPathStatus: mode === "new" ? "resolving" : "manual",
     });
   };
-  const assistantProblem = assistantProblemMessage(state);
+  // With a key or a local model the card shows the service's own words once, beside Connect.
+  const assistantProblem = assistantMode(selectedProvider) === "apikey" && !state.aiAccount?.usage_limited ? undefined : assistantProblemMessage(state);
   // Settings shows only the assistant card: Home's start cards stay out.
   const StartCards = variant === "settings" ? () => null : HomeStartCards;
   return <div className="home-grid welcome-screen"><StartCards mode={state.mode} choices={WELCOME_CHOICES} onChoose={chooseMode} />
@@ -3329,6 +3360,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     selectedLabel={selectedLabel}
     keyOwnerLabel={keyOwnerLabel}
     providerStatus={providerStatus}
+    providerChecking={providerChecking}
     desktopRuntime={desktopRuntime}
     aiModels={aiModels}
     modelListStatus={modelListStatus}
@@ -5185,8 +5217,14 @@ function MissingToolBanner({ requirement, onCheckAgain }: { requirement: { id: s
 export function DryRun({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const [showFilePlan, setShowFilePlan] = useState(false);
   const plan = state.plan;
+  const removing = state.maintenanceMode === "remove";
   const counts = plan?.operations.reduce((summary, operation) => {
-    if (operation.action === "create" || operation.action === "generate") summary.create += 1;
+    if (removing && operation.action === "skip") {
+      const reason = removalKeepReason(operation);
+      if (reason === "changed") summary.skip += 1;
+      else if (reason === "mod") summary.unchanged += 1;
+    }
+    else if (operation.action === "create" || operation.action === "generate") summary.create += 1;
     else if (operation.action === "replace" || operation.action === "merge" || operation.action === "rename") summary.update += 1;
     // A kept file is one of two things: the person changed it, or it already matches.
     else if (operation.action === "skip" && operation.local_state === "modified") summary.skip += 1;
@@ -5213,7 +5251,7 @@ export function DryRun({ state, update }: { state: WizardState; update: (patch: 
       : componentId === "runtime.agent_sync"
         ? "Prepare the development tools"
         : "Check an installed integration";
-  return <div className="stack">{upToDate && <Banner tone="success" heading="Nothing to apply"><p>The installed files already match the selected version.</p></Banner>}{missingTools.map((requirement) => <MissingToolBanner key={requirement.id} requirement={requirement} onCheckAgain={() => update({ setupRequirements: undefined })} />)}{plan && !upToDate && state.maintenanceMode !== "remove" && <section className="panel permission-card" aria-label="Agent permissions"><PermissionNote detail={permissionScope} /></section>}{plan && !upToDate && (counts.update > 0 || counts.skip > 0 || counts.unchanged > 0 || counts.remove > 0 || (unresolved ?? 0) > 0) && <div className="metric-grid">{(!state.maintenanceMode || counts.create > 0) && <Metric label="Add" value={String(counts.create)} tone="pass" />}{counts.remove > 0 && <Metric label="Remove" value={String(counts.remove)} tone="review" />}{counts.update > 0 && <Metric label="Update" value={String(counts.update)} tone="info" />}{counts.skip > 0 && <Metric label="Your edits kept" value={String(counts.skip)} tone="muted" />}{counts.unchanged > 0 && <Metric label="Already up to date" value={String(counts.unchanged)} tone="muted" />}{(unresolved ?? 0) > 0 && <Metric label="Conflicts" value={String(unresolved)} tone="block" />}</div>}{!upToDate && <div className="two-column"><section className="panel"><PanelTitle title="Plan summary" />{state.maintenanceMode ? <>{counts.create > 0 && <ChangeRow title="Add files" detail="New files from the selected source" value={String(counts.create)} />}{counts.update > 0 && <ChangeRow title="Update files" detail="Replaced or merged. Files you changed are shown to you first" value={String(counts.update)} />}{counts.skip > 0 && <ChangeRow title="Keep your versions" detail="Left as they are because you changed them" value={String(counts.skip)} />}{counts.unchanged > 0 && <ChangeRow title="Unchanged" detail="Already up to date" value={String(counts.unchanged)} />}{counts.remove > 0 && <ChangeRow title="Remove files" detail="Only unchanged files this app installed" value={String(counts.remove)} />}{plan && plan.operations.length === 0 && <ChangeRow title="Nothing to change" detail="The installed setup already matches the selected source" />}{!plan && <ChangeRow title="Changes" detail="Prepared when you choose Check for updates" value="Pending" />}</> : <><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" status={plan ? "Ready" : "Pending"} /><ChangeRow title="Image generation" detail={imageGenerationSummary(state)} status={imageGenerationOn(state) ? plan ? "Ready" : "Pending" : undefined} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} status={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} /></>}{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>{state.maintenanceMode ? "Files to change" : "Files and folders to install"} · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list"><ShowMore items={[...profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>), ...plan.operations.map((operation) => <div key={operation.id}><strong><PathText path={operation.destination} /></strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? operation.local_state === "modified" ? "Keep your version" : "Already up to date" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)]} /></div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small>Command: {action.display_command ?? action.command_source}</small><small>Folder: {action.working_directory ?? "Project folder"}</small><small>Environment: {action.environment_names?.join(", ") || "None"}</small><small>Expected changes: {action.expected_writes?.join(", ") || "None"}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title={state.maintenanceMode ? "Before the changes" : "Before setup"} /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={!plan ? "Pending" : missingTools.length ? "Waiting for a tool" : setupChecks.length ? `${setupChecks.length} included` : "None needed"} tone={!plan ? "info" : missingTools.length ? "review" : "pass"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{(requirement.status === "installs" || requirement.status === "ready") && <p className="muted">{requirement.detail}</p>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? unresolved ? String(unresolved) : "None" : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div>}</div>;
+  return <div className="stack">{upToDate && <Banner tone="success" heading="Nothing to apply"><p>The installed files already match the selected version.</p></Banner>}{missingTools.map((requirement) => <MissingToolBanner key={requirement.id} requirement={requirement} onCheckAgain={() => update({ setupRequirements: undefined })} />)}{plan && !upToDate && state.maintenanceMode !== "remove" && <section className="panel permission-card" aria-label="Agent permissions"><PermissionNote detail={permissionScope} /></section>}{plan && !upToDate && (counts.update > 0 || counts.skip > 0 || counts.unchanged > 0 || counts.remove > 0 || (unresolved ?? 0) > 0) && <div className="metric-grid">{(!state.maintenanceMode || counts.create > 0) && <Metric label="Add" value={String(counts.create)} tone="pass" />}{counts.remove > 0 && <Metric label="Remove" value={String(counts.remove)} tone="review" />}{counts.update > 0 && <Metric label="Update" value={String(counts.update)} tone="info" />}{counts.skip > 0 && <Metric label={removing ? "Kept, you changed them" : "Your edits kept"} value={String(counts.skip)} tone="muted" />}{counts.unchanged > 0 && <Metric label={removing ? "Kept, part of your mod" : "Already up to date"} value={String(counts.unchanged)} tone="muted" />}{(unresolved ?? 0) > 0 && <Metric label="Conflicts" value={String(unresolved)} tone="block" />}</div>}{!upToDate && <div className="two-column"><section className="panel"><PanelTitle title="Plan summary" />{state.maintenanceMode ? <>{counts.create > 0 && <ChangeRow title="Add files" detail="New files from the selected source" value={String(counts.create)} />}{counts.update > 0 && <ChangeRow title="Update files" detail="Replaced or merged. Files you changed are shown to you first" value={String(counts.update)} />}{counts.skip > 0 && <ChangeRow title={removing ? "Keep files you changed" : "Keep your versions"} detail="Left as they are because you changed them" value={String(counts.skip)} />}{counts.unchanged > 0 && <ChangeRow title={removing ? "Keep files that belong to your mod" : "Unchanged"} detail={removing ? "They are part of your mod, so they stay" : "Already up to date"} value={String(counts.unchanged)} />}{counts.remove > 0 && <ChangeRow title="Remove files" detail="Only unchanged files this app installed" value={String(counts.remove)} />}{plan && plan.operations.length === 0 && <ChangeRow title="Nothing to change" detail="The installed setup already matches the selected source" />}{!plan && <ChangeRow title="Changes" detail="Prepared when you choose Check for updates" value="Pending" />}</> : <><ChangeRow title="Add development tools" detail="Skills, instructions, configuration, and offline wiki" value={planStatus} /><ChangeRow title={state.mode === "new" ? "Project instructions" : "Update project instructions"} detail={state.mode === "new" ? "Adapted to this mod" : "Keeps your existing edits"} status={plan ? state.mode === "new" ? "Ready" : "Review if modified" : "Pending"} /><ChangeRow title="Configure integrations" detail="Selected tools only" status={plan ? "Ready" : "Pending"} /><ChangeRow title="Image generation" detail={imageGenerationSummary(state)} status={imageGenerationOn(state) ? plan ? "Ready" : "Pending" : undefined} /><ChangeRow title="Git setup" detail={`${state.gitBranch} · local changes`} status={plan ? "Ready" : "Pending"} /><ChangeRow title="Online Git" detail="Runs only after setup" value={plan ? onlineActionLabel : "Pending"} /></>}{plan && <details open={showFilePlan} onToggle={(event) => setShowFilePlan(event.currentTarget.open)}><summary>{state.maintenanceMode ? "Files to change" : "Files and folders to install"} · {plan.operations.length + profileDirectories.length}</summary>{showFilePlan && <div className="manifest-details file-plan-list"><ShowMore items={[...profileDirectories.map((directory) => <div key={`directory-${directory}`}><strong>{directory}/</strong><small>Create folder</small></div>), ...plan.operations.map((operation) => <div key={operation.id}><strong><PathText path={operation.destination} /></strong><small>{operation.action === "create" || operation.action === "generate" ? "Add" : operation.action === "replace" || operation.action === "merge" ? "Update" : operation.action === "rename" ? "Keep both" : operation.action === "skip" ? removing ? removalKeepReason(operation) === "changed" ? "Keep, you changed it" : removalKeepReason(operation) === "mod" ? "Keep, part of your mod" : "Already gone" : operation.local_state === "modified" ? "Keep your version" : "Already up to date" : operation.action === "delete_managed" ? "Remove" : "Check"}</small></div>)]} /></div>}</details>}{setupChecks.length > 0 && <details><summary>Setup checks</summary><div className="manifest-details">{setupChecks.map((action, index) => <details key={`${action.id}-${index}`}><summary>{setupCheckLabel(action.component_id)}</summary><small>Runs automatically after the files are installed.</small><small>Command: {action.display_command ?? action.command_source}</small><small>Folder: {action.working_directory ?? "Project folder"}</small><small>Environment: {action.environment_names?.join(", ") || "None"}</small><small>Expected changes: {action.expected_writes?.join(", ") || "None"}</small></details>)}</div></details>}{!plan && <p className="muted">Prepare the changes before installation.</p>}</section><section className="panel"><PanelTitle title={state.maintenanceMode ? "Before the changes" : "Before setup"} /><CheckRow label="Existing files saved" status={plan ? "Ready" : "Pending"} tone={plan ? "pass" : "info"} /><CheckRow label="Setup checks" status={!plan ? "Pending" : missingTools.length ? "Waiting for a tool" : setupChecks.length ? `${setupChecks.length} included` : "None needed"} tone={!plan ? "info" : missingTools.length ? "review" : "pass"} />{(state.setupRequirements?.planId === plan?.plan_id ? state.setupRequirements?.items ?? [] : []).map((requirement) => <div key={requirement.id} className="requirement-row"><CheckRow label={requirement.label} status={requirement.status === "ready" ? "Found" : requirement.status === "installs" ? "Installed by setup" : "Missing"} tone={requirement.status === "missing" ? "review" : "pass"} />{(requirement.status === "installs" || requirement.status === "ready") && <p className="muted">{requirement.detail}</p>}</div>)}<CheckRow label="Unresolved conflicts" status={plan ? unresolved ? String(unresolved) : "None" : "Pending"} tone={plan ? unresolved ? "block" : "pass" : "info"} /></section></div>}</div>;
 }
 
 function Install({ state }: { state: WizardState }) {
@@ -5412,12 +5450,20 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     const value = await setCommandPermissions(root, enabled);
     setPermissions(value ?? !enabled);
   };
+  const attempt = useRef(0);
   const open = async () => {
     if (pending || !environment) return;
+    const mine = ++attempt.current;
     setPending(true);
     setMessage(undefined);
+    // A start that does not answer gives the button back with the reason. A later answer replaces it.
+    const slow = window.setTimeout(() => {
+      setPending(false);
+      setMessage(`${label} did not start within ${AGENT_START_TIMEOUT_MS / 1000} seconds. Check that it is installed, or open the mod folder in ${label} yourself.`);
+    }, AGENT_START_TIMEOUT_MS);
     try {
       const started = await openInCodingEnvironment(root, environment);
+      if (mine !== attempt.current) return;
       setResult(started ?? undefined);
       if (!started) {
         setMessage(`${label} could not be started. Check its installation, or open the mod folder in ${label} yourself.`);
@@ -5425,7 +5471,8 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
       }
       setMessage(announce === "opened" && started.opened && !started.problem ? `${label} opened successfully.` : started.message);
     } finally {
-      setPending(false);
+      window.clearTimeout(slow);
+      if (mine === attempt.current) setPending(false);
     }
   };
   // On the last screen the mod folder has its own card; on Manage the command block names the folder too.
@@ -5452,7 +5499,7 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     manual={manual}
     followUp={result?.problem && !manual ? <AgentStartFollowUp result={result} onRepair={onRepair} /> : undefined}
     found={known ? found : undefined}
-    getIt={!found && getItUrl ? <ExternalLink href={getItUrl}>{`Get ${label}`}<span className="visually-hidden"> (opens the official install page)</span></ExternalLink> : undefined}
+    getIt={!found && getItUrl ? <ExternalLink className="button primary agent-launch-button" href={getItUrl}>{`Get ${label}`}<span className="visually-hidden"> (opens the official install page)</span></ExternalLink> : undefined}
     onCheckAgain={known ? () => void checkAgain() : undefined}
     checking={rechecking}
     permissions={permissions}
@@ -5461,6 +5508,8 @@ export function AgentStart({ state, update, onRepair, disabledReason, showFeatur
     features={showFeatures ? features : undefined}
   />;
 }
+
+export const AGENT_START_TIMEOUT_MS = 10_000;
 
 /** A command that enters the mod folder first: PowerShell on Windows, a POSIX shell elsewhere. */
 export function folderCommand(folder: string, command: string): string {
@@ -5551,10 +5600,10 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   const [mcpCheck, setMcpCheck] = useState<WorkflowHealthResult>();
   const [tripoSignedIn, setTripoSignedIn] = useState(false);
   if (state.removalSummary) {
-    const { removed, kept } = state.removalSummary;
+    const { removed, changed, modFiles } = state.removalSummary;
     return <section className="panel completion-panel" role="status">
       <span className="ready-icon" aria-hidden="true">✓</span>
-      <div><h2>What changed</h2><p>{`Removed ${removed.toLocaleString()} unchanged setup ${removed === 1 ? "file" : "files"} and the folders they emptied.`}</p>{kept > 0 && <p className="muted">{`Kept ${kept.toLocaleString()} ${kept === 1 ? "file" : "files"} you changed. Review ${kept === 1 ? "it" : "them"} before deleting.`}</p>}<p className="muted">Your own mod files were not touched.</p></div>
+      <div><h2>What changed</h2><p>{`Removed ${removed.toLocaleString()} unchanged setup ${removed === 1 ? "file" : "files"} and the folders they emptied.`}</p>{changed.length > 0 && <p className="muted">{`${keptChangedLine(changed.length)}. Review ${changed.length === 1 ? "it" : "them"} before deleting.`}</p>}{modFiles.length > 0 && <p className="muted">{`${keptModLine(modFiles.length)}.`}</p>}<p className="muted">Your own mod files were not touched.</p>{changed.length + modFiles.length > 0 && <details><summary>Show files</summary><ul className="kept-files">{[...changed, ...modFiles].map((path) => <li key={path}><PathText path={path} /></li>)}</ul></details>}</div>
     </section>;
   }
   const report = state.readiness;
@@ -5600,6 +5649,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
   };
   // A repair or update ends here too, as a Manage result: what changed and Open in the client, without the first-run extras.
   const manageFinish = Boolean(state.maintenanceResult);
+  const clientMissing = state.clientsOnComputer !== undefined && !state.clientsOnComputer.includes(primaryEnvironment) && Boolean(clientInstallPage(primaryEnvironment, state.manifestPreview));
   // When Setup cannot start the client itself, the line says how to start it by hand.
   const [manualStart, setManualStart] = useState(false);
   const projectName = state.identity.displayName || "your mod";
@@ -5613,7 +5663,7 @@ export function Ready({ state, update, onMaintenance }: { state: WizardState; up
       banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
-      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Setup is checking the installed files. Checking HOI4 Agent Tools can take a minute or two." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
+      line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Setup is checking the installed files. Checking HOI4 Agent Tools can take a minute or two." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : clientMissing ? `Get ${primaryLabel}, then tell the agent what to build.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
       start={(head) => <AgentStart lead={head} state={state} update={update} onRepair={() => onMaintenance("update")} showFeatures={coreReady} onManualChange={setManualStart} disabledReason={open ? undefined : readinessPending ? "Setup is still checking the installed files." : coreReady && opensCodex ? "Install the Codex configuration component to enable this action." : "Fix the checks under Readiness details first."} />}
       folder={state.identity.projectRoot ? <section className="panel completion-folder"><CopyablePath path={state.identity.projectRoot} label="Mod folder" /></section> : undefined}
       firstMessage={coreReady && !manageFinish ? <FirstMessage /> : undefined}

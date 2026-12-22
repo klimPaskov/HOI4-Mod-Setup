@@ -1,8 +1,14 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Welcome, initialState } from "../App";
-import type { WizardState } from "../types";
+import { readAiAccount, storeAiProviderCredential } from "../lib/tauri";
+import type { AiAccountStatus, WizardState } from "../types";
+
+vi.mock("../lib/tauri", async () => {
+  const actual = await vi.importActual<typeof import("../lib/tauri")>("../lib/tauri");
+  return { ...actual, readAiAccount: vi.fn(), readAiModels: vi.fn().mockResolvedValue([]), storeAiProviderCredential: vi.fn() };
+});
 
 beforeEach(() => {
   (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
@@ -69,5 +75,43 @@ describe("Setup assistant card modes", () => {
       expect(screen.getByLabelText("AI provider")).toHaveValue(id);
       expect(screen.getByRole("button", { name: "API key" })).toHaveAttribute("aria-pressed", "true");
     }
+  });
+});
+
+describe("Setup assistant card connection check", () => {
+  const account = (patch: Partial<AiAccountStatus>): AiAccountStatus => ({ available: true, authenticated: false, provider: "claude", model: "claude-haiku-5-5", auth_mode: "api_key", usage_limited: false, ...patch });
+  const claude: Partial<WizardState> = { aiProvider: "claude", aiModel: "claude-haiku-5-5", aiEndpoint: "https://api.anthropic.com/v1/messages" };
+  const connectWith = (answer: AiAccountStatus) => {
+    vi.mocked(storeAiProviderCredential).mockResolvedValue(true as never);
+    vi.mocked(readAiAccount).mockResolvedValue(answer);
+    render(<ControlledWelcome start={claude} />);
+    fireEvent.change(screen.getByLabelText("Anthropic API key"), { target: { value: "sk-test-key" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Connect Claude/ }));
+  };
+
+  it("asks the service at once for a fresh key and shows its refusal once", async () => {
+    const refusal = "The key was not accepted. Check it and connect again.";
+    connectWith(account({ error: refusal }));
+    await waitFor(() => expect(screen.getAllByText(refusal)).toHaveLength(1));
+    expect(storeAiProviderCredential).toHaveBeenCalledWith("claude", "sk-test-key");
+    expect(readAiAccount).toHaveBeenCalled();
+    expect(screen.queryByText("Your key or sign-in was not accepted")).not.toBeInTheDocument();
+    expect(screen.queryByText(/is connected/)).not.toBeInTheDocument();
+    // The stored key can be checked again without typing it anew.
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Connect Claude/ })).toBeEnabled());
+  });
+
+  it("says a key that could not be checked is saved, not connected", async () => {
+    connectWith(account({ authenticated: true, auth_mode: "api_key_unchecked" }));
+    expect(await screen.findByText("Key saved. It is checked when you continue.")).toBeInTheDocument();
+    expect(screen.queryByText(/is connected/)).not.toBeInTheDocument();
+  });
+
+  it("never speaks of a key for a local model that could not be checked", async () => {
+    vi.mocked(readAiAccount).mockResolvedValue(account({ authenticated: true, provider: "local", model: "m", auth_mode: "api_key_unchecked" }));
+    render(<ControlledWelcome start={{ aiProvider: "local", aiModel: "m", aiEndpoint: "http://127.0.0.1:11434/v1/chat/completions" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Connect Local model" }));
+    expect(await screen.findByText("Address saved. It is checked when you continue.")).toBeInTheDocument();
+    expect(screen.queryByText(/Key saved/)).not.toBeInTheDocument();
   });
 });

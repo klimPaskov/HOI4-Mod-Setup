@@ -102,11 +102,15 @@ export function AgentLaunch(props: AgentLaunchProps) {
   if (props.lead !== undefined) return <AgentLaunchRow {...props} />;
   const { clientLabel, onOpen, pending, opened, disabledReason, statusMessage, manual, followUp, found, getIt, onCheckAgain, checking, permissions, onPermissionsChange, permissionsNote, features, copyText } = props;
   const description = props.description ?? `Opens your mod in ${clientLabel} and starts the agent.`;
+  const get = getsClient(props);
   return <section className="panel agent-launch" aria-label="Start the agent" data-client-found={found === undefined ? undefined : String(found)}>
     <div className="agent-launch-main">
       {manual
         ? <ManualCommand manual={manual} clientLabel={clientLabel} copyText={copyText} />
-        : onOpen && <>
+        : get ? <>
+          <div className="agent-launch-get"><GetClient {...props} /></div>
+          <p className="agent-launch-line">{`${clientLabel} was not found on this computer.`} <OpenAnyway {...props} /></p>
+        </> : onOpen && <>
           <OpenButton {...props} describedBy="agent-launch-line" />
           <p className="agent-launch-line" id="agent-launch-line">{disabledReason ?? description}</p>
         </>}
@@ -115,7 +119,7 @@ export function AgentLaunch(props: AgentLaunchProps) {
     </div>
     <p className="agent-launch-note"><PermissionIcon /><span>{permissionSentence(permissions)}</span></p>
     <div className="agent-launch-row">
-      {found !== undefined && <p className="agent-launch-found">
+      {found !== undefined && !get && <p className="agent-launch-found">
         <span>{`${clientLabel}: ${found ? "found on this computer" : "not found on this computer"}.`}</span>
         {!found && getIt}
         {onCheckAgain && <button type="button" className="button secondary" disabled={checking} onClick={onCheckAgain}>{checking ? "Checking…" : "Check again"}</button>}
@@ -137,6 +141,24 @@ export const COMMAND_PERMISSIONS_OFF_SENTENCE = "The agent asks before it runs c
 
 function permissionSentence(permissions: boolean): string {
   return permissions ? COMMAND_PERMISSIONS_SENTENCE : COMMAND_PERMISSIONS_OFF_SENTENCE;
+}
+
+/** The client was not found and there is a page to get it from: getting it leads. */
+function getsClient(props: AgentLaunchProps): boolean {
+  return props.found === false && Boolean(props.getIt) && Boolean(props.onOpen) && !props.manual;
+}
+
+/** Get the client first, then Check again. */
+function GetClient({ getIt, onCheckAgain, checking }: AgentLaunchProps) {
+  return <>
+    {getIt}
+    {onCheckAgain && <button type="button" className="button secondary" disabled={checking} onClick={onCheckAgain}>{checking ? "Checking…" : "Check again"}</button>}
+  </>;
+}
+
+/** Setup may not see every copy of a client, so opening stays possible, quietly. */
+function OpenAnyway({ clientLabel, onOpen, pending, disabledReason }: AgentLaunchProps) {
+  return <button type="button" className="text-button" disabled={Boolean(disabledReason) || pending} aria-busy={pending || undefined} onClick={onOpen}>{pending ? `Opening ${clientLabel}…` : `Open in ${clientLabel} anyway`}</button>;
 }
 
 function OpenButton({ clientLabel, onOpen, pending, opened, disabledReason, describedBy }: AgentLaunchProps & { describedBy?: string }) {
@@ -190,6 +212,7 @@ function AgentSettingsMenu({ permissions, onPermissionsChange, permissionsNote, 
  */
 function AgentLaunchRow(props: AgentLaunchProps) {
   const { clientLabel, onOpen, disabledReason, statusMessage, manual, followUp, found, getIt, onCheckAgain, checking, permissions, onPermissionsChange, permissionsNote, features, copyText, lead, pending } = props;
+  const get = getsClient(props);
   const showButton = !manual && Boolean(onOpen);
   const waitLine = showButton && disabledReason ? disabledReason : undefined;
   const missing = found === false;
@@ -199,7 +222,7 @@ function AgentLaunchRow(props: AgentLaunchProps) {
       <div className="agent-launch-lead">{lead}</div>
       {(showButton || onPermissionsChange) && <div className="agent-launch-actions">
         {onPermissionsChange && <AgentSettingsMenu permissions={permissions} onPermissionsChange={onPermissionsChange} permissionsNote={permissionsNote} features={features} />}
-        {showButton && <OpenButton {...props} describedBy={waitLine ? "agent-launch-line" : undefined} />}
+        {get ? <GetClient {...props} /> : showButton && <OpenButton {...props} describedBy={waitLine ? "agent-launch-line" : undefined} />}
       </div>}
     </div>
     {below && <div className="agent-launch-below">
@@ -210,8 +233,10 @@ function AgentLaunchRow(props: AgentLaunchProps) {
       {missing && <p className="agent-launch-missing">
         <WarningIcon />
         <span>{`${clientLabel} was not found on this computer.`}</span>
-        {getIt}
-        {onCheckAgain && <><span className="agent-launch-separator" aria-hidden="true">·</span><button type="button" className="text-button" disabled={checking} onClick={onCheckAgain}>{checking ? "Checking…" : "Check again"}</button></>}
+        {get ? <OpenAnyway {...props} /> : <>
+          {getIt}
+          {onCheckAgain && <><span className="agent-launch-separator" aria-hidden="true">·</span><button type="button" className="text-button" disabled={checking} onClick={onCheckAgain}>{checking ? "Checking…" : "Check again"}</button></>}
+        </>}
       </p>}
     </div>}
   </section>;

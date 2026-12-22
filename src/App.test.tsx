@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USAGE_PARAGRAPH } from "./ui/usage-copy";
-import App, { unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
+import App, { unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -463,6 +463,31 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(fixture.meshKeyDraft).toBeFalsy();
     expect(fixture.manifestPreview?.components.find((item) => item.id === "mcp.hoi4_agent_tools")?.platforms).toEqual(["windows"]);
     expect(fixture.manifestPreview?.components.find((item) => item.id === "workflow.3d")?.platforms).toEqual(["all"]);
+  });
+
+  it("says why each file stays after a removal", () => {
+    const operations = [
+      { action: "skip", destination: "AGENTS.md", local_state: "modified", local_sha256: "a", resolution: "keep_user_modification" },
+      { action: "skip", destination: "CLAUDE.md", local_state: "unmodified", local_sha256: "b", resolution: "reverse_merge_required" },
+      // The mod's own files are released whether or not the person edited them.
+      { action: "skip", destination: "descriptor.mod", local_state: "modified", local_sha256: "c", resolution: "mcp_route_release" },
+      { action: "skip", destination: "gone.md", local_state: "modified", local_sha256: null, resolution: "keep_user_modification" },
+      { action: "delete_managed", destination: "x.md", local_state: "unmodified", local_sha256: "d", resolution: "managed_remove" },
+    ] as never;
+    expect(keptOnRemoval(operations)).toEqual({ changed: ["AGENTS.md"], modFiles: ["CLAUDE.md", "descriptor.mod"] });
+
+    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 2, changed: [], modFiles: ["CLAUDE.md", "descriptor.mod", "README.md", "thumbnail.png"] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    expect(screen.getByText("Kept 4 files that belong to your mod.")).toBeInTheDocument();
+    expect(screen.queryByText(/you changed/)).not.toBeInTheDocument();
+    expect(screen.getByText("Show files")).toBeInTheDocument();
+    cleanup();
+
+    render(<DryRun state={{ ...readyState(), screen: "dry-run", maintenanceMode: "remove", plan: { plan_id: "p", operations: [
+      { id: "1", action: "skip", destination: "CLAUDE.md", local_state: "unmodified", local_sha256: "b", resolution: "reverse_merge_required" },
+      { id: "2", action: "delete_managed", destination: "x.md", local_state: "unmodified", local_sha256: "d" },
+    ], conflicts: [], external_actions: [], generated_artifacts: [] } } as never} update={vi.fn()} />);
+    expect(screen.getByText("Kept, part of your mod")).toBeInTheDocument();
+    expect(screen.queryByText("Already up to date")).not.toBeInTheDocument();
   });
 
   it("provides a sanitized coding-environment visual regression state", () => {
@@ -1991,7 +2016,7 @@ describe("HOI4 Agentic Setup wizard", () => {
   });
 
   it("ends a managed removal with a removal summary instead of readiness checks", () => {
-    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, kept: 5 } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, changed: ["a.md", "b.md", "c.md", "d.md", "e.md"], modFiles: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
     expect(screen.getByText("Removed 1,239 unchanged setup files and the folders they emptied.")).toBeInTheDocument();
     expect(screen.getByText("Kept 5 files you changed. Review them before deleting.")).toBeInTheDocument();
@@ -4213,7 +4238,7 @@ describe("candidate copy polish", () => {
     const { unmount } = render(<Ready state={{ ...readyState(), maintenanceResult: result }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toBeInTheDocument();
     unmount();
-    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, kept: 5 } }} update={vi.fn()} onMaintenance={vi.fn()} />);
+    render(<Ready state={{ ...readyState(), readiness: null, removalSummary: { removed: 1239, changed: ["a.md", "b.md", "c.md", "d.md", "e.md"], modFiles: [] } }} update={vi.fn()} onMaintenance={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "What changed" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Setup removed" })).not.toBeInTheDocument();
   });
