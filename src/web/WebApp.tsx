@@ -1526,7 +1526,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             )}
 
             {step === "components" && preview && (
-              <Screen phase={eyebrow} title={SCREEN_COPY.components.title} sentence={`Agentic HOI4 Modding at ${preview.revision.slice(0, 12)}.`} headingRef={headingRef}>
+              <Screen phase={eyebrow} title={SCREEN_COPY.components.title} sentence={SCREEN_COPY.components.supporting} headingRef={headingRef}>
                 <div className="two-column">
                   <section className="panel">
                     <h2 className="panel-title">Workflow</h2>

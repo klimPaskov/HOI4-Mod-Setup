@@ -1130,7 +1130,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     }
 
     render(<ControlledWelcome />);
-    expect(await screen.findByText(manual ? /No live model suggestions were returned/i : /No live models were returned/i)).toBeInTheDocument();
+    expect(await screen.findByText(manual ? /No live model suggestions were returned/i : /Using the built-in model list/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Model")).toHaveValue(model);
   });
 
@@ -1679,6 +1679,26 @@ describe("HOI4 Agentic Setup wizard", () => {
     cleanup();
     render(<UpdateSourceOptions state={{ ...initialState, sourceMode: "pinned_commit", pinnedRef: "a".repeat(40) }} update={vi.fn()} />);
     expect(screen.getByLabelText("Commit", { exact: true })).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("shows a finished scan without the current path and with the right plural", () => {
+    const progress = { stage: "complete", currentPath: ".", filesScanned: 1, directoriesScanned: 1, bytesRead: 12 };
+    render(<Scan state={{ ...initialState, mode: "existing" } as WizardState} complete progress={progress} partial={false} limitsHit={[]} canCancel={false} cancellationRequested={false} onCancel={vi.fn()} />);
+    expect(screen.queryByText(/Current path/)).not.toBeInTheDocument();
+    expect(screen.getByText(/1 setup file, 1 setup directory,/)).toBeInTheDocument();
+    expect(screen.getByText("Existing mod")).toBeInTheDocument();
+    expect(screen.queryByText(/does not look like a mod/)).not.toBeInTheDocument();
+  });
+
+  it("says on the scan itself that a folder without a descriptor is not a mod", () => {
+    const chooseFolder = vi.fn();
+    const progress = { stage: "complete", currentPath: ".", filesScanned: 0, directoriesScanned: 1, bytesRead: 0 };
+    const findings = [{ id: "descriptor.project.missing", label: "Project descriptor", value: "false", confidence: 1, status: "needs_review", evidence: "Project descriptor was not found." }] as ScanFinding[];
+    render(<Scan state={{ ...initialState, mode: "existing" } as WizardState} findings={findings} complete progress={progress} partial={false} limitsHit={[]} canCancel={false} cancellationRequested={false} onCancel={vi.fn()} onChooseFolder={chooseFolder} />);
+    expect(screen.getByRole("heading", { name: /This folder does not look like a mod yet/ })).toBeInTheDocument();
+    expect(screen.queryByText("Existing mod")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Choose another folder" }));
+    expect(chooseFolder).toHaveBeenCalled();
   });
 
   it.each([null, { partial: true, cancelled: false }, { partial: false, cancelled: true }])("does not plan repair after an incomplete scan: %j", async (scan) => {

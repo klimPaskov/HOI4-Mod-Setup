@@ -141,7 +141,7 @@ export function AssistantCard(props: AssistantCardProps) {
 
   const modelStatusNotes = <>
     {selectedProvider === "claude_account" && <p className="muted provider-help" role="status">Built-in Claude model choices are available; Claude Code does not provide a live model catalog.</p>}
-    {modelListStatus === "fallback-empty" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "No live model suggestions were returned. Enter the model name used by this provider." : "No live models were returned. The built-in model remains available."}</p>}
+    {modelListStatus === "fallback-empty" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "No live model suggestions were returned. Enter the model name used by this provider." : "Using the built-in model list."}</p>}
     {modelListStatus === "fallback-error" && selectedProvider !== "free" && <p className="muted provider-help" role="status">{providerNeedsManualDetails ? "Live model suggestions could not be refreshed. Enter the model name used by this provider." : "Using the built-in model while live choices refresh."}</p>}
     {modelListStatus === "live-missing" && selectedProvider !== "claude_account" && selectedProvider !== "gemini_account" && selectedProvider !== "grok_account" && <p className="callout review" role="alert">The selected model is not in the live catalog. Choose a listed model before continuing.</p>}
   </>;
@@ -260,7 +260,9 @@ export function AssistantCard(props: AssistantCardProps) {
       <button type="button" className="button primary setup-connect" onClick={() => void props.onConnectProvider()} disabled={!state.aiModel.trim() || !state.aiEndpoint.trim() || (profile?.requires_credential === true && !aiKeyDraft.trim() && !state.aiAccount?.authenticated)}>{state.aiAccount?.authenticated ? `Check ${selectedLabel}` : `Connect ${selectedLabel}`}</button>
       {state.aiAccount?.authenticated && profile?.requires_credential && <button type="button" className="text-button" onClick={() => void props.onRemoveCredential()}>Disconnect</button>}
     </div>
-    {state.aiAccount && <p className="callout" role="status">{providerStatus}</p>}
+    {state.aiAccount && (state.aiAccount.authenticated
+      ? <p className="callout pass" role="status"><span className="status-pass" aria-hidden="true">✓ </span>{providerStatus}</p>
+      : <p className={state.aiAccount.error ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 
   // Free mode keeps the model list behind a closed disclosure and says what happens next in one line.

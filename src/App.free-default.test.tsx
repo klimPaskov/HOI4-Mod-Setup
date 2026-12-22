@@ -51,6 +51,6 @@ describe("free setup assistant once the relay is deployed", () => {
     expect(disclosure).not.toBeNull();
     expect(disclosure).not.toHaveAttribute("open");
     expect(disclosure?.querySelector("summary")).toHaveTextContent("Choose another free model");
-    expect(screen.queryByText(/No live models were returned/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No live models were returned|Using the built-in model list/i)).not.toBeInTheDocument();
   });
 });

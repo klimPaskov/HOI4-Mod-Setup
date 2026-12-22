@@ -1528,7 +1528,7 @@ a.button { line-height: 1.25; }
 /* Install progress: the heading and progress stay in place; only the stage list scrolls. */
 .content-scroll:has(.install-panel) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 24px !important; }
 .content-scroll:has(.install-panel) > .screen-heading,
-.content-scroll:has(.install-panel) > .screen-banner { flex: 0 0 auto; }
+.content-scroll:has(.install-panel) > .screen-banner { flex: 0 0 auto; width: 100%; }
 .content-scroll:has(.install-panel) > .center-column { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; }
 .content-scroll:has(.install-panel) .install-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .content-scroll:has(.install-panel) .install-panel .timeline { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px; }
