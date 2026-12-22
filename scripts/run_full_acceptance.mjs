@@ -25,6 +25,7 @@ const SCENARIOS = {
   paths: "Create in folders with spaces and non-ASCII names, Codex primary plus Cursor, OpenCode and Qoder",
   node: "Unsupported or missing Node.js is refused before any change, then setup with a supported Node.js",
   "no-git": "Initialize Git with no Git installed",
+  "clean-pc": "No Git, no Python and no Node.js: Setup installs them itself, then every tool of the mod starts",
   offline: "No network for the app",
   locked: "A managed file held open while Remove components deletes it, then Undo",
   workflows: "Super Events, portraits, 3D and live testing selected together",
@@ -1204,8 +1205,8 @@ async function reachReview(project, launcher, name) {
 async function nodeRow() {
   return session.waitUntil(async () => {
     const text = await session.text();
-    const match = text.match(/Node\.js for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
-    return match ? { status: match[1], text: text.slice(text.indexOf("Node.js for HOI4 Agent Tools"), text.indexOf("Node.js for HOI4 Agent Tools") + 700) } : false;
+    const match = text.match(/Node\.js(?: 24)? for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
+    return match ? { status: match[1], text: text.slice(match.index, match.index + 700) } : false;
   }, 120_000, "Node.js requirement row");
 }
 async function scenarioNode() {
@@ -1229,15 +1230,20 @@ async function scenarioNode() {
     assert.ok(blocked === undefined || /^blocked: .*Node\.js/.test(blocked), `review refused for another reason: ${blocked}`);
     const row = await nodeRow();
     step("review screen with only Node.js 20 installed", row);
-    assert.equal(row.status, "Missing");
-    assert.match(row.text, new RegExp(node20.version.replace(/\./g, "\\.")));
-    // Since 1.0 the review keeps Start installation off while Node.js is missing or unsupported, and says so.
-    assert.equal(await session.isEnabled("button", "Start installation"), false, "Start installation stays disabled with only Node.js 20");
-    const message = await footerText();
-    assert.match(message, /^Install Node\.js for HOI4 Agent Tools to continue, or go Back and turn off HOI4 Agent Tools\./, `unexpected review hint: ${message}`);
-    assert.ok(!existsSync(project), "the blocked review created the project folder");
-    await record("node-unsupported-refused");
-    step("Install with only Node.js 20 refused before any change", { message: message.slice(0, 600) });
+    // Setup puts Node.js 24 beside it and leaves the old one alone.
+    assert.equal(row.status, "Installed by setup");
+    const beside = join(mods, "node_beside_mod");
+    const oldHash = await fileHash(join(node20.directory, "node.exe"));
+    await launch();
+    assert.equal(await reachReview(beside, join(mods, "node_beside_mod.mod"), "Node Beside Mod"), undefined);
+    await applyAndReady();
+    const own = join(profile, "data", "Programs", "nodejs");
+    assert.match((await exec(join(own, "node.exe"), ["--version"], { timeout: 30_000 })).stdout.trim(), /^v24\./);
+    assert.equal(await fileHash(join(node20.directory, "node.exe")), oldHash, "the user's own Node.js was changed");
+    await assertMcpWorks(beside, { ...process.env, PATH: `${node20.directory}${delimiter}${pathWithout(["node.exe"])}` });
+    step("Node.js 24 was installed beside Node.js 20, and the tools start although the old one is first on PATH");
+    await stopApp();
+    await rm(own, { recursive: true, force: true });
     // (b) No Node.js at all: setup installs Node.js 24 for the user.
     appOverrides = { PATH: pathWithout(["node.exe"]), ProgramFiles: fakeProgramFiles };
     await launch();
@@ -1262,15 +1268,14 @@ async function scenarioNode() {
     assert.ok(blocked === undefined || /^blocked: .*Node\.js/.test(blocked), `review refused for another reason: ${blocked}`);
     const row = await nodeRow();
     step("review screen with no /usr/bin/node", row);
-    assert.equal(row.status, "Missing");
-    assert.match(row.text, /\/usr\/bin\/node/);
-    // Since 1.0 the review blocks the install while Node.js is missing, so nothing can start.
-    assert.equal(await session.isEnabled("button", "Start installation"), false, "Start installation stays disabled without /usr/bin/node");
-    const message = await footerText();
-    assert.match(message, /Node\.js/);
-    assert.ok(!existsSync(project), "the blocked review created the project folder");
+    assert.equal(row.status, "Installed by setup");
+    // Nobody can give the password on this runner, so the system refuses. Nothing changes and the page offers the way on.
+    await session.click("button", "Start installation");
+    const message = await session.waitUntil(async () => { const text = await session.text(); const at0 = text.search(/Node\.js could not be installed/); return at0 >= 0 && text.slice(at0, at0 + 400); }, 120_000, "the refused Node.js installation");
+    assert.match(message, /Nothing in your mod was changed\. Try again\./);
+    assert.ok(!existsSync(project), "the refused installation created the project folder");
     await record("node-missing-refused");
-    step("Install with no Node.js refused before any change", { message: message.slice(0, 600) });
+    step("a refused Node.js installation changed nothing", { message });
     // (b) The user installs Node.js 24 from NodeSource, then chooses Check again.
     await exec("/usr/bin/sudo", ["-n", "/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "install", "--no-install-recommends", "-y", "nodejs"], { timeout: 600_000, maxBuffer: 16 * 1024 * 1024 });
     const { stdout } = await exec("/usr/bin/node", ["--version"]);
@@ -1288,8 +1293,13 @@ async function scenarioNoGit() {
   const launcher = join(mods, "nogit_acceptance_mod.mod");
   planner = await startPlannerFixture({ projectName: "Nogit Acceptance Mod" });
   let hidden;
-  if (platform === "windows") appOverrides = { PATH: pathWithout(["git.exe"]) };
-  else {
+  if (platform === "windows") {
+    const empty = join(workRoot, "ProgramFilesEmpty");
+    await mkdir(empty, { recursive: true });
+    appOverrides = { PATH: pathWithout(["git.exe"]), ProgramFiles: empty, "ProgramFiles(x86)": empty, ProgramW6432: empty };
+    // A file where the folder for programs belongs: Setup's own Git installation must fail. On Linux nobody can give the password.
+    await writeFile(join(profile, "data", "Programs"), "in the way");
+  } else {
     hidden = "/usr/bin/git.e2e-hidden";
     await exec("/usr/bin/sudo", ["-n", "/usr/bin/mv", "/usr/bin/git", hidden]);
   }
@@ -1304,8 +1314,10 @@ async function scenarioNoGit() {
     // Since 1.0 (issue 266) the review lists a missing Git as a requirement and keeps Start installation off.
     const refusal = await session.waitUntil(async () => {
       const text = await session.text();
-      const blocked = /Git is not installed/.test(text) && !await session.isEnabled("button", "Start installation");
-      return blocked ? text.slice(text.indexOf("Git is not installed"), text.indexOf("Git is not installed") + 400) : false;
+      // Setup installs Git itself (scenario clean-pc). Here the download fails, so the review has to say what is missing.
+      if (await session.isEnabled("button", "Start installation").catch(() => false) && !/could not be installed/.test(text)) { await session.click("button", "Start installation"); return false; }
+      const at0 = text.search(/Git( and [A-Za-z. ]+)? could not be installed/);
+      return at0 >= 0 ? text.slice(at0, at0 + 600) : false;
     }, 15 * 60_000, "review that names the missing Git");
     await record("dry-run");
     step("review with Initialize and no Git installed", { refusal: refusal?.slice(0, 600) ?? "none" });
@@ -1325,11 +1337,58 @@ async function scenarioNoGit() {
     await record("no-git-outcome");
     step("outcome of Initialize without Git", { outcome: String(outcome).slice(0, 900) });
     assert.match(String(outcome), /\bGit\b/, "the user is told that Git is missing");
-    assert.match(String(outcome), /git-scm\.com|install Git|Skip Git setup/i, "the message names the next step");
+    assert.match(String(outcome), /try again|install it yourself/i, "the message names the next step");
     if (!/^completed/.test(String(outcome))) assert.ok(!existsSync(join(project, ".hoi4-mod-setup/install.lock.json")));
   } finally {
     if (hidden) await exec("/usr/bin/sudo", ["-n", "/usr/bin/mv", hidden, "/usr/bin/git"]);
   }
+}
+
+// A beginner's computer: none of the three programs. Nothing is prepared, clicked or installed outside the app.
+async function scenarioCleanPc() {
+  const project = join(mods, "clean_pc_mod");
+  planner = await startPlannerFixture({ projectName: "Clean Pc Mod" });
+  const restore = platform === "windows" ? await hidePythons() : async () => {};
+  try {
+    if (platform === "windows") {
+      const empty = join(workRoot, "ProgramFilesEmpty");
+      await mkdir(empty, { recursive: true });
+      appOverrides = { PATH: pathWithout(["git.exe", "node.exe", ...PYTHON_NAMES]), ProgramFiles: empty, "ProgramFiles(x86)": empty, ProgramW6432: empty };
+    } else {
+      // Python stays: a Debian system does not run without it. The runner has no password window, so its policy says yes.
+      await exec("/usr/bin/sudo", ["-n", "/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "remove", "-y", "git", "nodejs"], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 });
+      await exec("/usr/bin/sudo", ["-n", "/bin/sh", "-c", "rm -f /etc/apt/sources.list.d/nodesource* /etc/apt/preferences.d/node*; mkdir -p /etc/polkit-1/localauthority/50-local.d /etc/polkit-1/rules.d; printf '[ci]\\nIdentity=unix-user:*\\nAction=org.freedesktop.policykit.exec\\nResultAny=yes\\nResultInactive=yes\\nResultActive=yes\\n' > /etc/polkit-1/localauthority/50-local.d/ci.pkla; echo 'polkit.addRule(function(a){if(a.id==\"org.freedesktop.policykit.exec\")return polkit.Result.YES;});' > /etc/polkit-1/rules.d/00-ci.rules"]);
+      for (const path of ["/usr/bin/git", "/usr/bin/node"]) assert.ok(!existsSync(path), `HARNESS: ${path} is still there`);
+    }
+    const expected = platform === "windows" ? "Git, Python and Node.js are missing. Setup installs them for you." : "Git and Node.js are missing. Setup installs them for you.";
+    await launch();
+    await session.click("button", /^Create new mod/);
+    await session.waitUntil(async () => (await session.text()).includes(expected), 120_000, `the first steps say: ${expected}`);
+    await record("said-at-the-start");
+    step("the first steps name the missing programs and say that Setup installs them", { expected });
+    await launch();
+    await createNew({ name: "Clean Pc Mod", project, launcher: join(mods, "clean_pc_mod.mod") });
+    await next();
+    await chooseEnvironments("Claude Code");
+    await chooseImage(false);
+    await chooseWorkflows(platform === "windows" ? ["Live testing"] : [], platform === "windows" ? /^HOI4 Live Tools/ : undefined);
+    await chooseGit("initialize");
+    assert.equal(await waitForReview(false), undefined);
+    await session.waitUntil(async () => (await footerText()).includes(expected), 60_000, "the review says what Setup installs");
+    await record("review-installs-programs");
+    await applyAndReady();
+    const programs = platform === "windows"
+      ? { git: join(profile, "data", "Programs", "Git", "cmd", "git.exe"), python: join(profile, "data", "Programs", "Python", "Python313", "python.exe"), node: join(profile, "data", "Programs", "nodejs", "node.exe") }
+      : { git: "/usr/bin/git", python: "/usr/bin/python3", node: "/usr/bin/node" };
+    const versions = {};
+    for (const [name, path] of Object.entries(programs)) versions[name] = (await exec(path, ["--version"], { timeout: 60_000 })).stdout.trim();
+    assert.match(versions.node, /^v24\./);
+    const { stdout: commits } = await exec(programs.git, ["-c", "safe.directory=*", "-C", project, "log", "--oneline"], { timeout: 60_000 });
+    assert.equal(commits.trim().split("\n").length, 1, "the new repository has its first commit");
+    step("Setup installed the programs and used them", versions);
+    await assertMcpWorks(project, { ...process.env, PATH: `${Object.values(programs).map(dirname).join(delimiter)}${delimiter}${pathWithout(["git.exe", "node.exe", ...PYTHON_NAMES])}` });
+    if (platform === "windows") assert.ok(result.mcpServers["hoi4-live"]?.tools > 0, "HOI4 Live Tools did not start");
+  } finally { await restore(); }
 }
 
 async function scenarioOffline() {
@@ -2026,35 +2085,16 @@ async function scenarioPython() {
       assert.equal(await reachReview(join(mods, "python_old_mod"), join(mods, "python_old_mod.mod"), "Python Old Mod"), undefined);
       const old = await pythonRow();
       step("review screen with only Python 3.8 on PATH", old);
-      assert.equal(old.status, "Missing");
-      assert.match(old.text, /older than Python 3\.9/, "the row does not say the found Python is older than 3.9");
-      assert.match(old.text, /python3\.8-acceptance|Python38-acceptance/i, "the row does not name the old Python it passed over");
+      // The old one stays where it is and Setup installs the right one beside it.
+      assert.equal(old.status, "Installed by setup");
     } finally { await rm(platform === "windows" ? oldRoot : dirname(oldRoot), { recursive: true, force: true }).catch(() => {}); }
-    // (a) No Python at all: the install still completes, with a warning about the development tools.
-    const project = join(mods, "python_absent_mod");
+    // (a) No Python at all: Setup installs it. The scenario clean-pc does that for real.
     appOverrides = hidden();
     await launch();
-    assert.equal(await reachReview(project, join(mods, "python_absent_mod.mod"), "Python Absent Mod"), undefined);
+    assert.equal(await reachReview(join(mods, "python_absent_mod"), join(mods, "python_absent_mod.mod"), "Python Absent Mod"), undefined);
     const missing = await pythonRow();
     step("review screen with no Python", missing);
-    assert.equal(missing.status, "Missing");
-    assert.match(missing.text, /Python 3\.9 or newer was not found/);
-    assert.match(await footerText(), /You can install now and add the missing tool later with Repair\./);
-    assert.equal(await session.isEnabled("button", "Start installation"), true, "a missing Python blocks Start installation, which the product says it does not");
-    // The install keeps its files on Windows and Linux alike. HOI4 Agent Tools could not be installed, so the Ready
-    // screen says the mod needs review, the MCP row is blocked and Readiness details say to install Python and Repair.
-    await applyAndReady(false, { needsReview: true });
-    const mcp = result.readinessChecks.find((check) => check.id === "mcp.hoi4");
-    assert.ok(mcp, "HARNESS OR PRODUCT: the readiness report has no mcp.hoi4 row");
-    assert.equal(mcp.status, "block", `mcp.hoi4 is ${mcp.status}`);
-    assert.equal(mcp.blocking, false, "a tools install left only for Python must not block the install's lock");
-    assert.match(mcp.message, /Python is unavailable for the source-declared MCP bootstrap.*choose Repair/s);
-    // Since 1.0 the Ready screen lists the checks only inside Readiness details, and a non-blocking block reads "Optional setup incomplete".
-    assert.match(await readinessDetails(), /HOI4 MCP route \| (Action needed|Optional setup incomplete)/u, "the Readiness details do not show the tools as incomplete");
-    // readinessDetails() has already opened the section: a click here would close it again.
-    const details = await session.waitUntil(async () => { const text = await session.text(); return /Install Python from python\.org, then choose Repair/.test(text) && text; }, 60_000, "the Python and Repair hint in Readiness details");
-    step("with no Python the install completed, Ready needs review with the tools blocked and says to install Python and choose Repair", { mcp, hint: details.slice(details.indexOf("Python for HOI4 Agent Tools is missing"), details.indexOf("Python for HOI4 Agent Tools is missing") + 200) });
-    assert.ok(existsSync(join(project, ".hoi4-mod-setup", "install.lock.json")), "the install did not write its lock");
+    assert.equal(missing.status, "Installed by setup");
   } finally { await restore(); }
   // (b) The runner's supported Python.
   appOverrides = {};
@@ -2126,7 +2166,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
+        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);

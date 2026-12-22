@@ -2,6 +2,13 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## 1.0.2 - 2026-12-24
+
+- Setup installs Git, Python and Node.js itself when one is missing. It says so at the start and lists each one in the review. If that fails, nothing in your mod has changed and you can try again.
+- Windows: a Node.js that is too old or too new stays, and the right one goes beside it.
+- Mac: Setup no longer takes Apple's placeholder for an installed Git.
+- Removing the setup after an update no longer asks about files that nobody edited.
+
 ## 1.0.1 - 2026-12-23
 
 - Home: Continue is always in view at the bottom. A new mod starts with empty fields.
