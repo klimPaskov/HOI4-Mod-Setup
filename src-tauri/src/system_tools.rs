@@ -298,7 +298,7 @@ fn install_windows(installer: &WindowsInstaller, report: &dyn Fn(String)) -> Res
         .prefix("hoi4-setup-program-")
         .tempdir()?;
     // The full path without short names and links, in the usual form: an
-    // installer that starts itself again may not understand `\\\\?\\`.
+    // installer that starts itself again may not understand the verbatim one.
     let file = PathBuf::from(crate::paths::user_facing_path(&std::fs::canonicalize(
         folder.path(),
     )?))
