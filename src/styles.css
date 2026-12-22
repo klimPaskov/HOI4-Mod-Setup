@@ -32,7 +32,7 @@
   --on-accent: #ffffff;
   --on-status: #07150f;
   /* The one inset of everything inside a panel: titles, text, rows, fold-outs and fields share this left edge. */
-  --inset: 18px;
+  --inset: 24px;
   /* The arrow of the main button: Lucide's arrow-right, as in Icon.tsx. */
   --arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14m-7-7 7 7-7 7'/%3E%3C/svg%3E");
 }
@@ -160,7 +160,7 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 .maintenance-key .text-input { flex: 1; }
 .panel { width: 100%; overflow: hidden; }
 .panel :where(p, label, strong, small) { max-width: 100%; overflow-wrap: anywhere; }
-.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary):not(.usage-consent):not(.install-panel) > p {
+.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary):not(.usage-consent):not(:where(.install-panel, .agent-start-panel > *)) > p {
   margin: 0;
   padding: 12px var(--inset) 18px;
   line-height: 1.55;
@@ -368,7 +368,7 @@ input.text-input { line-height: 1.5; }
 .maintenance-more { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .maintenance-back { justify-self: start; }
 .maintenance-task-actions { justify-content: flex-end; }
-.maintenance-content > .panel > .button.secondary { margin: 0 18px 18px; }
+.maintenance-content > .panel > .button.secondary { margin: 0 var(--inset) 20px; }
 @media (max-width: 1000px) {
   .maintenance-tasks { grid-template-columns: minmax(0, 1fr); }
   .maintenance-tasks .action-tile { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 14px; align-items: start; min-height: 0; padding: 14px 16px; }
@@ -1760,3 +1760,26 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .completion-community .community-row-even .community-link { min-height: 76px; }
 .completion-community .community-row-even .community-link small { white-space: normal; }
 .completion-community .community-link svg { width: 24px; height: 24px; flex: none; }
+
+/* One text size for explanations, also in the last rows of a workflow. */
+.workflow-provider-summary > small, .workflow-provider-fields small, .tripo-route li, .tripo-route li small, .tripo-route li > strong, .tripo-sign-in-line, .tripo-note, .tripo-check-row small, .tripo-reachability small, .tripo-route .tripo-ready-line, .tripo-route details summary, .tripo-client-head .status, .tripo-reachability .status { font-size: var(--text-body); line-height: 1.5; }
+.workflow-provider-summary > small { color: var(--muted-strong); }
+/* Update and repair: the start of the agent is one card, the three tasks are equal cards. */
+.agent-start-panel .agent-launch { gap: 14px; padding: 4px 24px 22px; border: 0; border-radius: 0; background: none; }
+.agent-start-panel > .panel-title { padding: 18px 24px 8px; }
+.agent-start-panel .agent-launch-note { flex: 1 1 auto; gap: 12px; padding: 0; background: none; color: var(--text-strong); }
+.agent-start-panel .agent-launch-row { align-items: center; padding-top: 14px; border-top: 1px solid var(--line); }
+.maintenance-status-line { padding-inline: 24px; }
+.maintenance-status-line strong { font-size: var(--text-title); }
+.maintenance-tasks { gap: 16px; }
+.maintenance-tasks .action-tile { padding: 20px 24px; }
+.maintenance-tasks .action-tile .choice-icon { width: 36px; height: 36px; margin-bottom: 12px; justify-items: start; color: #fff; background: none; }
+.maintenance-tasks .action-tile .choice-icon .icon { width: 36px; height: 36px; }
+.maintenance-tasks .action-tile strong { font-size: var(--text-title); }
+.maintenance-tasks .action-tile p { color: var(--muted-strong); line-height: 1.5; }
+.agent-start-panel .agent-launch { grid-template-columns: minmax(0, 1fr) auto; }
+.agent-start-panel .agent-launch > * { grid-column: 1 / -1; }
+.agent-start-panel .agent-launch > .agent-launch-note:has(+ .agent-launch-row) { grid-column: 1; align-self: start; min-height: 44px; }
+.agent-start-panel .agent-launch > .agent-launch-note + .agent-launch-row:not(:has(.agent-launch-found, details[open])) { grid-column: 2; }
+.agent-start-panel .agent-launch-row { padding-top: 0; border-top: 0; }
+

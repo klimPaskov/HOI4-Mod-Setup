@@ -2,8 +2,8 @@
 // No other file draws an svg, except for the logos of other products below.
 import {
   AppWindow, Archive, ArrowLeft, ArrowUpRight, BookOpen, Box, Boxes, Bug, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleHelp,
-  CirclePlay, Download, CircleUser, CircleX, ClipboardList, Code, Copy, Eye, EyeOff, FileText, Folder, FolderPlus, FolderSearch, GitBranch, GitCompareArrows,
-  Image, Info, KeyRound, LayoutGrid, LoaderCircle, MessageCircle, Monitor, Pencil, PersonStanding, Play, Plus, RefreshCw, Rocket, Search, Server, Settings, ShieldAlert, ShieldCheck,
+  CirclePlay, Download, CircleUser, CircleX, ClipboardList, Code, Compass, Copy, Eye, EyeOff, FileText, Folder, FolderPlus, FolderSearch, GitBranch, GitCompareArrows, GraduationCap,
+  Image, Info, KeyRound, LayoutGrid, LoaderCircle, MessageCircle, Monitor, Pencil, PersonStanding, Play, Plug, Plus, RefreshCw, Rocket, Search, Server, Settings, ShieldAlert, ShieldCheck,
   SlidersHorizontal, Sparkles, SquareTerminal, Star, Trash2, TriangleAlert, Undo2, User, UserRound, Users, WandSparkles, Workflow, Wrench, X, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -11,9 +11,9 @@ const ICONS = {
   about: Info, account: CircleUser, motion: PersonStanding, archive: Archive, assistant: Sparkles, back: ArrowLeft, book: BookOpen, box: Box, boxes: Boxes, bug: Bug,
   check: Check, chevronDown: ChevronDown, chevronRight: ChevronRight, clients: SquareTerminal, clipboard: ClipboardList, close: X, code: Code,
   computer: Monitor, conflict: GitCompareArrows, copy: Copy, download: Download, edit: Pencil, error: CircleX, external: ArrowUpRight, eye: Eye, eyeOff: EyeOff, file: FileText, folder: Folder, folderSearch: FolderSearch,
-  git: GitBranch, help: CircleHelp, image: Image, info: Info, install: Rocket, key: KeyRound, loader: LoaderCircle, message: MessageCircle, newMod: FolderPlus,
-  notice: CircleAlert, parts: LayoutGrid, permission: ShieldAlert, play: Play, playCircle: CirclePlay, plus: Plus, privacy: ShieldCheck,
-  refresh: RefreshCw, remove: Trash2, search: Search, server: Server, settings: Settings, sliders: SlidersHorizontal, success: CircleCheck, undo: Undo2, user: User, users: Users, star: Star, portrait: UserRound, wand: WandSparkles, website: AppWindow,
+  git: GitBranch, guide: Compass, help: CircleHelp, image: Image, info: Info, install: Rocket, key: KeyRound, loader: LoaderCircle, message: MessageCircle, newMod: FolderPlus,
+  notice: CircleAlert, parts: LayoutGrid, permission: ShieldAlert, play: Play, playCircle: CirclePlay, plug: Plug, plus: Plus, privacy: ShieldCheck,
+  refresh: RefreshCw, remove: Trash2, search: Search, server: Server, settings: Settings, skills: GraduationCap, sliders: SlidersHorizontal, success: CircleCheck, undo: Undo2, user: User, users: Users, star: Star, portrait: UserRound, wand: WandSparkles, website: AppWindow,
   warning: TriangleAlert, workflow: Workflow, wrench: Wrench, zap: Zap,
 } satisfies Record<string, LucideIcon>;
 

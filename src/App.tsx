@@ -6761,10 +6761,14 @@ function Status({ label, tone }: { label: string; tone: StatusTone }) { const sy
 function ToggleRow({ icon, label, detail, checked, disabled = false, onChange }: { icon?: IconName; label: string; detail: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) { return <button type="button" className="toggle-row" role="switch" aria-checked={checked} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => onChange(!checked)}>{icon && <Icon name={icon} size={32} className="row-icon" />}<span className="toggle-copy"><strong>{label}</strong><small>{detail}</small></span><span className={`toggle ${checked ? "on" : ""}`} aria-hidden="true"><i /></span></button>; }
 /** The icon of an installed part, by what it is. */
 function componentIcon(id: string): IconName {
-  if (/instructions|core\.agents|docs|guide|readme/.test(id)) return "file";
-  if (/skill|wiki/.test(id)) return "book";
   if (/subagent/.test(id)) return "users";
-  if (/mcp|tools|sync|runtime|checks/.test(id)) return "wrench";
+  if (/skill/.test(id)) return "skills";
+  if (/guide|contract|integration/.test(id)) return "guide";
+  if (/instructions|core\.agents|docs|readme/.test(id)) return "file";
+  if (/wiki/.test(id)) return "book";
+  if (/live/.test(id)) return "play";
+  if (/mcp|agent_tools/.test(id)) return "plug";
+  if (/sync|runtime|checks/.test(id)) return "refresh";
   if (/image|portrait|gfx/.test(id)) return "image";
   if (/chatgpt|package/.test(id)) return "archive";
   return "box";
