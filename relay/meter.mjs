@@ -1,4 +1,5 @@
-// The relay's counters (one Durable Object): what Workers AI has used today, and how often one visitor asked.
+// The relay's counters (one Durable Object): what Workers AI has used today, which models refused lately, and how
+// often one visitor asked.
 //
 // Workers AI is free up to 10,000 neurons a day. The relay stops below that by its own count, so it never costs
 // money on any Cloudflare plan. The visitor limits keep one person or script from using up everybody's day.
@@ -7,6 +8,8 @@
 export const NEURONS_A_DAY = 9_000;
 export const VISITS_AN_HOUR = 20;
 export const VISITS_A_DAY = 60;
+/** How long a model that refused as overloaded is shown as busy. */
+export const BUSY_FOR = 5 * 60_000;
 
 export class Meter {
   constructor(ctx) {
@@ -22,7 +25,7 @@ export class Meter {
     return work;
   }
 
-  async handle({ op, visitor, neurons = 0, reserved = 0 }) {
+  async handle({ op, visitor, neurons = 0, reserved = 0, model, state }) {
     const time = new Date(this.now()).toISOString();
     const day = time.slice(0, 10);
     const hour = time.slice(0, 13);
@@ -50,8 +53,18 @@ export class Meter {
     }
     if (op === "settle") {
       today.neurons = Math.max(0, today.neurons - reserved + neurons);
+      if (model) delete today.trouble?.[model];
       await this.storage.put("today", today);
       return { ok: true };
+    }
+    if (op === "trouble") {
+      today.trouble = { ...today.trouble, [model]: { state, since: this.now() } };
+      await this.storage.put("today", today);
+      return { ok: true };
+    }
+    if (op === "today") {
+      const lasting = Object.entries(today.trouble ?? {}).filter(([, entry]) => entry.state === "spent" || this.now() - entry.since < BUSY_FOR);
+      return { ok: true, neurons: today.neurons, trouble: Object.fromEntries(lasting.map(([name, entry]) => [name, entry.state])) };
     }
     return { ok: false };
   }

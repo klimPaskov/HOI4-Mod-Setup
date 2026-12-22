@@ -263,6 +263,12 @@ export interface AiModelOption {
   default_reasoning_effort: ReasoningEffort;
   supported_reasoning_efforts: ReasoningEffort[];
   is_default?: boolean;
+  /** Whether it costs nothing, where the service says so. */
+  free?: boolean;
+  /** The free assistant's list: who runs it, what it is good at, and `ready`, `busy` or `used_up`. */
+  host?: string;
+  good_at?: string;
+  state?: string;
 }
 
 export type AiModelCatalogStatus = "idle" | "loading" | "live" | "fallback-empty" | "fallback-error" | "live-missing";
@@ -385,6 +391,8 @@ export interface CodexAnalysisRequest {
 export interface CodexAnalysisResult {
   analysis: CodexAnalysis;
   record: CodexAnalysisRecord;
+  /** The model that really answered, when the service chose it itself. */
+  answered_by?: string;
 }
 
 export interface AiAnalysisRequest extends CodexAnalysisRequest {
@@ -877,6 +885,8 @@ export interface WizardState {
   aiReasoningEffort: ReasoningEffort;
   aiModelCatalogStatus?: AiModelCatalogStatus;
   aiModelChoiceExplicit?: boolean;
+  /** The model that gave the present analysis, when the service chose it itself. */
+  aiAnsweredBy?: string;
   aiEndpoint: string;
   aiAccount: AiAccountStatus | null;
   aiProfiles?: AiProviderProfile[];

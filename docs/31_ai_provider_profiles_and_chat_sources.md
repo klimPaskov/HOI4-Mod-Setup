@@ -147,9 +147,17 @@ signing in anywhere, using the maintainer's OpenRouter account.
 - The relay reads the core's setup request, asks the model only for what it has
   to decide, and writes the fixed parts of the answer itself
   (`relay/compact.mjs`). The app still validates the whole answer.
-- The relay accepts only what the core builds: the configured model, one to
+- **The list.** `GET /v1/models` names the relay's models in their present order:
+  ID, name, host, a word on what each is good at, and `ready`, `busy` or `used_up`,
+  plus the one that answers `now`. It asks no model. The assistant card and the web
+  page read it when they show the choice, so a better model needs only a line in
+  `relay/models.mjs`, its place in `ROUTES` and a deploy, no new app version. When the
+  list cannot be read, only "Best free model, chosen for you" is offered.
+- **The choice.** The app sends the ID in `src/free-assistant.json`, or a model of the list, which is then asked
+  first. Any name outside the list means "the best one".
+- The relay accepts only what the core builds: a model ID, one to
   four system or user messages, and an optional JSON Schema
-  `response_format`. It refuses tools, streaming, other models, and other
+  `response_format`. It refuses tools, streaming and other
   fields; bounds the body, each message, the schema, and the reply; limits
   each address to six requests a minute, 20 an hour and 60 a day; and accepts browser requests only
   from the pages in `ALLOWED_ORIGINS`. The desktop sends no `Origin` and gets
@@ -164,14 +172,13 @@ signing in anywhere, using the maintainer's OpenRouter account.
   in a minute. Any other failure is "not available right now", never a problem
   with the user's credentials. The app shows its own sentence for the first two.
 - The app records the route as `provider = free`, `auth_mode = shared_free`,
-  with the model ID in `src/free-assistant.json`, which names the free route and
-  not the model that answered. The core accepts that provenance only for the
-  checked-in relay address and model.
+  with the model ID in `src/free-assistant.json`. That ID names the free route and
+  never changes, because every version compares it when it maintains a mod.
+  `ai_answered_by` names the model that really answered, as the relay's reply names it.
 - `src/free-assistant.json` holds the relay address and model; `endpoint` is
   `null` until the relay is deployed, and the route is then not offered. The
   manual **Deploy free assistant relay** workflow deploys it on GitHub's
   runners from the `free-assistant` environment's secrets (`relay/README.md`).
-  A test keeps the relay's `MODEL` and the app's model in step.
 
 OpenRouter is also a regular provider for a user's own account. Its OAuth
 PKCE flow is the one OpenRouter documents for third-party apps: the app sends
@@ -190,7 +197,10 @@ the user to `https://openrouter.ai/auth` with an S256 challenge and a random
   in tab memory only.
 
 Requests to OpenRouter set `provider.require_parameters` so the request is
-routed only to model hosts that honour the output schema.
+routed only to model hosts that honour the output schema. The default model is
+OpenRouter's own free router (`openrouter/free`), which is asked once more when the
+model it picked refuses. The free models are read live from OpenRouter, and
+`ai_answered_by` names the one that answered.
 
 ## Description wand
 

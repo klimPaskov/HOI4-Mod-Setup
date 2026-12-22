@@ -7,11 +7,8 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 
 [vars]
-# The model ID every installed app sends. Keep in step with src/free-assistant.json. It names the free
-# assistant, not the model that answers: ROUTES does that.
-MODEL = "nvidia/nemotron-3.5-super-vl:free"
 # The models that answer, in this order, each with the seconds to wait before the next is asked too (see
-# routes.mjs). Free models come and go: check
+# routes.mjs). A new one also needs its line in models.mjs. Free models come and go: check
 # https://developers.cloudflare.com/workers-ai/models/ and https://openrouter.ai/api/v1/models/<id>/endpoints.
 # An OpenRouter model must be free and its host must not train on prompts: the relay asks for both in every
 # request (nvidia/nemotron-*:free, prime-intellect/intellect-4:free and particle-ai/particle-1:free do train).

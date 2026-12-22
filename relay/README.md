@@ -5,7 +5,7 @@ structured chat request to this Cloudflare Worker, and the Worker asks free
 models for the answer. Provider keys are Worker secrets and never reach the
 app, the web page, or this repository.
 
-The Worker accepts only what the app's core builds: the configured model ID, one
+The Worker accepts only what the app's core builds: a model ID, one
 to four system or user messages, and an optional JSON Schema response format.
 Requests are size-bounded, limited to six a minute per address, and browser
 requests must come from `https://hoi4factory.app`, `https://www.hoi4factory.app`, or
@@ -24,6 +24,9 @@ subject to the same limits.
   well. The list is in order of quality: a later model's answer waits up to 20 seconds for an
   earlier one that is still at work (`routes.mjs`).
 
+- **A public list.** `GET /v1/models` names the models in order, with their host and whether each is
+  ready, busy or used up. It asks no model. The apps offer it as a choice, and a chosen model is asked first.
+  For a new model add its line in `models.mjs`, its place in `ROUTES` and deploy.
 - **Never a cost.** `meter.mjs` counts what Workers AI uses and stops at 9,000 of its 10,000 free
   neurons a day. OpenRouter routes must end in `:free` and are sent with a maximum price of zero.
 - **Fair shares.** One address may ask 20 times an hour and 60 times a day. Only a hash of it is kept, until
