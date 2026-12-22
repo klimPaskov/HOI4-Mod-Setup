@@ -4688,7 +4688,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   return <div className="stack narrow">
     <section className={`panel image-panel${usingImagegen ? " is-on" : ""}`}>
       {!catalog && <p className="muted image-loading" role="status">{loadMessage}</p>}
-      {catalog && imagegen && legacyIds.length === 0 && <label className="image-install">
+      {catalog && imagegen && legacyIds.length === 0 && <label className="image-install"><Icon name="image" size={32} className="row-icon" />
         <span className="image-install-copy">
           <strong>Let the AI make mod pictures</strong>
           <small>{imagegen.description} <span className="image-install-tool">Install hoi4-imagegen</span></small>
