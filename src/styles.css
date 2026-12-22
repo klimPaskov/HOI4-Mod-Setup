@@ -1756,3 +1756,7 @@ button.phase-page-link:focus-visible { color: #fff; outline: 2px solid var(--foc
 .copyable-path, .first-message { gap: 2px; }
 summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .copy-button { justify-content: center; }
+/* Community cards: a full icon and a line that wraps instead of being cut. */
+.completion-community .community-row-even .community-link { min-height: 76px; }
+.completion-community .community-row-even .community-link small { white-space: normal; }
+.completion-community .community-link svg { width: 24px; height: 24px; flex: none; }
