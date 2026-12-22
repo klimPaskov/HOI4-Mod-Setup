@@ -246,8 +246,12 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 /* Icons beside words: the same size, gap and line everywhere. The sizes come from Icon.tsx. */
 .icon { display: inline-block; flex: none; vertical-align: -5px; }
 svg.community-icon:not(.icon) { width: 20px; height: 20px; flex: none; }
-.button .icon, .text-button .icon, .external-link .icon, .status .icon { margin-inline: 0 8px; }
-.button .icon:last-child:not(:first-child), .external-link .icon:last-child, .text-button .icon:last-child:not(:first-child) { margin-inline: 8px 0; }
+.button .icon, .text-button .icon, .external-link .icon, .callout > .icon { margin-inline: 0 8px; }
+/* An arrow that leaves the app, and the tick of a finished button, stand behind the words. */
+.icon.icon-external, .agent-launch-button .icon-check { margin-inline: 8px 0; }
+.status { display: inline-flex; align-items: center; gap: 6px; }
+.completion-mark .icon { stroke-width: 3; }
+.button.agent-launch-settings-icon .icon, .icon:only-child:is(.icon-close, .icon-eye) { margin: 0; }
 .status-symbol { font-weight: 700; }
 .status-pass { color: var(--green); }
 .status-review { color: var(--amber); }

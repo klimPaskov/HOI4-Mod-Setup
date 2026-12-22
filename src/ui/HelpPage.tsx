@@ -94,7 +94,7 @@ export function HelpPage({ onBack, diagnostics }: { onBack: () => void; diagnost
   }, [onBack]);
   return <div ref={page} className="help-overlay" role="dialog" aria-modal="true" aria-label="Help" tabIndex={-1} onKeyDown={keepFocusInside}>
     <div className="help-top">
-      <button type="button" className="button secondary help-back" onClick={onBack}>Back</button>
+      <button type="button" className="button secondary help-back" onClick={onBack}><Icon name="back" />Back</button>
       <span className="help-top-label">Help</span>
     </div>
     <div className="help-sheet">

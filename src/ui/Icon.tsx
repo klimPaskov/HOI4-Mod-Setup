@@ -26,5 +26,5 @@ export type IconSize = 20 | 24 | 32;
 export function Icon({ name, size = 20, className }: { name: IconName; size?: IconSize; className?: string }) {
   const Glyph = ICONS[name];
   // The line stays 2 px at every size.
-  return <Glyph className={["icon", className].filter(Boolean).join(" ")} size={size} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" focusable="false" />;
+  return <Glyph className={["icon", `icon-${name}`, className].filter(Boolean).join(" ")} size={size} strokeWidth={2} absoluteStrokeWidth aria-hidden="true" focusable="false" />;
 }
