@@ -251,6 +251,18 @@ describe("forward reach", () => {
     expect(forwardReach(base, (screen) => screen !== "workflows")).toEqual(["workflows"]);
   });
 
+  it("unfolds only the pages of the step on screen, and opens the finished ones", () => {
+    const base = state({ screen: "components", description: "Balkans" });
+    expect(railPagesOf(base, [])).toEqual([
+      { id: "environments", label: "Coding clients", state: "done", target: "environments" },
+      { id: "image-generation", label: "Image generation", state: "done", target: "image-generation" },
+      { id: "components", label: "Parts", state: "current", target: undefined },
+    ]);
+    // While something runs nothing opens, and a step with one page shows none.
+    expect(railPagesOf(base, [], true).every((page) => page.target === undefined)).toBe(true);
+    expect(railPagesOf({ ...base, screen: "git" }, [])).toEqual([]);
+  });
+
   it("maps rail steps to screens only inside a setup", () => {
     const base = visitedAll(state({ screen: "workflows", description: "Balkans" }));
     const reach = forwardReach(base, () => true);
@@ -368,17 +380,5 @@ describe("desktop setup: keyboard shortcuts and focus", () => {
     } finally {
       delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
     }
-  });
-
-  it("unfolds only the pages of the step on screen, and opens the finished ones", () => {
-    const base = state({ screen: "components", description: "Balkans" });
-    expect(railPagesOf(base, [])).toEqual([
-      { id: "environments", label: "Coding clients", state: "done", target: "environments" },
-      { id: "image-generation", label: "Image generation", state: "done", target: "image-generation" },
-      { id: "components", label: "Parts", state: "current", target: undefined },
-    ]);
-    // While something runs nothing opens, and a step with one page shows none.
-    expect(railPagesOf(base, [], true).every((page) => page.target === undefined)).toBe(true);
-    expect(railPagesOf({ ...base, screen: "git" }, [])).toEqual([]);
   });
 });
