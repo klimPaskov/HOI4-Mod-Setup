@@ -1498,8 +1498,8 @@ a.button { line-height: 1.25; }
 .setup-provider-advanced > summary { width: fit-content; color: var(--muted-strong); font-size: var(--text-caption); font-weight: 600; cursor: pointer; }
 .setup-provider-advanced[open] > summary { margin-bottom: 10px; }
 .setup-assistant .setup-free-line { margin: 0; color: var(--text-soft); font-size: var(--text-body); line-height: 1.55; }
-.setup-free-models > summary { width: fit-content; color: var(--link); font-size: var(--text-body); font-weight: 600; cursor: pointer; }
-.setup-free-models[open] > summary { margin-bottom: 12px; }
+.setup-free-model { margin: 0; }
+.setup-free-model .field-label { display: block; margin-bottom: 4px; }
 .setup-assistant-footer { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 24px; padding-top: 12px; border-top: 1px solid var(--line); }
 .setup-assistant-note { margin: 0; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.45; }
 .setup-assistant-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

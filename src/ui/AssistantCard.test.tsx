@@ -43,7 +43,7 @@ describe("Setup assistant card modes", () => {
     expect(free()).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByLabelText("AI provider")).not.toBeInTheDocument();
     expect(screen.getByText(/No account or key is needed/)).toBeInTheDocument();
-    expect(screen.getByText("Choose another free model")).toBeInTheDocument();
+    expect(screen.getByText("Best free model, chosen for you")).toBeInTheDocument();
 
     fireEvent.click(account());
     expect(account()).toHaveAttribute("aria-pressed", "true");

@@ -14,7 +14,7 @@ import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN,
 import { estimateSemanticPlanningProgress, PlanningProgressCard } from "../ui/progress";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
-import { DISCORD, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
+import { DISCORD, FREE_MODEL_NAME, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
@@ -1432,7 +1432,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         </div>
                       )}
                       {assistantProvider.free ? (
-                        <p className="web-fixed-model"><span className="field-label">Model</span> <span className="mono">{assistantModel}</span></p>
+                        <p className="web-fixed-model"><span className="field-label">Model</span> {FREE_MODEL_NAME}</p>
                       ) : (
                         <label className="field">
                           <span className="field-label">Model</span>
