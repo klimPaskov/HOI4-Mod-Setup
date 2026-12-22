@@ -515,6 +515,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     ], conflicts: [], external_actions: [], generated_artifacts: [] } } as never} update={vi.fn()} />);
     expect(screen.getByText("Kept, part of your mod")).toBeInTheDocument();
     expect(screen.queryByText("Already up to date")).not.toBeInTheDocument();
+    // The list holds kept files too, so it is not called "Files to change".
+    expect(screen.getByText("All files · 2", { selector: "summary" })).toBeInTheDocument();
   });
 
   it("provides a sanitized coding-environment visual regression state", () => {

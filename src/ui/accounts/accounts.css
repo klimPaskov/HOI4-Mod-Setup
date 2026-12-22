@@ -34,7 +34,7 @@
 .account-dialog:focus, .account-dialog:focus-visible { outline: none; }
 .account-dialog .account-screen { max-width: none; }
 /* The title and Close stay in view while a long section scrolls under them. */
-.account-dialog-head { position: sticky; top: calc(-1 * var(--space-4, 16px)); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); margin: calc(-1 * var(--space-4, 16px)) calc(-1 * var(--space-5, 24px)) 0; padding: var(--space-4, 16px) var(--space-5, 24px) var(--space-2, 8px); background: var(--surface-strong, #131d2d); }
+.account-dialog-head { position: sticky; top: calc(-1 * var(--space-4, 16px)); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3, 12px); margin: calc(-1 * var(--space-4, 16px)) calc(-1 * var(--space-5, 24px)) calc(-1 * var(--space-2, 8px)); padding: var(--space-4, 16px) var(--space-5, 24px) var(--space-2, 8px); background: var(--surface-strong, #131d2d); }
 .account-dialog .account-screen h2[id] { scroll-margin-top: 68px; }
 .account-dialog-head .section-label { margin: 0; color: var(--link, #a9bdff); }
 .account-area { display: grid; gap: var(--space-4, 16px); }
@@ -65,7 +65,7 @@
   .account-dialog-backdrop { align-items: stretch; padding: 0; }
   .account-dialog { width: 100%; max-height: none; height: 100%; border: 0; border-radius: 0; padding: var(--space-3, 12px) var(--space-4, 16px) 0; }
   .account-dialog::after { margin: 0 calc(-1 * var(--space-4, 16px)); }
-  .account-dialog-head { top: calc(-1 * var(--space-3, 12px)); margin: calc(-1 * var(--space-3, 12px)) calc(-1 * var(--space-4, 16px)) 0; padding: var(--space-3, 12px) var(--space-4, 16px) var(--space-2, 8px); }
+  .account-dialog-head { top: calc(-1 * var(--space-3, 12px)); margin: calc(-1 * var(--space-3, 12px)) calc(-1 * var(--space-4, 16px)) calc(-1 * var(--space-2, 8px)); padding: var(--space-3, 12px) var(--space-4, 16px) var(--space-2, 8px); }
 }
 
 /* Sync conflicts: the two versions as cards, side by side when wide and stacked when narrow. Words never break mid-word. */
