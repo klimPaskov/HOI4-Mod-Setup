@@ -3,7 +3,14 @@
 // the completion screen's frame. None of them calls the desktop runtime.
 
 import { Fragment, useId, useState, type ReactNode } from "react";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+
+/** The icon of each step, by its name. Setup and Manage share them in the app and the web edition. */
+const STEP_ICONS: Record<string, IconName> = {
+  Project: "folder", Scan: "folderSearch", Components: "box", Workflows: "workflow", Git: "git", Install: "download", Ready: "success",
+  Overview: "parts", Update: "refresh", Repair: "wrench", "Change parts": "sliders", Remove: "remove", Review: "clipboard", Conflicts: "conflict",
+  Apply: "download", Result: "success", Recovery: "undo",
+};
 
 export interface RailItem { id: string; label: string }
 
@@ -42,7 +49,7 @@ export function StepRail({ heading, label, items, active, footer, summary, reach
         const open = interactive && reachable?.(index) === true;
         const visited = open && index > active;
         const why = interactive && !open ? reason?.(index) : undefined;
-        const content = <><span className="phase-number" aria-hidden="true">{completed ? <Icon name="check" /> : index + 1}</span><span>{item.label}</span>{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
+        const content = <><Icon name={STEP_ICONS[item.label] ?? "file"} size={24} className="phase-icon" /><span className="phase-label">{item.label}</span>{completed && <Icon name="check" className="phase-done" />}{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
         return <li key={item.id} className={["phase-item", isActive && "active", completed && "completed", visited && "visited", open && "navigable", interactive && !open && "unavailable"].filter(Boolean).join(" ")} aria-current={isActive ? "step" : undefined}>
           {interactive
             ? <button type="button" className="phase-link" disabled={!open} title={why} onClick={() => { if (open) onSelect?.(index); }}>{content}</button>

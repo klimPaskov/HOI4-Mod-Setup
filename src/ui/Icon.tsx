@@ -2,18 +2,18 @@
 // No other file draws an svg, except for the logos of other products below.
 import {
   Archive, ArrowLeft, ArrowUpRight, BookOpen, Box, Boxes, Bug, Check, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleHelp,
-  CirclePlay, CircleUser, CircleX, ClipboardList, Code, Copy, Eye, EyeOff, FileText, FolderPlus, FolderSearch, GitBranch,
+  CirclePlay, Download, CircleUser, CircleX, ClipboardList, Code, Copy, Eye, EyeOff, FileText, Folder, FolderPlus, FolderSearch, GitBranch, GitCompareArrows,
   Image, Info, KeyRound, LayoutGrid, LoaderCircle, MessageCircle, Pencil, Play, Plus, RefreshCw, Rocket, Search, Settings, ShieldAlert, ShieldCheck,
-  SlidersHorizontal, Sparkles, SquareTerminal, TriangleAlert, WandSparkles, Workflow, Wrench, X, Zap, type LucideIcon,
+  SlidersHorizontal, Sparkles, SquareTerminal, Trash2, TriangleAlert, Undo2, WandSparkles, Workflow, Wrench, X, Zap, type LucideIcon,
 } from "lucide-react";
 
 const ICONS = {
   about: Info, account: CircleUser, archive: Archive, assistant: Sparkles, back: ArrowLeft, book: BookOpen, box: Box, boxes: Boxes, bug: Bug,
   check: Check, chevronDown: ChevronDown, chevronRight: ChevronRight, clients: SquareTerminal, clipboard: ClipboardList, close: X, code: Code,
-  copy: Copy, edit: Pencil, error: CircleX, external: ArrowUpRight, eye: Eye, eyeOff: EyeOff, file: FileText, folderSearch: FolderSearch,
+  conflict: GitCompareArrows, copy: Copy, download: Download, edit: Pencil, error: CircleX, external: ArrowUpRight, eye: Eye, eyeOff: EyeOff, file: FileText, folder: Folder, folderSearch: FolderSearch,
   git: GitBranch, help: CircleHelp, image: Image, info: Info, install: Rocket, key: KeyRound, loader: LoaderCircle, message: MessageCircle, newMod: FolderPlus,
   notice: CircleAlert, parts: LayoutGrid, permission: ShieldAlert, play: Play, playCircle: CirclePlay, plus: Plus, privacy: ShieldCheck,
-  refresh: RefreshCw, search: Search, settings: Settings, sliders: SlidersHorizontal, success: CircleCheck, wand: WandSparkles,
+  refresh: RefreshCw, remove: Trash2, search: Search, settings: Settings, sliders: SlidersHorizontal, success: CircleCheck, undo: Undo2, wand: WandSparkles,
   warning: TriangleAlert, workflow: Workflow, wrench: Wrench, zap: Zap,
 } satisfies Record<string, LucideIcon>;
 

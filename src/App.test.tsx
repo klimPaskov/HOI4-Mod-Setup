@@ -905,11 +905,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     expect(rail().queryByText("Scan")).not.toBeInTheDocument();
     for (const label of ["Project", "Components", "Workflows", "Git", "Install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
-    expect(rail().getByText("6")).toBeInTheDocument();
-    expect(rail().queryByText("7")).not.toBeInTheDocument();
+    expect(rail().getAllByRole("listitem")).toHaveLength(6);
     fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
     expect(rail().getByText("Scan")).toBeInTheDocument();
-    expect(rail().getByText("7")).toBeInTheDocument();
+    expect(rail().getAllByRole("listitem")).toHaveLength(7);
   });
 
   it("starts in the Project phase and exposes the two supported entry routes", () => {
