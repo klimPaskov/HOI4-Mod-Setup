@@ -1691,6 +1691,25 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][3]).toContain("workflow.3d");
   });
 
+  it("repairs after an update review that was never confirmed", async () => {
+    // Update, run the reanalysis, go Back without confirming, then Repair: the core refused the unconfirmed record.
+    enableTauriRuntime();
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity },
+      projectPathsOverridden: true, screen: "update", maintenanceTask: "pick", maintenanceEvidenceReady: true,
+      maintenanceCodexAnalysisRecord: { analysis_id: "unconfirmed-update", confirmed_fields: [], scan_id: "update-scan" } as unknown as WizardState["maintenanceCodexAnalysisRecord"],
+    };
+    vi.mocked(scanProject).mockResolvedValue({
+      findings: [{ id: "installation.managed", value: JSON.stringify({ present: true, valid: true, component_ids: ["core.agents"] }) }],
+      scanId: "repair-scan", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-14T00:00:00Z",
+    } as never);
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Repair installation/ }));
+    await waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
+    expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][0]).toBe("repair");
+    expect(vi.mocked(buildMaintenancePlanResult).mock.calls[0][2]).toBeUndefined();
+  });
+
   it("keeps confirmed Update reanalysis bound to its original scan", async () => {
     enableTauriRuntime();
     const record = { analysis_id: "confirmed-update", confirmed_fields: ["display_name"], scan_id: "confirmed-scan" } as unknown as WizardState["maintenanceCodexAnalysisRecord"];

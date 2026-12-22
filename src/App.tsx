@@ -327,6 +327,11 @@ function unconfirmedRecord(record: WizardState["codexAnalysisRecord"]): WizardSt
   return record ? { ...record, confirmed_fields: [], confirmed_at: "" } : record;
 }
 
+/** The core refuses a review without a confirmation. Without one it uses the record of the installed setup. */
+function confirmedRecord(record: WizardState["maintenanceCodexAnalysisRecord"]): WizardState["maintenanceCodexAnalysisRecord"] {
+  return record?.confirmed_fields.length ? record : undefined;
+}
+
 function semanticProposalIsOverridden(state: WizardState, key: SemanticProposalKey): boolean {
   return state.semanticProposalOverrides?.includes(key) === true;
 }
@@ -2042,7 +2047,7 @@ export default function App() {
           : []),
       ]
       : [];
-    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined, mode === "remove" ? undefined : planningState.reportToolFaults);
+    const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, confirmedRecord(planningState.maintenanceCodexAnalysisRecord), addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined, mode === "remove" ? undefined : planningState.reportToolFaults);
     if (left()) return;
     const plan = planResult.value;
     if (!plan) {
