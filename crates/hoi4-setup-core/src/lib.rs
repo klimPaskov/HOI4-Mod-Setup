@@ -32,6 +32,7 @@ pub mod profile;
 pub mod project_files;
 pub mod proposals;
 pub mod release_binary;
+pub mod renamed_owner;
 pub mod schemas;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

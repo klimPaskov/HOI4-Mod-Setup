@@ -43,6 +43,7 @@ fn migrate_value(mut value: Value, expected_kind: &str, current: &str) -> Result
 
 pub fn migrate_state(value: Value) -> Result<Value, AppError> {
     let mut value = migrate_value(value, "project state", CURRENT_STATE_SCHEMA)?;
+    hoi4_setup_core::renamed_owner::read_with_current_owner(&mut value);
     normalize_legacy_portrait_workflow(&mut value);
     normalize_coding_environments(&mut value)?;
     let object = value
@@ -367,6 +368,7 @@ fn reject_persisted_codex_identity(object: &Map<String, Value>) -> Result<(), Ap
 
 pub fn migrate_lock(value: Value) -> Result<InstallationLock, AppError> {
     let mut value = migrate_value(value, "installation lock", CURRENT_LOCK_SCHEMA)?;
+    hoi4_setup_core::renamed_owner::read_with_current_owner(&mut value);
     normalize_legacy_portrait_workflow(&mut value);
     strip_legacy_core_only_codex_bindings(&mut value);
     bind_legacy_analysis_to_lock_source(&mut value);
@@ -849,6 +851,45 @@ mod tests {
             "runpod_workspace": "/workspace/comfyui-hoi4-portraits",
             "mcp_registered": mcp_registered
         })
+    }
+
+    #[test]
+    fn a_lock_and_state_from_before_the_account_rename_still_read() {
+        let example = include_str!("../../docs/examples/installation-lock.example.json");
+        let owner = crate::source::SOURCE_OWNER;
+        let former = example.replace(owner, hoi4_setup_core::renamed_owner::FORMER_OWNER);
+        assert_ne!(former, example);
+        let lock = migrate_lock(serde_json::from_str(&former).unwrap()).unwrap();
+        assert_eq!(
+            lock.source.repository,
+            format!("{owner}/{}", crate::source::SOURCE_NAME)
+        );
+        assert_eq!(
+            serde_json::to_value(&lock).unwrap(),
+            serde_json::to_value(migrate_lock(serde_json::from_str(example).unwrap()).unwrap())
+                .unwrap()
+        );
+
+        let mut portrait = portrait_state("local", true, false);
+        portrait["workflow_repository"] =
+            json!("https://github.com/klimPaskov/comfyui-hoi4-portraits");
+        let migrated = migrate_state(json!({
+            "schema_version": "1.0.0",
+            "portrait_pipeline": portrait
+        }))
+        .unwrap();
+        assert_eq!(
+            migrated["portrait_pipeline"]["workflow_repository"],
+            crate::portraits::PORTRAIT_REPOSITORY
+        );
+        let mut foreign = portrait_state("local", true, false);
+        foreign["workflow_repository"] =
+            json!("https://github.com/somebody-else/comfyui-hoi4-portraits");
+        assert!(migrate_state(json!({
+            "schema_version": "1.0.0",
+            "portrait_pipeline": foreign
+        }))
+        .is_err());
     }
 
     #[test]

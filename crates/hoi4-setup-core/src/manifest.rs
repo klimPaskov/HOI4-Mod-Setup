@@ -101,8 +101,9 @@ pub fn validate_manifest_destinations(components: &[ComponentDefinition]) -> Res
 }
 
 pub fn parse_manifest(bytes: &[u8], revision: Option<&str>) -> Result<RemoteManifest, AppError> {
-    let value: Value = serde_json::from_slice(bytes)
+    let mut value: Value = serde_json::from_slice(bytes)
         .map_err(|error| AppError::Source(format!("manifest JSON is invalid: {error}")))?;
+    crate::renamed_owner::read_manifest_with_current_owner(&mut value);
     // A newer format is reported as needing an app update before any
     // checked-in schema is applied to it.
     if let Some(major) = value
