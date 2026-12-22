@@ -507,6 +507,7 @@ export function maintenanceResultFor(mode: MaintenanceResult["mode"], plan: Pick
   return {
     mode,
     version: version || undefined,
+    ...(plan.source?.release || plan.source?.requested_ref ? { chosen: true } : {}),
     added: count(["create", "generate"]),
     updated: count(["replace", "merge", "rename"]),
     removed: count(["delete_managed"]),
@@ -530,7 +531,7 @@ export function maintenanceChangeSentence(result: MaintenanceResult): string {
 /** The title of the Manage result screen. The change counts are said once, in the hero line under the title. */
 export function maintenanceResultHeading(result: MaintenanceResult, projectName?: string): { title: string; supporting: string; status: { label: string; tone: StatusTone } } {
   const title = result.mode === "update"
-    ? "Your mod is up to date"
+    ? result.chosen ? "Update complete" : "Your mod is up to date"
     : result.mode === "repair" ? "Repair complete" : result.mode === "reinstall" ? "Reinstall complete" : "Components removed";
   const supporting = result.mode === "update"
     ? result.version ? `Version ${result.version} is installed.` : "The selected version is installed."
@@ -5244,14 +5245,15 @@ function MissingToolBanner({ requirement, onCheckAgain }: { requirement: { id: s
   const saysCheckAgain = /choose Check again/i.test(requirement.detail);
   const blocking = requirement.id === "node.hoi4_agent_tools" || requirement.id === "git.project";
   // Node.js on Linux comes from the package manager, so the box shows that way instead of the nodejs.org download.
-  const linuxNode = tool?.name === "Node.js" && currentUiPlatform() === "linux";
+  const onLinux = currentUiPlatform() === "linux";
+  const linuxNode = tool?.name === "Node.js" && onLinux;
   return <Banner tone={blocking ? "error" : "warning"} heading={`${subject} is ${tooOld ? "too old" : "missing"}`} actions={[{ label: "Check again", primary: true, onClick: onCheckAgain }]}>
     <p>{requirement.detail}{tool ? ` ${tool.why}` : ""}</p>
     {linuxNode ? <>
       <p><ExternalLink href={COMMUNITY_LINKS.nodeSourceGuide}>NodeSource guide<span className="visually-hidden"> (opens the NodeSource page on GitHub)</span></ExternalLink></p>
       <p>On Ubuntu or Debian, run this in a terminal:</p>
       <CopyableCommand command={LINUX_NODE_COMMAND} />
-    </> : tool && <p><ExternalLink href={tool.url}>{`Download ${tool.name}`}<span className="visually-hidden"> (opens the official download page)</span></ExternalLink></p>}
+    </> : tool && !(onLinux && tool.name === "Python") && <p><ExternalLink href={tool.url}>{`Download ${tool.name}`}<span className="visually-hidden"> (opens the official download page)</span></ExternalLink></p>}
     <p>{blocking ? `${saysCheckAgain || linuxNode ? "" : "Install it, then choose Check again. "}Setup cannot start without it.` : "You can install now and add it later with Repair."}</p>
   </Banner>;
 }

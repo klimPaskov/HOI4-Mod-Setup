@@ -195,7 +195,10 @@ describe("one navigation language", () => {
     const plan = { source: { release: "v1.0.0" }, operations: [{ action: "create" }, { action: "replace" }, { action: "replace" }, { action: "skip" }] } as never;
     const result = maintenanceResultFor("update", plan);
     expect(result).toMatchObject({ version: "v1.0.0", added: 1, updated: 2, kept: 1 });
-    expect(maintenanceResultHeading(result)).toMatchObject({ title: "Your mod is up to date", supporting: "Version v1.0.0 is installed." });
+    expect(maintenanceResultHeading(result)).toMatchObject({ title: "Update complete", supporting: "Version v1.0.0 is installed." });
+    // Only the newest version may be called up to date: a chosen one can be older.
+    const newest = maintenanceResultFor("update", { source: { resolved_revision: "a".repeat(40) }, operations: [{ action: "replace" }] } as never);
+    expect(maintenanceResultHeading(newest)).toMatchObject({ title: "Your mod is up to date", supporting: "Version aaaaaaa is installed." });
     expect(maintenanceResultHeading({ ...result, mode: "repair" }).title).toBe("Repair complete");
     expect(maintenanceChangeSentence(result)).toBe("Setup added 1 file and updated 2 files. 1 file stayed as it was.");
     const nav = navigationSteps({ ...initialState, screen: "ready", maintenanceResult: result } as WizardState);
