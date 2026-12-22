@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 export const COMMIT = "0b124ad9d3121fda5eb3cc5ff365f74a28db0f8f";
 export const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST" };
-const FREE_RELAY = /^https:\/\/hoi4-mod-setup-free\.[^/]+\.workers\.dev\//;
+const FREE_RELAY = /^https:\/\/assistant\.hoi4factory\.app\//;
 
 /** What the stand-ins answer, switchable while a scenario runs. */
 export interface Net {

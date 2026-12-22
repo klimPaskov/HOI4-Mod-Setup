@@ -24,7 +24,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 pub const SCHEMA: &str = "usage-record/1";
-pub const ENDPOINT: &str = "https://hoi4-improvement-loop.klimpaskov1-3892.workers.dev/v1/records";
+pub const ENDPOINT: &str = "https://records.hoi4factory.app/v1/records";
 pub const SETTING: &str = "share_usage_data";
 pub const INSTALL_ID: &str = "install_id";
 pub const MAX_RECORD_BYTES: usize = 4096;

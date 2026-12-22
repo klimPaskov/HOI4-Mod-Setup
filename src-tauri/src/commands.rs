@@ -1290,7 +1290,7 @@ async fn ai_account_read(
     let fallback_model = model.clone();
     run_blocking_command("provider-account-read", move || {
         let credential_reference = ai_credential_reference(&provider);
-        Ok(ai::account_status(
+        Ok(ai::verified_account_status(
             &OsCredentialStore,
             &AiProviderConfig {
                 provider,
