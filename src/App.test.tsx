@@ -2279,6 +2279,67 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
   });
 
+  const removalPlan = { plan_id: "back-plan", conflicts: [], operations: [{ id: "o1", component_id: "core.skills", action: "delete_managed", destination: ".claude/skills/a/SKILL.md", local_state: "unmodified", rollback: "restore_backup" }], transaction: { stages: [], backup_root: "b", staging_root: "s", project_root_mode: "existing", project_root_identity: "x" }, approvals: {} };
+
+  it.each([
+    ["update", "Review the update"],
+    ["repair", "Review the repair"],
+    ["remove", "Review the removal"],
+  ] as const)("goes back from the %s review to Update and repair and drops its plan", (mode, title) => {
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", mode: "existing", maintenanceMode: mode, maintenanceTask: "pick", plan: removalPlan as never };
+    render(<App />);
+    expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("navigation", { name: "Maintenance phases" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Repair installation/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Choose Git setup" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Return to/ })).not.toBeInTheDocument();
+    for (const screenName of ["dry-run", "conflict"] as const) {
+      expect(previousScreen({ ...initialState, screen: screenName, maintenanceMode: mode })).toBe("update");
+    }
+  });
+
+  it("still goes back from a new mod's review to Git", () => {
+    expect(previousScreen({ ...initialState, screen: "dry-run" })).toBe("git");
+  });
+
+  it.each(["repair", "remove"] as const)("ignores a late %s review after Back", async (mode) => {
+    enableTauriRuntime();
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, projectPathsOverridden: true, screen: "update", scanContext: undefined };
+    vi.mocked(scanProject).mockResolvedValue({ findings: [], scanId: "late", projectRoot: "C:\\mods\\cold-war-curtain", partial: false, cancelled: false, limitsHit: [], completedAt: "2026-10-14T00:00:00Z" } as never);
+    let answer: ((value: unknown) => void) | undefined;
+    vi.mocked(buildMaintenancePlanResult).mockImplementation(() => new Promise((resolve) => { answer = resolve as (value: unknown) => void; }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: mode === "repair" ? /Repair installation/ : /Remove components/ }));
+    await waitFor(() => expect(answer).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    const title = screen.getByRole("heading", { level: 1 }).textContent;
+    await act(async () => answer?.({ value: removalPlan }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+    expect(screen.queryByRole("heading", { name: /^Review the/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Preparing the review…")).not.toBeInTheDocument();
+  });
+
+  it("ignores a late setup review after Back to Git", async () => {
+    enableTauriRuntime();
+    let answer: ((value: unknown) => void) | undefined;
+    vi.mocked(buildInstallationPlanResult).mockImplementation(() => new Promise((resolve) => { answer = resolve as (value: unknown) => void; }));
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, ...readyState(), identity: { ...initialState.identity, ...readyState().identity }, screen: "dry-run", mode: "new", plan: undefined };
+    render(<App />);
+    await waitFor(() => expect(answer).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Choose Git setup" })).toBeInTheDocument();
+    await act(async () => answer?.({ value: removalPlan }));
+    expect(screen.getByRole("heading", { level: 1, name: "Choose Git setup" })).toBeInTheDocument();
+  });
+
+  it("titles the update source with a heading that names its group, not a legend", () => {
+    render(<UpdateSourceOptions state={initialState} update={vi.fn()} />);
+    const group = screen.getByRole("group", { name: "Update source" });
+    expect(screen.getByRole("heading", { name: "Update source" })).toBeInTheDocument();
+    expect(group.querySelector("legend")).toBeNull();
+  });
+
   it("names the review and its action after the maintenance task, without install-only rows", () => {
     const plan = {
       plan_id: "maintenance-plan",

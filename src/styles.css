@@ -284,7 +284,10 @@ details p { margin: 0; padding: 0 var(--inset) 16px; line-height: 1.55; }
 .field { width: 100%; min-width: 0; display: grid; gap: 7px; margin-bottom: 16px; }
 .update-source-options { min-width: 0; margin: 0; padding: 16px; border: 0; border-bottom: 1px solid var(--line); }
 .update-source-options legend { padding: 0; font-size: var(--text-body); font-weight: 600; }
+.update-source-title { margin: 0 0 var(--space-3); color: var(--text); font-size: var(--text-title); font-weight: 700; }
 .update-source-options .field { margin-bottom: 0; }
+.stack.update-source-options > .update-source-title { margin: 0; }
+fieldset.update-source-options > legend { margin-bottom: var(--space-3); color: var(--text); font-size: var(--text-title); font-weight: 700; }
 .maintenance-content { min-width: 0; padding: 0; margin: 0; border: 0; }
 .field-label { color: var(--muted-strong); font-size: var(--text-body); letter-spacing: 0; line-height: 1.35; text-transform: none; }
 .tag-picker { grid-column: 1 / -1; padding: 0; border: 0; }
@@ -722,8 +725,6 @@ input.text-input { line-height: 1.5; }
 .stack > .stack { width: 100%; }
 /* On Update and repair the source choice stands alone, so it gets the panel frame its siblings have. */
 .maintenance-content > .update-source-options { border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); padding: 18px; }
-.maintenance-content > .update-source-options > legend { float: left; width: 100%; margin-bottom: 12px; }
-.maintenance-content > .update-source-options > legend + * { clear: both; }
 
 /* Audit B: recovery picker buttons sit inside the panel, and a footer failure reads as one. */
 .recovery-picker-actions { justify-content: flex-start; padding: 0 18px 18px; }
@@ -1051,7 +1052,6 @@ summary.button::-webkit-details-marker { display: none; }
 .workflow-provider-panel .radio-row { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 /* Manage screens wrap their content in fieldsets: no browser margin, padding or border, so every screen shares one left edge. */
 fieldset.stack, fieldset.maintenance-content, fieldset.update-source-options { min-width: 0; margin: 0; padding: 0; border: 0; }
-fieldset.update-source-options > legend { padding: 0; margin-bottom: var(--space-2); color: var(--muted-strong); font-size: var(--text-caption); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .field-hint { display: block; margin-top: var(--space-1); color: var(--muted-strong); font-size: var(--text-caption); }
 .footer-note-problem { color: var(--amber); }
 /* Home's assistant card: How this works is a plain link-style disclosure, and Use my own AI a plain secondary button at the card's left edge, with no frame of its own. */
@@ -1355,7 +1355,6 @@ input[type="checkbox"]:not(.switch):disabled:checked { opacity: 1; border-color:
 /* A fold-out standing on its own in a step's column is framed like every other block there, not a bare line. */
 .stack > details:not(.panel) { border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
 /* A section title inside a Manage panel reads like every other panel title, not like a small caps label. */
-fieldset.update-source-options > legend { margin-bottom: var(--space-3); color: var(--text); font-size: var(--text-title); font-weight: 700; letter-spacing: 0; text-transform: none; }
 /* A button beside an input (Browse, Copy) has the type and border of the other secondary buttons. */
 .input-action { border-color: var(--field-line); color: var(--link-hover); font-size: var(--text-body); font-weight: 700; }
 .input-action:hover { border-color: #8ea0bd; }

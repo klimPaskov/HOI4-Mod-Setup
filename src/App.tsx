@@ -696,7 +696,9 @@ export function previousScreen(state: WizardState): ScreenId {
     case "mesh": return liveTestingSelected(state) || state.liveTestingVisited ? "live-testing" : "workflows";
     case "mcp": return beforeIntegrationReview(state);
     case "git": return integrationReviewNeeded(state) ? "mcp" : beforeIntegrationReview(state);
-    case "dry-run": return "git";
+    // A Manage review came from Update and repair, not from the first setup's Git step.
+    case "conflict": return state.maintenanceMode ? "update" : "welcome";
+    case "dry-run": return state.maintenanceMode ? "update" : "git";
     case "install": return "dry-run";
     case "ready": return "install";
     case "update": return "ready";
@@ -1651,7 +1653,7 @@ export default function App() {
     }));
     return true;
   };
-  const prepareMaintenanceReanalysis = async (): Promise<boolean> => {
+  const prepareMaintenanceReanalysis = async (left: () => boolean = () => false): Promise<boolean> => {
     if (!isTauriRuntime()) {
       update({ transactionError: `${assistantLabel(state.aiProvider, state.aiProfiles)} reanalysis is available in the packaged desktop app.` });
       return false;
@@ -1666,6 +1668,7 @@ export default function App() {
       undefined,
       state.identity.launcherDescriptorPath,
     );
+    if (left()) return false;
     if (!scanned) {
       update({ transactionError: "The installed project could not be scanned. Nothing was changed." });
       return false;
@@ -1957,8 +1960,11 @@ export default function App() {
     if (state.screen !== "install" || state.installProgress < 100 || installationPending) return;
     update({ screen: "ready", removalSummary: undefined });
   }, [state.screen, state.installProgress, installationPending]);
+  // Counts the reviews started. An answer for one that was left is ignored, and its plan with it.
+  const preparation = useRef(0);
   const prepareSetupPlan = async () => {
     if (planPreparationPending) return;
+    const mine = ++preparation.current;
     const startedAt = Date.now();
     setPlanPreparationStartedAt(startedAt);
     setPlanPreparationNow(startedAt);
@@ -1966,6 +1972,7 @@ export default function App() {
     update({ transactionError: undefined });
     try {
       const result = await buildInstallationPlanResult({ ...state, conflictChoice: undefined });
+      if (mine !== preparation.current) return;
       const plan = result.value;
       if (!plan) {
         update({ transactionError: result.error ?? "The installation plan is unavailable. Nothing was changed." });
@@ -1973,19 +1980,21 @@ export default function App() {
       }
       update({ plan, conflictChoice: undefined, transactionError: undefined, screen: plan.conflicts.some((conflict) => !conflict.selected) ? "conflict" : "dry-run" });
     } catch {
-      update({ transactionError: "Preparing the installation stopped unexpectedly. Nothing was changed; try again." });
+      if (mine === preparation.current) update({ transactionError: "Preparing the installation stopped unexpectedly. Nothing was changed; try again." });
     } finally {
-      setPlanPreparationPending(false);
+      if (mine === preparation.current) setPlanPreparationPending(false);
     }
   };
   const startMaintenance = async (mode: "update" | "repair" | "reinstall" | "remove") => {
     if (maintenancePending) return;
+    const mine = ++preparation.current;
+    const left = () => mine !== preparation.current;
     setMaintenancePending(true);
     update({ transactionError: "Preparing the review…" });
     try {
     if (mode === "update" && !state.maintenanceCodexAnalysisRecord?.confirmed_fields.length) {
       if (!state.maintenanceEvidenceReady) {
-        await prepareMaintenanceReanalysis();
+        await prepareMaintenanceReanalysis(left);
       } else if (!state.maintenanceCodexAnalysisRecord) {
         update({ transactionError: `Run ${assistantLabel(state.aiProvider, state.aiProfiles)} reanalysis and confirm its proposals before checking for updates.` });
       } else {
@@ -1996,6 +2005,7 @@ export default function App() {
     let planningState = state;
     if (mode !== "update" && isTauriRuntime()) {
       const scanned = await scanProject(state.identity.projectRoot, undefined, undefined, state.identity.launcherDescriptorPath);
+      if (left()) return;
       if (!scanned || scanned.partial || scanned.cancelled) {
         update({ transactionError: "The project could not be fully scanned. Nothing was changed; try the review again." });
         return;
@@ -2032,6 +2042,7 @@ export default function App() {
       ]
       : [];
     const planResult = await buildMaintenancePlanResult(mode, planningState.identity.projectRoot, planningState.maintenanceCodexAnalysisRecord, addOptionalComponents, planningState.portraitPipeline, planningState.primaryCodingEnvironment, planningState.additionalCodingEnvironments, planningState.codexAnalysis ? buildAnalysisConfirmationValues(planningState) : undefined, planningState.imageGeneration, planningState.liveTesting, mode === "update" ? { mode: planningState.sourceMode, selected_ref: planningState.sourceMode === "latest" ? undefined : planningState.pinnedRef } : undefined, addOptionalComponents.includes("workflow.3d") ? planningState.meshMotionLibrary !== false : undefined, addOptionalComponents.includes("workflow.3d") ? effectiveTripoRoute(planningState) : planningState.meshSelected ? planningState.tripoRoute : undefined, mode === "remove" ? undefined : planningState.reportToolFaults);
+    if (left()) return;
     const plan = planResult.value;
     if (!plan) {
       update({ transactionError: planResult.error ? `The maintenance plan is unavailable: ${planResult.error}` : "The maintenance plan is unavailable. Nothing was changed." });
@@ -2039,7 +2050,7 @@ export default function App() {
     }
     update({ plan, maintenanceMode: mode, removalSummary: undefined, maintenanceResult: undefined, transactionError: undefined, screen: maintenanceReviewScreen(plan) });
     } finally {
-      setMaintenancePending(false);
+      if (!left()) setMaintenancePending(false);
     }
   };
   const chooseConflict = async (choice: ConflictChoice) => {
@@ -2258,9 +2269,19 @@ export default function App() {
     update({ screen: nextScreen(state), installProgress: state.installProgress });
   };
   // Back from an open Manage task returns to the task list, the way it came.
-  const goBack = () => state.screen === "update" && !state.plan && maintenanceTaskOf(state) !== "pick"
-    ? update({ maintenanceTask: "pick", transactionError: undefined })
-    : update({ screen: previousScreen(state) });
+  const goBack = () => {
+    // Leaving a review that is still being prepared drops it.
+    const preparing = maintenancePending || planPreparationPending;
+    if (preparing) {
+      preparation.current += 1;
+      setMaintenancePending(false);
+      setPlanPreparationPending(false);
+    }
+    const cleared = preparing ? { transactionError: undefined } : {};
+    if (state.screen === "update" && !state.plan && maintenanceTaskOf(state) !== "pick") update({ maintenanceTask: "pick", transactionError: undefined });
+    else if (state.maintenanceMode && (state.screen === "dry-run" || state.screen === "conflict")) update({ screen: "update", plan: undefined, maintenanceMode: undefined, conflictChoice: undefined, transactionError: undefined });
+    else update({ screen: previousScreen(state), ...cleared });
+  };
   // Forward navigation: the later screens already visited whose inputs are unchanged reopen from the rail or Return to.
   const keptScanReady = completedScan.current?.root === state.identity.projectRoot && findings.length > 0;
   const navigationBusy = semanticAnalysisPending || planPreparationPending || installationPending || recoveryPending || maintenancePending;
@@ -6163,8 +6184,9 @@ export function UpdateSourceOptions({ state, update, disabled = false }: { state
     maintenanceCodexAnalysisRecord: undefined, maintenanceEvidenceReady: false, semanticComponentRecommendations: undefined,
     transactionError: undefined,
   });
-  return <fieldset className="stack update-source-options" disabled={disabled}>
-    <legend>Update source</legend>
+  // A heading inside the card: WebKit draws a legend on the card's frame.
+  return <fieldset className="stack update-source-options" disabled={disabled} aria-labelledby="update-source-title">
+    <h2 className="update-source-title" id="update-source-title">Update source</h2>
     <label className="field"><span className="field-label">Target version</span><select className="text-input" value={state.sourceMode ?? "latest"} onChange={(event) => choose(event.target.value as WizardState["sourceMode"], "")}>
       <option value="latest">Latest verified source</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option>
     </select></label>
