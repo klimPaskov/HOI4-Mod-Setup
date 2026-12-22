@@ -682,6 +682,30 @@ async function startLinuxCredentialStore() {
 const KIT_BEFORE_RENAME = "b9a09aa2e";
 const FORMER_SOURCE = "klimPaskov/Agentic-HOI4-Modding";
 const CURRENT_SOURCE = "hoops-mccann-dev/Agentic-HOI4-Modding";
+// 0.9.8 looks for an update once, right after its start, and installs a newer release by itself. This scenario needs
+// it to stay 0.9.8, so github.com cannot be reached during that moment. Hosted runners only: it edits the hosts file.
+async function launchWithoutUpdate() {
+  assert.equal(process.env.GITHUB_ACTIONS, "true", "the upgrade scenario edits the hosts file, so it runs only on a hosted runner");
+  const hosts = platform === "windows" ? join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts") : "/etc/hosts";
+  const original = await readFile(hosts, "utf8");
+  const write = async (text) => {
+    if (platform === "windows") {
+      await writeFile(hosts, text);
+      await exec("ipconfig.exe", ["/flushdns"], { windowsHide: true, timeout: 30_000 });
+      return;
+    }
+    const staged = join(workRoot, "hosts");
+    await writeFile(staged, text);
+    await exec("/usr/bin/sudo", ["-n", "/usr/bin/cp", staged, hosts], { timeout: 30_000 });
+  };
+  await write(`${original.trimEnd()}\n127.0.0.1 github.com\n::1 github.com\n`);
+  try {
+    await launch();
+    await pause(10_000);
+  } finally {
+    await write(original);
+  }
+}
 async function scenarioUpgrade() {
   const previousDeb = process.env.HOI4_E2E_PREVIOUS_DEB;
   const previousExe = process.env.HOI4_E2E_PREVIOUS_EXE;
@@ -701,7 +725,7 @@ async function scenarioUpgrade() {
     step("the previous release is installed", { package: await installDeb(previousDeb) });
   }
   // Recorded, not asserted: what the previous release does with today's kit is a fact about that release.
-  await launch();
+  await launchWithoutUpdate();
   const today = await invokeApp("preview_source_manifest", { sourceMode: "latest", pinnedRef: "" });
   result.previousReleaseWithTodaysKit = today.refusal ? { refused: today.refusal.slice(0, 600) } : { accepted: true };
   step("the previous release was asked to read today's kit", result.previousReleaseWithTodaysKit);
@@ -712,7 +736,7 @@ async function scenarioUpgrade() {
   await git(kit, ["update-ref", "refs/heads/main", (await git(kit, ["rev-parse", KIT_BEFORE_RENAME])).trim()]);
   await git(kit, ["symbolic-ref", "HEAD", "refs/heads/main"]);
   appOverrides = { ...appOverrides, HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
-  await launch();
+  await launchWithoutUpdate();
   for (const [provider, field] of SAVED_KEYS) {
     const stored = await invokeApp("store_image_generation_credential", { provider, field, value: `synthetic-${provider}-value-0001` });
     assert.ok(stored.value, `the previous release did not store the ${provider} key: ${stored.refusal}`);
