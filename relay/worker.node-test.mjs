@@ -38,7 +38,7 @@ test("forwards the reviewed shape with the secret key and the configured model o
   assert.equal(calls[0].init.redirect, "manual");
   const sent = JSON.parse(calls[0].init.body);
   assert.deepEqual(Object.keys(sent).sort(), ["max_tokens", "messages", "model", "provider", "reasoning", "response_format"]);
-  assert.deepEqual(sent.reasoning, { effort: "low" });
+  assert.deepEqual(sent.reasoning, { enabled: false });
   assert.equal(sent.model, MODEL);
   assert.equal(sent.max_tokens, 32768);
 });
