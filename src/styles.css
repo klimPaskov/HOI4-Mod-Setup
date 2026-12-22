@@ -1841,3 +1841,18 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .identity-summary-folder > .button { flex: none; min-height: 40px; }
 @media (max-width: 1000px) { .identity-summary-facts > div { grid-template-columns: minmax(0, 1fr); } .identity-summary-facts dd { padding-left: 38px; } }
 @media (max-width: 640px) { .identity-summary-folder { flex-wrap: wrap; } }
+/* Choices with a radio mark: the same rows as everywhere, the mark on the first line. */
+.panel > label.radio-row { min-height: 76px; gap: 16px; padding: 14px var(--inset); }
+.panel > label.radio-row > input[type="radio"] { width: 22px; height: 22px; flex: none; margin: 0; }
+.panel > label.radio-row small { color: var(--muted-strong); }
+.panel > label.radio-row:has(input:checked) { background: linear-gradient(120deg, rgba(33, 42, 100, .45), rgba(42, 36, 100, .35)); }
+.panel > .git-details { padding: 18px var(--inset) 4px; }
+.online-git-choices > .field { padding-top: 16px; }
+/* Suggested values: two exact columns, the source quiet beside the label. */
+.proposal-list { gap: 4px 24px; }
+.proposal-heading span { color: var(--muted-strong); }
+.existing-setup-callout { padding: 18px var(--inset); font-size: var(--text-body); }
+.existing-setup-callout strong { color: var(--text-strong); }
+.existing-setup-callout > .button { flex: none; min-height: 44px; font-size: var(--text-body); }
+.selected-finding > .selected-body { padding-inline: var(--inset); }
+.panel.form-panel div.radio-row[role="radiogroup"] { gap: 12px; min-height: 0; padding: 0; border: 0; }
