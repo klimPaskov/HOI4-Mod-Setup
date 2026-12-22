@@ -294,6 +294,8 @@ details p { margin: 0; padding: 0 var(--inset) 16px; line-height: 1.55; }
 .mesh-actions { justify-content: flex-start; margin-top: 16px; }
 .text-input { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid #354862; border-radius: 9px; color: var(--text); background: #0a111c; }
 .text-input.focused:focus, .text-input:focus { border-color: #668dff; }
+/* Room for the letters that reach below the line, such as the underscore of a mod ID. */
+input.text-input { line-height: 1.5; }
 .input-with-action { width: 100%; max-width: 100%; display: flex; align-items: stretch; gap: 8px; min-width: 0; }
 .input-with-action .text-input { min-width: 0; flex: 1 1 auto; }
 .input-action { min-width: 48px; max-width: 45%; min-height: 40px; flex: 0 0 auto; overflow-wrap: anywhere; padding: 8px 12px; border: 1px solid #354862; border-radius: 9px; color: var(--muted-strong); background: #111a29; font-size: var(--text-caption); line-height: 1.25; text-align: center; white-space: normal; }
@@ -1371,6 +1373,8 @@ a.button { line-height: 1.25; }
 .workflow-provider-panel > :is(.field-label, .radio-row, .workflow-resource-note, .workflow-provider-summary, .workflow-provider-fields) { padding-inline: var(--inset); }
 /* A radio in a row with two lines of copy sits on the first line, not between the lines. */
 .radio-row > input[type="radio"] { align-self: flex-start; margin-top: .5px; }
+/* With one line of text the radio sits level with it. */
+.radio-row:not(:has(small)) > input[type="radio"] { align-self: center; margin-top: 0; }
 /* Conflict choices wrapped onto two lines keep one row height, so the buttons stay the same size. */
 .conflict-choice-group { grid-auto-rows: 1fr; }
 /* ---- fix/mockup-pages: Help page and Setup assistant card ---- */

@@ -106,6 +106,16 @@ export default function ReviewStep(props: Props) {
   // The components whose files go into the ZIP, by their names.
   const nameOf = (id: string) => componentName(id, summary?.componentNames);
   const chosenComponents = [...new Set(writes.map((entry) => entry.component_id))].sort((left, right) => nameOf(left).localeCompare(nameOf(right)));
+  // A new mod's files are all new, and the summary already counts them: the file list joins it.
+  const onlyNew = summary !== undefined && fresh && updated === 0 && skipped === 0 && decide.length === 0 && count("remove") === 0;
+  const allFiles = (
+    <details className="manifest-details">
+      <summary className="details">All files ({entries.length})</summary>
+      <ul className="web-file-list">
+        {entries.map((entry) => <li key={entry.path}><span className="mono">{entry.path}</span> <span className="muted">{entry.action} · {formatBytes(entry.size)}</span></li>)}
+      </ul>
+    </details>
+  );
   const row = (entry: ExportEntry) => <ConflictRow key={entry.path} entry={entry} decision={decisions[entry.path]} merged={merged} mergeErrors={mergeErrors} basesReady={basesReady} busy={busy} onDecision={onDecision} onMerge={onMerge} onCompare={onCompare} addsAgents={entries.some((item) => item.path === "AGENTS.md" && item.action === "create")} />;
   return (
     <div className="stack">
@@ -124,17 +134,18 @@ export default function ReviewStep(props: Props) {
                 </details>
               </dd>
             </div>
+            {onlyNew && <div><dt>File list</dt><dd>{allFiles}</dd></div>}
           </dl>
         </section>
       )}
-      <div className="metric-grid web-metrics">
+      {!onlyNew && <div className="metric-grid web-metrics">
         <Metric label="Create" value={String(count("create"))} tone="pass" />
         {(updated > 0 || !fresh) && <Metric label="Update" value={String(updated)} tone="info" />}
         {count("remove") > 0 && <Metric label="Delete" value={String(count("remove"))} tone="review" />}
         {(skipped > 0 || !fresh) && <Metric label="Skip" value={String(skipped)} tone="review" />}
         {(decide.length > 0 || !fresh) && <Metric label="Conflicts" value={String(decide.length)} tone={decide.length > 0 ? "block" : "pass"} />}
-      </div>
-      <section className="panel">
+      </div>}
+      {!onlyNew && <section className="panel web-review-files">
         {(own.length > 0 || decide.length > 0) && (
           <ul className="web-counts">
             {own.length > 0 && <li><strong>{own.length}</strong> of your own files kept</li>}
@@ -158,13 +169,8 @@ export default function ReviewStep(props: Props) {
             </ul>
           </details>
         ))}
-        <details className="manifest-details">
-          <summary className="details">All files ({entries.length})</summary>
-          <ul className="web-file-list">
-            {entries.map((entry) => <li key={entry.path}><span className="mono">{entry.path}</span> <span className="muted">{entry.action} · {formatBytes(entry.size)}</span></li>)}
-          </ul>
-        </details>
-      </section>
+        {allFiles}
+      </section>}
       {existing && (
         <fieldset className="panel update-source-options">
           <legend className="field-label">ZIP contents</legend>

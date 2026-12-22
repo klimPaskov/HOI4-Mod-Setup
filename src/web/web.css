@@ -87,12 +87,15 @@
 .web-assistant { display: grid; gap: 12px; }
 .web-assistant p { margin: 0; }
 .web-assistant-result { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #2f4a7a; border-radius: 10px; background: #0f1a2e; font-size: var(--text-body); }
-.web-conventions { display: grid; gap: 4px; margin: 0; }
-.web-conventions div { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); column-gap: 16px; }
+/* The description starts at the same left edge as the list under it. */
+.web-assistant-result > p { margin: 0; padding: 0 !important; }
+/* One grid for every row, so the values line up. */
+.web-conventions { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+.web-conventions div { display: contents; }
 .web-conventions dt { color: var(--muted-strong); font-weight: 600; }
 .web-conventions dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 520px) {
-  .web-conventions div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .web-conventions { grid-template-columns: minmax(0, 1fr); gap: 1px; }
 }
 .web-evidence ul { margin-top: 8px; }
 
@@ -186,6 +189,14 @@
 .web-key-row .input-action { flex: 0 0 auto; min-width: 52px; }
 .web-component-names ul { max-height: 220px; margin: 6px 0 0; padding-left: 18px; overflow: auto; }
 .web-component-names li { overflow-wrap: anywhere; }
+/* A folding list inside the summary adds no line and no indent of its own. */
+.web-review-summary details { border: 0; padding: 0; }
+.web-review-summary details > summary { padding: 0; }
+.web-review-summary .web-file-list { margin-top: 6px; }
+/* In the file panel every folding list starts at the same edge, with no line under the panel's top. */
+.web-review-files > details:first-child { border-top: 0; }
+.web-review-files > details.manifest-details { padding: 0; }
+.web-review-files > details.manifest-details > :not(summary) { margin-inline: var(--inset); }
 
 @media (max-width: 760px) {
   /* The steps become a short bar and one line, so no step is ever cut off. */
@@ -421,6 +432,8 @@
 .web-zip-meta { color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
 .web-next-line { margin: 0 0 14px; color: var(--text-strong); font-size: var(--text-body); line-height: 1.5; }
 .web-next-line strong { color: var(--link-hover); }
+/* The completion box clears paragraph margins, so the space before the unpack steps is set here. */
+.completion-hero .web-next-line { margin-bottom: 16px; }
 @media (max-width: 640px) {
   .ready-screen .completion-mark { width: 48px; height: 48px; flex: 0 0 48px; }
   .ready-screen .completion-mark svg { width: 26px; height: 26px; }

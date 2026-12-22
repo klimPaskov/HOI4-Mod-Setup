@@ -1115,10 +1115,11 @@ describe("web edition, audit fixes", () => {
     expect(summary).toHaveTextContent("2 files, 2.1 KB");
     // The components are named, by their display names.
     expect(summary).toHaveTextContent("Setup components2 components");
-    const named = within(summary).getAllByRole("listitem").map((item) => item.textContent);
+    const named = [...summary.querySelectorAll(".web-component-names li")].map((item) => item.textContent);
     expect(named).toEqual(["Core", "Super Events workflow"]);
-    expect(screen.getByText("Create")).toBeInTheDocument();
-    for (const label of ["Update", "Skip", "Conflicts"]) expect(screen.queryByText(label)).toBeNull();
+    // The summary already counts the files, so no card stands alone under it, and the file list is its last row.
+    for (const label of ["Create", "Update", "Skip", "Conflicts"]) expect(screen.queryByText(label)).toBeNull();
+    expect(within(summary).getByText("All files (2)")).toBeInTheDocument();
   });
 
   it("shows and hides the API key on request", async () => {
