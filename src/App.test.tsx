@@ -3492,6 +3492,36 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("The reviewed changes are ready to install.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["Linux", "Mozilla/5.0 (X11; Linux x86_64)"],
+    ["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
+  ])("sends a %s user to the Node.js source that the app accepts", async (platform, agent) => {
+    enableTauriRuntime();
+    const userAgent = vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(agent);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const plan = { plan_id: "node-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never;
+    vi.mocked(checkInstallationRequirements).mockResolvedValueOnce([
+      { id: "node.hoi4_agent_tools", label: "Node.js for HOI4 Agent Tools", status: "missing", detail: "HOI4 Agent Tools needs Node.js 24, and none is installed at /usr/bin/node." },
+    ]);
+    window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: /Node.js for HOI4 Agent Tools is missing/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(1);
+    if (platform === "Linux") {
+      expect(screen.getByRole("link", { name: /NodeSource guide/ })).toHaveAttribute("href", "https://github.com/nodesource/distributions");
+      expect(screen.queryByRole("link", { name: /Download Node.js/ })).not.toBeInTheDocument();
+      expect(screen.getByText("On Ubuntu or Debian, run this in a terminal:")).toBeInTheDocument();
+      expect(screen.queryByText(/choose Check again/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Copy the command" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs"));
+    } else {
+      expect(screen.getByRole("link", { name: /Download Node.js/ })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /NodeSource guide/ })).not.toBeInTheDocument();
+    }
+    userAgent.mockRestore();
+  });
+
   it("opens recovery instead of starting a second transaction for the same project", async () => {
     vi.mocked(buildInstallationPlanResult).mockResolvedValue({
       value: { plan_id: "new-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [] } as never,

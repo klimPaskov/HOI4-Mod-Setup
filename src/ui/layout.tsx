@@ -97,6 +97,15 @@ export function CopyablePath({ path: raw, label, copyText = browserCopy, action 
   </div>;
 }
 
+/** A command on its own line with a Copy button, to run in a terminal. */
+export function CopyableCommand({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
+  const { copy, live } = useCopy(copyText);
+  return <div className="copyable-path">
+    <div className="copyable-path-row"><code className="path-text">{command}</code><button type="button" className="button secondary copy-button" aria-label="Copy the command" onClick={() => void copy(command)}>Copy</button></div>
+    {live}
+  </div>;
+}
+
 /** A small Copy button for a short command shown just before it. */
 export function CopyCommandButton({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
   const { copy, live } = useCopy(copyText);

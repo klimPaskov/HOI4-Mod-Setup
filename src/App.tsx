@@ -41,7 +41,7 @@ import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/a
 import { UsageDataSettings as UsageDataSwitch } from "./ui/usage-data";
 import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
-import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
+import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyableCommand, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, type RailItem } from "./ui/layout";
 import { Confetti } from "./ui/Confetti";
 import { HomeCard, StartCards as HomeStartCards, TutorialCard } from "./ui/home";
 import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
@@ -5219,6 +5219,9 @@ const TOOL_DOWNLOADS: Array<{ match: RegExp; name: string; url: string; why: str
   { match: /^git\./, name: "Git", url: COMMUNITY_LINKS.gitDownload, why: "Setup keeps your mod's history with it." },
 ];
 
+/** The NodeSource commands for Ubuntu and Debian. On Linux a Node.js from nodejs.org is refused, so no link leads there. */
+export const LINUX_NODE_COMMAND = "curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs";
+
 /** A missing or too old tool: what it is for, where to get it, and whether setup can go on without it. */
 function MissingToolBanner({ requirement, onCheckAgain }: { requirement: { id: string; label: string; detail: string }; onCheckAgain: () => void }) {
   const tool = TOOL_DOWNLOADS.find((candidate) => candidate.match.test(requirement.id));
@@ -5229,10 +5232,16 @@ function MissingToolBanner({ requirement, onCheckAgain }: { requirement: { id: s
   // A detail that already says to choose Check again is not told so twice.
   const saysCheckAgain = /choose Check again/i.test(requirement.detail);
   const blocking = requirement.id === "node.hoi4_agent_tools" || requirement.id === "git.project";
+  // Node.js on Linux comes from the package manager, so the box shows that way instead of the nodejs.org download.
+  const linuxNode = tool?.name === "Node.js" && currentUiPlatform() === "linux";
   return <Banner tone={blocking ? "error" : "warning"} heading={`${subject} is ${tooOld ? "too old" : "missing"}`} actions={[{ label: "Check again", primary: true, onClick: onCheckAgain }]}>
     <p>{requirement.detail}{tool ? ` ${tool.why}` : ""}</p>
-    {tool && <p><ExternalLink href={tool.url}>{`Download ${tool.name}`}<span className="visually-hidden"> (opens the official download page)</span></ExternalLink></p>}
-    <p>{blocking ? `${saysCheckAgain ? "" : "Install it, then choose Check again. "}Setup cannot start without it.` : "You can install now and add it later with Repair."}</p>
+    {linuxNode ? <>
+      <p><ExternalLink href={COMMUNITY_LINKS.nodeSourceGuide}>NodeSource guide<span className="visually-hidden"> (opens the NodeSource page on GitHub)</span></ExternalLink></p>
+      <p>On Ubuntu or Debian, run this in a terminal:</p>
+      <CopyableCommand command={LINUX_NODE_COMMAND} />
+    </> : tool && <p><ExternalLink href={tool.url}>{`Download ${tool.name}`}<span className="visually-hidden"> (opens the official download page)</span></ExternalLink></p>}
+    <p>{blocking ? `${saysCheckAgain || linuxNode ? "" : "Install it, then choose Check again. "}Setup cannot start without it.` : "You can install now and add it later with Repair."}</p>
   </Banner>;
 }
 
