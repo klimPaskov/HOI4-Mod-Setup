@@ -86,7 +86,9 @@ export function compactMessages(request) {
   return [{ role: "system", content: rules.join("\n") }, { role: "user", content: parts.join("\n\n") }];
 }
 
+/** The name the author typed. Only a new mod has one: an existing mod's name is in its files. */
 function requestedName(input) {
+  if (input.mode !== "new_project_identity") return null;
   const name = input.constraints?.requested_mod_name;
   return typeof name === "string" && name.trim() ? name.trim() : null;
 }

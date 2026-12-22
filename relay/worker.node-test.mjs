@@ -219,6 +219,7 @@ test("evidence references outside the supplied ones are dropped, and a correctio
   assert.equal(request.correction, "proposal x is invalid");
   const messages = compactMessages(request).map((message) => message.content).join("\n");
   assert.match(messages, /namespace = lake/);
+  assert.ok(!messages.includes("exactly \"Lakes of Iron\""), "an existing mod is named by its files");
   assert.match(messages, /refused: proposal x is invalid/);
   const { answer } = expandAnswer({ ...SHORT, project_id: item("lakes", { refs: ["scan.events", "made.up"] }) }, request);
   assert.deepEqual(answer.proposals.find((proposal) => proposal.key === "project_id").evidence_refs, ["scan.events"]);

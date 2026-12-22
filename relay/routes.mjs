@@ -23,7 +23,7 @@ const NEURONS = {
 function quiet(kind, model) {
   if (model.includes("gpt-oss")) return { reasoning_effort: "low" };
   // Some hosts refuse to switch thinking off, so those models get the lowest level.
-  if (kind === "openrouter") return { reasoning: /glm-5|flint/.test(model) ? { effort: "low" } : { enabled: false } };
+  if (kind === "openrouter") return { reasoning: /glm-5/.test(model) ? { effort: "low" } : { enabled: false } };
   if (kind === "groq") return { reasoning_effort: "none" };
   if (model.includes("llama")) return {};
   return { chat_template_kwargs: { enable_thinking: false } };
@@ -51,7 +51,7 @@ export function readRoutes(env) {
  * and the next one is asked. A model that thinks first needs room for that.
  */
 function tokenLimit(model) {
-  return /gpt-oss|glm-5|flint/.test(model) ? 6_144 : 2_500;
+  return /gpt-oss|glm-5/.test(model) ? 6_144 : 1_800;
 }
 
 /** Only OpenRouter's free models, so that the account's credit is never touched. */
@@ -78,11 +78,11 @@ export async function ask(route, env, request, upstreamFetch, signal) {
   let response;
   let reserved = 0;
   if (route.kind === "workers-ai") {
-    // Set the most it can use aside first. An answer gives the rest back. One that was broken off does not,
-    // because what it used is then unknown.
+    // Count a usual answer (1,500 tokens) first, and put the true figure in its place when the answer is there. One
+    // that was broken off stays counted like that. The meter stops 1,000 neurons early, which covers longer ones.
     const [tokensIn, tokensOut] = NEURONS[route.model];
     const characters = JSON.stringify(input).length;
-    reserved = Math.ceil((characters / 2 * tokensIn + maxTokens * tokensOut) / 1_000_000);
+    reserved = Math.ceil((characters / 3 * tokensIn + 1_500 * tokensOut) / 1_000_000);
     if (!(await meter(env, { op: "reserve", neurons: reserved }).catch(() => ({ ok: false }))).ok) throw new RouteError("has no free allowance left today", true);
     try {
       response = await env.AI.run(route.model, input, { returnRawResponse: true, signal });
