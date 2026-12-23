@@ -31,6 +31,7 @@ const SCENARIOS = {
   workflows: "Super Events, portraits, 3D and live testing selected together",
   "live-tools": "Windows: a kit whose Live Tools install fails is reported on the last page, and Update everything installs them",
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
+  "update-last": "Make a mod with the last release, install the candidate over it, update the mod, and start its tools",
   upgrade: "Install the previous release, make a mod, install the candidate over it, update the same mod (B4 before publishing)",
   repeat: "Install a new mod, repair it twice and update it once: the second run changes nothing (B7)",
   "customized-update": "A new mod the user made their own (learned notes, own skill, edited skills, own instructions), updated to an older kit and back, compared before and after",
@@ -693,6 +694,8 @@ async function startLinuxCredentialStore() {
 const KIT_BEFORE_RENAME = "b9a09aa2e";
 const FORMER_SOURCE = "klimPaskov/Agentic-HOI4-Modding";
 const CURRENT_SOURCE = "hoops-mccann-dev/Agentic-HOI4-Modding";
+// The last kit commit that installs hoi4-imagegen 1.0.0. A mod made from it gets a newer picture tool with the update.
+const KIT_WITH_OLDER_PICTURE_TOOL = "61bd75651f76cc704c26c4d525a30910b6d0fce0";
 // 0.9.8 looks for an update once, right after its start, and installs a newer release by itself. This scenario needs
 // it to stay 0.9.8, so github.com cannot be reached during that moment. Hosted runners only: it edits the hosts file.
 async function launchWithoutUpdate() {
@@ -716,6 +719,64 @@ async function launchWithoutUpdate() {
   } finally {
     await write(original);
   }
+}
+// A user of the last release: a mod with every client file, the candidate over it, Update everything, and the tools start.
+async function scenarioUpdateLast() {
+  const project = join(mods, "last_release_mod");
+  const launcher = join(mods, "last_release_mod.mod");
+  planner = await startPlannerFixture({ projectName: "Last Release Mod" });
+  previousReleaseRunning = true;
+  await startLinuxCredentialStore();
+  if (platform === "windows") appOverrides = { WEBVIEW2_USER_DATA_FOLDER: join(profile, "webview-upgrade") };
+  if (platform === "windows") {
+    await windowsUninstallCandidate();
+    step("the last release is installed", { productVersion: await windowsInstall(process.env.HOI4_E2E_PREVIOUS_EXE) });
+  } else step("the last release is installed", { package: await installDeb(process.env.HOI4_E2E_PREVIOUS_DEB) });
+  const kit = await mkdtemp(join(dirname(workRoot), "k-"));
+  await exec("git", ["-c", "core.autocrlf=false", "-c", "core.longpaths=true", "clone", "-q", "--no-checkout", `https://github.com/${CURRENT_SOURCE}.git`, kit], { timeout: 600_000 });
+  await git(kit, ["config", "core.longpaths", "true"]);
+  await git(kit, ["update-ref", "refs/heads/main", KIT_WITH_OLDER_PICTURE_TOOL]);
+  await git(kit, ["symbolic-ref", "HEAD", "refs/heads/main"]);
+  appOverrides = { ...appOverrides, HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
+  await launch();
+  await createNew({ name: "Last Release Mod", project, launcher });
+  await next();
+  await chooseEnvironments("Claude Code", ["Codex"]);
+  await chooseImage(true);
+  await chooseWorkflows();
+  await chooseGit("initialize");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  await assertMcpWorks(project);
+  const lockBefore = await lockOf(project);
+  assert.equal(lockBefore.image_generation.installed_release_version, "1.0.0", "HARNESS: the mod has another picture tool");
+  step("the last release set up a mod whose tools start", { revision: lockBefore.source.revision });
+  delete appOverrides.HOI4_MOD_SETUP_SOURCE_REPOSITORY;
+  await rm(kit, { recursive: true, force: true }).catch(() => {});
+  previousReleaseRunning = false;
+  await stopApp();
+  if (platform === "windows") {
+    const productVersion = await windowsInstall(join(workRoot, "installer.exe"), ["/P", "/UPDATE"]);
+    assert.ok(productVersion.startsWith(version), `the installed app is ${productVersion}, not the candidate ${version}`);
+  } else {
+    const candidate = await verifiedCandidate(candidateDirectory, version, revision, { platform: "Linux", bundle: "appimage,deb", installer: /^packages\/deb\/[^/]+\.deb$/i });
+    await installDeb(candidate.installer);
+  }
+  result.executableSha256 = await fileHash(executable);
+  step("the candidate is installed over the last release");
+  await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  await reanalyse();
+  await session.click("button", /^Review changes/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  const lockAfter = await lockOf(project);
+  assert.notEqual(lockAfter.image_generation.installed_release_version, "1.0.0", "Update kept the old picture tool");
+  await assertMcpWorks(project);
+  for (const path of [".mcp.json", ".codex/config.toml"]) assert.ok((await readFile(join(project, path), "utf8")).includes(`hoi4-imagegen/${lockAfter.image_generation.installed_release_version}/`), `${path} names another picture tool`);
+  step("Update everything updated the picture tool and every tool of the mod starts", { pictureTool: lockAfter.image_generation.installed_release_version });
 }
 async function scenarioUpgrade() {
   const previousDeb = process.env.HOI4_E2E_PREVIOUS_DEB;
@@ -2192,7 +2253,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, repeat: scenarioRepeat, upgrade: scenarioUpgrade, keyboard: scenarioKeyboard,
+        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, repeat: scenarioRepeat, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);
