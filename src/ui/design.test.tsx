@@ -232,7 +232,7 @@ describe("round 1 messages", () => {
     const refused = { ...initialState, aiProvider: "claude", aiAccount: { available: true, authenticated: false, provider: "claude", model: "m", auth_mode: "api_key", usage_limited: false, error: "Authentication was not accepted (401)." } } as unknown as WizardState;
     expect(assistantProblemMessage(refused)?.heading).toBe("Your key or sign-in was not accepted");
     const limited = { ...initialState, aiProvider: "free", aiAccount: { available: true, authenticated: true, provider: "free", model: "", auth_mode: "free", usage_limited: true } } as unknown as WizardState;
-    expect(assistantProblemMessage(limited)?.heading).toBe("The free assistant has reached today's limit");
+    expect(assistantProblemMessage(limited)?.heading).toBe("The free assistant is used up for now");
   });
 });
 
