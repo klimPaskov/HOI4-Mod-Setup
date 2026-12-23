@@ -196,7 +196,9 @@ fn route_with(
     let command = launcher(platform)?.to_string_lossy().into_owned();
     Ok(Some((
         "hoi4-live",
-        json!({"command":command,"args":[],"cwd":"."}),
+        // HOI4 Live Tools starts in its play mode, where every test tool refuses.
+        // In a mod it is there for testing.
+        json!({"command":command,"args":[],"cwd":".","env":{"HOI4_TEST_MODE":"1"}}),
     )))
 }
 
@@ -260,6 +262,11 @@ fn adapt_config_with(
             if client.id == crate::coding_environment::CODEX {
                 fields.insert("enabled".into(), toml::Value::Boolean(true));
             }
+            fields.insert(
+                "env".into(),
+                toml::Value::try_from(&route["env"])
+                    .map_err(|e| AppError::Source(e.to_string()))?,
+            );
             fields.insert("startup_timeout_sec".into(), toml::Value::Integer(30));
             fields.insert("tool_timeout_sec".into(), toml::Value::Integer(1800));
             routes.insert(id.into(), toml::Value::Table(fields));
@@ -291,7 +298,12 @@ fn adapt_config_with(
             crate::native_mcp::McpFormat::LocalCommandArray => {
                 let mut command = vec![route["command"].clone()];
                 command.extend(route["args"].as_array().unwrap().clone());
-                route = json!({"type":"local","command":command,"enabled":true});
+                route = json!({
+                    "type": "local",
+                    "command": command,
+                    "enabled": true,
+                    "environment": route["env"],
+                });
             }
             crate::native_mcp::McpFormat::VscodeServers => {
                 if let Some(fields) = route.as_object_mut() {
@@ -645,6 +657,18 @@ mod tests {
                         "{client}"
                     );
                 }
+                let entry: Value = if mcp.format.is_toml() {
+                    serde_json::to_value(toml::from_str::<toml::Value>(&text).unwrap()).unwrap()
+                } else {
+                    serde_json::from_str(&text).unwrap()
+                };
+                let entry = &entry[mcp.format.servers_key()]["hoi4-live"];
+                let environment = entry.get("env").or_else(|| entry.get("environment"));
+                assert_eq!(
+                    environment,
+                    Some(&json!({"HOI4_TEST_MODE": "1"})),
+                    "{destination}"
+                );
                 if mcp.format == crate::native_mcp::McpFormat::VscodeServers {
                     let parsed: Value = serde_json::from_str(&text).unwrap();
                     assert_eq!(parsed["servers"]["hoi4-live"]["type"], "stdio");
