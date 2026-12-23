@@ -4,7 +4,7 @@
   "release": "package-2026-10-14.1",
   "manifest_path": "hoi4-mod-setup.manifest.json",
   "manifest_generated_for_revision": "4ce68a2f090de9fc885b63b1398b9f8999b84fbf",
-  "manifest_sha256": "7ffc73251e6efef6706767d7d0e95a933e5c94cfbcd5d8cb741f0de87df35e44",
-  "manifest_size": 602886,
-  "manifest_git_blob": "3c0fc5297bf5ebef503e293c2389b5fd36ba05c8"
+  "manifest_sha256": "8d5982da27d46599e6d983a227067dfb514923f7ee9e68fc1a8c3965487ce925",
+  "manifest_size": 602787,
+  "manifest_git_blob": "00d185472655943afb619c161f7c190c70981b8f"
 }

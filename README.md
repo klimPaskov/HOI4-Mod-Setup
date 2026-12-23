@@ -99,7 +99,7 @@ with Apple silicon") and never blocks the rest of the setup.
 
 ## Web edition (lightweight)
 
-[**Open the web edition →**](https://hoopsmc.github.io/HOI4-Mod-Setup/app/) Nothing to install,
+[**Open the web edition →**](https://hoi4factory.app/setup/) Nothing to install,
 and your mod's files stay on your computer (the setup assistant sees only a summary). Start a new mod or
 drop your mod's folder, review the result, and download a ZIP to unpack over a **copy** of your mod.
 

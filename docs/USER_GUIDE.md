@@ -348,7 +348,7 @@ These are the rules the app follows with a mod that already exists.
 
 ## The web edition (lightweight option) in detail
 
-The [web edition](https://hoopsmc.github.io/HOI4-Mod-Setup/app/) needs no
+The [web edition](https://hoi4factory.app/setup/) needs no
 install. Choose a setup assistant: the free model, which needs no account
 when it is offered, **Sign in with OpenRouter** (free models included), or
 Claude, Gemini, Grok, DeepSeek, or GLM with your API key. Then start a new mod
