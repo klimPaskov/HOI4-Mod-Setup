@@ -1711,7 +1711,9 @@ button.phase-page-link:focus-visible { color: #fff; outline: 2px solid var(--foc
 .toggle-row + .workflow-provider-panel > .toggle-row { padding-block: 16px; border-bottom: 0; }
 .workflows-step > .panel > .workflow-provider-panel + .toggle-row { border-top: 1px solid var(--line); }
 .consent-row strong { font-size: var(--text-title); }
-.consent-row:has(.consent-copy > :nth-child(3)) { align-items: flex-start; }
+/* Each switch of the card is level with its title, whether the text below has one line or ten. */
+.workflows-step .consent-row { align-items: flex-start; }
+.consent-row > .switch { margin-top: -4px; }
 /* Installing: one bar with a large number, then four steps joined by one line. */
 .install-panel { padding: 28px 32px 20px; }
 .install-panel .progress { height: 14px; }
@@ -1929,4 +1931,17 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
   .home-start .choice-card { column-gap: 14px; padding: 12px 50px 12px 18px; }
   .home-start .choice-icon, .home-start .choice-icon .icon { width: 32px; height: 32px; }
   .home-start .choice-radio { right: 16px; }
+}
+/* Low window: the four steps, the note and the details line all end above the footer. */
+@media (min-width: 901px) and (max-height: 700px) {
+  .install-panel { padding: 14px 22px 4px; }
+  .install-panel .progress { height: 12px; }
+  .install-panel .install-progress { margin-bottom: 4px; }
+  .install-progress-track { gap: 6px; padding-top: 4px; }
+  .install-panel .timeline-row { min-height: 38px; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 16px; padding-block: 3px; }
+  .install-panel .timeline-icon { width: 26px; height: 26px; margin-top: 0; }
+  .install-panel .timeline-row:not(.active) .timeline-icon { align-self: center; }
+  .install-panel .timeline-row:not(:last-child)::before { left: 12px; top: 33px; bottom: -5px; }
+  .install-panel .timeline-copy { gap: 2px; }
+  .install-panel .install-note { margin-top: 2px; padding-bottom: 6px; line-height: 1.4; }
 }

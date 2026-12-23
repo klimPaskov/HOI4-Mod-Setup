@@ -270,7 +270,10 @@ test("the change review shows only the counts that apply", async ({ page }) => {
 test("Ready offers one main action and a Close button", async ({ page }) => {
   await page.goto("/?screenshot=ready");
   await expect(page.locator(".button.primary")).toHaveCount(1);
-  await expect(page.locator(".button.primary")).toContainText(/^Open in .* ↗/);
+  await expect(page.locator(".button.primary")).toHaveText(/^Open in \S.*$/);
+  // The arrow that says "leaves this window" is an icon of the button, not a letter of its name.
+  await expect(page.locator(".button.primary svg")).toHaveCount(1);
+  await expect(page.locator(".button.primary svg")).toBeVisible();
   await expect(page.getByRole("button", { name: "Update and repair", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
 });
