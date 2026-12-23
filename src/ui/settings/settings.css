@@ -133,3 +133,7 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 .settings-about { padding: 20px 24px; border-color: var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
 .settings-about span { font-size: var(--text-body); }
 .settings-section .settings-assistant .setup-assistant.home-assistant { padding: 20px 24px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
+.settings-section-head h2 { font-size: var(--text-page); line-height: 1.08; letter-spacing: -.04em; }
+.settings-content { padding-left: 52px; }
+@media (min-width: 901px) and (max-height: 900px) { .settings-head { height: 64px; flex-basis: 64px; } }
+@media (max-width: 860px) { .settings-content { padding-left: 20px; } .settings-section-head h2 { font-size: var(--text-display); } }

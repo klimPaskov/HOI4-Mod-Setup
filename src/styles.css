@@ -1117,7 +1117,7 @@ fieldset.stack, fieldset.maintenance-content, fieldset.update-source-options { m
 .video-thumb { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-bottom: 1px solid var(--line); background: #070c15; }
 .video-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* The play mark sits in the corner, never on the title in the picture. */
-.video-play { position: absolute; right: 10px; bottom: 10px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--on-accent); background: rgba(9, 14, 24, .72); border: 1.5px solid rgba(255, 255, 255, .85); transition: background-color .15s ease; }
+.video-play { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--on-accent); background: rgba(9, 14, 24, .72); border: 1.5px solid rgba(255, 255, 255, .85); transition: background-color .15s ease; }
 .video-play svg { width: 20px; height: 20px; }
 .video-play svg circle { display: none; }
 .video-play svg path { fill: currentColor; transform: translateX(.5px); }
@@ -1139,7 +1139,7 @@ fieldset.stack, fieldset.maintenance-content, fieldset.update-source-options { m
   /* On a phone each video is one row: the thumbnail beside its title. */
   .video-card { grid-template-rows: none; grid-template-columns: 132px minmax(0, 1fr); align-items: center; }
   .video-thumb { border-bottom: 0; border-right: 1px solid var(--line); }
-  .video-play { right: 4px; bottom: 4px; width: 24px; height: 24px; border-width: 1px; }
+  .video-play { right: 4px; top: 4px; width: 24px; height: 24px; border-width: 1px; }
   .video-play svg { width: 14px; height: 14px; }
   .video-text { padding: var(--space-2) var(--space-3); }
 }
@@ -1889,3 +1889,21 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .ready-follow-ups .tripo-ready-group ~ .imagegen-sign-in { margin-top: 0; }
 .ready-follow-ups .imagegen-sign-in > :is(.ready-panel-note) { padding: 12px var(--inset) 18px !important; }
 .ready-follow-ups .imagegen-sign-in > .ready-panel-action { margin: 4px var(--inset) 16px; }
+/* The links under the steps stand on the same two lines as the steps: icons under icons, words under words. */
+.rail-footer .rail-link { gap: 16px; padding-inline: 15px 4px; }
+@media (min-width: 901px) and (max-width: 1100px) { .rail-footer .rail-link { gap: 15px; padding-inline: 14px 0; } }
+.help-title { text-align: left; }
+.ready-follow-ups .tripo-ready-group ~ .imagegen-sign-in { border-top: 1px solid var(--line); }
+.tripo-sign-in .copy-command { margin-left: 0; }
+.tripo-sign-in .copy-command-button { min-height: 34px; padding: 4px 14px; border: 1px solid #56648f; border-radius: 9px; color: var(--text-strong); font-size: var(--text-body); font-weight: 600; }
+.ready-follow-ups .tripo-sign-in .copy-command-button { padding-inline: 14px; }
+/* One column in the smallest window: each version only as tall as its text. */
+@media (max-width: 1000px) { .diff-pane, .diff-code { min-height: 0; } }
+.proposal-list details { border-top: 0; }
+.proposal-list details > summary { padding-left: 0; }
+.setup-assistant .text-button, .coding-clients-check > .button { font-size: var(--text-body); }
+.identity-summary-facts > div { grid-template-columns: 240px minmax(0, 1fr); gap: 4px 12px; }
+@media (max-width: 1000px) { .identity-summary-facts > div { grid-template-columns: minmax(0, 1fr); } }
+.help-title { margin-top: 14px; }
+/* A plan row keeps its state at the right, also in the smallest window. */
+@media (min-width: 641px) { .change-row:has(> .status) { flex-wrap: nowrap; } .change-row:has(> .status) > span:nth-child(2) { flex: 1 1 0; } .change-row > .status { flex: none; } }

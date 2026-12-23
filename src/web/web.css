@@ -453,7 +453,9 @@
 @media (max-width: 640px) {
   .web-shell .footer-actions > .button { white-space: nowrap; }
   .web-shell .footer-actions > .button:not(.primary) { flex: none; }
-  .web-shell .footer-actions > .button.primary { padding-inline: 12px; }
+  .web-shell .footer-actions > .button { font-size: var(--text-body); }
+  .web-shell .footer-actions > .button.primary { padding-inline: 10px; gap: 6px; }
+  .web-shell .footer-actions > .button.primary > .icon { margin: 0; }
 }
 /* The assistant card carries its icon beside the three lines, as in the app. */
 .web-shell .web-assistant:has(> .home-card-icon) { grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; }
@@ -464,3 +466,6 @@
 .web-shell .web-assistant > .home-card-line { margin-top: -8px; }
 .web-shell .home-start .home-card { padding-inline: var(--inset); }
 .web-shell .web-assistant > p { padding: 0; }
+.web-shell .web-field { padding-inline: var(--inset); }
+/* A message above the footer has the width of the cards and stays clear of the chat button. */
+@media (min-width: 901px) { .web-shell .web-status { padding-right: 84px; scrollbar-gutter: stable; } }

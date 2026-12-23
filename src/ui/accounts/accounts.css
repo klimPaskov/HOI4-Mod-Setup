@@ -290,3 +290,4 @@
 .account-settings-layout > .account-nav a[aria-current="true"] { border-color: transparent; background: linear-gradient(120deg, #4f7bff, #7c5cf5); color: #fff; }
 .account-switch-help, .account-row-line, .account-reason { font-size: var(--text-body, 15px); line-height: 1.5; }
 @media (max-width: 720px) { .account-settings-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) { .account-settings-layout > .account-nav { gap: 6px; } .account-settings-layout > .account-nav a { min-height: 36px; padding: 4px 9px; } }
