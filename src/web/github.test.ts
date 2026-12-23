@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("web source resolution", () => {
   it("reads raw files only at an exact commit and encodes each segment", () => {
-    expect(rawUrl(COMMIT, "docs/a b#c.md")).toBe(`https://raw.githubusercontent.com/hoops-mccann-dev/Agentic-HOI4-Modding/${COMMIT}/docs/a%20b%23c.md`);
+    expect(rawUrl(COMMIT, "docs/a b#c.md")).toBe(`https://raw.githubusercontent.com/hoopsmc/Agentic-HOI4-Modding/${COMMIT}/docs/a%20b%23c.md`);
     expect(() => rawUrl("main", "README.md")).toThrow(/exact commit/);
     // A lock in a dropped folder cannot point the page at another repository.
     expect(() => rawUrl(COMMIT, "../../other/repo/main/x")).toThrow(/inside the source repository/);
@@ -24,7 +24,7 @@ describe("web source resolution", () => {
     vi.stubGlobal("fetch", fetchMock);
     const resolved = await resolveSource("latest", "");
     expect(resolved).toEqual({ mode: "latest", revision: COMMIT, requestedRef: null, branch: "main" });
-    expect(fetchMock.mock.calls[1][0]).toBe("https://api.github.com/repos/hoops-mccann-dev/Agentic-HOI4-Modding/commits/main");
+    expect(fetchMock.mock.calls[1][0]).toBe("https://api.github.com/repos/hoopsmc/Agentic-HOI4-Modding/commits/main");
     expect(fetchMock.mock.calls.every(([, init]) => init.redirect === "error")).toBe(true);
     expect(networkLog().slice(-2).map((record) => record.status)).toEqual([200, 200]);
   });

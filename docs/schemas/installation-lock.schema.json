@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hoops-mccann-dev.github.io/hoi4-mod-setup/schemas/installation-lock.schema.json",
+  "$id": "https://hoopsmc.github.io/hoi4-mod-setup/schemas/installation-lock.schema.json",
   "title": "Installation Lock",
   "type": "object",
   "additionalProperties": false,

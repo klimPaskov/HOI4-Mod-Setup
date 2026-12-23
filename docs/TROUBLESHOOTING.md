@@ -286,7 +286,7 @@ For Codex, **Open in Codex** stays disabled until the Codex configuration compon
 
 **Cause:** The published workflow package changed its file format, and this copy of the app is older than that format.
 
-**Fix:** Restart the app so its automatic update can install the current version, or download the newest installer from [GitHub Releases](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest). Nothing in your mod was changed.
+**Fix:** Restart the app so its automatic update can install the current version, or download the newest installer from [GitHub Releases](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest). Nothing in your mod was changed.
 
 ## Claude Code does not show the project skills, agents, or MCP server
 

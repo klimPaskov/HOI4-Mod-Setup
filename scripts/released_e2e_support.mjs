@@ -138,7 +138,7 @@ export function reviewedDownloadUrl(url, expectedHash) {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return false;
   if (parsed.hostname === "raw.githubusercontent.com") {
-    return /^\/hoops-mccann-dev\/Agentic-HOI4-Modding\/[a-f0-9]{40}\/hoi4-mod-setup\.manifest\.json$/.test(parsed.pathname)
+    return /^\/hoopsmc\/Agentic-HOI4-Modding\/[a-f0-9]{40}\/hoi4-mod-setup\.manifest\.json$/.test(parsed.pathname)
       && !parsed.search && !parsed.hash && /^[a-f0-9]{64}$/.test(expectedHash ?? "");
   }
   return allowed.has(parsed.hostname);
@@ -147,8 +147,8 @@ export function reviewedDownloadUrl(url, expectedHash) {
 export function reviewedMetadataPath(path) {
   if (path.startsWith("/repos/Kaiserreich/Kaiserreich-HOI4/git/")) return true;
   // The updater acceptance reads the published release list to pick the release before the latest one.
-  if (path === "/repos/hoops-mccann-dev/HOI4-Mod-Setup/releases?per_page=10") return true;
-  const repository = "/repos/hoops-mccann-dev/Agentic-HOI4-Modding";
+  if (path === "/repos/hoopsmc/HOI4-Mod-Setup/releases?per_page=10") return true;
+  const repository = "/repos/hoopsmc/Agentic-HOI4-Modding";
   if (path === repository) return true;
   if (!path.startsWith(`${repository}/commits/`)) return false;
   const ref = path.slice(`${repository}/commits/`.length);

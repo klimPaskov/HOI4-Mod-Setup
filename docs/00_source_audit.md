@@ -11,8 +11,8 @@ The current app pin is `package-2026-10-14.1`, manifest publication commit
 `9799c33ee0b1e5c9c5e2913b3ff7f93b40ce6175`, generated from source commit
 `4ce68a2f090de9fc885b63b1398b9f8999b84fbf`. The
 checked-in app manifest is that published manifest without the retired
-live-testing option and the retired Comfy Cloud portrait components, and with the current account name in its links, with Git blob `3c0fc5297bf5ebef503e293c2389b5fd36ba05c8`;
-its SHA-256 is `7ffc73251e6efef6706767d7d0e95a933e5c94cfbcd5d8cb741f0de87df35e44`.
+live-testing option and the retired Comfy Cloud portrait components, and with the current account name in its links, with Git blob `00d185472655943afb619c161f7c190c70981b8f`;
+its SHA-256 is `8d5982da27d46599e6d983a227067dfb514923f7ee9e68fc1a8c3965487ce925`.
 This delta adds a source-verified private npm toolchain and matching guidance,
 without changing MCP package/tree/entry pins. Source CI verified Windows/Linux
 x64 with Node 22 and 24. Runtime resolution still binds the manifest and every

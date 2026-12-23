@@ -33,7 +33,7 @@ Setup installs most tools for you. Install these yourself before the first run:
 
 If Python is missing, setup still finishes and marks HOI4 Agent Tools as
 incomplete. Install Python, then choose **Repair installation**. After setup,
-the kit's [first-run guide](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
+the kit's [first-run guide](https://github.com/hoopsmc/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
 shows how to check that your agent works.
 
 ## Using the desktop app (recommended)
@@ -348,7 +348,7 @@ These are the rules the app follows with a mod that already exists.
 
 ## The web edition (lightweight option) in detail
 
-The [web edition](https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/) needs no
+The [web edition](https://hoi4factory.app/setup/) needs no
 install. Choose a setup assistant: the free model, which needs no account
 when it is offered, **Sign in with OpenRouter** (free models included), or
 Claude, Gemini, Grok, DeepSeek, or GLM with your API key. Then start a new mod
@@ -383,5 +383,5 @@ move the app (its file is still named HOI4 Mod Setup) to Applications. Community
 ChaosX; community Mac builds use ad-hoc signing. Both systems warn about an
 unknown publisher the first time, which the [Run anyway and Open Anyway guide](RUN_ANYWAY.md)
 walks through. See the
-[release notes](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest)
+[release notes](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest)
 for your download's signing details.
