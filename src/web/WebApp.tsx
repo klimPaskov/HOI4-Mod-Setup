@@ -10,11 +10,12 @@ import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
 import { renderCoverPng, renderReferenceJpeg } from "../lib/images";
 import { startCoreWorker } from "./core-client";
 import type { CoreClient } from "./core-client";
+import { answeredByName, BEST_FREE_LABEL, BEST_FREE_MODEL, freeModelHint, freeModelLabel, readFreeModels, readOpenRouterFreeModels, type FreeModelList } from "../freeModels";
 import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant, spokenName } from "./assistant";
 import { estimateSemanticPlanningProgress, PlanningProgressCard } from "../ui/progress";
 import { signInWithOpenRouter } from "./openrouter";
 import DescriptionWand from "../DescriptionWand";
-import { DISCORD, FREE_MODEL_NAME, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
+import { DISCORD, FREE_MODEL_NOTE, SCREEN_COPY, WELCOME_CHOICES } from "../ui/copy";
 import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
@@ -52,7 +53,7 @@ import { SiteFooter } from "./parts/SiteFooter";
 export const FACTORY_SITE_URL = "https://hoi4factory.app";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
-import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
+import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, recordRequest, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
 import type { NetworkRecord, ResolvedSource, SourceMode } from "./github";
 import { availableImageProviders, defaultImageChoice, isLoopbackUrl, imageChoiceProblem, NO_LIVE_TESTING, NO_PORTRAITS, normalizeImageChoice, portraitProblem } from "./integrations";
 import ContextPanel from "./parts/ContextPanel";
@@ -314,6 +315,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [showKey, setShowKey] = useState(false);
   // The assistant's settings fold away while the free assistant is chosen, as on the desktop Home.
   const [assistantOpen, setAssistantOpen] = useState(false);
+  // The relay's own list and OpenRouter's free models are read live, so no model name is fixed in the page.
+  const [freeModels, setFreeModels] = useState<FreeModelList | null>(null);
+  const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
+  const { free: usesRelay, endpoint: relayEndpoint, id: providerId } = assistantProvider;
+  useEffect(() => {
+    // Nothing is contacted before the settings are opened.
+    if (step !== "start" || !assistantOpen) return undefined;
+    let active = true;
+    if (usesRelay) void readFreeModels(relayEndpoint, recordRequest).then((list) => { if (active) setFreeModels(list); });
+    if (providerId === "openrouter") void readOpenRouterFreeModels(recordRequest).then((models) => { if (active && models.length > 0) setOpenRouterModels(models); });
+    return () => { active = false; };
+  }, [step, assistantOpen, usesRelay, relayEndpoint, providerId]);
   // OpenRouter sign-in: a pending popup can be cancelled; the returned key is
   // kept like a typed one.
   const [signInAbort, setSignInAbort] = useState<AbortController | null>(null);
@@ -708,6 +721,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   // The assistant that filled in the details, as a sentence names it.
   const provenanceProvider = provenance ? BROWSER_PROVIDERS.find((item) => item.id === provenance.provider) : undefined;
   const assistantName = provenance ? provenanceProvider ? spokenName(provenanceProvider) : provenance.provider : "";
+  const answeredBy = provenance?.answeredBy ? ` (${answeredByName(provenance.answeredBy)})` : "";
   // An existing mod's folder name is its ID when it is a valid one.
   const folderDecidesId = kind === "existing" && folder !== null && PROJECT_ID.test(folder.name);
   const badge = (key: keyof Identity, detectedKey?: string): string | undefined => {
@@ -810,7 +824,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     if (kind === "existing" && request.evidence.length === 0) throw new Error(`Include at least one scan finding or document for ${assistantSpoken} to read.`);
     const route = routeFor(assistantProvider, assistantModel.trim(), assistantEffort, assistantProvider.local ? assistantEndpoint.trim() : assistantProvider.endpoint);
     if (abort.signal.aborted) return;
-    const result = await runAssistant(client(), route, apiKey, request, abort.signal).catch((cause: unknown) => {
+    let answeredBy: string | null = null;
+    const result = await runAssistant(client(), route, apiKey, request, abort.signal, (model) => { answeredBy = model; }).catch((cause: unknown) => {
       if (!abort.signal.aborted) setAssistantFailed(true);
       throw cause;
     });
@@ -849,7 +864,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setSuggested(applied);
     setEdited((current) => new Set([...current, ...applied]));
     setAnalysis(result);
-    setProvenance(provenanceFor(route));
+    setProvenance(provenanceFor(route, answeredBy));
     setByHand(false);
     setStep("details");
   });
@@ -1433,12 +1448,21 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         </div>
                       )}
                       {assistantProvider.free ? (
-                        <p className="web-fixed-model"><span className="field-label">Model</span> {FREE_MODEL_NAME}</p>
+                        freeModels ? (
+                          <label className="field">
+                            <span className="field-label">Model</span>
+                            <select aria-label="Model" className="text-input" value={freeModels.models.some(({ id }) => id === assistantModel) ? assistantModel : BEST_FREE_MODEL} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }}>
+                              <option value={BEST_FREE_MODEL}>{BEST_FREE_LABEL}</option>
+                              {freeModels.models.map((model) => <option key={model.id} value={model.id} disabled={model.state === "used_up"}>{freeModelLabel(model)}</option>)}
+                            </select>
+                            <span className="muted">{freeModelHint(freeModels, freeModels.models.some(({ id }) => id === assistantModel) ? assistantModel : BEST_FREE_MODEL)}</span>
+                          </label>
+                        ) : <p className="web-fixed-model"><span className="field-label">Model</span> {BEST_FREE_LABEL}</p>
                       ) : (
                         <label className="field">
                           <span className="field-label">Model</span>
                           <input className="text-input mono" list="assistant-models" value={assistantModel} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }} />
-                          <datalist id="assistant-models">{modelChoices(assistantProvider).map((model) => <option key={model} value={model} />)}</datalist>
+                          <datalist id="assistant-models">{[...modelChoices(assistantProvider), ...(assistantProvider.id === "openrouter" ? openRouterModels : [])].map((model) => <option key={model} value={model} />)}</datalist>
                         </label>
                       )}
                       {assistantProvider.efforts.length > 1 && (
@@ -1511,7 +1535,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {step === "details" && (analysis || byHand) && (
               <Screen phase={eyebrow} title={analysis ? SCREEN_COPY.identity.title : "Fill in the details"} sentence={!analysis
                 ? kind === "existing" ? "Values found in the folder are filled in. Add or change the rest." : "The mod ID, namespace, prefix, and tags follow from the name. Check them and change anything you like."
-                : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${capitalize(assistantName)} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
+                : kind === "existing" ? `Values found in the folder are kept; ${assistantName}${answeredBy} filled in the rest. Change anything that is wrong.` : `${capitalize(assistantName)}${answeredBy} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
                 {analysis && <section className="panel web-assistant-result" aria-label={`${capitalize(assistantName)} summary`}>
                   <p>{analysis.project_summary}</p>
                   {analysis.warnings.map((warning) => <Banner key={warning} tone="warning" announce="status" heading={`${capitalize(assistantName)} noted`}><p>{warning}</p></Banner>)}

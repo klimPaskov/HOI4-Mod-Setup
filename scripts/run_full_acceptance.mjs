@@ -484,8 +484,10 @@ async function lockDrift(project) {
   return drift;
 }
 async function lockOf(project) { return readJson(join(project, ".hoi4-mod-setup/install.lock.json")); }
+// clean-pc reads the repository with the Git that Setup installed: its installer may replace the runner's own copy.
+let installedGit;
 async function git(cwd, args, options = {}) {
-  const { stdout } = await exec("git", ["-c", "core.autocrlf=false", "-c", "core.quotepath=false", ...args], { cwd, timeout: 60_000, maxBuffer: 16 * 1024 * 1024, ...options });
+  const { stdout } = await exec(installedGit && existsSync(installedGit) ? installedGit : "git", ["-c", "core.autocrlf=false", "-c", "core.quotepath=false", ...args], { cwd, timeout: 60_000, maxBuffer: 16 * 1024 * 1024, ...options });
   return stdout;
 }
 async function openMaintenance() {
@@ -1205,7 +1207,7 @@ async function reachReview(project, launcher, name) {
 async function nodeRow() {
   return session.waitUntil(async () => {
     const text = await session.text();
-    const match = text.match(/Node\.js(?: 24)? for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
+    const match = text.match(/Node\.js(?: 24)? for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Setup installs it|Missing)/u);
     return match ? { status: match[1], text: text.slice(match.index, match.index + 700) } : false;
   }, 120_000, "Node.js requirement row");
 }
@@ -1231,7 +1233,7 @@ async function scenarioNode() {
     const row = await nodeRow();
     step("review screen with only Node.js 20 installed", row);
     // Setup puts Node.js 24 beside it and leaves the old one alone.
-    assert.equal(row.status, "Installed by setup");
+    assert.equal(row.status, "Setup installs it");
     const beside = join(mods, "node_beside_mod");
     const oldHash = await fileHash(join(node20.directory, "node.exe"));
     await launch();
@@ -1250,7 +1252,7 @@ async function scenarioNode() {
     assert.equal(await reachReview(project, launcher, "Node Acceptance Mod"), undefined);
     const absent = await nodeRow();
     step("review screen with no Node.js", absent);
-    assert.equal(absent.status, "Installed by setup");
+    assert.equal(absent.status, "Setup installs it");
     await applyAndReady();
     const installed = join(profile, "data", "Programs", "nodejs", "node.exe");
     assert.ok(existsSync(installed), "Node.js 24 was installed for the user");
@@ -1268,7 +1270,7 @@ async function scenarioNode() {
     assert.ok(blocked === undefined || /^blocked: .*Node\.js/.test(blocked), `review refused for another reason: ${blocked}`);
     const row = await nodeRow();
     step("review screen with no /usr/bin/node", row);
-    assert.equal(row.status, "Installed by setup");
+    assert.equal(row.status, "Setup installs it");
     // Nobody can give the password on this runner, so the system refuses. Nothing changes and the page offers the way on.
     await session.click("button", "Start installation");
     const message = await session.waitUntil(async () => { const text = await session.text(); const at0 = text.search(/Node\.js could not be installed/); return at0 >= 0 && text.slice(at0, at0 + 400); }, 120_000, "the refused Node.js installation");
@@ -1360,9 +1362,12 @@ async function scenarioCleanPc() {
       await exec("/usr/bin/sudo", ["-n", "/bin/sh", "-c", "rm -f /etc/apt/sources.list.d/nodesource* /etc/apt/preferences.d/node*; mkdir -p /etc/polkit-1/localauthority/50-local.d /etc/polkit-1/rules.d; printf '[ci]\\nIdentity=unix-user:*\\nAction=org.freedesktop.policykit.exec\\nResultAny=yes\\nResultInactive=yes\\nResultActive=yes\\n' > /etc/polkit-1/localauthority/50-local.d/ci.pkla; echo 'polkit.addRule(function(a){if(a.id==\"org.freedesktop.policykit.exec\")return polkit.Result.YES;});' > /etc/polkit-1/rules.d/00-ci.rules"]);
       for (const path of ["/usr/bin/git", "/usr/bin/node"]) assert.ok(!existsSync(path), `HARNESS: ${path} is still there`);
     }
-    const expected = platform === "windows" ? "Git, Python and Node.js are missing. Setup installs them for you." : "Git and Node.js are missing. Setup installs them for you.";
+    if (platform === "windows") installedGit = join(profile, "data", "Programs", "Git", "cmd", "git.exe");
+    const expected = platform === "windows" ? "Your mod's tools need Git, Python and Node.js. They are missing here, so Setup installs them for you." : "Your mod's tools need Git and Node.js. They are missing here, so Setup installs them for you.";
     await launch();
     await session.click("button", /^Create new mod/);
+    await connectLocal();
+    await at("Describe the mod");
     await session.waitUntil(async () => (await session.text()).includes(expected), 120_000, `the first steps say: ${expected}`);
     await record("said-at-the-start");
     step("the first steps name the missing programs and say that Setup installs them", { expected });
@@ -1371,7 +1376,7 @@ async function scenarioCleanPc() {
     await next();
     await chooseEnvironments("Claude Code");
     await chooseImage(false);
-    await chooseWorkflows(platform === "windows" ? ["Live testing"] : [], platform === "windows" ? /^HOI4 Live Tools/ : undefined);
+    await chooseWorkflows(platform === "windows" ? ["HOI4 Live"] : [], platform === "windows" ? /^HOI4 Live Tools/ : undefined);
     await chooseGit("initialize");
     assert.equal(await waitForReview(false), undefined);
     await session.waitUntil(async () => (await footerText()).includes(expected), 60_000, "the review says what Setup installs");
@@ -2029,7 +2034,7 @@ async function pythonRow() {
     const text = await session.text();
     const at0 = text.indexOf("Python for HOI4 Agent Tools");
     if (at0 < 0) return false;
-    const match = text.slice(at0).match(/Python for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
+    const match = text.slice(at0).match(/Python for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Setup installs it|Missing)/u);
     return match ? { status: match[1], text: text.slice(at0, at0 + 900) } : false;
   }, 120_000, "Python requirement row");
 }
@@ -2086,7 +2091,7 @@ async function scenarioPython() {
       const old = await pythonRow();
       step("review screen with only Python 3.8 on PATH", old);
       // The old one stays where it is and Setup installs the right one beside it.
-      assert.equal(old.status, "Installed by setup");
+      assert.equal(old.status, "Setup installs it");
     } finally { await rm(platform === "windows" ? oldRoot : dirname(oldRoot), { recursive: true, force: true }).catch(() => {}); }
     // (a) No Python at all: Setup installs it. The scenario clean-pc does that for real.
     appOverrides = hidden();
@@ -2094,7 +2099,7 @@ async function scenarioPython() {
     assert.equal(await reachReview(join(mods, "python_absent_mod"), join(mods, "python_absent_mod.mod"), "Python Absent Mod"), undefined);
     const missing = await pythonRow();
     step("review screen with no Python", missing);
-    assert.equal(missing.status, "Installed by setup");
+    assert.equal(missing.status, "Setup installs it");
   } finally { await restore(); }
   // (b) The runner's supported Python.
   appOverrides = {};

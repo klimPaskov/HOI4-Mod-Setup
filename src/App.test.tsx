@@ -3631,8 +3631,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     ]);
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
     render(<App />);
-    expect(await screen.findByText("Installed by setup")).toBeInTheDocument();
-    expect(screen.getByText("Node.js is missing. Setup installs it for you.")).toBeInTheDocument();
+    expect(await screen.findByText("Setup installs it")).toBeInTheDocument();
+    expect(screen.getByText("Your mod's tools need Node.js. It is missing here, so Setup installs it for you.")).toBeInTheDocument();
   });
 
   it("installs missing programs before anything else, and after a refusal offers to try again with nothing changed", async () => {
@@ -3649,7 +3649,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       plan: { plan_id: "programs-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
     };
     render(<App />);
-    expect(await screen.findByText("Git and Python are missing. Setup installs them for you.")).toBeInTheDocument();
+    expect(await screen.findByText("Your mod's tools need Git and Python. They are missing here, so Setup installs them for you.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
     expect((await screen.findAllByText(/Nothing in your mod was changed\. Try again\./)).length).toBeGreaterThan(0);
     expect(await screen.findByRole("heading", { name: /Git is missing$/ })).toBeInTheDocument();
@@ -3658,6 +3658,26 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(installMissingTools).mockResolvedValueOnce(undefined);
     fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
     await waitFor(() => expect(approveInstallation).toHaveBeenCalledWith("programs-plan"));
+  });
+
+  it("finishes the look for missing programs itself when Start installation is clicked before it ended", async () => {
+    enableTauriRuntime();
+    // The review's own look never answers in this test, the one of the click does.
+    vi.mocked(checkInstallationRequirements).mockReset();
+    vi.mocked(checkInstallationRequirements)
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue([{ id: "git.project", label: "Git", status: "installs", detail: "Setup installs Git 2 from gitforwindows.org." }]);
+    vi.mocked(installMissingTools).mockReset().mockResolvedValue(undefined);
+    vi.mocked(approveInstallation).mockClear();
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, screen: "dry-run", aiProvider: "codex",
+      plan: { plan_id: "early-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /start installation/i }));
+    await waitFor(() => expect(approveInstallation).toHaveBeenCalledWith("early-plan"));
+    expect(installMissingTools).toHaveBeenCalledWith("early-plan", expect.any(Function));
+    expect(vi.mocked(installMissingTools).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(approveInstallation).mock.invocationCallOrder[0]);
   });
 
   it.each([

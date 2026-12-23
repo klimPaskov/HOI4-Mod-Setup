@@ -19,14 +19,16 @@ use crate::security::redact_secrets;
 use crate::AppError;
 use hoi4_setup_core::analysis::{extract_structured_output, ANTHROPIC_VERSION};
 use hoi4_setup_core::free_assistant::{
-    free_assistant, FREE_AUTH_MODE, FREE_PROVIDER_ID, OPENROUTER_DEFAULT_MODEL,
-    OPENROUTER_ENDPOINT, OPENROUTER_PROVIDER_ID,
+    answering_model, free_assistant, is_model_id, recorded_model, FREE_AUTH_MODE, FREE_PROVIDER_ID,
+    OPENROUTER_DEFAULT_MODEL, OPENROUTER_ENDPOINT, OPENROUTER_PROVIDER_ID,
 };
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT};
 use serde_json::Value;
 use std::io::Read;
+use std::sync::Mutex;
 use std::time::Duration;
+use uuid::Uuid;
 
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ENDPOINT_LENGTH: usize = 2048;
@@ -292,11 +294,11 @@ pub fn validate_config(config: &AiProviderConfig) -> Result<AiProviderProfile, A
         return Ok(profile);
     }
     validate_endpoint_for_provider(&config.provider, Some(config.endpoint.as_str()))?;
-    if config.provider == FREE_PROVIDER_ID
-        && profile.default_model.as_deref() != Some(config.model.trim())
-    {
+    // The relay asks only models of its own list, and takes any other name as
+    // "the best one".
+    if config.provider == FREE_PROVIDER_ID && !is_model_id(config.model.trim()) {
         return Err(AppError::InvalidInput(
-            "the free assistant runs only its checked-in model".into(),
+            "the free assistant needs a model ID".into(),
         ));
     }
     if profile.requires_credential && config.credential_reference.is_none() {
@@ -613,18 +615,14 @@ pub fn list_models<S: CredentialStore>(
     if crate::account_cli::is_account_provider(&config.provider) {
         return Ok(crate::account_cli::builtin_models(&config.provider));
     }
-    if config.provider == FREE_PROVIDER_ID {
-        // The relay serves exactly one model and no catalog.
-        let model = profile.default_model.unwrap_or_default();
-        return Ok(vec![AiModelOption {
-            id: model.clone(),
-            is_default: true,
-            display_name: model,
-            default_reasoning_effort: "high".into(),
-            supported_reasoning_efforts: vec!["high".into()],
-        }]);
+    let free_list = config.provider == FREE_PROVIDER_ID;
+    // OpenRouter lists its models to everyone, so they are there before a key is.
+    let mut listing = profile.clone();
+    if config.provider == OPENROUTER_PROVIDER_ID {
+        listing.requires_credential = false;
     }
-    let request = service_request(store, config, &profile, "models", Duration::from_secs(30))?;
+    let timeout = Duration::from_secs(if free_list { 10 } else { 30 });
+    let request = service_request(store, config, &listing, "models", timeout)?;
     let response = request
         .send()
         .map_err(|error| AppError::Process(format!("AI provider model list failed: {error}")))?;
@@ -645,6 +643,10 @@ pub fn list_models<S: CredentialStore>(
         ));
     }
     let value: Value = serde_json::from_slice(&bytes)?;
+    if free_list {
+        return free_assistant_models(&value);
+    }
+    let openrouter = config.provider == OPENROUTER_PROVIDER_ID;
     let entries = value
         .get("data")
         .and_then(Value::as_array)
@@ -654,6 +656,11 @@ pub fn list_models<S: CredentialStore>(
         .filter_map(|entry| {
             let id = entry.get("id")?.as_str()?.trim();
             if id.is_empty() || id.len() > 256 || id.chars().any(char::is_control) {
+                return None;
+            }
+            let free = openrouter.then(|| costs_nothing(entry));
+            // Setup needs an answer in a fixed form, which not every free model can give.
+            if free == Some(true) && !answers_in_a_form(entry) {
                 return None;
             }
             let efforts = advertised_efforts(entry)
@@ -686,11 +693,14 @@ pub fn list_models<S: CredentialStore>(
                 display_name: entry
                     .get("display_name")
                     .or_else(|| entry.get("displayName"))
+                    .or_else(|| entry.get("name").filter(|_| openrouter))
                     .and_then(Value::as_str)
                     .unwrap_or(id)
                     .to_owned(),
                 default_reasoning_effort,
                 supported_reasoning_efforts: efforts,
+                free,
+                ..Default::default()
             })
         })
         .take(500)
@@ -703,6 +713,81 @@ pub fn list_models<S: CredentialStore>(
             .then_with(|| left.id.cmp(&right.id))
     });
     Ok(models)
+}
+
+/// The relay's own list, in its order: the best model first.
+fn free_assistant_models(value: &Value) -> Result<Vec<AiModelOption>, AppError> {
+    let entries = value
+        .get("models")
+        .and_then(Value::as_array)
+        .ok_or_else(|| AppError::Serialization("the free assistant's list is malformed".into()))?;
+    let now = value.get("now").and_then(Value::as_str);
+    let text = |entry: &Value, key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|text| text.len() <= 80 && !text.chars().any(char::is_control))
+            .map(ToOwned::to_owned)
+    };
+    Ok(entries
+        .iter()
+        .take(20)
+        .filter_map(|entry| {
+            let id = text(entry, "id").filter(|id| is_model_id(id))?;
+            Some(AiModelOption {
+                is_default: now == Some(id.as_str()),
+                display_name: text(entry, "name").unwrap_or_else(|| id.clone()),
+                default_reasoning_effort: "high".into(),
+                supported_reasoning_efforts: vec!["high".into()],
+                free: Some(true),
+                host: text(entry, "host"),
+                good_at: text(entry, "good_at"),
+                state: text(entry, "state"),
+                id,
+            })
+        })
+        .collect())
+}
+
+/// Whether OpenRouter charges nothing for a model.
+fn costs_nothing(entry: &Value) -> bool {
+    ["prompt", "completion"].iter().all(|part| {
+        entry
+            .pointer(&format!("/pricing/{part}"))
+            .and_then(Value::as_str)
+            .and_then(|price| price.parse::<f64>().ok())
+            == Some(0.0)
+    })
+}
+
+fn answers_in_a_form(entry: &Value) -> bool {
+    let has = |pointer: &str, wanted: &str| {
+        entry
+            .pointer(pointer)
+            .and_then(Value::as_array)
+            .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(wanted)))
+    };
+    has("/supported_parameters", "structured_outputs")
+        && !has("/architecture/output_modalities", "audio")
+}
+
+/// Which model gave an analysis, for the lock written later. Only services
+/// that choose the model themselves are kept here, and only the latest few.
+static ANSWERED_BY: Mutex<Vec<(Uuid, String)>> = Mutex::new(Vec::new());
+
+fn remember_answer(analysis_id: Uuid, model: &str) {
+    if let Ok(mut answers) = ANSWERED_BY.lock() {
+        if answers.len() >= 32 {
+            answers.remove(0);
+        }
+        answers.push((analysis_id, model.to_owned()));
+    }
+}
+
+pub fn answered_by(analysis_id: Uuid) -> Option<String> {
+    let answers = ANSWERED_BY.lock().ok()?;
+    let (_, model) = answers.iter().rev().find(|(id, _)| *id == analysis_id)?;
+    Some(model.clone())
 }
 
 fn supported_efforts(provider: &str, model: &str) -> Vec<String> {
@@ -755,17 +840,38 @@ pub fn analyze<S: CredentialStore>(
     if crate::account_cli::is_account_provider(&config.provider) {
         return crate::account_cli::analyze(request);
     }
-    analyze_using(store, config, request, |prompt, secret| {
-        request_provider(
-            &config.provider,
-            &profile.protocol,
-            &config.endpoint,
-            &config.model,
-            &config.reasoning_effort,
-            prompt,
-            secret,
-        )
-    })
+    let mut answered = None;
+    let mut result = analyze_using(store, config, request, |prompt, secret| {
+        let ask = || {
+            request_provider(
+                &config.provider,
+                &profile.protocol,
+                &config.endpoint,
+                &config.model,
+                &config.reasoning_effort,
+                prompt,
+                secret,
+            )
+        };
+        // OpenRouter's free router may pick a model that refuses the answer's
+        // form. Asked once more, it picks another.
+        let envelope = match ask() {
+            Err(AppError::Process(message))
+                if config.model == OPENROUTER_DEFAULT_MODEL
+                    && message.starts_with("AI provider returned HTTP") =>
+            {
+                ask()?
+            }
+            answer => answer?,
+        };
+        answered = answering_model(&config.provider, &envelope);
+        extract_structured_output(&envelope)
+    })?;
+    if let Some(model) = answered.as_deref() {
+        remember_answer(result.analysis.analysis_id, model);
+    }
+    result.answered_by = answered;
+    Ok(result)
 }
 
 fn analyze_using<S: CredentialStore, F>(
@@ -883,7 +989,7 @@ fn analysis_result(
             engine: "provider_api".into(),
             auth_mode: integration_and_auth_mode(&config.provider).1.into(),
             provider: Some(config.provider.clone()),
-            model: Some(config.model.clone()),
+            model: Some(recorded_model(&config.provider, &config.model)),
             reasoning_effort: Some(config.reasoning_effort.clone()),
             optimization_profile: Some(profile.optimization_profile),
             analysis_id: analysis.analysis_id,
@@ -902,6 +1008,7 @@ fn analysis_result(
             source_revision: None,
             source_manifest_sha256: None,
         },
+        answered_by: None,
     })
 }
 
@@ -963,7 +1070,7 @@ fn request_provider(
         prompt,
         secret,
     )?;
-    extract_structured_output(&post_provider(provider, endpoint, headers, &body)?)
+    post_provider(provider, endpoint, headers, &body)
 }
 
 /// How long one hosted analysis request may take. A reasoning model (the free
@@ -1572,6 +1679,51 @@ mod tests {
     }
 
     #[test]
+    fn the_free_list_keeps_the_relays_order_and_names_the_model_that_answers_now() {
+        let list = serde_json::json!({"now": "openai/gpt-oss-20b", "models": [
+            {"id": "google/gemma-4-26b-a4b-it", "name": "Gemma 4 26B", "host": "Cloudflare", "good_at": "best answers", "state": "used_up"},
+            {"id": "openai/gpt-oss-20b", "name": "GPT-OSS 20B", "host": "Cloudflare", "good_at": "fastest", "state": "ready"},
+            {"id": "two words", "name": "Dropped"}
+        ]});
+        let models = free_assistant_models(&list).unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].display_name, "Gemma 4 26B");
+        assert_eq!(models[0].state.as_deref(), Some("used_up"));
+        assert!(!models[0].is_default && models[1].is_default);
+        assert!(free_assistant_models(&serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn only_a_service_that_chooses_the_model_is_asked_who_answered() {
+        let envelope = serde_json::json!({"model": "google/gemma-4-26b-a4b-it"});
+        assert_eq!(
+            answering_model(FREE_PROVIDER_ID, &envelope).as_deref(),
+            Some("google/gemma-4-26b-a4b-it")
+        );
+        assert_eq!(answering_model("deepseek", &envelope), None);
+        assert_eq!(
+            answering_model(FREE_PROVIDER_ID, &serde_json::json!({"model": "a\nb"})),
+            None
+        );
+        let id = Uuid::new_v4();
+        remember_answer(id, "openai/gpt-oss-20b");
+        assert_eq!(answered_by(id).as_deref(), Some("openai/gpt-oss-20b"));
+        assert_eq!(answered_by(Uuid::new_v4()), None);
+    }
+
+    #[test]
+    fn openrouters_free_models_are_told_apart_by_price_and_form() {
+        let entry = serde_json::json!({"pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["structured_outputs"], "architecture": {"output_modalities": ["text"]}});
+        assert!(costs_nothing(&entry) && answers_in_a_form(&entry));
+        assert!(!costs_nothing(
+            &serde_json::json!({"pricing": {"prompt": "0", "completion": "0.1"}})
+        ));
+        assert!(!answers_in_a_form(
+            &serde_json::json!({"supported_parameters": ["tools"]})
+        ));
+    }
+
+    #[test]
     fn the_free_route_exists_only_with_a_deployed_relay() {
         match free_assistant() {
             None => {
@@ -1600,15 +1752,18 @@ mod tests {
                     endpoint: free.endpoint.clone(),
                     credential_reference: None,
                 };
+                // The relay decides: a name outside its list means the best model.
+                assert!(validate_config(&config).is_ok());
+                let config = AiProviderConfig {
+                    model: "two words".into(),
+                    ..config
+                };
                 assert!(validate_config(&config).is_err());
                 let config = AiProviderConfig {
                     model: free.model.clone(),
                     ..config
                 };
                 assert!(validate_config(&config).is_ok());
-                let models = list_models(&MemoryCredentialStore::default(), &config).unwrap();
-                assert_eq!(models.len(), 1);
-                assert_eq!(models[0].id, free.model);
             }
         }
         assert_eq!(

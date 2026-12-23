@@ -234,7 +234,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y xvfb xauth dbus-x11 libfuse2 libwebkit2gtk-4.1-0 xdg-utils
+          sudo apt-get install --no-install-recommends -y xvfb xauth dbus-x11 webkit2gtk-driver libfuse2 libwebkit2gtk-4.1-0 xdg-utils
       - name: Update the previous release to the latest one (Windows)
         if: runner.os == 'Windows'
         env:

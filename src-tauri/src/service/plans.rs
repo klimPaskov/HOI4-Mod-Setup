@@ -154,6 +154,75 @@ pub(crate) fn carry_setup_mcp_launch(
     }
 }
 
+/// The picture tool entries of a client MCP file are Setup's own too, and
+/// their command names the installed version. The base of an update is the old
+/// source adapted with today's manifest, so it already names the new version,
+/// and the entry the file holds would read as a user edit and be kept while
+/// the program it starts is removed. This puts the entries the file holds into
+/// the base, so the merge takes today's. A file that cannot be read, or whose
+/// entries already match, leaves the base unchanged.
+pub(crate) fn installed_image_routes_in_base(
+    destination: &str,
+    base: Vec<u8>,
+    local: &[u8],
+    managed: &std::collections::HashSet<String>,
+) -> Vec<u8> {
+    let Some((_, route)) = crate::coding_environment::mcp_route_for_path(destination) else {
+        return base;
+    };
+    let key = route.format.servers_key();
+    if route.format.is_toml() {
+        let read = |bytes: &[u8]| {
+            std::str::from_utf8(bytes)
+                .ok()
+                .and_then(|text| toml::from_str::<toml::Table>(text).ok())
+        };
+        let (Some(mut table), Some(local)) = (read(&base), read(local)) else {
+            return base;
+        };
+        let held = local.get(key).and_then(toml::Value::as_table);
+        let before = table.clone();
+        if let Some(servers) = table
+            .entry(key)
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+            .as_table_mut()
+        {
+            servers.retain(|id, _| !managed.contains(id));
+            for (id, entry) in held.into_iter().flatten() {
+                if managed.contains(id) {
+                    servers.insert(id.clone(), entry.clone());
+                }
+            }
+        }
+        if table == before {
+            return base;
+        }
+        return toml::to_string_pretty(&table).map_or(base, String::into_bytes);
+    }
+    let read = |bytes: &[u8]| crate::native_mcp::parse_json_lenient(bytes).ok();
+    let (Some(mut value), Some(local)) = (read(&base), read(local)) else {
+        return base;
+    };
+    let before = value.clone();
+    let held = local.get(key).and_then(serde_json::Value::as_object);
+    if let Some(servers) = value
+        .as_object_mut()
+        .map(|root| root.entry(key).or_insert_with(|| serde_json::json!({})))
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        servers.retain(|id, _| !managed.contains(id));
+        for (id, entry) in held.into_iter().flatten() {
+            if managed.contains(id) {
+                servers.insert(id.clone(), entry.clone());
+            }
+        }
+    }
+    if value == before {
+        return base;
+    }
+    serde_json::to_vec_pretty(&value).unwrap_or(base)
+}
+
 /// The descriptor, thumbnail and README an existing mod already has are the
 /// mod's own files, not setup output. A valid one is kept by default so the
 /// first import of a real mod does not ask the user to compare their own
@@ -951,6 +1020,80 @@ last
         // A file that is not a client MCP file is never touched.
         assert_eq!(
             carry_setup_mcp_launch("AGENTS.md", b"text".to_vec(), b"other"),
+            b"text".to_vec()
+        );
+    }
+
+    #[test]
+    fn an_update_takes_the_new_path_of_the_picture_tool() {
+        const OLD: &str = ".tools/image_generation/hoi4-imagegen/1.0.0/hoi4-imagegen-mcp";
+        const NEW: &str = ".tools/image_generation/hoi4-imagegen/1.0.1/hoi4-imagegen-mcp";
+        let managed = std::collections::HashSet::from(["hoi4_imagegen".to_string()]);
+        let json = |command: &str| {
+            serde_json::to_vec_pretty(&serde_json::json!({"mcpServers": {
+                "hoi4_imagegen": {"command": command, "args": [], "cwd": "."},
+                "my_own": {"command": "mine"}
+            }}))
+            .unwrap()
+        };
+        let toml_form = |command: &str| {
+            let table: toml::Table = toml::from_str(&format!(
+                "model = 'kept'\n[mcp_servers.hoi4_imagegen]\ncommand = '{command}'\nargs = []\n[mcp_servers.my_own]\ncommand = 'mine'\n"
+            ))
+            .unwrap();
+            toml::to_string_pretty(&table).unwrap().into_bytes()
+        };
+        for (destination, kind, local, incoming) in [
+            (".mcp.json", FileKind::Json, json(OLD), json(NEW)),
+            (
+                ".codex/config.toml",
+                FileKind::Toml,
+                toml_form(OLD),
+                toml_form(NEW),
+            ),
+        ] {
+            // The base is the old source adapted with today's manifest, so it
+            // names the new version and the old path reads as an edit.
+            assert_eq!(
+                reconcile_merged_update_for_kind(kind, &incoming, &local, &incoming, false),
+                MergedUpdate::Merged(local.clone()),
+                "{destination}"
+            );
+            let base =
+                installed_image_routes_in_base(destination, incoming.clone(), &local, &managed);
+            assert_eq!(
+                reconcile_merged_update_for_kind(kind, &base, &local, &incoming, false),
+                MergedUpdate::Replace,
+                "{destination}"
+            );
+            // An edited file goes to the review, and its merge takes the new path.
+            let edited = String::from_utf8(local.clone())
+                .unwrap()
+                .replace("mine", "edited")
+                .into_bytes();
+            let merged = merge_bytes(
+                &MergeContext {
+                    kind,
+                    base,
+                    local: edited,
+                    incoming: incoming.clone(),
+                },
+                destination,
+            )
+            .unwrap();
+            let text = String::from_utf8(merged).unwrap();
+            assert!(
+                text.contains(NEW) && !text.contains(OLD) && text.contains("edited"),
+                "{destination}: {text}"
+            );
+            // Entries that already match leave the base byte for byte.
+            assert_eq!(
+                installed_image_routes_in_base(destination, incoming.clone(), &incoming, &managed),
+                incoming
+            );
+        }
+        assert_eq!(
+            installed_image_routes_in_base("AGENTS.md", b"text".to_vec(), b"x", &managed),
             b"text".to_vec()
         );
     }

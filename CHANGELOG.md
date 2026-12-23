@@ -7,6 +7,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Setup installs Git, Python and Node.js itself when one is missing. It says so at the start and lists each one in the review. If that fails, nothing in your mod has changed and you can try again.
 - Windows: a Node.js that is too old or too new stays, and the right one goes beside it.
 - Mac: Setup no longer takes Apple's placeholder for an installed Git.
+- **Update everything** keeps the picture tool working. Before, a mod set up with an older picture tool still started the old one, which the update had removed. If yours is affected, run **Update everything** once more.
 - Removing the setup after an update no longer asks about files that nobody edited.
 
 ## 1.0.1 - 2026-12-23

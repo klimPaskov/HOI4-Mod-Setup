@@ -803,6 +803,7 @@ pub(crate) fn build_plan_with(
         ai_optimization_profile: ai_optimization_profile(&ai_provider),
         ai_provider,
         ai_model: ai_model_from_state(state),
+        ai_answered_by: None,
         ai_reasoning_effort: ai_reasoning_effort_from_state(state),
         ai_endpoint: ai_endpoint_from_state(state),
         primary_coding_environment: coding_environment_selection.primary.clone(),
@@ -854,6 +855,10 @@ pub(crate) fn build_plan_with(
             push_approved: false,
         },
     };
+    plan.ai_answered_by = plan
+        .codex_analysis
+        .as_ref()
+        .and_then(|record| crate::ai::answered_by(record.analysis_id));
     crate::transaction::bind_plan_external_parents(&mut plan)?;
     host.check_plan(&plan)?;
     Ok((plan, prepared))

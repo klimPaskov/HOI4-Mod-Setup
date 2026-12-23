@@ -5,7 +5,7 @@ import { appendFile, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } f
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { cleanAppEnvironment, downloadPublic, fileHash, githubJson, requireDisposableLinux, requireHostedWindows, sanitizeReport } from "./released_e2e_support.mjs";
-import { freePort } from "./linux_webdriver.mjs";
+import { freePort, WebDriverSession } from "./linux_webdriver.mjs";
 
 // The in-app updater on a real published release: install the release before the latest one, start it with an
 // isolated profile, and let it find the latest release in latest.json, verify it, install it and restart. Windows
@@ -194,21 +194,29 @@ async function linux() {
   const keep = ["PATH", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "LANG", "WEBKIT_DISABLE_DMABUF_RENDERER"];
   const env = { ...Object.fromEntries(keep.filter((key) => process.env[key]).map((key) => [key, process.env[key]])),
     HOME: join(profile, "home"), XDG_CONFIG_HOME: join(profile, "config"), XDG_DATA_HOME: join(profile, "data"), XDG_CACHE_HOME: join(profile, "cache"), XDG_STATE_HOME: join(profile, "state"), TMPDIR: join(profile, "temp") };
-  const app = spawn(appImage, [], { cwd: workRoot, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
-  const log = [];
-  app.stdout.on("data", (chunk) => log.push(String(chunk))); app.stderr.on("data", (chunk) => log.push(String(chunk)));
+  const session = await WebDriverSession.start({ binary: appImage, env, cwd: workRoot });
   cleanups.push(async () => {
-    try { process.kill(-app.pid, "SIGKILL"); } catch { /* gone */ }
+    await session.close();
     await exec("pkill", ["-KILL", "-f", appImage]).catch(() => {});
   });
   const profileBefore = await waitUntil(async () => { const inventory = await profileInventory(); return inventory.size > 0 && inventory; }, 120_000, "the previous app writes its own data").catch(() => new Map());
   step("the previous AppImage wrote its own data", { files: profileBefore.size });
-  const replaced = await waitUntil(async () => existsSync(appImage) && await fileHash(appImage) === latestHash, 10 * 60_000, "the AppImage is replaced by the latest release").catch((error) => { result.appLog = log.join("").slice(-3000); throw error; });
+  // The app offers "Update now" and installs nothing on its own: choose it, as the user does.
+  const status = () => session.run("return document.querySelector('.app-update')?.innerText ?? '';");
+  const offered = await waitUntil(async () => await session.has("button", "Update now") && await status(), 120_000, "the app offers the update").catch(async (error) => { result.appText = String(await session.text().catch(() => "")).slice(0, 1500); throw error; });
+  assert.ok(offered.includes(latestVersion), `the offer names the new version: ${offered}`);
+  const pids = async () => (await exec("pgrep", ["-f", appImage]).catch(() => ({ stdout: "" }))).stdout.trim().split("\n").filter(Boolean);
+  const oldPids = await pids();
+  await session.click("button", "Update now");
+  step("the app offered the update and Update now was chosen", { titlebar: offered });
+  const seen = new Set();
+  const replaced = await waitUntil(async () => {
+    if (existsSync(appImage) && await fileHash(appImage) === latestHash) return true;
+    try { seen.add(await status()); } catch { /* the app is closing */ }
+    return false;
+  }, 10 * 60_000, "the AppImage is replaced by the latest release").catch((error) => { result.titlebar = [...seen]; result.appLog = session.driverReport(); throw error; });
   step("the AppImage file is now byte-identical to the latest release", { sha256: latestHash, replaced: Boolean(replaced) });
-  const running = await waitUntil(async () => {
-    const { stdout } = await exec("pgrep", ["-f", appImage]).catch(() => ({ stdout: "" }));
-    return stdout.trim().split("\n").filter(Boolean).length > 0 && stdout.trim();
-  }, 120_000, "the app runs again after the update").catch(() => "");
+  const running = await waitUntil(async () => (await pids()).some((pid) => !oldPids.includes(pid)), 120_000, "the app runs again after the update").catch(() => false);
   step("the app restarted after the update", { running: Boolean(running) });
   step("the app's own data survived the update", assertProfileKept(profileBefore, await profileInventory(), "after the update"));
   assert.ok(running, "the app did not restart after the update");

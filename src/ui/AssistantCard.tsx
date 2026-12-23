@@ -8,7 +8,7 @@ import { RevealToggle } from "./RevealToggle";
 import { Banner } from "./Banner";
 import { PendingSignInLink, SignInLink } from "./SignInLink";
 import { OFFICIAL_INSTALL_PAGES } from "./clients";
-import { FREE_MODEL_NAME } from "./copy";
+import { BEST_FREE_MODEL, OPENROUTER_ANY_FREE, BEST_FREE_LABEL, freeModelHint, freeModelLabel, freeModelsFromOptions } from "../freeModels";
 import { readOpenRouterSignInLink } from "../lib/tauri";
 import { ACCOUNT_PROVIDERS, apiKeyLinkLabel, assistantMode, isAccountProvider, modeTileLabel, providerForMode, type AssistantMode } from "../providerMethods";
 import type { AiAccountStatus, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, WizardState } from "../types";
@@ -143,10 +143,17 @@ export function AssistantCard(props: AssistantCardProps) {
     if (nextProvider !== selectedProvider) props.onSelectProvider(nextProvider);
   };
 
+  // OpenRouter has free and paid models: the free ones come first, and its own choice among them leads.
+  const option = (model: AiModelOption) => <option key={model.id} value={model.id}>{model.id === OPENROUTER_ANY_FREE ? "Any free model, chosen by OpenRouter" : model.display_name}</option>;
+  const freeOptions = aiModels.filter((model) => model.free || model.id === OPENROUTER_ANY_FREE).sort((left, right) => Number(right.id === OPENROUTER_ANY_FREE) - Number(left.id === OPENROUTER_ANY_FREE));
+  const modelOptions = selectedProvider === "openrouter" && aiModels.some((model) => model.free === false)
+    ? <><optgroup label="Free">{freeOptions.map(option)}</optgroup><optgroup label="Paid with your credit">{aiModels.filter((model) => !freeOptions.includes(model)).map(option)}</optgroup></>
+    : aiModels.map(option);
+
   const modelFields = <div className="provider-manual-details setup-model-fields">
     <label className="field"><span className="field-label">Model</span>{providerNeedsManualDetails
       ? <><input aria-label="Model" className="text-input mono" list="provider-model-options" value={state.aiModel} onChange={(event) => props.onSelectModel(event.target.value)} placeholder={modelListStatus === "loading" ? "Loading models…" : "Model name"} /><datalist id="provider-model-options">{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</datalist></>
-      : <select className="text-input" value={state.aiModel} onChange={(event) => props.onSelectModel(event.target.value)}>{aiModels.map((model) => <option key={model.id} value={model.id}>{model.display_name}</option>)}</select>}</label>
+      : <select className="text-input" value={state.aiModel} onChange={(event) => props.onSelectModel(event.target.value)}>{modelOptions}</select>}</label>
     {showReasoningEffort && <label className="field"><span className="field-label">Reasoning effort</span><select className="text-input" value={state.aiReasoningEffort} onChange={(event) => props.onReasoningEffort(event.target.value)}>{reasoningEfforts.map((effort) => <option key={effort} value={effort}>{effortLabel(effort)}</option>)}</select></label>}
   </div>;
 
@@ -278,10 +285,17 @@ export function AssistantCard(props: AssistantCardProps) {
       : <p className={state.aiAccount.error && showProviderError ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 
-  // The relay picks the model that answers, so no single model is named as if it were fixed.
+  // The relay picks the model and publishes its list. Without a list only its own choice is offered.
+  const freeList = freeModelsFromOptions(aiModels);
+  const chosenFree = freeList?.models.find((model) => model.id === state.aiModel)?.id ?? BEST_FREE_MODEL;
   const freePanel = <>
     <p className="setup-free-line">No account or key is needed. The free model is ready; it may be rate limited.</p>
-    <p className="setup-free-model"><span className="field-label">Model</span> {FREE_MODEL_NAME}</p>
+    {freeList
+      ? <label className="field"><span className="field-label">Model</span><select aria-label="Model" className="text-input" value={chosenFree} onChange={(event) => props.onSelectModel(event.target.value)}>
+        <option value={BEST_FREE_MODEL}>{BEST_FREE_LABEL}</option>
+        {freeList.models.map((model) => <option key={model.id} value={model.id} disabled={model.state === "used_up"}>{freeModelLabel(model)}</option>)}
+      </select><span className="muted">{freeModelHint(freeList, chosenFree)}</span></label>
+      : <p className="setup-free-model"><span className="field-label">Model</span> {BEST_FREE_LABEL}</p>}
     {modelStatusNotes}
   </>;
 

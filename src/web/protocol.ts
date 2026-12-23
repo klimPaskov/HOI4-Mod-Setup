@@ -204,6 +204,8 @@ export interface ExportRequest {
 export interface AssistantProvenance {
   provider: string;
   model: string;
+  /** The model that really answered, when the service chose it itself. */
+  answeredBy?: string;
   reasoningEffort: string;
   endpoint: string;
   optimizationProfile: string;
