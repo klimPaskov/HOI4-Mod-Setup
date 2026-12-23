@@ -1439,8 +1439,9 @@ async function scenarioCleanPc() {
       await mkdir(empty, { recursive: true });
       appOverrides = { PATH: pathWithout(["git.exe", "node.exe", ...PYTHON_NAMES]), ProgramFiles: empty, "ProgramFiles(x86)": empty, ProgramW6432: empty };
     } else {
+      // git-man goes too: the runner's Git is newer than Ubuntu's, and its left-over manual package blocks Ubuntu's Git.
       // Python stays: a Debian system does not run without it. The runner has no password window, so its policy says yes.
-      await exec("/usr/bin/sudo", ["-n", "/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "remove", "-y", "git", "nodejs"], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 });
+      await exec("/usr/bin/sudo", ["-n", "/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "remove", "-y", "git", "git-man", "nodejs"], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 });
       await exec("/usr/bin/sudo", ["-n", "/bin/sh", "-c", "rm -f /etc/apt/sources.list.d/nodesource* /etc/apt/preferences.d/node*; mkdir -p /etc/polkit-1/localauthority/50-local.d /etc/polkit-1/rules.d; printf '[ci]\\nIdentity=unix-user:*\\nAction=org.freedesktop.policykit.exec\\nResultAny=yes\\nResultInactive=yes\\nResultActive=yes\\n' > /etc/polkit-1/localauthority/50-local.d/ci.pkla; echo 'polkit.addRule(function(a){if(a.id==\"org.freedesktop.policykit.exec\")return polkit.Result.YES;});' > /etc/polkit-1/rules.d/00-ci.rules"]);
       for (const path of ["/usr/bin/git", "/usr/bin/node"]) assert.ok(!existsSync(path), `HARNESS: ${path} is still there`);
     }
