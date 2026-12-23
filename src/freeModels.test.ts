@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { freeBackAt, answeredByName, BEST_FREE_MODEL, freeModelHint, freeModelLabel, freeModelsFromOptions, parseFreeModels, readFreeModels, readOpenRouterFreeModels } from "./freeModels";
+import { answeredByName, BEST_FREE_MODEL, freeModelHint, freeModelLabel, freeModelsFromOptions, parseFreeModels, readFreeModels, readOpenRouterFreeModels } from "./freeModels";
 
 const LIST = { now: "openai/gpt-oss-20b", models: [
   { id: "google/gemma-4-26b-a4b-it", name: "Gemma 4 26B", host: "Cloudflare", good_at: "best answers", state: "used_up" },
@@ -13,9 +13,8 @@ describe("the free assistant's list", () => {
     const list = parseFreeModels(LIST)!;
     expect(freeModelHint(list, BEST_FREE_MODEL)).toBe("GPT-OSS 20B answers now.");
     expect(freeModelHint({ ...list, now: null }, BEST_FREE_MODEL)).toMatch(/busy right now/);
-    expect(freeModelHint({ models: [list.models[0]], now: null }, BEST_FREE_MODEL)).toMatch(/Used up for today/);
-    expect(freeBackAt(new Date("2026-12-23T11:00:00Z"))).toMatch(/^It is back (today|tomorrow) at \d\d:\d\d\.$/);
-    expect(list.models.map(freeModelLabel)).toEqual(["Gemma 4 26B (Cloudflare, best answers), used up for today", "GPT-OSS 20B (Cloudflare, fastest)", "GLM 5.3 (OpenRouter, large), busy right now"]);
+    expect(freeModelHint({ models: [list.models[0]], now: null }, BEST_FREE_MODEL)).toMatch(/Used up for now\. It comes back/);
+    expect(list.models.map(freeModelLabel)).toEqual(["Gemma 4 26B (Cloudflare, best answers), used up for now", "GPT-OSS 20B (Cloudflare, fastest)", "GLM 5.3 (OpenRouter, large), busy right now"]);
     expect(answeredByName("z-ai/glm-5.3:free")).toBe("GLM 5.3");
     expect(answeredByName("maker/new-model:free")).toBe("new-model");
   });

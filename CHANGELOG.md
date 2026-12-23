@@ -11,7 +11,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Mac: Setup no longer takes Apple's placeholder for an installed Git.
 - Removing the setup after an update no longer asks about files that nobody edited.
 - Free assistant: "Best free model, chosen for you" stands first and says which model answers now. You can choose another free one from a live list, and Setup names the one that answered. The old fixed name is gone.
-- When the free assistant is used up for the day, Setup says when it is back in your own time and how to go on without it.
+- When the free assistant is used up, Setup says that it comes back during the day and how to go on without it.
 - Your own OpenRouter account: the free models come live from OpenRouter and stand in a group of their own.
 
 ## 1.0.2 - 2026-12-23

@@ -34,7 +34,7 @@ describe("the free assistant's models", () => {
     expect(select).toHaveValue(BEST_FREE_MODEL);
     expect(screen.getByRole("option", { name: "Best free model, chosen for you" })).toBeInTheDocument();
     expect(screen.getByText("Second answers now.")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "First (Cloudflare, fast), used up for today" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "First (Cloudflare, fast), used up for now" })).toBeDisabled();
     fireEvent.change(select, { target: { value: "a/second" } });
     expect(screen.getByLabelText("Model")).toHaveValue("a/second");
     vi.mocked(readAiModels).mockResolvedValue([]);

@@ -260,7 +260,7 @@ test("a used-up daily allowance moves on to the next provider, and only all of t
   assert.equal(calls.length, 1);
   const usedUp = await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(429, "{}"));
   assert.equal(usedUp.status, 429);
-  assert.match(await usedUp.text(), /yourself or choose your own assistant.*00:00 UTC/);
+  assert.match(await usedUp.text(), /yourself or choose your own assistant.*comes back during the day/);
   assert.equal((await handle(post(analysisBody()), env({ AI, METER: counters(), ROUTES }), upstreamReturning(500, "{}"))).status, 429);
 });
 
@@ -403,7 +403,7 @@ test("the daily check names a model that is gone or no longer free, a key that s
   assert.deepEqual(await checkRoutes(["openrouter:d/fine:free"], answers(0, 0, 8), { key: KEY, local: "" }), []);
 });
 
-// Three cases a user must be told apart: used up for today, busy for a moment, broken.
+// Three cases a user must be told apart: used up for now, busy for a moment, broken.
 const refusal = async (AI, METER, status, text) => {
   const response = await handle(post(analysisBody()), env({ AI, METER, ROUTES }), upstreamReturning(status, text));
   return `${response.status} ${(await response.json()).error.message}`;
@@ -414,9 +414,9 @@ const throwing = (message) => ({ run: async () => { throw new Error(message); } 
 test("only a day that is really used up says so", async () => {
   const spent = counters();
   await spent.get().fetch("https://meter/", { method: "POST", body: JSON.stringify({ op: "reserve", neurons: NEURONS_A_DAY }) });
-  assert.match(await refusal(throwing("must not be asked"), spent, 429, OVERLOADED), /^429 .*used up for today/);
-  assert.match(await refusal(throwing("must not be asked"), spent, 404, "{}"), /^429 .*used up for today/);
-  assert.match(await refusal(throwing("4006: you have used up your daily free allocation of 10,000 neurons"), counters(), 429, OVERLOADED), /^429 .*used up for today/);
+  assert.match(await refusal(throwing("must not be asked"), spent, 429, OVERLOADED), /^429 .*used up for now/);
+  assert.match(await refusal(throwing("must not be asked"), spent, 404, "{}"), /^429 .*used up for now/);
+  assert.match(await refusal(throwing("4006: you have used up your daily free allocation of 10,000 neurons"), counters(), 429, OVERLOADED), /^429 .*used up for now/);
 });
 
 test("momentary overload says busy, not tomorrow", async () => {
@@ -520,5 +520,5 @@ test("the recorded relay answers like the live one and asks no model", async () 
   assert.match((await wand.json()).choices[0].message.content, /"description"/);
   const refused = await recordedRelay("used_up")(post(analysisBody()));
   assert.equal(refused.status, 429);
-  assert.match((await refused.json()).error.message, /used up for today/);
+  assert.match((await refused.json()).error.message, /used up for now/);
 });

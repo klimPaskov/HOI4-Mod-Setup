@@ -1077,7 +1077,7 @@ fn request_provider(
 /// model among them) can spend minutes on a large project before it answers;
 /// the Claude route allows five. Two minutes cut those requests off.
 /// The limits of the free assistant, as the window explains them.
-pub(crate) const FREE_USED_UP: &str = "The free assistant is used up for today.";
+pub(crate) const FREE_USED_UP: &str = "The free assistant is used up for now.";
 pub(crate) const FREE_OFTEN: &str = "You have asked the free assistant very often.";
 pub(crate) const FREE_BUSY: &str = "The free assistant is busy.";
 
@@ -1129,7 +1129,7 @@ fn post_provider(
             // The relay says whether the day's shared amount is gone or a minute helps.
             let said = String::from_utf8_lossy(&bytes);
             return Err(AppError::Process(
-                if said.contains("used up for today") {
+                if said.contains("used up for") {
                     FREE_USED_UP
                 } else if said.contains("very often") {
                     FREE_OFTEN
