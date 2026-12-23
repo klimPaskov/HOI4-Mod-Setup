@@ -936,7 +936,7 @@ pub fn evaluate(input: &ReadinessInput) -> ReadinessReport {
         "Every selected coding client has its complete native package and synchronized agents.",
         ".codex/, .claude/, .cursor/, .qoder/, or .opencode/",
     );
-    checks.push(managed_files_check(&input));
+    checks.push(managed_files_check(input));
     add_status_check(
         &mut checks,
         "conflicts.resolved",
