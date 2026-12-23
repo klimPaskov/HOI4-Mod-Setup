@@ -251,7 +251,7 @@ Each phase ships on its own and keeps desktop parity.
 2. Default export for an existing mod: overlay ZIP (recommended) or full copy.
 3. API keys in the browser: memory-only with a visible warning (recommended),
    or no assistant on the web.
-4. Hosting: `hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/` from this repository
+4. Hosting: `hoopsmc.github.io/HOI4-Mod-Setup/app/` from this repository
    (recommended) or a separate repository.
 5. Accept that account sign-in routes, MCP bootstrap, Git, and in-place
    transactions stay desktop-only, and record the web ZIP flow as an accepted

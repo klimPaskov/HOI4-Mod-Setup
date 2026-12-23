@@ -194,7 +194,7 @@ def validate_implementation_boundary() -> None:
     if "pnpm desktop:e2e" not in release:
         fail("release workflow must launch the built native application smoke test")
     updater = tauri.get("plugins", {}).get("updater", {})
-    if updater.get("endpoints") != ["https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/latest.json"]:
+    if updater.get("endpoints") != ["https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/latest.json"]:
         fail("Tauri updater must use the fixed latest GitHub Release endpoint")
     if len(updater.get("pubkey", "")) < 80:
         fail("Tauri updater public key is missing")

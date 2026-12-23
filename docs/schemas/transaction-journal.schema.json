@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hoops-mccann-dev.github.io/hoi4-mod-setup/schemas/transaction-journal.schema.json",
+  "$id": "https://hoopsmc.github.io/hoi4-mod-setup/schemas/transaction-journal.schema.json",
   "title": "Transaction Journal",
   "type": "object",
   "additionalProperties": false,

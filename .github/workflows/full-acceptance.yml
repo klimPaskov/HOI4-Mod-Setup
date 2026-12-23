@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "offline", "locked", "workflows", "live-tools", "repeat", "customized-update", "customized-import", "upgrade", "one-click", "gemini", "python", "stale-tools"]') }}
+        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "offline", "locked", "workflows", "live-tools", "repeat", "customized-update", "customized-import", "upgrade", "update-last", "one-click", "gemini", "python", "stale-tools"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,13 +108,14 @@ jobs:
           pnpm install --frozen-lockfile
       # B4: 0.9.8 is installed first, then the candidate over it. It is the last release from before the
       # publisher and account names changed, so it stays pinned.
-      - name: Download release 0.9.8 for the upgrade scenario
-        if: matrix.scenario == 'upgrade'
+      - name: Download the earlier release for the upgrade scenarios
+        if: matrix.scenario == 'upgrade' || matrix.scenario == 'update-last'
         shell: bash
         env:
+          E2E_SCENARIO: ${{ matrix.scenario }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v0.9.8
+          if [ "$E2E_SCENARIO" = upgrade ]; then tag=v0.9.8; else tag=v1.0.1; fi
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'HOI4-Mod-Setup-windows-x64-setup.exe' --dir "$RUNNER_TEMP/previous"
           echo "HOI4_E2E_PREVIOUS_EXE=$RUNNER_TEMP\\previous\\HOI4-Mod-Setup-windows-x64-setup.exe" >> "$GITHUB_ENV"
           echo "previous release $tag"
@@ -143,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "offline", "locked", "workflows", "live-tools", "repeat", "customized-update", "customized-import", "upgrade", "one-click", "gemini", "python", "stale-tools"]') }}
+        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "offline", "locked", "workflows", "live-tools", "repeat", "customized-update", "customized-import", "upgrade", "update-last", "one-click", "gemini", "python", "stale-tools"]') }}
         # A locked file is a Windows behaviour.
         exclude:
           - scenario: locked
@@ -180,12 +181,13 @@ jobs:
           /usr/bin/node --version
       # B4: 0.9.8 is installed first, then the candidate over it. It is the last release from before the
       # publisher and account names changed, so it stays pinned.
-      - name: Download release 0.9.8 for the upgrade scenario
-        if: matrix.scenario == 'upgrade'
+      - name: Download the earlier release for the upgrade scenarios
+        if: matrix.scenario == 'upgrade' || matrix.scenario == 'update-last'
         env:
+          E2E_SCENARIO: ${{ matrix.scenario }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=v0.9.8
+          if [ "$E2E_SCENARIO" = upgrade ]; then tag=v0.9.8; else tag=v1.0.1; fi
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'HOI4-Mod-Setup-linux-x64.deb' --dir "$RUNNER_TEMP/previous"
           echo "HOI4_E2E_PREVIOUS_DEB=$RUNNER_TEMP/previous/HOI4-Mod-Setup-linux-x64.deb" >> "$GITHUB_ENV"
           echo "previous release $tag"
@@ -234,7 +236,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y xvfb xauth dbus-x11 libfuse2 libwebkit2gtk-4.1-0 xdg-utils
+          sudo apt-get install --no-install-recommends -y xvfb xauth dbus-x11 webkit2gtk-driver libfuse2 libwebkit2gtk-4.1-0 xdg-utils
       - name: Update the previous release to the latest one (Windows)
         if: runner.os == 'Windows'
         env:

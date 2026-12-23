@@ -48,8 +48,8 @@ const part = (id: string, optional: boolean) => ({
 });
 const manifest = {
   schema_version: "1.0.0", manifest_id: "defaults",
-  source: { repository: "hoops-mccann-dev/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
-  repository: { provider: "github", owner: "hoops-mccann-dev", name: "Agentic-HOI4-Modding", default_branch: "main" },
+  source: { repository: "hoopsmc/Agentic-HOI4-Modding", mode: "latest", resolved_revision: "a".repeat(40), manifest_sha256: "b".repeat(64), manifest_origin: "remote" },
+  repository: { provider: "github", owner: "hoopsmc", name: "Agentic-HOI4-Modding", default_branch: "main" },
   components: [part("core.skills", false), part("docs.source", true), part("workflow.3d", true), part("workflow.super_events", true), part("workflow.live_tools", true)],
   profiles: [{ id: "core", display_name: "Core", components: ["core.skills"], default: true }],
 } as unknown as SourceManifestPreview;

@@ -2,7 +2,7 @@
 
 HOI4 Agentic Setup is free and open source. Its builds are not signed with a paid certificate, so the first time you open a downloaded installer, Windows and macOS stop and ask you to confirm. This is expected. It does not mean the file is damaged.
 
-Download only from the [official releases page](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest) or the links in the [README](../README.md). Then follow the steps for your system. The window titles and buttons below are the ones Windows 11 and macOS 15 and 26 show. Older versions word them slightly differently.
+Download only from the [official releases page](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest) or the links in the [README](../README.md). Then follow the steps for your system. The window titles and buttons below are the ones Windows 11 and macOS 15 and 26 show. Older versions word them slightly differently.
 
 ## Windows: SmartScreen
 
@@ -37,6 +37,6 @@ On macOS 14 and earlier you can also hold **Control**, click the app in **Applic
 ## If something still does not open
 
 - A message that the file is damaged usually means an incomplete download. Delete it and download it again.
-- A work or school computer may forbid unsigned apps. Ask the person who manages it, or use the [web edition](https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/), which installs nothing.
+- A work or school computer may forbid unsigned apps. Ask the person who manages it, or use the [web edition](https://hoopsmc.github.io/HOI4-Mod-Setup/app/), which installs nothing.
 - Linux shows no warning. See the [Linux guide](LINUX.md).
-- For anything else, open an [issue](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/issues) and include your Windows or macOS version.
+- For anything else, open an [issue](https://github.com/hoopsmc/HOI4-Mod-Setup/issues) and include your Windows or macOS version.

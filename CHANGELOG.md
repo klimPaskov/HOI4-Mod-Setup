@@ -2,6 +2,12 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## 1.0.2 - 2026-12-23
+
+- Setting up and updating a mod works again. The project's GitHub name changed to **hoopsmc** today, and Setup 1.0.0 and 1.0.1 could no longer reach the mod tools. Update in the app, or download 1.0.2 and run it. Your mods stay as they are.
+- A later change of that name no longer stops Setup.
+- **Update everything** keeps the picture tool working. Before, a mod with an older picture tool still started the old one, which the update had removed. If that happened to your mod, run **Update everything** once more.
+
 ## 1.0.1 - 2026-12-23
 
 - Home: Continue is always in view at the bottom. A new mod starts with empty fields.
