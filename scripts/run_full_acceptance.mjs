@@ -1476,6 +1476,7 @@ async function scenarioCleanPc() {
     step("Setup installed the programs and used them", versions);
     await assertMcpWorks(project, { ...process.env, PATH: `${Object.values(programs).map(dirname).join(delimiter)}${delimiter}${pathWithout(["git.exe", "node.exe", ...PYTHON_NAMES])}` });
     if (platform === "windows") assert.ok(result.mcpServers["hoi4-live"]?.tools > 0, "HOI4 Live Tools did not start");
+    if (platform === "windows") assert.equal(result.mcpServers["hoi4-live"].testMode, true, "the test tools of HOI4 Live Tools refuse");
   } finally { await restore(); }
 }
 
@@ -1619,6 +1620,7 @@ async function scenarioWorkflows() {
     assert.equal(tripoChoice.kitLacksNote, !kitShipsMcp, "the screen says when the kit has only the website route");
   }
   await assertMcpWorks(project);
+  if (platform === "windows") assert.equal(result.mcpServers["hoi4-live"]?.testMode, true, "the test tools of HOI4 Live Tools refuse");
 }
 
 // Kit 7277a2f4 refused the Live Tools 1.5.0 archive (436 files, limit 400), so every setup made between 21 and
