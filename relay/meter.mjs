@@ -13,6 +13,8 @@ export const VISITS_AN_HOUR = 10;
 export const VISITS_A_DAY = 20;
 /** How long a model that refused as overloaded is shown as busy. */
 export const BUSY_FOR = 5 * 60_000;
+/** The same for "used up". On 23 Dec 2026 Cloudflare refused at about 3,700 of 10,000 neurons, so its count is not ours. */
+export const SPENT_FOR = 15 * 60_000;
 
 export class Meter {
   constructor(ctx) {
@@ -69,7 +71,7 @@ export class Meter {
       return { ok: true };
     }
     if (op === "today") {
-      const lasting = Object.entries(today.trouble ?? {}).filter(([, entry]) => entry.state === "spent" || this.now() - entry.since < BUSY_FOR);
+      const lasting = Object.entries(today.trouble ?? {}).filter(([, entry]) => this.now() - entry.since < (entry.state === "spent" ? SPENT_FOR : BUSY_FOR));
       return { ok: true, neurons: today.neurons, trouble: Object.fromEntries(lasting.map(([name, entry]) => [name, entry.state])) };
     }
     return { ok: false };
