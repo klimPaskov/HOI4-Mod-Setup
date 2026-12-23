@@ -7791,6 +7791,15 @@ fn build_maintenance_plan_blocking(
         }
         if let Some(base) = merged_update_base.take() {
             let local = std::fs::read(safe_join(&root, &operation.destination)?)?;
+            let base = match image_generation_manifest.as_ref() {
+                Some(manifest) => crate::service::plans::installed_image_routes_in_base(
+                    &operation.destination,
+                    base,
+                    &local,
+                    &hoi4_setup_core::image_generation::managed_image_server_ids(manifest),
+                ),
+                None => base,
+            };
             let local_modified = operation.local_state == LocalState::Modified;
             match crate::service::plans::reconcile_merged_update_for_kind(
                 path_file_kind(&operation.destination),

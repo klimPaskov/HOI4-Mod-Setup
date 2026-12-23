@@ -181,7 +181,7 @@ impl PackageManager {
                 } else {
                     String::new()
                 };
-                format!("set -e\nexport DEBIAN_FRONTEND=noninteractive\n{nodesource}apt-get update\napt-get install -y {packages}\n")
+                format!("set -e\nexport DEBIAN_FRONTEND=noninteractive\n{nodesource}apt-get update || true\napt-get install -y {packages}\n")
             }
             Self::Dnf => format!("dnf install -y {packages}\n"),
             Self::Pacman => format!("pacman -S --needed --noconfirm {packages}\n"),
@@ -426,12 +426,23 @@ fn download(url: &str, size: Option<u64>, limit: u64) -> Result<Vec<u8>, AppErro
 /// Start a program without a window and wait for it. `None` when it ran out of
 /// time and was stopped.
 fn run(mut command: Command, timeout: Duration) -> Result<Option<i32>, AppError> {
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    run_to_end(command, timeout)
+}
+
+/// The end of what a program wrote, short enough for the diagnostics.
+fn last_words(said: &mut std::fs::File) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut bytes = Vec::new();
+    let length = said.metadata().map_or(0, |metadata| metadata.len());
+    let _ = said.seek(SeekFrom::Start(length.saturating_sub(1500)));
+    let _ = said.read_to_end(&mut bytes);
+    String::from_utf8_lossy(&bytes).trim().to_owned()
+}
+
+fn run_to_end(mut command: Command, timeout: Duration) -> Result<Option<i32>, AppError> {
     crate::process::configure_child_no_console_window(&mut command);
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+    let mut child = command.stdin(Stdio::null()).spawn()?;
     let started = Instant::now();
     loop {
         if let Some(status) = child.try_wait()? {
@@ -528,9 +539,19 @@ fn install_packages(tools: &[Tool], report: &dyn Fn(String)) -> Result<(), AppEr
             AppError::UnsupportedPlatform("no known package manager has these programs".into())
         })?;
     report("Your system asks for your password, then it installs the programs".into());
+    // What the package manager says goes to a file, so that the diagnostics can
+    // name the reason. A pipe that nobody empties would stop it.
+    let mut said = tempfile::tempfile()?;
     let mut command = Command::new(PKEXEC);
-    command.args(["/bin/sh", "-c", &script]);
-    match run(command, INSTALLER_TIMEOUT)? {
+    command
+        .args(["/bin/sh", "-c", &script])
+        .stdout(said.try_clone()?)
+        .stderr(said.try_clone()?);
+    let ended = run_to_end(command, INSTALLER_TIMEOUT)?;
+    if ended != Some(0) {
+        crate::paths::record_diagnostic("programs", &last_words(&mut said));
+    }
+    match ended {
         Some(0) => Ok(()),
         // pkexec: 126 when the window was closed, 127 when no right was given.
         Some(126 | 127) => Err(AppError::Process(
