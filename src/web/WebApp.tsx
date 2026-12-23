@@ -20,7 +20,7 @@ import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
 import type { CodingEnvironmentId } from "../types";
-import { webForwardReach, webRail, webRailTargets, webStepPhase, sameInputs } from "./rail";
+import { webForwardReach, webRail, webRailPages, webRailTargets, webStepPhase, sameInputs } from "./rail";
 import { showStepStart, useWizardKeys } from "../ui/wizard-keys";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
@@ -68,6 +68,7 @@ import { AGENT_SETTINGS_PATH, FaultReportsChoice, UsageNote } from "./parts/Proj
 import ReviewStep, { splitConflicts } from "./steps/ReviewStep";
 import type { Analysis, AnalysisRequest, ApprovedEvidence, AssistantProvenance, Comparison, Decision, ExportEntry, ExportRequest, ImageChoice, LiveTestingChoice, Platform, PortraitChoice, ReadinessCheck, ScanSummary, SourcePreview } from "./protocol";
 import { seededOptionalIds } from "./platform-defaults";
+import { Icon } from "../ui/Icon";
 
 type Step = WebStep;
 /** Need a desktop installer or launcher: the 3D workflow runs Meshy through
@@ -1337,7 +1338,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton read={webDiagnostics} />} />}
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${step}`, project_id: accountDraft?.id, app_version: packageInfo.version, os: "web", last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
-        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
+        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active} pages={webRailPages({ rail, steps, step, kind, reach, locked: busy !== null })} onPage={(target) => goTo(target as WebStep)}
           reachable={(index) => Boolean(railTargets[index])} reason={railReason} onSelect={rail.manage ? undefined : (index) => { const target = railTargets[index]; if (target) goTo(target); }}
           summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}
           footer={<div className="web-rail-footer" ref={railRef}>
@@ -1348,7 +1349,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
           <AccountEntry onContinueProject={continueOnThisComputer} openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={webSetupDefaults(preview)} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
-          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" /></svg>Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
+          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener"><Icon name="file" />Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
@@ -1397,7 +1398,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     {scan.detected.length > 0 && (
                       <ul className="web-detected">
                         {scan.detected.map((item) => (
-                          <li key={item.key}><span className="status status-pass"><span className="status-symbol" aria-hidden="true">●</span>Detected</span> <strong>{item.key.replace(/_/g, " ")}</strong>: <span className="mono">{Array.isArray(item.value) ? item.value.join(", ") : String(item.value)}</span></li>
+                          <li key={item.key}><span className="status status-pass"><Icon name="check" />Detected</span> <strong>{item.key.replace(/_/g, " ")}</strong>: <span className="mono">{Array.isArray(item.value) ? item.value.join(", ") : String(item.value)}</span></li>
                         ))}
                       </ul>
                     )}
@@ -1412,7 +1413,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 )}
                 {usesAssistant && (
                   <>
-                  <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
+                  <HomeCard icon="assistant" className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
                     {/* On a phone the footer has room only for Continue, so the free model's privacy note sits here, where it is chosen. */}
                     {usesAssistant && assistantProvider.free && <p className="web-card-privacy">{FREE_MODEL_NOTE} The free model is shared and may keep what you send.</p>}
                     {assistantProvider.free && kind === "existing" && <p className="muted">After Continue, the free model reads the findings. This usually takes less than a minute.</p>}
@@ -1485,7 +1486,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     </div>
                     </details>
                   </HomeCard>
-                  {kind !== "existing" && <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
+                  {kind !== "existing" && <HomeCard icon="folder" className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
                   </>
                 )}
                 {kind === "existing" && usesAssistant && scan && (

@@ -11,6 +11,7 @@ import { useAccountServices } from "./AccountsContext";
 import { AccountMessage, describeError } from "./parts";
 import { ACCOUNT_COPY } from "./copy";
 import { Avatar } from "./avatar";
+import { Icon } from "../Icon";
 
 export interface Crop { zoom: number; x: number; y: number }
 
@@ -121,7 +122,7 @@ export function ProfilePicture({ account, offline, reasonId, onSaved }: { accoun
     <button ref={avatarButton} type="button" className="account-avatar-button" aria-label={hasPicture ? copy.pictureChange : copy.pictureChoose} aria-expanded={menu} aria-controls={`${id}-menu`}
       disabled={waits || image !== null} aria-describedby={offline ? reasonId : undefined} onClick={() => setMenu((open) => !open)}>
       <Avatar account={account} />
-      <span className="account-avatar-edit" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg></span>
+      <span className="account-avatar-edit" aria-hidden="true"><Icon name="edit" /></span>
     </button>
     {menu && <div ref={menuRef} id={`${id}-menu`} className="account-picture-menu" role="group" aria-label={copy.picture} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); closeMenu(); } }}>
       <button type="button" className="button secondary" onClick={() => { setMenu(false); input.current?.click(); }}>{hasPicture ? copy.pictureReplace : copy.pictureUpload}</button>

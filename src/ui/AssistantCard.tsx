@@ -12,6 +12,7 @@ import { BEST_FREE_MODEL, OPENROUTER_ANY_FREE, BEST_FREE_LABEL, freeModelHint, f
 import { readOpenRouterSignInLink } from "../lib/tauri";
 import { ACCOUNT_PROVIDERS, apiKeyLinkLabel, assistantMode, isAccountProvider, modeTileLabel, providerForMode, type AssistantMode } from "../providerMethods";
 import type { AiAccountStatus, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, WizardState } from "../types";
+import { Icon } from "./Icon";
 
 export interface AssistantCardProps {
   state: WizardState;
@@ -62,17 +63,10 @@ export interface AssistantCardProps {
 }
 
 const MODES: AssistantMode[] = ["free", "account", "apikey"];
+const MODE_ICONS = { free: "assistant", account: "user", apikey: "key" } as const;
 
 function SparkleIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id="setup-assistant-sparkle" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#6ea8ff" />
-        <stop offset="100%" stopColor="#a06bff" />
-      </linearGradient>
-    </defs>
-    <path d="m12 2.5 1.7 6.1a2.6 2.6 0 0 0 1.8 1.8l6 1.6-6 1.7a2.6 2.6 0 0 0-1.8 1.8l-1.7 6-1.7-6a2.6 2.6 0 0 0-1.8-1.8l-6-1.7 6-1.6a2.6 2.6 0 0 0 1.8-1.8L12 2.5Z" fill="url(#setup-assistant-sparkle)" stroke="none" />
-  </svg>;
+  return <Icon name="assistant" size={32} />;
 }
 
 function ProviderSelect({ label, profiles, selectedProvider, selectedLabel, onChange }: {
@@ -210,7 +204,7 @@ export function AssistantCard(props: AssistantCardProps) {
           <button type="button" className="button secondary setup-check-again" onClick={() => void props.onRefreshClaude()} disabled={claudeLoginPending}>Check again</button>
         </>}
         {desktopRuntime && !claudeSignedIn && claudeAccount && !claudeAccount.available && <>
-          {claudeNotInstalled && <button type="button" className="button secondary" onClick={() => void props.onOpenClaudeSetup()}>Install Claude Code ↗</button>}
+          {claudeNotInstalled && <button type="button" className="button secondary" onClick={() => void props.onOpenClaudeSetup()}>Install Claude Code<Icon name="external" /></button>}
           <button type="button" className="button secondary setup-check-again" onClick={() => void props.onRefreshClaude()}>Check again</button>
         </>}
         {desktopRuntime && !claudeAccount && <button type="button" className="button secondary setup-check-again" onClick={() => void props.onRefreshClaude()}>Check again</button>}
@@ -287,7 +281,7 @@ export function AssistantCard(props: AssistantCardProps) {
     {!addressProblem && state.aiAccount && (state.aiAccount.authenticated
       ? keyUnchecked
         ? <p className="callout info" role="status">{providerStatus}</p>
-        : <p className="callout pass" role="status"><span className="status-pass" aria-hidden="true">✓ </span>{providerStatus}</p>
+        : <p className="callout pass" role="status"><Icon name="check" className="status-pass" />{providerStatus}</p>
       : <p className={state.aiAccount.error && showProviderError ? "callout review" : "muted"} role="status">{providerStatus}</p>)}
   </>;
 
@@ -319,8 +313,9 @@ export function AssistantCard(props: AssistantCardProps) {
         const active = id === mode;
         const disabled = id === "free" && !hasFree;
         return <button key={id} type="button" className={`setup-mode-tile${active ? " selected" : ""}`} aria-pressed={active} disabled={disabled} title={disabled ? "The free model is not available in this build." : undefined} onClick={() => switchMode(id)}>
-          <span className="setup-mode-title">{modeTileLabel(id)}</span>
-          {id === "free" && <span className="setup-mode-pill">May be rate limited</span>}
+          <Icon name={MODE_ICONS[id]} size={24} />
+          <span className="setup-mode-text"><span className="setup-mode-title">{modeTileLabel(id)}</span>
+          {id === "free" && <span className="setup-mode-pill">May be rate limited</span>}</span>
         </button>;
       })}
     </div>

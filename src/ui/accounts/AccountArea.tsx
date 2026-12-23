@@ -21,6 +21,7 @@ import type { Edition } from "./device";
 import { Avatar, displayNameOf } from "./avatar";
 import "./accounts.css";
 import { keepFocusInside } from "../focus";
+import { Icon } from "../Icon";
 
 export type AccountView = "sign-in" | "register" | "forgot" | "reset" | "account" | "conflicts";
 
@@ -132,12 +133,12 @@ function AccountEntryInner({ className, startOpen = false, openRequest = 0, onOp
       {/* Signed in, the rail shows the same avatar as the account page. */}
       {signedIn
         ? <Avatar account={signedIn} size="small" />
-        : <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></svg>}
+        : <Icon name="account" />}
       <span>{label}</span>
     </button>
     {open && <div className="account-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
       <div ref={dialog} className="account-dialog" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1} onKeyDown={keepFocusInside}>
-        <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="account-dialog-close" aria-label="Close" onClick={() => setOpen(false)}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
+        <div className="account-dialog-head"><span className="section-label">Account</span><button type="button" className="account-dialog-close" aria-label="Close" onClick={() => setOpen(false)}><Icon name="close" /></button></div>
         {/* The first screen follows the sign-in state, so it waits until that is known (a page opened at ?signin=1 opens before it is). */}
         {auth.status === "loading" ? <p className="muted account-loading" role="status">Checking your account…</p> : <AccountArea {...area} onContinueProject={area.onContinueProject ? (project) => { setOpen(false); return area.onContinueProject?.(project); } : undefined} onOpenManage={onOpenManage ? () => { setOpen(false); onOpenManage(); } : undefined} onServerSettings={area.onServerSettings ? () => { setOpen(false); area.onServerSettings?.(); } : undefined} />}
       </div>

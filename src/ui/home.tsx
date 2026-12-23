@@ -4,6 +4,7 @@
 
 import type { MouseEvent, ReactNode } from "react";
 import { ChoiceIcon } from "./shared";
+import { Icon, type IconName } from "./Icon";
 import { CommunityIcon, homeVideos, type HomeVideo } from "./community";
 
 export type StartMode = "new" | "existing";
@@ -70,8 +71,9 @@ export function TutorialCard({ url, posterSrc, onOpen, videos = homeVideos() }: 
  * paired cards share their edges and structure. Extra content (a disclosure,
  * an alert) goes in children, inside the card.
  */
-export function HomeCard({ label, title, line, action, children, className, labelId }: { label: string; title: ReactNode; line: ReactNode; action?: ReactNode; children?: ReactNode; className?: string; labelId?: string }) {
+export function HomeCard({ icon, label, title, line, action, children, className, labelId }: { /** An icon to the left of the words. */ icon?: IconName; label: string; title: ReactNode; line: ReactNode; action?: ReactNode; children?: ReactNode; className?: string; labelId?: string }) {
   return <section className={["panel", "home-card", className].filter(Boolean).join(" ")} aria-labelledby={labelId}>
+    {icon && <Icon name={icon} size={32} className="home-card-icon" />}
     <span className="home-card-label" id={labelId}>{label}</span>
     <span className="home-card-title">{title}</span>
     <span className="home-card-line">{line}</span>

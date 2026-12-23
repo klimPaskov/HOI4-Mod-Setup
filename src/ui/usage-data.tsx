@@ -6,6 +6,7 @@
 // write and every send.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { isTauriRuntime, usageDataConsent, usageDataRecordSetupRun, usageDataReset, usageDataSent, usageDataStatus } from "../lib/tauri";
 import type { SetupRunKind, SetupRunOutcome, UsageDataStatus } from "../lib/tauri";
 import { USAGE_CONFIRM_LINE, USAGE_DATA_TITLE, USAGE_PARAGRAPH_LEAD, USAGE_SENT_FILE } from "./usage-copy";
@@ -50,6 +51,7 @@ export function UsageConsentBox({ checked, onChange }: { checked: boolean | unde
     return () => { active = false; };
   }, []);
   return <label className="consent-row">
+    <Icon name="privacy" size={32} className="row-icon" />
     <span className="consent-copy"><strong id={`${id}-title`}>{USAGE_DATA_TITLE}</strong><UsageParagraphLines id={`${id}-paragraph`} /><span id={`${id}-confirm`} className="consent-text muted">{USAGE_CONFIRM_LINE}</span></span>
     <input className="switch" type="checkbox" checked={checked !== false} aria-labelledby={`${id}-title`} aria-describedby={`${id}-paragraph ${id}-confirm`} onChange={(event) => onChange(event.target.checked)} />
   </label>;

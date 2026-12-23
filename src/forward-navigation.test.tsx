@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App, { forwardReach, forwardSignature, initialState, railTargets, setupPath } from "./App";
+import App, { forwardReach, forwardSignature, initialState, railPagesOf, railTargets, setupPath } from "./App";
 import { applyInstallationResult, approveInstallation, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, findInterruptedTransaction, installAppUpdate, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiProviderId, ScreenId, WizardState } from "./types";
 
@@ -249,6 +249,18 @@ describe("forward reach", () => {
     expect(forwardReach({ ...base, sourceMode: "pinned_release" }, () => true)).toEqual([]);
     // A screen that cannot be left ends the list there.
     expect(forwardReach(base, (screen) => screen !== "workflows")).toEqual(["workflows"]);
+  });
+
+  it("unfolds only the pages of the step on screen, and opens the finished ones", () => {
+    const base = state({ screen: "components", description: "Balkans" });
+    expect(railPagesOf(base, [])).toEqual([
+      { id: "environments", label: "Coding clients", state: "done", target: "environments" },
+      { id: "image-generation", label: "Image generation", state: "done", target: "image-generation" },
+      { id: "components", label: "Parts", state: "current", target: undefined },
+    ]);
+    // While something runs nothing opens, and a step with one page shows none.
+    expect(railPagesOf(base, [], true).every((page) => page.target === undefined)).toBe(true);
+    expect(railPagesOf({ ...base, screen: "git" }, [])).toEqual([]);
   });
 
   it("maps rail steps to screens only inside a setup", () => {

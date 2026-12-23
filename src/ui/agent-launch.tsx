@@ -4,6 +4,7 @@
 // callbacks, so each edition passes its own.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Icon } from "./Icon";
 
 export const COMMAND_PERMISSIONS_SENTENCE = "The agent runs commands on this computer without asking each time.";
 
@@ -60,7 +61,7 @@ export interface AgentLaunchProps {
 }
 
 function PermissionIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5 5 6.5v5c0 4.3 2.9 7.9 7 9 4.1-1.1 7-4.7 7-9v-5l-7-3Z" /><path d="M12 9v4" /><path d="M12 16.2v.1" /></svg>;
+  return <Icon name="permission" />;
 }
 
 async function browserCopy(text: string) {
@@ -163,12 +164,12 @@ function OpenAnyway({ clientLabel, onOpen, pending, disabledReason }: AgentLaunc
 
 function OpenButton({ clientLabel, onOpen, pending, opened, disabledReason, describedBy }: AgentLaunchProps & { describedBy?: string }) {
   return <button type="button" className="button primary agent-launch-button" disabled={Boolean(disabledReason) || pending} aria-busy={pending || undefined} aria-describedby={describedBy} onClick={onOpen}>
-    {pending ? `Opening ${clientLabel}…` : opened ? `${clientLabel} opened ✓` : <>{`Open in ${clientLabel}`} <span aria-hidden="true">↗</span></>}
+    {pending ? `Opening ${clientLabel}…` : opened ? <>{`${clientLabel} opened`}<Icon name="check" /></> : <>{`Open in ${clientLabel}`}<Icon name="external" /></>}
   </button>;
 }
 
 function GearIcon() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></svg>;
+  return <Icon name="settings" />;
 }
 
 /**
@@ -243,7 +244,7 @@ function AgentLaunchRow(props: AgentLaunchProps) {
 }
 
 function WarningIcon() {
-  return <svg className="agent-launch-missing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4L12 4Z" /><path d="M12 10v4" /><path d="M12 17v.1" /></svg>;
+  return <Icon name="warning" className="agent-launch-missing-icon" />;
 }
 
 /** The permission sentence as one calm note with an icon; detail names where it applies. */
