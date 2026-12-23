@@ -10,6 +10,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - **Update everything** keeps the picture tool working. Before, a mod set up with an older picture tool still started the old one, which the update had removed. If yours is affected, run **Update everything** once more.
 - Removing the setup after an update no longer asks about files that nobody edited.
 - Free assistant: "Best free model, chosen for you" stands first and says which model answers now. You can choose another free one from a live list, and Setup names the one that answered. The old fixed name is gone.
+- When the free assistant is used up for the day, Setup says when it is back in your own time and how to go on without it.
 - Your own OpenRouter account: the free models come live from OpenRouter and stand in a group of their own.
 
 ## 1.0.1 - 2026-12-23

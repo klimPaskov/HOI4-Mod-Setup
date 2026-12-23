@@ -2,6 +2,7 @@
 // plain heading that says what happened, a body that says what to do next, and
 // the raw text (paths, ids, command output) kept under "Show details".
 
+import { FREE_USED_UP, freeBackAt } from "./freeModels";
 import type { BannerTone } from "./ui/Banner";
 
 export interface StateMessage {
@@ -112,6 +113,12 @@ function describe(message: string, context: StateMessageContext): StateMessage {
   }
   if (/authentication was not accepted|invalid (?:api )?key|key (?:was )?(?:rejected|not accepted)|credential (?:was )?(?:rejected|not accepted)|credential needs attention|reconnect the setup assistant|unauthori[sz]ed|\b401\b|\b403\b/i.test(text)) {
     return { tone: "error", kind: "key", heading: "Your key or sign-in was not accepted", body: "Check that the key is copied in full and still active in your account, then connect again. Or choose the free assistant, which needs no key.", details: text };
+  }
+  if (FREE_USED_UP.test(text)) {
+    return { tone: "warning", kind: "limit", heading: "The free assistant is used up for today", body: `Everyone shares one daily amount. ${freeBackAt()} To go on now, choose Use my own AI to connect your own account or key.`, details };
+  }
+  if (/free assistant is busy/i.test(text)) {
+    return { tone: "warning", kind: "limit", heading: "The free assistant is busy", body: "Wait a minute and try again. To go on now, choose Use my own AI to connect your own account or key.", details };
   }
   if (/free assistant is not available/i.test(text)) {
     return { tone: "warning", kind: "limit", heading: "The free assistant is not available right now", body: "Everyone shares one daily limit for the free model. Try again later, or choose Use my own AI to connect your own account or key.", details };

@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { checkRoutes } from "./check-routes.mjs";
 import { compactMessages, expandAnswer, KEYS, parseObject, readAnalysisRequest, shortCoverage } from "./compact.mjs";
-import { Meter, NEURONS_A_DAY, VISITS_AN_HOUR } from "./meter.mjs";
+import { Meter, NEURONS_A_DAY, TEST_NEURONS_A_DAY, VISITS_AN_HOUR } from "./meter.mjs";
 import { listModels } from "./models.mjs";
+import { recordedRelay } from "./recorded.mjs";
 import { race, readRoutes } from "./routes.mjs";
 import { checkBody, handle } from "./worker.mjs";
 
@@ -493,4 +494,31 @@ test("every deployed model has a name and a word on what it is good at", () => {
   const { models } = listModels(readRoutes({ ROUTES: toml.match(/^ROUTES = "(.*)"$/m)[1], AI: {}, METER: {}, OPENROUTER_API_KEY: KEY }), { neurons: 0 }, NEURONS_A_DAY);
   assert.equal(new Set(models.map(({ id }) => id)).size, models.length);
   for (const { id, name, good_at } of models) assert.ok(name && name !== id && good_at, id);
+});
+
+test("tests stop at their own share of the day, and visitors are still answered", async () => {
+  const METER = counters();
+  const AI = ai(async () => [200, JSON.stringify({ ...JSON.parse(envelope(SHORT)), usage: { prompt_tokens: 800, completion_tokens: 8_000 } })]);
+  const ask = async (headers) => {
+    const request = post(analysisBody());
+    for (const [name, value] of Object.entries(headers)) request.headers.set(name, value);
+    return handle(request, env({ AI, METER, ROUTES: `workers-ai:${ONE}` }), async () => assert.fail("no other provider"));
+  };
+  const statuses = [];
+  for (let i = 0; i < 8; i += 1) statuses.push((await ask({ "x-free-assistant-test": "1" })).status);
+  assert.equal(statuses[0], 200);
+  assert.equal(statuses.at(-1), 429);
+  assert.ok(statuses.filter((status) => status === 200).length * 225 <= TEST_NEURONS_A_DAY);
+  assert.equal((await ask({})).status, 200);
+});
+
+test("the recorded relay answers like the live one and asks no model", async () => {
+  const answered = await recordedRelay()(post(analysisBody()));
+  assert.equal(answered.status, 200);
+  assert.equal(JSON.parse((await answered.json()).choices[0].message.content).proposals.length, KEYS.length);
+  const wand = await recordedRelay()(post(body()));
+  assert.match((await wand.json()).choices[0].message.content, /"description"/);
+  const refused = await recordedRelay("used_up")(post(analysisBody()));
+  assert.equal(refused.status, 429);
+  assert.match((await refused.json()).error.message, /used up for today/);
 });

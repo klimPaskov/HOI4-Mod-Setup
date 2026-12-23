@@ -31,6 +31,11 @@ subject to the same limits.
   neurons a day. OpenRouter routes must end in `:free` and are sent with a maximum price of zero.
 - **Fair shares.** One address may ask 20 times an hour and 60 times a day. Only a hash of it is kept, until
   the day ends.
+- **Tests leave the day to visitors.** Every test and walk through the app uses `recorded.mjs`: the real relay code with a
+  recorded answer, also as a local server (`node relay/recorded.mjs 8790`). Only a question about the models themselves
+  needs a live request. It carries the header `x-free-assistant-test: 1`, and the relay refuses such requests above 900
+  neurons a day. A trial with `wrangler dev` counts for itself but uses the same account, so it sends the header too, and
+  there is one such trial a day at most.
 - **A daily check.** The **Free assistant models** workflow asks every model once a day and fails when one is
   gone or no longer free, when the relay's own OpenRouter key has spent anything or lost its spending limit of 0, or when
   the account's credit falls below one dollar. Below zero OpenRouter may refuse free models too.

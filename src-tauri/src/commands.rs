@@ -630,6 +630,11 @@ fn provider_analysis_user_error(error: AppError) -> String {
             "The selected provider credential needs attention. Reconnect the setup assistant and try again."
                 .into()
         }
+        AppError::Process(message)
+            if message == crate::ai::FREE_USED_UP || message == crate::ai::FREE_BUSY =>
+        {
+            message
+        }
         AppError::Process(message) if message.contains("usage is limited") => {
             "The selected provider's usage is currently limited. Your draft and scan are unchanged; try again when usage is available.".into()
         }
@@ -13180,6 +13185,13 @@ developer_instructions = "Work on the named files."
             assert!(message.contains("discarded"));
             assert!(!message.contains("private-output-sentinel"));
             assert!(!message.contains("Reconnect"));
+        }
+        // The window says when the free assistant is back, so it has to hear which limit it was.
+        for limit in [crate::ai::FREE_USED_UP, crate::ai::FREE_BUSY] {
+            assert_eq!(
+                provider_analysis_user_error(AppError::Process(limit.into())),
+                limit
+            );
         }
         for error in [
             AppError::Process("provider usage is limited; retry when available".into()),

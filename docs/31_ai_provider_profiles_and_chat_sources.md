@@ -170,7 +170,7 @@ signing in anywhere, using the maintainer's OpenRouter account.
   today" only when the day's amount on Workers AI is really gone. When models
   are overloaded or the counter does not answer, it asks the user to try again
   in a minute. Any other failure is "not available right now", never a problem
-  with the user's credentials. The app shows its own sentence for the first two.
+  with the user's credentials. The app shows its own sentence for the first two, and for a used-up day the time it is back and the ways to go on.
 - The app records the route as `provider = free`, `auth_mode = shared_free`,
   with the model ID in `src/free-assistant.json`. That ID names the free route and
   never changes, because every version compares it when it maintains a mod.
