@@ -5882,6 +5882,9 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
   };
   // A repair or update ends here too, as a Manage result: what changed and Open in the client, without the first-run extras.
   const manageFinish = Boolean(state.maintenanceResult);
+  // Missing or changed setup files have one cure, so the banner names them and offers it.
+  const blockedChecks = report?.checks.filter((check) => check.blocking && check.status === "block") ?? [];
+  const damagedFiles = blockedChecks.length === 1 && blockedChecks[0].id === "hashes.managed" ? blockedChecks[0].message : undefined;
   const clientMissing = state.clientsOnComputer !== undefined && !state.clientsOnComputer.includes(primaryEnvironment) && Boolean(clientInstallPage(primaryEnvironment, state.manifestPreview));
   // When Setup cannot start the client itself, the line says how to start it by hand.
   const [manualStart, setManualStart] = useState(false);
@@ -5894,7 +5897,7 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
   return (
     <CompletionLayout
       celebration={<Confetti play={celebrate} />}
-      banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : missingParts.length ? <PartsNotInstalledBanner parts={missingParts} onRetry={onRetryInstall} /> : undefined}
+      banner={!readinessPending && !coreReady ? damagedFiles ? <Banner tone="warning" heading="Some setup files need a repair" actions={[{ label: "Repair", primary: true, onClick: () => onRetryInstall?.() }, { label: "Check again", onClick: () => update({ readiness: null }) }]}><p>{damagedFiles}</p></Banner> : <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : missingParts.length ? <PartsNotInstalledBanner parts={missingParts} onRetry={onRetryInstall} /> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
       line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Testing the installed files and HOI4 Agent Tools." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : clientMissing ? `Get ${primaryLabel}, then tell the agent what to build.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}
