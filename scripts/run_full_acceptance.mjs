@@ -824,6 +824,27 @@ async function scenarioUpgrade() {
   assert.ok(existsSync(join(project, "descriptor.mod")) && existsSync(launcher), "the mod and its launcher file are kept");
   await assertMcpWorks(project);
   step("the mod made by the previous release was opened and updated by the candidate", { changedFiles: result.upgradeChanges.length });
+  // 1.0.1 left the path of the removed picture tool in the client files. Such a mod heals with the next repair.
+  const lockPath = join(project, ".hoi4-mod-setup/install.lock.json");
+  const damaged = await readJson(lockPath);
+  for (const path of [".mcp.json", ".codex/config.toml"]) {
+    const text = await readFile(join(project, path), "utf8");
+    const old = text.replaceAll(/hoi4-imagegen\/\d+\.\d+\.\d+\//g, "hoi4-imagegen/1.0.0/");
+    assert.notEqual(old, text, `HARNESS: ${path} names no picture tool`);
+    await writeFile(join(project, path), old);
+    const entry = damaged.files.find((file) => file.path === path);
+    entry.installed_sha256 = await fileHash(join(project, path));
+    entry.installed_size = Buffer.byteLength(old);
+  }
+  await writeFile(lockPath, JSON.stringify(damaged, null, 2));
+  await stopApp(); await launch();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await session.click("button", /^Repair installation/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  await assertMcpWorks(project);
+  step("Repair gave the dead path of the picture tool its new version");
   await stopApp(); await launch();
   await importExisting(project, { expectExisting: true });
   await session.click("button", "Repair or add workflows"); await at("Update and repair");
