@@ -2,7 +2,7 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## 1.0.3 - 2026-12-24
+## 1.0.3 - 2026-12-23
 
 - Every screen has a new, calmer layout with the same steps and buttons.
 - Live testing works in a new mod right away: the game tools start in their test mode. For an existing mod, run **Update everything** once. If you switched it off in your mod, it stays off.
