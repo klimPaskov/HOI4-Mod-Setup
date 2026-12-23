@@ -61,6 +61,7 @@ impl PlanBuilder for FixtureBuilder {
             source: self.source.clone(),
             ai_provider: "local".into(),
             ai_model: "fixture".into(),
+            ai_answered_by: None,
             ai_reasoning_effort: "high".into(),
             ai_endpoint: Some(LOCAL_ENDPOINT.into()),
             ai_optimization_profile: ai::profile("local").unwrap().optimization_profile,

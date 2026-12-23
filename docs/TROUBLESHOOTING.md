@@ -183,17 +183,15 @@ selected manifest files pass their size and SHA-256 checks.
 **Fix:** Retry the assistant review.
 If it keeps failing, review the selected assistant and model settings before trying again.
 
-## Python for HOI4 Agent Tools is missing
+## A program could not be installed
 
-> Python for HOI4 Agent Tools is missing. You can install now and finish it later with Repair.
+> Git and Python could not be installed: … Nothing in your mod was changed. Try again.
 
-**Cause:** HOI4 Agent Tools installs with a Python script, and no python.org Python 3.9 or newer was found.
-The app looks on PATH and in the folders installers use: the Python install manager's (`%LOCALAPPDATA%\Python\pythoncore-*`, the default download for Python 3.14), the classic installer's, `Program Files`, and on macOS the framework and Homebrew folders.
-It skips the Microsoft Store's `python.exe`, which is only a shortcut, and builds that are not from python.org (Anaconda, MSYS, distro Python on macOS).
-The **Before setup** panel names whatever it found and skipped.
+**Cause:** Setup installs Git, Python and Node.js itself when one is missing. The download was cut off, a security program stopped the installer, or a permission window was closed.
+For Python, Setup looks on PATH and in the folders installers use: the Python install manager's (`%LOCALAPPDATA%\Python\pythoncore-*`), the classic installer's, `Program Files`, and on macOS the framework and Homebrew folders.
+It skips the Microsoft Store's `python.exe`, which is only a shortcut, and builds that are not from python.org (Anaconda, MSYS).
 
-**Fix:** Install Python 3.9 or newer from python.org (either the Python install manager or the classic installer), then choose **Check again**.
-You do not have to: the missing step never blocks **Start installation**. Setup finishes, HOI4 Agent Tools is marked incomplete, and **Repair** completes it once Python is installed.
+**Fix:** Choose **Start installation** again. If it fails again, use the download link in the box, install the program yourself and choose **Check again**.
 
 ## Installation was interrupted
 
@@ -225,8 +223,8 @@ Keep the verified backup until recovery finishes.
 **Cause:** Setup started HOI4 Agent Tools to check it, and it did not answer as expected. A missing or too old Node.js is the most common cause, but this message alone does not say which.
 
 **Fix:** On Windows, Setup installs the official Node.js 24 for your user when no Node.js is installed, then prepares HOI4 Agent Tools.
-If another Node.js version is installed (the newest LTS, 26, is not supported yet), the review screen lists it and Install stops before any file changes. Install Node.js 24 LTS from [nodejs.org](https://nodejs.org/en/download), or uninstall the other version, then choose **Check again**.
-On Linux, Setup does not install Node.js. The review screen lists the Node.js at `/usr/bin/node`, and Install stops before any file changes when it is missing or older than 22.19. Install Node.js 24 with your package manager so it is at `/usr/bin/node` (Ubuntu and Debian need the [NodeSource](https://github.com/nodesource/distributions) Node.js 24 repository first), then choose **Check again**. See the [Linux guide](LINUX.md).
+If a Node.js is installed that is too old or too new (the newest LTS, 26, is not supported yet), Setup puts Node.js 24 beside it in `%LOCALAPPDATA%\Programs\nodejs` and leaves yours as it is.
+On Debian and Ubuntu, Setup installs Node.js 24 from [NodeSource](https://github.com/nodesource/distributions) when `/usr/bin/node` is missing. It never replaces an older one there: update it with your package manager, then choose **Check again**. See the [Linux guide](LINUX.md).
 Use **Manage an existing project**, choose **Repair installation**, and review the changes before applying them so the bootstrap can run again.
 Afterward, use **Refresh checks** on **Setup complete**, or **Check integration** if offered.
 

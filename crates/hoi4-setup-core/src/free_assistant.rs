@@ -1,10 +1,13 @@
 //! The free setup assistant and OpenRouter sign-in.
 //!
 //! The free route needs no account: a relay run by the project's maintainer
-//! (`relay/`) forwards one structured request to a free OpenRouter model with
-//! the maintainer's key, which lives only in the relay. The checked-in
+//! (`relay/`) asks the best free model it has. The checked-in
 //! `src/free-assistant.json` names the relay; until one is deployed its
-//! endpoint is `null` and the route is not offered.
+//! endpoint is `null` and the route is not offered. Its model ID
+//! is the name of the route, not of a model: the relay takes it as "the best
+//! one". Every version writes it into a mod's lock and compares it there, so it
+//! never changes. A person may choose a model from the relay's own list. The
+//! lock names the one that really answered in `ai_answered_by`.
 //!
 //! OpenRouter sign-in is the OAuth PKCE flow OpenRouter offers to third-party
 //! apps: the user approves on openrouter.ai and the app exchanges the returned
@@ -22,8 +25,9 @@ pub const OPENROUTER_PROVIDER_ID: &str = "openrouter";
 pub const OPENROUTER_ENDPOINT: &str = "https://openrouter.ai/api/v1/chat/completions";
 pub const OPENROUTER_AUTH_URL: &str = "https://openrouter.ai/auth";
 pub const OPENROUTER_KEY_EXCHANGE_URL: &str = "https://openrouter.ai/api/v1/auth/keys";
-/// The free model suggested for a signed-in OpenRouter account.
-pub const OPENROUTER_DEFAULT_MODEL: &str = "nvidia/nemotron-3.5-super-vl:free";
+/// OpenRouter's own choice among its free models, for a signed-in account.
+/// Free models come and go, so no single one is named here.
+pub const OPENROUTER_DEFAULT_MODEL: &str = "openrouter/free";
 
 const CONFIG: &str = include_str!("../../../src/free-assistant.json");
 
@@ -67,7 +71,27 @@ fn parse_config(text: &str) -> Result<Option<FreeAssistant>, AppError> {
     }))
 }
 
-fn is_model_id(value: &str) -> bool {
+/// The model a lock and an analysis record name for a provider. The free
+/// route is always recorded under its own ID, whichever model was chosen, so
+/// that every version of the app can maintain the mod.
+pub fn recorded_model(provider: &str, model: &str) -> String {
+    match free_assistant() {
+        Some(free) if provider == FREE_PROVIDER_ID => free.model,
+        _ => model.to_owned(),
+    }
+}
+
+/// The model a routing service says it asked. The free relay and OpenRouter's
+/// own router choose the model themselves, so only their reply names it.
+pub fn answering_model(provider: &str, envelope: &serde_json::Value) -> Option<String> {
+    if !matches!(provider, FREE_PROVIDER_ID | OPENROUTER_PROVIDER_ID) {
+        return None;
+    }
+    let model = envelope.get("model")?.as_str()?.trim();
+    is_model_id(model).then(|| model.to_owned())
+}
+
+pub fn is_model_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && value

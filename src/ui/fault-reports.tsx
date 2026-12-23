@@ -6,6 +6,7 @@
 // .tools/report_fault.py, where only an exact JSON false turns it off.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Icon } from "./Icon";
 import { isTauriRuntime, projectFaultReportsStatus } from "../lib/tauri";
 import { REPORT_TOOL_FAULTS_SENTENCE, REPORT_TOOL_FAULTS_TITLE } from "./usage-copy";
 
@@ -15,6 +16,7 @@ export { REPORT_TOOL_FAULTS_SENTENCE, REPORT_TOOL_FAULTS_TITLE } from "./usage-c
 export function FaultReportsBox({ checked, onChange }: { checked: boolean | undefined; onChange: (checked: boolean) => void }) {
   const id = useId();
   return <label className="consent-row">
+    <Icon name="bug" size={32} className="row-icon" />
     <span className="consent-copy"><strong id={`${id}-title`}>{REPORT_TOOL_FAULTS_TITLE}</strong><span id={`${id}-sentence`} className="consent-text">{REPORT_TOOL_FAULTS_SENTENCE}</span></span>
     <input className="switch" type="checkbox" checked={checked !== false} aria-labelledby={`${id}-title`} aria-describedby={`${id}-sentence`} onChange={(event) => onChange(event.target.checked)} />
   </label>;

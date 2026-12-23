@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USAGE_PARAGRAPH } from "./ui/usage-copy";
 import App, { installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
-import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
+import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, installMissingTools, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
@@ -15,7 +15,7 @@ vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvi
 
 vi.mock("./lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("./lib/tauri")>("./lib/tauri");
-  return { ...actual, applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), checkProjectLocation: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn(), openThirdPartyLicensesResult: vi.fn(), detectCodingEnvironments: vi.fn(), commandPermissionsStatus: vi.fn(), setCommandPermissions: vi.fn(), agentFeatures: vi.fn() };
+  return { ...actual, checkToolsBeforeStart: vi.fn().mockResolvedValue([]), installMissingTools: vi.fn(), applyInstallationResult: vi.fn(), approveInstallation: vi.fn(), approveScanEvidence: vi.fn(), buildInstallationPlanResult: vi.fn(), buildMaintenancePlanResult: vi.fn(), cancelClaudeLogin: vi.fn(), cancelCodexLogin: vi.fn(), checkForAppUpdate: vi.fn(), checkInstallationRequirements: vi.fn(), runAgentSetupResult: vi.fn(), confirmCodexAnalysis: vi.fn(), draftModDescription: vi.fn(), findInterruptedTransaction: vi.fn(), forgetContextAttachment: vi.fn(), installAppUpdate: vi.fn(), moveImageGenerationCredential: vi.fn(), logoutClaudeResult: vi.fn(), logoutCodexResult: vi.fn(), openCodexLoginUrlResult: vi.fn(), openExternalUrlResult: vi.fn(), openInCodex: vi.fn(), openInCodingEnvironment: vi.fn(), pickContextDocuments: vi.fn(), pickContextImages: vi.fn(), pickProjectFolder: vi.fn(), readDiagnostics: vi.fn(), previewDescriptorsResult: vi.fn(), previewInstallationConflict: vi.fn(), previewSourceManifestResult: vi.fn(), readAiAccount: vi.fn(), readAiModels: vi.fn(), readCodexAccount: vi.fn(), readTransactionJournal: vi.fn(), removeImageGenerationCredential: vi.fn(), rollbackInstallationResult: vi.fn(), runCodexAnalysisResult: vi.fn(), scanProject: vi.fn(), startClaudeLogin: vi.fn(), startCodexLogin: vi.fn(), storeImageGenerationCredential: vi.fn(), suggestProjectPaths: vi.fn(), checkProjectLocation: vi.fn(), waitForClaudeLoginResult: vi.fn(), waitForCodexLoginResult: vi.fn(), openThirdPartyLicensesResult: vi.fn(), detectCodingEnvironments: vi.fn(), commandPermissionsStatus: vi.fn(), setCommandPermissions: vi.fn(), agentFeatures: vi.fn() };
 });
 
 // jsdom has no canvas; the context image rendering is exercised in images.test.ts.
@@ -905,11 +905,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
     expect(rail().queryByText("Scan")).not.toBeInTheDocument();
     for (const label of ["Project", "Components", "Workflows", "Git", "Install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
-    expect(rail().getByText("6")).toBeInTheDocument();
-    expect(rail().queryByText("7")).not.toBeInTheDocument();
+    expect(rail().getAllByRole("listitem")).toHaveLength(6);
     fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
     expect(rail().getByText("Scan")).toBeInTheDocument();
-    expect(rail().getByText("7")).toBeInTheDocument();
+    expect(rail().getAllByRole("listitem")).toHaveLength(7);
   });
 
   it("starts in the Project phase and exposes the two supported entry routes", () => {
@@ -3632,8 +3631,53 @@ describe("HOI4 Agentic Setup wizard", () => {
     ]);
     window.__HOI4_DOCUMENTATION_STATE__ = { ...initialState, screen: "dry-run", aiProvider: "codex", plan };
     render(<App />);
-    expect(await screen.findByText("Installed by setup")).toBeInTheDocument();
-    expect(screen.getByText("The reviewed changes are ready to install.")).toBeInTheDocument();
+    expect(await screen.findByText("Setup installs it")).toBeInTheDocument();
+    expect(screen.getByText("Your mod's tools need Node.js. It is missing here, so Setup installs it for you.")).toBeInTheDocument();
+  });
+
+  it("installs missing programs before anything else, and after a refusal offers to try again with nothing changed", async () => {
+    enableTauriRuntime();
+    vi.mocked(checkInstallationRequirements).mockResolvedValue([
+      { id: "git.project", label: "Git", status: "installs", detail: "Setup installs Git 2 from gitforwindows.org." },
+      { id: "python.agent_tools_bootstrap", label: "Python for HOI4 Agent Tools", status: "installs", detail: "Setup installs Python 3 from python.org." },
+    ]);
+    vi.mocked(installMissingTools).mockResolvedValueOnce("Git and Python could not be installed: the installation of Git 2 was cancelled. Nothing in your mod was changed. Try again.");
+    vi.mocked(readDiagnostics).mockResolvedValue(null as never);
+    vi.mocked(approveInstallation).mockClear();
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, screen: "dry-run", aiProvider: "codex",
+      plan: { plan_id: "programs-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+    expect(await screen.findByText("Your mod's tools need Git and Python. They are missing here, so Setup installs them for you.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
+    expect((await screen.findAllByText(/Nothing in your mod was changed\. Try again\./)).length).toBeGreaterThan(0);
+    expect(await screen.findByRole("heading", { name: /Git is missing$/ })).toBeInTheDocument();
+    expect(approveInstallation).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled();
+    vi.mocked(installMissingTools).mockResolvedValueOnce(undefined);
+    fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
+    await waitFor(() => expect(approveInstallation).toHaveBeenCalledWith("programs-plan"));
+  });
+
+  it("finishes the look for missing programs itself when Start installation is clicked before it ended", async () => {
+    enableTauriRuntime();
+    // The review's own look never answers in this test, the one of the click does.
+    vi.mocked(checkInstallationRequirements).mockReset();
+    vi.mocked(checkInstallationRequirements)
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue([{ id: "git.project", label: "Git", status: "installs", detail: "Setup installs Git 2 from gitforwindows.org." }]);
+    vi.mocked(installMissingTools).mockReset().mockResolvedValue(undefined);
+    vi.mocked(approveInstallation).mockClear();
+    window.__HOI4_DOCUMENTATION_STATE__ = {
+      ...initialState, screen: "dry-run", aiProvider: "codex",
+      plan: { plan_id: "early-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [], transaction: { directories: [] } } as never,
+    };
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /start installation/i }));
+    await waitFor(() => expect(approveInstallation).toHaveBeenCalledWith("early-plan"));
+    expect(installMissingTools).toHaveBeenCalledWith("early-plan", expect.any(Function));
+    expect(vi.mocked(installMissingTools).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(approveInstallation).mock.invocationCallOrder[0]);
   });
 
   it.each([

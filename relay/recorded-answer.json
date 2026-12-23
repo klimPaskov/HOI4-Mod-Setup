@@ -1,0 +1,77 @@
+{
+  "summary": "A 1936 scenario featuring a new federation of mountain republics. Players manage regional councils and decide the fate of the Danube region.",
+  "display_name": {
+    "value": "Lanterns of Carpathia",
+    "why": "Mandated by instructions.",
+    "confidence": 1,
+    "refs": []
+  },
+  "project_id": {
+    "value": "lanterns_of_carpathia",
+    "why": "Derived from display name.",
+    "confidence": 1,
+    "refs": []
+  },
+  "script_prefix": {
+    "value": "loc",
+    "why": "Short prefix derived from name.",
+    "confidence": 1,
+    "refs": []
+  },
+  "primary_namespace": {
+    "value": "lanterns_of_carpathia",
+    "why": "Derived from display name.",
+    "confidence": 1,
+    "refs": []
+  },
+  "project_description": {
+    "value": "In 1936, a federation of mountain republics breaks away from Romania and Czechoslovakia. The player must balance three regional councils through decisions, a focus tree containing approximately 60 focuses, and events centered on smuggling and railways. In the late game, players face a critical choice between maintaining neutrality or leading a Danube pact.",
+    "why": "Strictly follows author's narrative.",
+    "confidence": 1,
+    "refs": []
+  },
+  "agents_profile": {
+    "value": "Prioritize implementing the decision system for regional councils and the 60-focus tree.",
+    "why": "Focuses on core gameplay mechanics.",
+    "confidence": 1,
+    "refs": []
+  },
+  "localisation_convention": {
+    "value": "Use English for all localisation files and standard key naming.",
+    "why": "Standard HOI4 practice.",
+    "confidence": 1,
+    "refs": []
+  },
+  "documentation_convention": {
+    "value": "Document the decision effects for regional councils and focus tree branches.",
+    "why": "Ensures mechanical clarity.",
+    "confidence": 1,
+    "refs": []
+  },
+  "descriptor_tags": {
+    "value": [
+      "Alternative History",
+      "Gameplay",
+      "National Focuses",
+      "Events",
+      "Map"
+    ],
+    "why": "Fits the described content.",
+    "confidence": 1,
+    "refs": []
+  },
+  "folder_profile": {
+    "value": [
+      "common/national_focus",
+      "common/decisions",
+      "events",
+      "common/countries",
+      "history/countries"
+    ],
+    "why": "Only includes explicitly mentioned systems.",
+    "confidence": 1,
+    "refs": []
+  },
+  "components": [],
+  "warnings": []
+}

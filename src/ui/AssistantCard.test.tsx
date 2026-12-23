@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Welcome, initialState } from "../App";
-import { readAiAccount, storeAiProviderCredential } from "../lib/tauri";
+import { readAiAccount, readAiModels, storeAiProviderCredential } from "../lib/tauri";
+import { BEST_FREE_MODEL } from "../freeModels";
 import type { AiAccountStatus, WizardState } from "../types";
 
 vi.mock("../lib/tauri", async () => {
@@ -22,6 +23,23 @@ function ControlledWelcome({ start }: { start?: Partial<WizardState> }) {
   const [state, setState] = useState<WizardState>({ ...initialState, ...start });
   return <Welcome state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
 }
+
+describe("the free assistant's models", () => {
+  const model = (id: string, display_name: string, state: string, is_default = false) => ({ id, display_name, host: "Cloudflare", good_at: "fast", state, is_default, free: true, default_reasoning_effort: "high" as const, supported_reasoning_efforts: ["high" as const] });
+
+  it("offers the relay's live list below its own choice, and keeps a choice", async () => {
+    vi.mocked(readAiModels).mockResolvedValue([model("a/first", "First", "used_up"), model("a/second", "Second", "ready", true)]);
+    render(<ControlledWelcome start={{ aiProvider: "free", aiModel: BEST_FREE_MODEL }} />);
+    const select = await screen.findByLabelText("Model");
+    expect(select).toHaveValue(BEST_FREE_MODEL);
+    expect(screen.getByRole("option", { name: "Best free model, chosen for you" })).toBeInTheDocument();
+    expect(screen.getByText("Second answers now.")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "First (Cloudflare, fast), used up for now" })).toBeDisabled();
+    fireEvent.change(select, { target: { value: "a/second" } });
+    expect(screen.getByLabelText("Model")).toHaveValue("a/second");
+    vi.mocked(readAiModels).mockResolvedValue([]);
+  });
+});
 
 describe("Setup assistant card modes", () => {
   it("switches between the Free model, Your account and API key tiles", () => {
@@ -43,7 +61,7 @@ describe("Setup assistant card modes", () => {
     expect(free()).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByLabelText("AI provider")).not.toBeInTheDocument();
     expect(screen.getByText(/No account or key is needed/)).toBeInTheDocument();
-    expect(screen.getByText("Choose another free model")).toBeInTheDocument();
+    expect(screen.getByText("Best free model, chosen for you")).toBeInTheDocument();
 
     fireEvent.click(account());
     expect(account()).toHaveAttribute("aria-pressed", "true");

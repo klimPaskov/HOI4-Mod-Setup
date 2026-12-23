@@ -18,10 +18,10 @@ export const LOOSE_TEXT_EXEMPT = ".screen-heading, .screen-banner, .footer-bar, 
 
 /**
  * The type scale. Sizes and weights come from the tokens in styles.css
- * (--text-body 14px, --text-caption 12px) and its heading sizes. Colours are
+ * (--text-body 15px, --text-caption 13px) and its heading sizes. Colours are
  * every colour custom property on :root plus the neutral text colours below.
  */
-export const ALLOWED_FONT_SIZES = [12, 14, 16, 20, 24, 32];
+export const ALLOWED_FONT_SIZES = [13, 15, 18, 22, 26, 34];
 export const ALLOWED_FONT_WEIGHTS = [400, 600, 700];
 export const EXTRA_ALLOWED_COLORS = ["#e8edf6", "#f0f4fc", "#ffffff", "#a9bdff", "#cfd8e6", "#dce5f5", "#b3bfd0", "#a9b6c9", "#8c9ab0"];
 

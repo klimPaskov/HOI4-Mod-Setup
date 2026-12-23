@@ -116,7 +116,14 @@ if (tauriBuild && requestedBundle) {
     for (const bundleRoot of bundleRoots) await rm(resolve(bundleRoot, bundle), { recursive: true, force: true });
   }
 }
-const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
+let result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
+// macOS sometimes keeps the new disk image busy and packing it fails. The program is compiled by then, so a
+// second try only packs again. A real build error fails the second time too.
+if (tauriBuild && process.platform === "darwin" && !result.error && result.status !== 0) {
+  console.warn("The build failed. Packing is tried once more.");
+  for (const bundleRoot of bundleRoots) await rm(resolve(bundleRoot, "dmg"), { recursive: true, force: true });
+  result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
+}
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 if (!existsSync(resolve(root, "dist", "index.html"))) throw new Error("frontend build did not produce dist/index.html");

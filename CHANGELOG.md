@@ -2,6 +2,18 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## 1.0.3 - 2026-12-23
+
+- Every screen has a new, calmer layout with the same steps and buttons.
+- Live testing works in a new mod right away: the game tools start in their test mode. For an existing mod, run **Update everything** once. If you switched it off in your mod, it stays off.
+- Setup installs Git, Python and Node.js itself when one is missing. It says so at the start and lists each one in the review. If that fails, nothing in your mod has changed and you can try again.
+- Windows: a Node.js that is too old or too new stays, and the right one goes beside it.
+- Mac: Setup no longer takes Apple's placeholder for an installed Git.
+- Removing the setup after an update no longer asks about files that nobody edited.
+- Free assistant: "Best free model, chosen for you" stands first and says which model answers now. You can choose another free one from a live list, and Setup names the one that answered. The old fixed name is gone.
+- When the free assistant is used up, Setup says that it comes back during the day and how to go on without it.
+- Your own OpenRouter account: the free models come live from OpenRouter and stand in a group of their own.
+
 ## 1.0.2 - 2026-12-23
 
 - Setting up and updating a mod works again. The project's GitHub name changed to **hoopsmc** today, and Setup 1.0.0 and 1.0.1 could no longer reach the mod tools. Update in the app, or download 1.0.2 and run it. Your mods stay as they are.

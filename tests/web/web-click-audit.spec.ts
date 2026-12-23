@@ -65,7 +65,8 @@ async function finish(audit: Audit, allowFailedRequests = false): Promise<void> 
 
 /** The step list: how many steps there are, and which one is current. */
 async function stepper(page: Page): Promise<{ count: number; current: string }> {
-  const items = page.locator(".phase-rail .phase-list li");
+  // The pages of the active step unfold below it as rows of their own, so only the steps are counted.
+  const items = page.locator(".phase-rail .phase-list > .phase-item");
   // Home is the start, not a step, so nothing is current there.
   const current = page.locator(".phase-rail .phase-list li[aria-current=step]");
   return { count: await items.count(), current: await current.count() ? (await current.textContent() ?? "").replace(/^[0-9✓]+/, "").replace(" (done)", "").trim() : "" };

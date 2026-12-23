@@ -1,6 +1,6 @@
 {
   "name": "hoi4-mod-setup",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "license": "Apache-2.0",
   "description": "Windows, macOS and Linux desktop wizard for preparing HOI4 mods for agentic development.",
@@ -50,6 +50,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
+    "lucide-react": "1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

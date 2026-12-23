@@ -6287,19 +6287,12 @@ fn build_lock(
                         .source_path
                         .as_deref()
                         .is_some_and(|path| path.starts_with("generated:"));
-                // Creation evidence: the destination was absent at review, or
-                // the installer created it earlier and this unchanged file is
-                // replaced without merging local content into it.
-                let installer_created = match operation.local_state {
-                    LocalState::Absent => operation.local_sha256.is_none(),
-                    LocalState::Unmodified => {
-                        operation.action != OperationAction::Merge
-                            && files
-                                .get(&key)
-                                .is_some_and(|existing| existing.installer_created)
-                    }
-                    LocalState::Modified | LocalState::Unknown => false,
-                };
+                let installer_created = created_by_setup(
+                    operation,
+                    files
+                        .get(&key)
+                        .is_some_and(|existing| existing.installer_created),
+                );
                 let generated_text = if generated {
                     String::from_utf8(prepared.bytes.clone()).ok()
                 } else {
@@ -6632,6 +6625,7 @@ fn build_lock(
         },
         ai_provider: plan.ai_provider.clone(),
         ai_model: plan.ai_model.clone(),
+        ai_answered_by: plan.ai_answered_by.clone(),
         ai_reasoning_effort: plan.ai_reasoning_effort.clone(),
         ai_endpoint: plan.ai_endpoint.clone(),
         ai_optimization_profile: plan.ai_optimization_profile.clone(),
@@ -9404,6 +9398,17 @@ fn reverse_gitignore(
     ))
 }
 
+/// Whether everything in the file comes from Setup: it was absent at review, or
+/// Setup created it earlier and nobody changed it since. An update that merges
+/// into such a file adds only more of Setup's own content.
+fn created_by_setup(operation: &PlanOperation, created_before: bool) -> bool {
+    match operation.local_state {
+        LocalState::Absent => operation.local_sha256.is_none(),
+        LocalState::Unmodified => created_before,
+        LocalState::Modified | LocalState::Unknown => false,
+    }
+}
+
 /// Whether removing this locked file deletes all of it. A managed or generated
 /// file the user left alone goes. A merged file goes only when Setup created it
 /// and it still holds exactly the bytes Setup wrote, so nothing of the user's
@@ -10045,6 +10050,7 @@ mod tests {
             },
             ai_provider: "codex".into(),
             ai_model: "gpt-5.6-luna".into(),
+            ai_answered_by: None,
             ai_reasoning_effort: "xhigh".into(),
             ai_endpoint: None,
             ai_optimization_profile: crate::models::default_ai_optimization_profile(),
@@ -11613,6 +11619,23 @@ my tweak
     }
 
     #[test]
+    fn an_update_that_merges_into_an_untouched_file_of_setup_keeps_it_removable() {
+        let project = tempfile::tempdir().unwrap();
+        let mut operation = ready_plan(project.path()).operations[0].clone();
+        operation.action = OperationAction::Merge;
+        operation.local_sha256 = Some("a".repeat(64));
+        for (state, created_before, expected) in [
+            (LocalState::Unmodified, true, true),
+            (LocalState::Unmodified, false, false),
+            (LocalState::Modified, true, false),
+            (LocalState::Unknown, true, false),
+        ] {
+            operation.local_state = state;
+            assert_eq!(created_by_setup(&operation, created_before), expected);
+        }
+    }
+
+    #[test]
     fn update_retires_components_the_newer_manifest_dropped_and_their_legacy_check() {
         let project = tempdir().unwrap();
         let root = project.path();
@@ -11810,9 +11833,18 @@ my tweak
             operation(OperationAction::Replace, LocalState::Unmodified, Some(old)),
             Some(&predecessor)
         ));
-        assert!(!created(
+        // Setup created the file and nobody edited it since, so a merge adds
+        // only more of Setup's own content.
+        assert!(created(
             operation(OperationAction::Merge, LocalState::Unmodified, Some(old)),
             Some(&predecessor)
+        ));
+        // The user had the file before Setup: it stays theirs.
+        let mut theirs = predecessor.clone();
+        theirs.files[0].installer_created = false;
+        assert!(!created(
+            operation(OperationAction::Merge, LocalState::Unmodified, Some(old)),
+            Some(&theirs)
         ));
         assert!(!created(
             operation(
@@ -16552,6 +16584,7 @@ description: Example skill.
             },
             ai_provider: "codex".into(),
             ai_model: "gpt-5.6-luna".into(),
+            ai_answered_by: None,
             ai_reasoning_effort: "xhigh".into(),
             ai_endpoint: None,
             ai_optimization_profile: crate::models::default_ai_optimization_profile(),
@@ -16622,6 +16655,7 @@ description: Example skill.
             },
             ai_provider: "codex".into(),
             ai_model: "gpt-5.6-luna".into(),
+            ai_answered_by: None,
             ai_reasoning_effort: "xhigh".into(),
             ai_endpoint: None,
             ai_optimization_profile: crate::models::default_ai_optimization_profile(),

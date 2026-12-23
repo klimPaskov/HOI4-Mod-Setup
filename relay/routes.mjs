@@ -5,18 +5,10 @@
 // well, and the first usable answer wins.
 
 import { meter } from "./meter.mjs";
+import { neuronsOf, publicId } from "./models.mjs";
 
 const OPENROUTER = "https://openrouter.ai/api/v1/chat/completions";
-const APP_URL = "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/";
-
-// Neurons for a million tokens in and out, from https://developers.cloudflare.com/workers-ai/platform/pricing/.
-// A model that is not listed is never asked, because its use could not be counted.
-const NEURONS = {
-  "@cf/google/gemma-4-26b-a4b-it": [9_091, 27_273],
-  "@cf/openai/gpt-oss-20b": [18_182, 27_273],
-  "@cf/openai/gpt-oss-120b": [31_818, 68_182],
-  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": [26_668, 204_805],
-};
+const APP_URL = "https://hoopsmc.github.io/HOI4-Mod-Setup/";
 
 /** Settings that keep a model from thinking at length: filling in a form is not a puzzle. */
 function quiet(kind, model) {
@@ -41,7 +33,13 @@ export function readRoutes(env) {
       const colon = address.indexOf(":");
       return { kind: address.slice(0, colon), model: address.slice(colon + 1), patience: (Number(seconds) || 10) * 1000 };
     })
-    .filter(({ kind, model }) => model && ((kind === "workers-ai" && env.AI && env.METER && NEURONS[model]) || (kind === "openrouter" && env.OPENROUTER_API_KEY && isFree(model))));
+    .filter(({ kind, model }) => model && ((kind === "workers-ai" && env.AI && env.METER && neuronsOf(model)) || (kind === "openrouter" && env.OPENROUTER_API_KEY && isFree(model))));
+}
+
+/** The routes with the chosen model first. The others stay behind it, so a chosen model that is full holds nobody up. */
+export function chosenFirst(routes, id) {
+  const chosen = routes.filter((route) => publicId(route) === id);
+  return [...chosen, ...routes.filter((route) => !chosen.includes(route))];
 }
 
 /**
@@ -71,11 +69,11 @@ function limitState(text) {
 }
 
 /** Count a coming answer. The counter gets a second try: right after a deploy its first call can fail. */
-async function reserve(env, neurons) {
+async function reserve(env, neurons, test) {
   for (const pause of [0, 300]) {
     await new Promise((resolve) => setTimeout(resolve, pause));
     try {
-      return await meter(env, { op: "reserve", neurons });
+      return await meter(env, { op: "reserve", neurons, test });
     } catch {
       // try once more, then give up
     }
@@ -106,10 +104,10 @@ export async function ask(route, env, request, upstreamFetch, signal) {
   if (route.kind === "workers-ai") {
     // Count a usual answer (1,500 tokens) first, and put the true figure in its place when the answer is there. One
     // that was broken off stays counted like that. The meter stops 1,000 neurons early, which covers longer ones.
-    const [tokensIn, tokensOut] = NEURONS[route.model];
+    const [tokensIn, tokensOut] = neuronsOf(route.model);
     const characters = JSON.stringify(input).length;
     reserved = Math.ceil((characters / 3 * tokensIn + 1_500 * tokensOut) / 1_000_000);
-    if (!(await reserve(env, reserved)).ok) throw new RouteError("has no free allowance left today", "spent");
+    if (!(await reserve(env, reserved, request.test)).ok) throw new RouteError("has no free allowance left today", "spent");
     try {
       response = await env.AI.run(route.model, input, { returnRawResponse: true, signal });
     } catch (error) {
@@ -138,9 +136,9 @@ export async function ask(route, env, request, upstreamFetch, signal) {
   }
   reply = reply?.choices ? reply : (reply?.result ?? reply);
   if (reserved > 0 && Number.isFinite(reply?.usage?.completion_tokens)) {
-    const [tokensIn, tokensOut] = NEURONS[route.model];
+    const [tokensIn, tokensOut] = neuronsOf(route.model);
     const used = Math.ceil(reply.usage.neurons ?? (reply.usage.prompt_tokens * tokensIn + reply.usage.completion_tokens * tokensOut) / 1_000_000);
-    await meter(env, { op: "settle", reserved, neurons: used }).catch(() => {});
+    await meter(env, { op: "settle", reserved, neurons: used, model: route.model, test: request.test }).catch(() => {});
   }
   const choice = reply?.choices?.[0];
   if (choice?.finish_reason === "length") throw new RouteError("the answer was cut off");

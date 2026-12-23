@@ -14,6 +14,7 @@ import { OFFICIAL_INSTALL_PAGES } from "../../ui/clients";
 import { MOD_FOLDER, TERMINAL_LINE, enterAndStartCommand, startCommand } from "../next-steps";
 import type { NextStepGroup } from "../next-steps";
 import type { Platform, ReadinessCheck } from "../protocol";
+import { Icon, type IconName } from "../../ui/Icon";
 
 interface Props {
   kind: "new" | "existing";
@@ -74,7 +75,7 @@ export function formatSize(bytes: number): string {
   return `${mb >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10} MB`;
 }
 
-const SYMBOL: Record<ReadinessCheck["state"], string> = { pass: "✓", action: "!", info: "i" };
+const SYMBOL: Record<ReadinessCheck["state"], IconName> = { pass: "check", action: "notice", info: "info" };
 const STATUS: Record<ReadinessCheck["state"], string> = { pass: "status-pass", action: "status-review", info: "status-info" };
 const WORD: Record<ReadinessCheck["state"], string> = { pass: "Ready", action: "To do", info: "Note" };
 const SYSTEM: Record<Platform, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
@@ -227,7 +228,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
     <ul className="web-checks">
       {checks.map((check) => (
         <li key={check.id} className="check-row web-check">
-          <span className={`status ${STATUS[check.state]} web-check-state`}><span className="status-symbol" aria-hidden="true">{SYMBOL[check.state]}</span> {WORD[check.state]}</span>
+          <span className={`status ${STATUS[check.state]} web-check-state`}><Icon name={SYMBOL[check.state]} />{WORD[check.state]}</span>
           <span><strong>{check.label}</strong><span className="muted web-check-detail"> {check.detail}</span></span>
         </li>
       ))}

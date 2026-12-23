@@ -4,6 +4,7 @@
 
 import { useId } from "react";
 import type { ReactNode } from "react";
+import { Icon } from "./Icon";
 
 export type BannerTone = "info" | "success" | "warning" | "error";
 
@@ -40,13 +41,7 @@ const TONE_NAME: Record<BannerTone, string> = {
 };
 
 export function BannerIcon({ tone }: { tone: BannerTone }) {
-  const paths: Record<BannerTone, ReactNode> = {
-    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><path d="M12 7.5h.01" /></>,
-    success: <><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.6 2.6L16.5 9" /></>,
-    warning: <><path d="M12 3.8 21 19.5H3L12 3.8Z" /><path d="M12 10v4.2" /><path d="M12 17h.01" /></>,
-    error: <><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6M15 9l-6 6" /></>,
-  };
-  return <span className={`banner-icon banner-icon-${tone}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{paths[tone]}</svg></span>;
+  return <span className={`banner-icon banner-icon-${tone}`} aria-hidden="true"><Icon name={tone} size={24} /></span>;
 }
 
 export function Banner({ tone, heading, children, actions = [], actionsExtra, footer, details, detailsLabel = "Show details", className, announce }: BannerProps) {

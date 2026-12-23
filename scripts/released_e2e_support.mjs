@@ -461,7 +461,9 @@ export async function assertProjectMcpServersWork(project, { probe = probeStdioM
       args: (server.args ?? []).map((value) => expandMcpValue(value, env)),
       env: Object.fromEntries(Object.entries(server.env ?? {}).map(([key, value]) => [key, expandMcpValue(value, env)])),
       cwd: project,
-      calls: modIndex ? [{ name: (tool) => /(^|[._])mod_index$/.test(tool), arguments: { mode: "overview" } }] : [],
+      // HOI4 Live Tools refuses this read in its play mode. In test mode it only finds no saved game here.
+      calls: modIndex ? [{ name: (tool) => /(^|[._])mod_index$/.test(tool), arguments: { mode: "overview" } }]
+        : name === "hoi4-live" ? [{ name: (tool) => tool === "hoi4_save_query", arguments: { save: "latest", query: "get", path: "countries/SOV" } }] : [],
     }).catch((error) => { throw new Error(`MCP server ${name} from .mcp.json failed: ${error.message}`); });
     if (!probed.tools.length) throw new Error(`MCP server ${name} lists no tools`);
     const entry = { server: probed.serverName, version: probed.serverVersion, tools: probed.tools.length };
@@ -471,6 +473,11 @@ export async function assertProjectMcpServersWork(project, { probe = probeStdioM
       const text = (call.result.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
       if (!text.trim() && call.result.structuredContent === undefined) throw new Error(`hoi4_agent_tools ${call.name} returned no content`);
       entry.modIndex = { tool: call.name, characters: text.length };
+    }
+    if (name === "hoi4-live") {
+      const answer = JSON.stringify(probed.results[0]?.result ?? probed.results[0] ?? null);
+      entry.testMode = answer !== "null" && !/hidden_by_fog|test_mode_required|outside test mode/.test(answer);
+      entry.answer = answer.slice(0, 200);
     }
     report[name] = entry;
   }

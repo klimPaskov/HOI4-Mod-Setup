@@ -41,16 +41,14 @@ describe("free setup assistant once the relay is deployed", () => {
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
-  // 1.0 tour: a beginner saw a raw model id and "No live models were returned" on the first screen.
-  it("keeps the model list closed and quiet in the default path", async () => {
+  // The relay picks the model, so a raw model id here was wrong as well as confusing. 1.0 tour: a beginner also saw "No live models were returned" on the first screen.
+  it("names no fixed model and stays quiet in the default path", async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     const { container } = render(<App />);
 
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
-    const disclosure = container.querySelector("details.provider-model-choice");
-    expect(disclosure).not.toBeNull();
-    expect(disclosure).not.toHaveAttribute("open");
-    expect(disclosure?.querySelector("summary")).toHaveTextContent("Choose another free model");
+    expect(screen.getByText("Best free model, chosen for you")).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/nemotron/i);
     expect(screen.queryByText(/No live models were returned|Using the built-in model list/i)).not.toBeInTheDocument();
   });
 });

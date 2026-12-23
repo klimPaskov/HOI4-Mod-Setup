@@ -5,22 +5,21 @@
 /* The title bar's gear sits beside Help with the same shape. */
 .titlebar-help + .titlebar-settings { margin-left: var(--space-2, 8px); }
 button.titlebar-settings { background: transparent; font-family: inherit; cursor: pointer; }
-.titlebar-settings .settings-icon { width: 16px; height: 16px; }
 
 /* Under the account window (z-index 50) that opens from here, under Help and the chat. */
-.settings-backdrop { position: fixed; inset: 0; z-index: 45; display: flex; background: var(--canvas, #080c14); }
+.settings-backdrop { position: fixed; inset: 0; z-index: 45; display: flex; background: var(--canvas, #080c16); }
 .settings-window { display: flex; flex-direction: column; width: 100%; min-width: 0; height: 100%; }
-.settings-head { display: flex; align-items: center; gap: var(--space-4, 16px); height: 72px; flex: 0 0 72px; padding: 0 28px; border-bottom: 1px solid var(--line, #26344a); background: #0b101a; }
+.settings-head { display: flex; align-items: center; gap: var(--space-4, 16px); height: 72px; flex: 0 0 72px; padding: 0 28px; border-bottom: 1px solid var(--line, #27314e); background: #080c16; }
 .settings-title { margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-heading, 20px); font-weight: 700; }
 .settings-back { display: inline-flex; align-items: center; gap: var(--space-2, 8px); }
 
 .settings-body { display: grid; grid-template-columns: 248px minmax(0, 1fr); flex: 1 1 auto; min-height: 0; }
-.settings-nav { min-height: 0; overflow-y: auto; padding: var(--space-5, 20px) var(--space-3, 12px); border-right: 1px solid var(--line, #26344a); background: #0b101a; }
+.settings-nav { min-height: 0; overflow-y: auto; padding: var(--space-5, 20px) var(--space-3, 12px); border-right: 1px solid var(--line, #27314e); background: #080c16; }
 .settings-nav ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .settings-nav-item { display: flex; align-items: center; gap: var(--space-3, 12px); width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; color: var(--text-soft, #cfd8e6); background: transparent; font-size: var(--text-body, 14px); font-weight: 600; text-align: left; }
 .settings-nav-item:hover { background: rgba(97, 132, 226, .08); color: var(--text-strong, #f0f4fc); }
-.settings-nav-item[aria-current="page"] { border-color: #33445c; background: #162238; color: var(--text-strong, #f0f4fc); }
-.settings-nav-item .settings-icon { width: 18px; height: 18px; flex: 0 0 auto; color: var(--muted, #8a98ad); }
+.settings-nav-item[aria-current="page"] { border-color: #3a4669; background: #1a2342; color: var(--text-strong, #f0f4fc); }
+.settings-nav-item .settings-icon { flex: 0 0 auto; color: var(--muted-strong, #c3cbe4); }
 .settings-nav-item[aria-current="page"] .settings-icon { color: var(--link, #a9bdff); }
 
 /* The bottom space lets the last row scroll clear of the chat button. */
@@ -28,18 +27,18 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 .settings-section { display: grid; gap: var(--space-5, 20px); width: 100%; max-width: 780px; }
 .settings-section-head { display: grid; gap: 6px; }
 .settings-section-head h2 { margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-display, 24px); }
-.settings-section-head p { margin: 0; color: var(--muted-strong, #aab5c7); font-size: var(--text-body, 14px); line-height: 1.5; }
+.settings-section-head p { margin: 0; color: var(--muted-strong, #c3cbe4); font-size: var(--text-body, 14px); line-height: 1.5; }
 
 .settings-group-block { display: grid; gap: var(--space-2, 8px); min-width: 0; }
-.settings-group-title { margin: 0; color: var(--muted, #8a98ad); font-size: var(--text-caption, 12px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.settings-group { min-width: 0; border: 1px solid var(--line, #26344a); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
+.settings-group-title { margin: 0; color: var(--muted, #a7b1d0); font-size: var(--text-caption, 12px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.settings-group { min-width: 0; border: 1px solid var(--line, #27314e); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
 
 /* One row: the words on the left, the control on the right, both centred on the row. */
-.setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3, 12px) var(--space-6, 24px); min-height: 64px; padding: 14px 20px; border-top: 1px solid var(--line, #26344a); }
+.setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3, 12px) var(--space-6, 24px); min-height: 64px; padding: 14px 20px; border-top: 1px solid var(--line, #27314e); }
 .settings-group > .setting-row:first-child { border-top: 0; }
 .setting-copy { display: grid; gap: 4px; min-width: 0; }
 .setting-label { color: var(--text-strong, #f0f4fc); font-size: var(--text-body, 14px); font-weight: 700; overflow-wrap: anywhere; }
-.setting-help { color: var(--muted, #8a98ad); font-size: var(--text-body, 14px); line-height: 1.45; overflow-wrap: anywhere; }
+.setting-help { color: var(--muted, #a7b1d0); font-size: var(--text-body, 14px); line-height: 1.45; overflow-wrap: anywhere; }
 .setting-help code, .settings-value { color: var(--text-soft, #cfd8e6); font-size: var(--text-caption, 12px); overflow-wrap: anywhere; }
 .setting-control { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2, 8px); min-width: 0; max-width: 100%; }
 .setting-control > .button { min-width: 136px; gap: 6px; white-space: nowrap; }
@@ -55,7 +54,7 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 /* The select or multi-select and its "(default)" mark share one row, so every row aligns. */
 .settings-default-control { display: flex; align-items: center; gap: var(--space-2, 8px); width: 100%; min-width: 0; }
 .settings-default-control > .text-input, .settings-default-control > .multi-select { flex: 1 1 0; width: auto; min-width: 0; }
-.settings-default-mark { flex: 0 0 auto; min-width: 68px; color: var(--muted-strong, #aab5c7); font-size: var(--text-body, 14px); line-height: 1.35; white-space: nowrap; }
+.settings-default-mark { flex: 0 0 auto; min-width: 68px; color: var(--muted-strong, #c3cbe4); font-size: var(--text-body, 14px); line-height: 1.35; white-space: nowrap; }
 .settings-default-note { display: block; margin-top: 2px; }
 .settings-switch { display: inline-flex; padding: 0; border: 0; border-radius: 999px; background: transparent; line-height: 0; }
 .settings-switch .toggle { display: block; flex: 0 0 auto; }
@@ -64,19 +63,19 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 .settings-account { display: flex; align-items: center; gap: var(--space-3, 12px); min-width: 0; font-weight: 400; }
 .settings-account-name { display: grid; gap: 2px; min-width: 0; }
 .settings-account-name strong { color: var(--text-strong, #f0f4fc); font-size: var(--text-title, 16px); }
-.settings-account-name span { color: var(--muted, #8a98ad); font-size: var(--text-body, 14px); overflow-wrap: anywhere; }
+.settings-account-name span { color: var(--muted, #a7b1d0); font-size: var(--text-body, 14px); overflow-wrap: anywhere; }
 .setting-row .account-form { max-width: 560px; }
 .setting-row .account-form > .button-row { justify-content: flex-start; }
 .setting-row .account-form > .button-row > .button.secondary { margin-right: 0; }
 
 .settings-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4, 16px) var(--space-6, 24px); }
-.settings-list-title { display: block; margin-bottom: 6px; color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.settings-list-title { display: block; margin-bottom: 6px; color: var(--muted-strong, #c3cbe4); font-size: var(--text-caption, 12px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .settings-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .settings-list li { position: relative; padding-left: 22px; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); line-height: 1.45; }
 .settings-list li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--green, #48d39a); font-weight: 700; }
 .settings-list-never li::before { content: "×"; color: var(--red, #e77987); }
 .settings-log { max-height: 220px; margin: var(--space-2, 8px) 0 0; overflow: auto; }
-.settings-message { margin: 0; padding: 0 20px 16px; color: var(--muted-strong, #aab5c7); font-size: var(--text-body, 14px); }
+.settings-message { margin: 0; padding: 0 20px 16px; color: var(--muted-strong, #c3cbe4); font-size: var(--text-body, 14px); }
 .setting-extra > .settings-message { padding: 0; }
 .settings-message-error { color: var(--red, #e77987); }
 .settings-note { display: block; margin: 0; font-size: var(--text-caption, 12px); }
@@ -91,17 +90,17 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
 .settings-assistant .home-assistant .home-card-action > .provider-choice > summary.button { display: none; }
 .settings-assistant .home-card .provider-choice[open] > .provider-panel { margin-top: 0; }
 
-.settings-about { display: flex; align-items: center; gap: var(--space-4, 16px); padding: var(--space-5, 20px); border: 1px solid var(--line, #26344a); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
+.settings-about { display: flex; align-items: center; gap: var(--space-4, 16px); padding: var(--space-5, 20px); border: 1px solid var(--line, #27314e); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
 .settings-about img { width: 56px; height: 56px; flex: 0 0 auto; border-radius: 13px; }
 .settings-about div { display: grid; gap: 4px; min-width: 0; }
 .settings-about strong { color: var(--text-strong, #f0f4fc); font-size: var(--text-title, 16px); }
-.settings-about span { color: var(--muted-strong, #aab5c7); font-size: var(--text-caption, 12px); }
+.settings-about span { color: var(--muted-strong, #c3cbe4); font-size: var(--text-caption, 12px); }
 .settings-about p { margin: 0; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); }
 
 /* Narrow windows: the list becomes one row above the section, and rows stack. */
 @media (max-width: 860px) {
   .settings-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .settings-nav { padding: var(--space-2, 8px) var(--space-3, 12px); border-right: 0; border-bottom: 1px solid var(--line, #26344a); overflow-x: auto; overflow-y: hidden; }
+  .settings-nav { padding: var(--space-2, 8px) var(--space-3, 12px); border-right: 0; border-bottom: 1px solid var(--line, #27314e); overflow-x: auto; overflow-y: hidden; }
   .settings-nav ul { display: flex; gap: 4px; }
   .settings-nav-item { width: auto; white-space: nowrap; }
   .settings-content { padding: 20px 76px 40px 20px; }
@@ -112,3 +111,29 @@ button.titlebar-settings { background: transparent; font-family: inherit; cursor
   .settings-lists { grid-template-columns: minmax(0, 1fr); }
   .settings-head { padding: 0 16px; }
 }
+
+/* 1.0.2: the same side bar, cards and margins as the setup itself. */
+.settings-backdrop { background: radial-gradient(900px 340px at 52% -90px, rgba(104, 84, 226, .2), transparent 72%), var(--canvas); }
+.settings-head { background: transparent; }
+.settings-nav { background: rgba(6, 9, 18, .5); }
+.settings-nav ul { gap: 4px; }
+.settings-nav-item { gap: 14px; min-height: 48px; padding: 8px 14px; color: var(--muted-strong); }
+.settings-nav-item[aria-current="page"] { border-color: transparent; background: linear-gradient(120deg, #4f7bff, #7c5cf5); color: #fff; }
+.settings-nav-item[aria-current="page"] .settings-icon { color: #fff; }
+.settings-back { min-height: 44px; }
+.settings-back > .icon { margin: 0; }
+.settings-section { max-width: 880px; }
+.settings-section-head { gap: 8px; }
+.settings-group { border-color: var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
+.setting-row { padding: 18px 24px; }
+.setting-label { font-size: var(--text-title); }
+.setting-help { color: var(--muted-strong); line-height: 1.5; }
+.setting-control .button { min-height: 44px; }
+@media (max-width: 900px) { .settings-nav-item { min-height: 44px; } .setting-row { padding: 16px; } }
+.settings-about { padding: 20px 24px; border-color: var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
+.settings-about span { font-size: var(--text-body); }
+.settings-section .settings-assistant .setup-assistant.home-assistant { padding: 20px 24px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(20, 27, 48, .72); }
+.settings-section-head h2 { font-size: var(--text-page); line-height: 1.08; letter-spacing: -.04em; }
+.settings-content { padding-left: 52px; }
+@media (min-width: 901px) and (max-height: 900px) { .settings-head { height: 64px; flex-basis: 64px; } }
+@media (max-width: 860px) { .settings-content { padding-left: 20px; } .settings-section-head h2 { font-size: var(--text-display); } }

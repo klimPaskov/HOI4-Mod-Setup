@@ -25,6 +25,7 @@ import { COMMUNITY_LINKS, THIRD_PARTY_LICENSES_URL } from "../community";
 import { DISCORD } from "../copy";
 import { REPORT_TOOL_FAULTS_SENTENCE, REPORT_TOOL_FAULTS_TITLE, USAGE_DATA_TITLE, USAGE_SENT_FILE } from "../usage-copy";
 import { SettingRow, SettingsGroup, SettingsStatus, SwitchRow } from "./SettingsScreen";
+import { Icon } from "../Icon";
 
 // ---------- Account ----------
 
@@ -404,7 +405,7 @@ function ResetDefaultsSignedIn() {
 // ---------- About ----------
 
 function ExternalButton({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="button secondary" href={href} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); openInBrowser(href); }}>{children} <span aria-hidden="true">↗</span><span className="visually-hidden"> (opens in your browser)</span></a>;
+  return <a className="button secondary" href={href} target="_blank" rel="noreferrer noopener" onClick={(event) => { event.preventDefault(); openInBrowser(href); }}>{children}<Icon name="external" /><span className="visually-hidden"> (opens in your browser)</span></a>;
 }
 
 export function AboutSettings({ version, icon, onOpenLicences }: { version: string; icon: string; onOpenLicences?: () => void }) {

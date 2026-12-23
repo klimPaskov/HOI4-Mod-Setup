@@ -103,8 +103,8 @@ transaction contract and needs an explicit decision.
 
 ### Trust and security on the web
 
-- No server. Every network request goes to GitHub or the selected AI
-  provider, enforced by a strict Content Security Policy `connect-src` allowlist.
+- No server for mods. Every network request goes to GitHub or the selected AI
+  provider, plus one empty request for the live list of free models, enforced by a strict Content Security Policy `connect-src` allowlist.
 - A visible network panel lists every request the page made.
 - Versioned, reproducible builds; the Pages deployment publishes the bundle's
   SHA-256 and the commit it came from, and scripts carry Subresource Integrity.

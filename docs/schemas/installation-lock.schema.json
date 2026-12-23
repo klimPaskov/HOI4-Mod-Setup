@@ -127,6 +127,11 @@
       "type": "string",
       "minLength": 1
     },
+    "ai_answered_by": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The model that really answered, when the service chose it itself."
+    },
     "ai_reasoning_effort": {
       "enum": [
         "none",

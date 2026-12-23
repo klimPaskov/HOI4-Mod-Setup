@@ -1784,7 +1784,15 @@ pub(crate) fn find_git_executable() -> Result<PathBuf, AppError> {
     std::env::var_os("PATH")
         .into_iter()
         .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        // A Git installed while Setup runs is not on this process's PATH yet.
+        .chain(crate::system_tools::windows_git_folders())
         .flat_map(|entry| names.iter().map(move |name| entry.join(name)))
+        // Every Mac has /usr/bin/git. Without Apple's tools it only opens their window.
+        .filter(|candidate| {
+            !cfg!(target_os = "macos")
+                || candidate != Path::new("/usr/bin/git")
+                || crate::system_tools::apple_tools_ready()
+        })
         .find_map(|candidate| {
             let metadata = std::fs::symlink_metadata(&candidate).ok()?;
             if !metadata.is_file()

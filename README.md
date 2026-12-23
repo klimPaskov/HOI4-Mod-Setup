@@ -50,16 +50,12 @@ remove its setup later.
 - Linux: [AppImage](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb) ([Linux guide](docs/LINUX.md))
 
 > [!IMPORTANT]
-> **Before the first run**, install what Setup cannot install for you:
+> **Before the first run**, you need a coding client, such as Claude Code or Codex, signed in to its own
+> account. Setup and the tools are free, but most clients need a paid plan or API credit with their vendor.
 >
-> - **Git.** On Windows use [Git for Windows](https://git-scm.com/download/win), which also gives the
->   project hooks their `sh`.
-> - **A coding client**, such as Claude Code or Codex, signed in to its own account. Setup and the tools
->   are free, but most clients need a paid plan or API credit with their vendor.
-> - **Python.** On Windows from [python.org](https://www.python.org/downloads/windows/). On macOS from
->   python.org or with `xcode-select --install`. On Linux the system `python3`.
-> - **Linux only:** Node.js 22.19+ (or 24) from your package manager, at `/usr/bin/node`.
-> - **For the 3D models workflow:** Python 3.11, 3.12 or 3.13, on every system.
+> Git, Python and Node.js come by themselves: when one is missing, Setup says so at the start, lists it in
+> the review and installs it first. On a Mac, Apple's own window opens for that. On Linux, your system asks
+> for your password. The 3D models workflow needs Python 3.11, 3.12 or 3.13.
 >
 > The [requirements](docs/USER_GUIDE.md#requirements) list the details.
 

@@ -24,7 +24,7 @@
 .web-provider-choice[open] > .web-provider-panel { display: grid; gap: 12px; margin-top: var(--space-3); }
 .web-provider-panel .form-grid { margin: 0; }
 
-.web-fixed-model { align-self: end; margin: 0; overflow-wrap: anywhere; }
+.web-fixed-model { align-self: end; margin: 0; padding: 0 !important; overflow-wrap: anywhere; }
 .web-fixed-model .field-label { display: block; margin-bottom: 8px; }
 .web-manual-copy { flex-basis: 100%; }
 /* A stack inside a screen's stack keeps the full width. */
@@ -48,11 +48,11 @@
 .web-decision { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; border: 0; font-size: var(--text-body); }
 .web-compare { padding: 16px; border-bottom: 1px solid var(--line); }
 .web-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
-.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+.web-compare pre { max-height: 360px; margin: 6px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #0b1020; font-size: var(--text-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
 .web-file-list { max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; display: grid; gap: 4px; font-size: var(--text-body); }
 .web-done ol { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; overflow-wrap: anywhere; line-height: 1.5; }
 .web-step-title { margin: 6px 0 8px; font-size: var(--text-title); }
-.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0a111c; font-size: var(--text-body); }
+.web-command { overflow-wrap: anywhere; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #0b1020; font-size: var(--text-body); }
 /* Progress and errors stay between the content and the footer, never over the
  * form: a rejected folder shows even after a long scroll. */
 .web-status { max-height: 45vh; overflow: auto; padding: 10px clamp(16px, 5vw, 80px); border-top: 1px solid var(--line); background: var(--canvas); }
@@ -168,7 +168,7 @@
  * revision is in "Copy details" and the network list. */
 .web-bottom { display: contents; }
 @media (max-width: 760px) {
-  .web-shell .web-bottom { display: block; position: sticky; bottom: 0; z-index: 3; background: #0a1019; }
+  .web-shell .web-bottom { display: block; position: sticky; bottom: 0; z-index: 3; background: #0b1020; }
   .web-shell .web-bottom .web-status { position: static; max-height: 40vh; }
   .web-shell .footer-bar { min-height: 0; }
 }
@@ -180,7 +180,7 @@
 .web-shell .web-row-note { display: block; margin-top: 2px; font-size: var(--text-body); }
 .web-shell .choice-card.selected .choice-icon { background: #243a63; box-shadow: inset 0 0 0 1px #4a6fb8; }
 .web-command-block { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; margin: 6px 0; }
-.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0a111c; font-size: var(--text-body); line-height: 1.5; }
+.web-command-block code { flex: 1 1 0; width: 0; min-width: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; border: 1px solid var(--line); border-radius: 8px; background: #0b1020; font-size: var(--text-body); line-height: 1.5; }
 .web-command-block .text-button { flex: 0 0 auto; }
 .web-step-summary, .web-footer-privacy, .web-shell .rail-summary { display: none; }
 .web-review-summary { padding-bottom: 8px; }
@@ -207,10 +207,11 @@
 
   .web-shell .rail-link:not(.account-entry):not(.rail-help) { display: none; }
   .web-shell .phase-list { display: flex; gap: 4px; overflow: visible; }
-  .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #26344a; box-shadow: none; font-size: 0; }
+  .web-shell .phase-list .phase-item { flex: 1 1 0; min-width: 0; min-height: 0; height: 5px; padding: 0; border: 0; border-radius: 3px; background: #27314e; box-shadow: none; font-size: 0; }
   .web-shell .phase-list .phase-item.completed { background: var(--green); }
   .web-shell .phase-list .phase-item.active { background: var(--blue); }
-  .web-shell .phase-list .phase-number { display: none; }
+  .web-shell .phase-list :is(.phase-icon, .phase-done) { display: none; }
+  .web-shell .phase-list .phase-pages { display: none; }
   .web-shell .phase-list .phase-item.visited { background: #394982; }
   .web-shell .phase-list .phase-link { height: 100%; padding: 0; border-radius: inherit; }
   .web-shell .web-footer-privacy { display: block; margin-top: 2px; color: var(--muted-strong); font-size: var(--text-body); }
@@ -291,17 +292,17 @@
 .web-command { display: inline-block; max-width: 100%; overflow-x: auto; white-space: pre; vertical-align: bottom; }
 .web-command-block code {
   background:
-    linear-gradient(to right, #0a111c 30%, rgba(10, 17, 28, 0)) left / 32px 100% no-repeat local,
-    linear-gradient(to left, #0a111c 30%, rgba(10, 17, 28, 0)) right / 32px 100% no-repeat local,
+    linear-gradient(to right, #0b1020 30%, rgba(10, 17, 28, 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, #0b1020 30%, rgba(10, 17, 28, 0)) right / 32px 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, rgba(140, 170, 220, .45), transparent) left / 12px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, rgba(140, 170, 220, .45), transparent) right / 12px 100% no-repeat scroll,
-    #0a111c;
+    #0b1020;
 }
 .web-command-block .web-copy { flex: 0 0 auto; min-height: 36px; padding: 6px 12px; }
 /* A command that scrolls sideways says so under its box, and its edge shadow is stronger. */
 .web-command-wrap { display: block; max-width: 100%; margin: 6px 0; }
 .web-command-wrap > .web-command-block { margin: 0; }
-.web-command-wrap.is-scrollable .web-command-block code { border-color: #6b7d98; }
+.web-command-wrap.is-scrollable .web-command-block code { border-color: #7a88b8; }
 .web-command-scroll-hint { display: block; margin-top: 4px; color: var(--muted-strong); font-size: var(--text-caption); line-height: 1.4; }
 .web-command-block code:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 760px) {
@@ -319,7 +320,7 @@
 .web-shell .stack > * { min-width: 0; }
 /* On a phone the heading sentence stays compact, so the start cards sit just under it. */
 @media (max-width: 760px) {
-  .web-shell .screen-heading h1 { margin: 2px 0 0; }
+  .web-shell .screen-heading h1 { margin: 2px 0 6px; }
   .web-shell .screen-heading p { line-height: 1.3; }
 }
 /* A short left panel keeps its own height instead of stretching to a long list beside it. */
@@ -389,7 +390,7 @@
 /* Review round 4. The system switch beside "Unpack the ZIP": three choices, the guess preselected. */
 .web-unpack-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
 .web-unpack-head .web-step-title { margin: 0; }
-.web-system-switch { display: inline-flex; margin: 0; padding: 2px; border: 1px solid #33445c; border-radius: 10px; background: #0a111c; }
+.web-system-switch { display: inline-flex; margin: 0; padding: 2px; border: 1px solid #3a4669; border-radius: 10px; background: #0b1020; }
 .web-system-switch label { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 8px; color: var(--muted-strong); font-size: var(--text-body); font-weight: 600; cursor: pointer; }
 .web-system-switch label.chosen { color: white; background: #1d2a44; }
 .web-system-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -441,3 +442,30 @@
   .ready-screen .completion-hero > .completion-hero-before { padding-left: 0; }
   .web-done-download .button.primary { flex: 1 1 100%; }
 }
+
+/* On a phone the note has its own line, and the main button takes the room beside Back. */
+@media (max-width: 640px) {
+  .web-shell .footer-bar { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 16px; }
+  .web-shell .footer-note { flex: none; }
+  .web-shell .footer-actions { flex-wrap: nowrap; }
+  .web-shell .footer-actions > .button.primary { flex: 1 1 auto; min-width: 0; }
+}
+@media (max-width: 640px) {
+  .web-shell .footer-actions > .button { white-space: nowrap; }
+  .web-shell .footer-actions > .button:not(.primary) { flex: none; }
+  .web-shell .footer-actions > .button { font-size: var(--text-body); }
+  .web-shell .footer-actions > .button.primary { padding-inline: 10px; gap: 6px; }
+  .web-shell .footer-actions > .button.primary > .icon { margin: 0; }
+}
+/* The assistant card carries its icon beside the three lines, as in the app. */
+.web-shell .web-assistant:has(> .home-card-icon) { grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; }
+.web-shell .web-assistant > * { grid-column: 1 / -1; }
+.web-shell .web-assistant > .home-card-icon { grid-column: 1; grid-row: 2 / span 2; align-self: center; margin: 0; color: #fff; }
+.web-shell .web-assistant > .home-card-title, .web-shell .web-assistant > .home-card-line { grid-column: 2; }
+.web-shell .web-assistant > .home-card-title { font-size: var(--text-heading); line-height: 1.2; }
+.web-shell .web-assistant > .home-card-line { margin-top: -8px; }
+.web-shell .home-start .home-card { padding-inline: var(--inset); }
+.web-shell .web-assistant > p { padding: 0; }
+.web-shell .web-field { padding-inline: var(--inset); }
+/* A message above the footer has the width of the cards and stays clear of the chat button. */
+@media (min-width: 901px) { .web-shell .web-status { padding-right: 84px; scrollbar-gutter: stable; } }

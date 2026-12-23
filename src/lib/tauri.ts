@@ -152,6 +152,7 @@ interface TauriCommandMap {
   approve_installation: { args: { planId: string }; result: void };
   check_installation_requirements: { args: { planId: string }; result: SetupRequirement[] };
   check_tools_before_start: { args: Record<string, never>; result: SetupRequirement[] };
+  install_missing_tools: { args: { planId: string }; result: null };
   run_agent_setup: { args: { planId: string; projectRoot: string }; result: AgentSetupResult };
   resolve_installation_conflict: { args: { planId: string; path: string; choice: string }; result: InstallationPlan };
   apply_installation: { args: { planId: string; projectRoot: string }; result: TransactionJournal };
@@ -843,6 +844,22 @@ function stateForCore(state: WizardState): WizardState {
  * the apply step checks again before any file changes. */
 export async function checkInstallationRequirements(planId: string): Promise<SetupRequirement[]> {
   return (await invokeCommand("check_installation_requirements", { planId })) ?? [];
+}
+
+/** The programs a usual setup needs and this computer lacks, asked before any choice is made. */
+export async function checkToolsBeforeStart(): Promise<SetupRequirement[]> {
+  return (await invokeCommand("check_tools_before_start", {})) ?? [];
+}
+
+/** Install the programs the review listed as "installs". `onLine` gets what happens right now. Returns the problem, if any. */
+export async function installMissingTools(planId: string, onLine: (line: string) => void): Promise<string | undefined> {
+  const { listen } = await import("@tauri-apps/api/event");
+  const stop = await listen<string>("setup-tools-progress", (event) => onLine(event.payload));
+  try {
+    return (await invokeCommandResult("install_missing_tools", { planId })).error;
+  } finally {
+    stop();
+  }
 }
 
 export async function approveInstallation(planId: string): Promise<boolean> {

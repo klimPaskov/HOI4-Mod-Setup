@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AssistantError, BROWSER_PROVIDERS, draftDescription, FREE_PROVIDER, needsKey, OPENROUTER_FREE_MODEL, provenanceFor, REQUEST_TIMEOUT_MS, routeFor, runAssistant } from "./assistant";
+import { AssistantError, BROWSER_PROVIDERS, draftDescription, FREE_PROVIDER, needsKey, provenanceFor, REQUEST_TIMEOUT_MS, routeFor, runAssistant } from "./assistant";
 import type { CoreClient } from "./core-client";
 import type { Analysis, AnalysisRequest, CoreOperations, Operation } from "./protocol";
 
@@ -99,8 +99,8 @@ describe("browser assistant", () => {
   it("leads with the free route when its relay is deployed, and OpenRouter otherwise", () => {
     expect(BROWSER_PROVIDERS[0].id).toBe(FREE_PROVIDER ? "free" : "openrouter");
     expect(OPENROUTER.signIn).toBe(true);
-    expect(OPENROUTER.defaultModel).toBe(OPENROUTER_FREE_MODEL);
-    expect(OPENROUTER_FREE_MODEL.endsWith(":free")).toBe(true);
+    // OpenRouter chooses among its free models, so no single one is fixed in the code.
+    expect(OPENROUTER.defaultModel).toBe("openrouter/free");
     expect(needsKey(OPENROUTER)).toBe(true);
     expect(needsKey({ free: true })).toBe(false);
     expect(needsKey({ local: true })).toBe(false);
@@ -111,14 +111,20 @@ describe("browser assistant", () => {
 
   it("sends free requests without any key and explains relay limits", async () => {
     const free = FREE_PROVIDER ?? { ...OPENROUTER, id: "free", label: "Free model", endpoint: "https://relay.example/v1/chat/completions", free: true, signIn: false };
-    expect(() => routeFor(free, "anthropic/claude-opus", "none")).toThrow(/only its own model/);
     const route = routeFor(free, free.defaultModel, "none");
-    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"model":"google/gemma-4-26b-a4b-it"}', { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    await runAssistant(core([{ analysis }]).client, route, "typed-by-mistake", request);
+    const answered = vi.fn();
+    await runAssistant(core([{ analysis }]).client, route, "typed-by-mistake", request, undefined, answered);
+    // The relay chooses the model, so the record names the one its reply names.
+    expect(answered).toHaveBeenCalledWith("google/gemma-4-26b-a4b-it");
+    expect(provenanceFor(routeFor(free, "openai/gpt-oss-20b", "none")).model).toBe(free.defaultModel);
+    expect(provenanceFor(route, "google/gemma-4-26b-a4b-it")).toMatchObject({ provider: "free", model: free.defaultModel, answeredBy: "google/gemma-4-26b-a4b-it" });
     expect((fetchMock.mock.calls[0][1].headers as Headers).has("authorization")).toBe(false);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })));
     await expect(runAssistant(core([]).client, route, "", request)).rejects.toThrow(/free assistant is busy/);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "The free assistant is used up for today. It is back at 00:00 UTC." } }), { status: 429 })));
+    await expect(runAssistant(core([]).client, route, "", request)).rejects.toThrow(/used up for now\. It comes back during the day.* choose Fill in myself/);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 503 })));
     await expect(runAssistant(core([]).client, route, "", request)).rejects.toThrow(/not available right now/);
   });
@@ -126,6 +132,16 @@ describe("browser assistant", () => {
   it("asks OpenRouter users to sign in or paste a key", async () => {
     const route = routeFor(OPENROUTER, OPENROUTER.defaultModel, "none");
     await expect(runAssistant(core([]).client, route, "", request)).rejects.toThrow(/Sign in with OpenRouter/);
+  });
+
+  it("asks OpenRouter's free router once more when the model it picked refuses", async () => {
+    const answers = [new Response("{}", { status: 400 }), new Response('{"model":"maker/model:free"}', { status: 200 })];
+    const fetchMock = vi.fn(async () => answers.shift()!);
+    vi.stubGlobal("fetch", fetchMock);
+    const answered = vi.fn();
+    await runAssistant(core([{ analysis }]).client, routeFor(OPENROUTER, OPENROUTER.defaultModel, "none"), "sk-or-test", request, undefined, answered);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(answered).toHaveBeenCalledWith("maker/model:free");
   });
 
   it("drafts a fuller description with the chosen route and never retries", async () => {

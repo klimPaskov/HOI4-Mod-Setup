@@ -3,6 +3,14 @@
 // the completion screen's frame. None of them calls the desktop runtime.
 
 import { Fragment, useId, useState, type ReactNode } from "react";
+import { Icon, type IconName } from "./Icon";
+
+/** The icon of each step, by its name. Setup and Manage share them in the app and the web edition. */
+const STEP_ICONS: Record<string, IconName> = {
+  Project: "folder", Scan: "folderSearch", Components: "box", Workflows: "workflow", Git: "git", Install: "download", Ready: "success",
+  Overview: "parts", Update: "refresh", Repair: "wrench", "Change parts": "sliders", Remove: "remove", Review: "clipboard", Conflicts: "conflict",
+  Apply: "download", Result: "success", Recovery: "undo",
+};
 
 export interface RailItem { id: string; label: string }
 
@@ -17,6 +25,20 @@ export function stepSummary(items: RailItem[], active: number): string {
   return `Step ${active + 1} of ${items.length}: ${items[active].label}`;
 }
 
+/** One page of the active step, in the short list below it. target is what a click opens. */
+export interface RailPage<T extends string = string> { id: T; label: string; state: "done" | "current" | "later"; target?: T }
+
+/**
+ * The pages of the active step, in order: the ones before the current page are
+ * done and open again, a later one opens only when it is in reach. A step with
+ * a single page has none to show.
+ */
+export function railPages<T extends string>(pages: Array<{ id: T; label: string }>, current: T, opens: (id: T, index: number) => boolean): RailPage<T>[] {
+  const at = pages.findIndex((page) => page.id === current);
+  if (pages.length < 2 || at < 0) return [];
+  return pages.map((page, index) => ({ ...page, state: index < at ? "done" : index === at ? "current" : "later", target: index !== at && opens(page.id, index) ? page.id : undefined }));
+}
+
 /**
  * The step list beside every screen. summary sits above the list (the web
  * shows "Step 3 of 6" there in its phone bar view). One fixed list per task; the active step
@@ -29,7 +51,7 @@ export function stepSummary(items: RailItem[], active: number): string {
  * with reason(index) as their tooltip and description: not reached yet,
  * changed since, or locked while something runs.
  */
-export function StepRail({ heading, label, items, active, footer, summary, reachable, reason, onSelect }: { heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
+export function StepRail({ heading, label, items, active, footer, summary, reachable, reason, onSelect, pages = [], onPage }: { /** The pages of the active step, shown unfolded below it. */ pages?: RailPage[]; onPage?: (target: string) => void; heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
   return <nav className="phase-rail" aria-label={label}>
     {items.length > 0 && <div className="rail-label">{heading}</div>}
     {items.length > 0 && summary && <div className="rail-summary">{summary}</div>}
@@ -41,12 +63,19 @@ export function StepRail({ heading, label, items, active, footer, summary, reach
         const open = interactive && reachable?.(index) === true;
         const visited = open && index > active;
         const why = interactive && !open ? reason?.(index) : undefined;
-        const content = <><span className="phase-number" aria-hidden="true">{completed ? "✓" : index + 1}</span><span>{item.label}</span>{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
-        return <li key={item.id} className={["phase-item", isActive && "active", completed && "completed", visited && "visited", open && "navigable", interactive && !open && "unavailable"].filter(Boolean).join(" ")} aria-current={isActive ? "step" : undefined}>
+        const content = <><Icon name={STEP_ICONS[item.label] ?? "file"} size={24} className="phase-icon" /><span className="phase-label">{item.label}</span>{completed && <Icon name="check" className="phase-done" />}{completed && <span className="visually-hidden"> (done)</span>}{visited && <span className="visually-hidden"> (visited)</span>}</>;
+        return <Fragment key={item.id}><li className={["phase-item", isActive && "active", completed && "completed", visited && "visited", open && "navigable", interactive && !open && "unavailable"].filter(Boolean).join(" ")} aria-current={isActive ? "step" : undefined}>
           {interactive
             ? <button type="button" className="phase-link" disabled={!open} title={why} onClick={() => { if (open) onSelect?.(index); }}>{content}</button>
             : content}
-        </li>;
+        </li>{isActive && pages.length > 0 && <li className="phase-pages"><ol aria-label={`Pages of ${item.label}`}>
+          {pages.map((page) => <li key={page.id} className={`phase-page ${page.state}`} aria-current={page.state === "current" ? "page" : undefined}>
+            {page.target
+              ? <button type="button" className="phase-page-link" onClick={() => { if (page.target) onPage?.(page.target); }}>{page.label}</button>
+              : <span className="phase-page-link">{page.label}</span>}
+            {page.state === "done" && <><Icon name="check" /><span className="visually-hidden"> (done)</span></>}
+          </li>)}
+        </ol></li>}</Fragment>;
       })}
     </ol>}
     {footer && <div className="rail-footer">{footer}</div>}
@@ -92,7 +121,7 @@ export function CopyablePath({ path: raw, label, copyText = browserCopy, action 
   const { copy, live } = useCopy(copyText);
   return <div className="copyable-path">
     <span className="copyable-path-label">{label}</span>
-    <div className="copyable-path-row"><PathText path={path} />{action}<button type="button" className="button secondary copy-button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(path)}>Copy</button></div>
+    <div className="copyable-path-row"><PathText path={path} />{action}<button type="button" className="button secondary copy-button" aria-label={`Copy ${label.toLowerCase()}`} onClick={() => void copy(path)}><Icon name="copy" />Copy</button></div>
     {live}
   </div>;
 }
@@ -101,7 +130,7 @@ export function CopyablePath({ path: raw, label, copyText = browserCopy, action 
 export function CopyableCommand({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
   const { copy, live } = useCopy(copyText);
   return <div className="copyable-path">
-    <div className="copyable-path-row"><code className="path-text">{command.split(" ").map((word, index) => <Fragment key={index}>{index > 0 && " "}{word.startsWith("-") ? <span className="command-option">{word}</span> : word}</Fragment>)}</code><button type="button" className="button secondary copy-button" aria-label="Copy the command" onClick={() => void copy(command)}>Copy</button></div>
+    <div className="copyable-path-row"><code className="path-text">{command.split(" ").map((word, index) => <Fragment key={index}>{index > 0 && " "}{word.startsWith("-") ? <span className="command-option">{word}</span> : word}</Fragment>)}</code><button type="button" className="button secondary copy-button" aria-label="Copy the command" onClick={() => void copy(command)}><Icon name="copy" />Copy</button></div>
     {live}
   </div>;
 }
@@ -120,7 +149,7 @@ export function FirstMessage({ message = FIRST_MESSAGE, copyText = browserCopy }
   const { copy, live } = useCopy(copyText);
   return <section className="panel first-message" aria-labelledby="first-message-title">
     <h2 id="first-message-title" className="section-label">Try this as your first message</h2>
-    <div className="copyable-path-row"><p className="first-message-text">{message}</p><button type="button" className="button secondary copy-button" aria-label="Copy the first message" onClick={() => void copy(message)}>Copy</button></div>
+    <div className="copyable-path-row"><p className="first-message-text">{message}</p><button type="button" className="button secondary copy-button" aria-label="Copy the first message" onClick={() => void copy(message)}><Icon name="copy" />Copy</button></div>
     {live}
   </section>;
 }
@@ -153,7 +182,7 @@ export function ClientCheckboxCard({ label, detail, checked, disabled, lockedRea
  */
 export function CompletionLayout({ banner, state, title, line, beforeStart, start, folder, firstMessage, followUps, tutorial, community, details, detailsActions, celebration }: { banner?: ReactNode; state: "checking" | "pass" | "block"; title: string; line: string; beforeStart?: ReactNode; start: ReactNode | ((head: ReactNode) => ReactNode); folder?: ReactNode; firstMessage?: ReactNode; followUps?: ReactNode; tutorial?: ReactNode; community?: ReactNode; details: ReactNode; detailsActions?: ReactNode; celebration?: ReactNode }) {
   const head = <div className="completion-hero-head" aria-live="polite" aria-busy={state === "checking" || undefined}>
-    <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 12.5 4 4L18 8" /></svg> : "!"}</span>
+    <span className="completion-mark" aria-hidden="true">{state === "checking" ? "…" : state === "pass" ? <Icon name="check" size={32} /> : "!"}</span>
     <div><h2 id="completion-hero-title">{title}</h2><p>{line}</p></div>
   </div>;
   const inRow = typeof start === "function";

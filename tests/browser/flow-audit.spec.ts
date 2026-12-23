@@ -140,24 +140,26 @@ test("Image generation: its own step, the picture services shown open with no me
   await expect(page.getByRole("radiogroup", { name: "Picture service" })).toHaveCount(0);
 });
 
-test("Shared disclosure arrow: a CSS chevron on every fold-out that turns when open", async ({ page }) => {
+test("Shared disclosure arrow: one chevron on every fold-out that turns when open", async ({ page }) => {
   await openScene(page, "identity");
   const summary = page.locator("details.identity-edit > summary");
-  // The one shared disclosure arrow (src/styles.css): a small CSS chevron on ::before that turns when open.
+  // The one shared disclosure arrow (src/styles.css): the chevron of the icon family, a mask on ::before in the text color, that turns when open.
   const arrow = () => summary.evaluate((element) => {
     const style = getComputedStyle(element, "::before");
-    return { content: style.content, width: style.width, borderRight: style.borderRightWidth, borderBottom: style.borderBottomWidth, transform: style.transform };
+    return { content: style.content, width: style.width, height: style.height, mask: style.maskImage || style.webkitMaskImage, painted: style.backgroundColor === getComputedStyle(element).color, transform: style.transform };
   });
   const closed = await arrow();
   expect(closed.content).toBe('""');
-  expect(closed.width).toBe("7px");
-  expect(closed.borderRight).toBe("2px");
-  expect(closed.borderBottom).toBe("2px");
-  expect(closed.transform).toMatch(/^matrix\(/);
+  expect(closed.width).toBe("20px");
+  expect(closed.height).toBe("20px");
+  expect(closed.mask).toMatch(/^url\("data:image\/svg\+xml/);
+  expect(closed.painted).toBe(true);
+  expect(closed.transform).toBe("none");
   await summary.click();
   const opened = await arrow();
-  expect(opened.transform).toMatch(/^matrix\(/);
-  expect(opened.transform).not.toBe(closed.transform);
+  // A quarter turn: the arrow points down.
+  const turn = opened.transform.match(/^matrix\(([^)]+)\)$/)![1].split(",").map(Number);
+  expect(Math.round(Math.atan2(turn[1], turn[0]) * 180 / Math.PI)).toBe(90);
 });
 
 test("Optional workflows: portrait providers are described in plain words", async ({ page }) => {

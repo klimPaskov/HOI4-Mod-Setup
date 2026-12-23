@@ -10,6 +10,7 @@ import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS } from "../identity";
 import { renderCoverPng, renderReferenceJpeg } from "../lib/images";
 import { startCoreWorker } from "./core-client";
 import type { CoreClient } from "./core-client";
+import { answeredByName, BEST_FREE_LABEL, BEST_FREE_MODEL, freeModelHint, freeModelLabel, readFreeModels, readOpenRouterFreeModels, type FreeModelList } from "../freeModels";
 import { BROWSER_PROVIDERS, draftDescription, isLoopbackEndpoint, MODEL_PATTERN, modelChoices, proposal, provenanceFor, routeFor, runAssistant, spokenName } from "./assistant";
 import { estimateSemanticPlanningProgress, PlanningProgressCard } from "../ui/progress";
 import { signInWithOpenRouter } from "./openrouter";
@@ -19,7 +20,7 @@ import { StartCards, TutorialCard, HomeCard } from "../ui/home";
 import { ClientCheckboxCard, StepRail, stepSummary } from "../ui/layout";
 import { clientInstallPage, mcpSupportNote } from "../ui/clients";
 import type { CodingEnvironmentId } from "../types";
-import { webForwardReach, webRail, webRailTargets, webStepPhase, sameInputs } from "./rail";
+import { webForwardReach, webRail, webRailPages, webRailTargets, webStepPhase, sameInputs } from "./rail";
 import { showStepStart, useWizardKeys } from "../ui/wizard-keys";
 import type { WebStep } from "./rail";
 import { Banner } from "../ui/Banner";
@@ -52,7 +53,7 @@ import { SiteFooter } from "./parts/SiteFooter";
 export const FACTORY_SITE_URL = "https://hoi4factory.app";
 import { folderFromDrop, folderFromInput, readFileBytes } from "./folder";
 import type { FolderSelection } from "./folder";
-import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
+import { fetchRaw, MANIFEST_PATH, networkLog, onNetworkLog, recordRequest, resolveSource, SOURCE_NAME, SOURCE_OWNER } from "./github";
 import type { NetworkRecord, ResolvedSource, SourceMode } from "./github";
 import { availableImageProviders, defaultImageChoice, isLoopbackUrl, imageChoiceProblem, NO_LIVE_TESTING, NO_PORTRAITS, normalizeImageChoice, portraitProblem } from "./integrations";
 import ContextPanel from "./parts/ContextPanel";
@@ -67,6 +68,7 @@ import { AGENT_SETTINGS_PATH, FaultReportsChoice, UsageNote } from "./parts/Proj
 import ReviewStep, { splitConflicts } from "./steps/ReviewStep";
 import type { Analysis, AnalysisRequest, ApprovedEvidence, AssistantProvenance, Comparison, Decision, ExportEntry, ExportRequest, ImageChoice, LiveTestingChoice, Platform, PortraitChoice, ReadinessCheck, ScanSummary, SourcePreview } from "./protocol";
 import { seededOptionalIds } from "./platform-defaults";
+import { Icon } from "../ui/Icon";
 
 type Step = WebStep;
 /** Need a desktop installer or launcher: the 3D workflow runs Meshy through
@@ -313,6 +315,18 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const [showKey, setShowKey] = useState(false);
   // The assistant's settings fold away while the free assistant is chosen, as on the desktop Home.
   const [assistantOpen, setAssistantOpen] = useState(false);
+  // The relay's own list and OpenRouter's free models are read live, so no model name is fixed in the page.
+  const [freeModels, setFreeModels] = useState<FreeModelList | null>(null);
+  const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
+  const { free: usesRelay, endpoint: relayEndpoint, id: providerId } = assistantProvider;
+  useEffect(() => {
+    // Nothing is contacted before the settings are opened.
+    if (step !== "start" || !assistantOpen) return undefined;
+    let active = true;
+    if (usesRelay) void readFreeModels(relayEndpoint, recordRequest).then((list) => { if (active) setFreeModels(list); });
+    if (providerId === "openrouter") void readOpenRouterFreeModels(recordRequest).then((models) => { if (active && models.length > 0) setOpenRouterModels(models); });
+    return () => { active = false; };
+  }, [step, assistantOpen, usesRelay, relayEndpoint, providerId]);
   // OpenRouter sign-in: a pending popup can be cancelled; the returned key is
   // kept like a typed one.
   const [signInAbort, setSignInAbort] = useState<AbortController | null>(null);
@@ -707,6 +721,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   // The assistant that filled in the details, as a sentence names it.
   const provenanceProvider = provenance ? BROWSER_PROVIDERS.find((item) => item.id === provenance.provider) : undefined;
   const assistantName = provenance ? provenanceProvider ? spokenName(provenanceProvider) : provenance.provider : "";
+  const answeredBy = provenance?.answeredBy ? ` (${answeredByName(provenance.answeredBy)})` : "";
   // An existing mod's folder name is its ID when it is a valid one.
   const folderDecidesId = kind === "existing" && folder !== null && PROJECT_ID.test(folder.name);
   const badge = (key: keyof Identity, detectedKey?: string): string | undefined => {
@@ -809,7 +824,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     if (kind === "existing" && request.evidence.length === 0) throw new Error(`Include at least one scan finding or document for ${assistantSpoken} to read.`);
     const route = routeFor(assistantProvider, assistantModel.trim(), assistantEffort, assistantProvider.local ? assistantEndpoint.trim() : assistantProvider.endpoint);
     if (abort.signal.aborted) return;
-    const result = await runAssistant(client(), route, apiKey, request, abort.signal).catch((cause: unknown) => {
+    let answeredBy: string | null = null;
+    const result = await runAssistant(client(), route, apiKey, request, abort.signal, (model) => { answeredBy = model; }).catch((cause: unknown) => {
       if (!abort.signal.aborted) setAssistantFailed(true);
       throw cause;
     });
@@ -848,7 +864,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
     setSuggested(applied);
     setEdited((current) => new Set([...current, ...applied]));
     setAnalysis(result);
-    setProvenance(provenanceFor(route));
+    setProvenance(provenanceFor(route, answeredBy));
     setByHand(false);
     setStep("details");
   });
@@ -1322,7 +1338,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
       {helpOpen && <HelpPage onBack={() => setHelpOpen(false)} diagnostics={<CopyDiagnosticsButton read={webDiagnostics} />} />}
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${step}`, project_id: accountDraft?.id, app_version: packageInfo.version, os: "web", last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
-        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active}
+        <StepRail heading={rail.manage ? "MANAGE" : "SETUP"} label={rail.manage ? "Maintenance steps" : "Setup steps"} items={rail.items} active={rail.active} pages={webRailPages({ rail, steps, step, kind, reach, locked: busy !== null })} onPage={(target) => goTo(target as WebStep)}
           reachable={(index) => Boolean(railTargets[index])} reason={railReason} onSelect={rail.manage ? undefined : (index) => { const target = railTargets[index]; if (target) goTo(target); }}
           summary={<p className="web-step-summary" aria-hidden="true">{stepSummary(rail.items, rail.active)}</p>}
           footer={<div className="web-rail-footer" ref={railRef}>
@@ -1333,7 +1349,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
           <a className="rail-link rail-repo external-link" href={COMMUNITY_LINKS.github} target="_blank" rel="noreferrer noopener"><CommunityIcon id="github" />Project on GitHub<span className="visually-hidden"> (opens in a new tab)</span></a>
           <AccountEntry onContinueProject={continueOnThisComputer} openRequest={accountOpenRequest} startOpen={mailLink?.kind === "reset" || mailLink?.kind === "signin"} initialView={mailLink?.kind === "reset" ? "reset" : undefined} resetToken={mailLink?.kind === "reset" ? mailLink.token : undefined} localData={() => ({ drafts: accountDraft ? [accountDraft] : [], preferences: accountSync.localPreferences() })} assistantOptions={BROWSER_PROVIDERS.map((item) => ({ id: item.id, label: item.label }))} setupDefaults={webSetupDefaults(preview)} />
           {/* The same last rail link as the desktop: the licence texts of the software Setup ships. */}
-          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" /></svg>Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
+          <a className="rail-link rail-licences external-link" href={THIRD_PARTY_LICENSES_URL} target="_blank" rel="noreferrer noopener"><Icon name="file" />Third-party licences<span className="visually-hidden"> (opens in a new tab)</span></a>
         </div>} />
         <main className="main-viewport">
           <div className="content-scroll">
@@ -1382,7 +1398,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     {scan.detected.length > 0 && (
                       <ul className="web-detected">
                         {scan.detected.map((item) => (
-                          <li key={item.key}><span className="status status-pass"><span className="status-symbol" aria-hidden="true">●</span>Detected</span> <strong>{item.key.replace(/_/g, " ")}</strong>: <span className="mono">{Array.isArray(item.value) ? item.value.join(", ") : String(item.value)}</span></li>
+                          <li key={item.key}><span className="status status-pass"><Icon name="check" />Detected</span> <strong>{item.key.replace(/_/g, " ")}</strong>: <span className="mono">{Array.isArray(item.value) ? item.value.join(", ") : String(item.value)}</span></li>
                         ))}
                       </ul>
                     )}
@@ -1397,7 +1413,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 )}
                 {usesAssistant && (
                   <>
-                  <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
+                  <HomeCard icon="assistant" className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
                     {/* On a phone the footer has room only for Continue, so the free model's privacy note sits here, where it is chosen. */}
                     {usesAssistant && assistantProvider.free && <p className="web-card-privacy">{FREE_MODEL_NOTE} The free model is shared and may keep what you send.</p>}
                     {assistantProvider.free && kind === "existing" && <p className="muted">After Continue, the free model reads the findings. This usually takes less than a minute.</p>}
@@ -1432,12 +1448,21 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                         </div>
                       )}
                       {assistantProvider.free ? (
-                        <p className="web-fixed-model"><span className="field-label">Model</span> <span className="mono">{assistantModel}</span></p>
+                        freeModels ? (
+                          <label className="field">
+                            <span className="field-label">Model</span>
+                            <select aria-label="Model" className="text-input" value={freeModels.models.some(({ id }) => id === assistantModel) ? assistantModel : BEST_FREE_MODEL} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }}>
+                              <option value={BEST_FREE_MODEL}>{BEST_FREE_LABEL}</option>
+                              {freeModels.models.map((model) => <option key={model.id} value={model.id} disabled={model.state === "used_up"}>{freeModelLabel(model)}</option>)}
+                            </select>
+                            <span className="muted">{freeModelHint(freeModels, freeModels.models.some(({ id }) => id === assistantModel) ? assistantModel : BEST_FREE_MODEL)}</span>
+                          </label>
+                        ) : <p className="web-fixed-model"><span className="field-label">Model</span> {BEST_FREE_LABEL}</p>
                       ) : (
                         <label className="field">
                           <span className="field-label">Model</span>
                           <input className="text-input mono" list="assistant-models" value={assistantModel} onChange={(event) => { setAssistantModel(event.target.value); resetAnalysis(); }} />
-                          <datalist id="assistant-models">{modelChoices(assistantProvider).map((model) => <option key={model} value={model} />)}</datalist>
+                          <datalist id="assistant-models">{[...modelChoices(assistantProvider), ...(assistantProvider.id === "openrouter" ? openRouterModels : [])].map((model) => <option key={model} value={model} />)}</datalist>
                         </label>
                       )}
                       {assistantProvider.efforts.length > 1 && (
@@ -1461,7 +1486,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                     </div>
                     </details>
                   </HomeCard>
-                  {kind !== "existing" && <HomeCard className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
+                  {kind !== "existing" && <HomeCard icon="folder" className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or remove a setup this app or the desktop app made. No AI needed." action={<button type="button" className="button secondary" disabled={busy !== null} onClick={() => chooseKind("existing")}>Choose the mod folder</button>} />}
                   </>
                 )}
                 {kind === "existing" && usesAssistant && scan && (
@@ -1510,7 +1535,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
             {step === "details" && (analysis || byHand) && (
               <Screen phase={eyebrow} title={analysis ? SCREEN_COPY.identity.title : "Fill in the details"} sentence={!analysis
                 ? kind === "existing" ? "Values found in the folder are filled in. Add or change the rest." : "The mod ID, namespace, prefix, and tags follow from the name. Check them and change anything you like."
-                : kind === "existing" ? `Values found in the folder are kept; ${assistantName} filled in the rest. Change anything that is wrong.` : `${capitalize(assistantName)} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
+                : kind === "existing" ? `Values found in the folder are kept; ${assistantName}${answeredBy} filled in the rest. Change anything that is wrong.` : `${capitalize(assistantName)}${answeredBy} filled these in. Change anything that is wrong.`} headingRef={headingRef}>
                 {analysis && <section className="panel web-assistant-result" aria-label={`${capitalize(assistantName)} summary`}>
                   <p>{analysis.project_summary}</p>
                   {analysis.warnings.map((warning) => <Banner key={warning} tone="warning" announce="status" heading={`${capitalize(assistantName)} noted`}><p>{warning}</p></Banner>)}

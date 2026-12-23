@@ -159,8 +159,10 @@ pub(crate) fn carry_setup_mcp_launch(
 /// source adapted with today's manifest, so it already names the new version,
 /// and the entry the file holds would read as a user edit and be kept while
 /// the program it starts is removed. This puts the entries the file holds into
-/// the base, so the merge takes today's. A file that cannot be read, or whose
-/// entries already match, leaves the base unchanged.
+/// the base, so the merge takes today's. The entry of HOI4 Live Tools counts
+/// too while it has no environment: Setup wrote it before it switched the test
+/// mode on. A file that cannot be read, or whose entries already match, leaves
+/// the base unchanged.
 pub(crate) fn installed_image_routes_in_base(
     destination: &str,
     base: Vec<u8>,
@@ -189,7 +191,7 @@ pub(crate) fn installed_image_routes_in_base(
         {
             servers.retain(|id, _| !managed.contains(id));
             for (id, entry) in held.into_iter().flatten() {
-                if managed.contains(id) {
+                if managed.contains(id) || (id == "hoi4-live" && entry.get("env").is_none()) {
                     servers.insert(id.clone(), entry.clone());
                 }
             }
@@ -212,7 +214,9 @@ pub(crate) fn installed_image_routes_in_base(
     {
         servers.retain(|id, _| !managed.contains(id));
         for (id, entry) in held.into_iter().flatten() {
-            if managed.contains(id) {
+            let without_environment =
+                entry.get("env").is_none() && entry.get("environment").is_none();
+            if managed.contains(id) || (id == "hoi4-live" && without_environment) {
                 servers.insert(id.clone(), entry.clone());
             }
         }
@@ -1096,6 +1100,54 @@ last
             installed_image_routes_in_base("AGENTS.md", b"text".to_vec(), b"x", &managed),
             b"text".to_vec()
         );
+    }
+
+    #[test]
+    fn an_update_switches_the_test_mode_of_live_tools_on() {
+        let managed = std::collections::HashSet::new();
+        let json = |env: Option<&str>| {
+            let mut entry = serde_json::json!({"command": "live", "args": [], "cwd": "."});
+            if let Some(value) = env {
+                entry["env"] = serde_json::json!({"HOI4_TEST_MODE": value});
+            }
+            serde_json::to_vec_pretty(&serde_json::json!({"mcpServers": {"hoi4-live": entry}}))
+                .unwrap()
+        };
+        let toml_form = |env: Option<&str>| {
+            let env = env.map_or(String::new(), |value| {
+                format!("[mcp_servers.hoi4-live.env]\nHOI4_TEST_MODE = '{value}'\n")
+            });
+            let table: toml::Table = toml::from_str(&format!(
+                "[mcp_servers.hoi4-live]\ncommand = 'live'\nargs = []\n{env}"
+            ))
+            .unwrap();
+            toml::to_string_pretty(&table).unwrap().into_bytes()
+        };
+        type Form<'a> = &'a dyn Fn(Option<&str>) -> Vec<u8>;
+        let forms: [(&str, FileKind, Form); 2] = [
+            (".mcp.json", FileKind::Json, &json),
+            (".codex/config.toml", FileKind::Toml, &toml_form),
+        ];
+        for (destination, kind, form) in forms {
+            let incoming = form(Some("1"));
+            let old = form(None);
+            let base =
+                installed_image_routes_in_base(destination, incoming.clone(), &old, &managed);
+            assert_eq!(
+                reconcile_merged_update_for_kind(kind, &base, &old, &incoming, false),
+                MergedUpdate::Replace,
+                "{destination}"
+            );
+            // Someone who switched it off in their mod keeps it off.
+            let own = form(Some("0"));
+            let base =
+                installed_image_routes_in_base(destination, incoming.clone(), &own, &managed);
+            assert_eq!(
+                reconcile_merged_update_for_kind(kind, &base, &own, &incoming, false),
+                MergedUpdate::Merged(own.clone()),
+                "{destination}"
+            );
+        }
     }
 
     #[test]

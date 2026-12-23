@@ -1019,6 +1019,9 @@ pub struct InstallationPlan {
     pub ai_provider: String,
     #[serde(default = "default_ai_model")]
     pub ai_model: String,
+    /// The model that really answered, when the service chose it itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_answered_by: Option<String>,
     #[serde(default = "default_ai_reasoning_effort")]
     pub ai_reasoning_effort: String,
     #[serde(default)]
@@ -1172,6 +1175,9 @@ pub struct InstallationLock {
     pub ai_provider: String,
     #[serde(default = "default_ai_model")]
     pub ai_model: String,
+    /// The model that really answered, when the service chose it itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_answered_by: Option<String>,
     #[serde(default = "default_ai_reasoning_effort")]
     pub ai_reasoning_effort: String,
     #[serde(default)]
@@ -1575,7 +1581,7 @@ pub struct AiProviderProfile {
     pub account_url: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AiModelOption {
     pub id: String,
     pub display_name: String,
@@ -1583,6 +1589,17 @@ pub struct AiModelOption {
     pub supported_reasoning_efforts: Vec<String>,
     #[serde(default)]
     pub is_default: bool,
+    /// Whether it costs nothing. Only a service that says so has a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free: Option<bool>,
+    /// The free assistant's list: who runs the model, what it is good at and
+    /// whether it is `ready`, `busy` or `used_up`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub good_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

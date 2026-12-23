@@ -4,7 +4,7 @@
 // edition finds the same steps in the other. The eyebrow above each screen
 // title is the rail's active step, so the two never disagree.
 
-import type { RailItem } from "../ui/layout";
+import { railPages, type RailItem, type RailPage } from "../ui/layout";
 import type { MaintenanceChoice } from "./parts/MaintenancePanel";
 
 export type WebStep = "start" | "describe" | "details" | "components" | "integrations" | "review" | "done";
@@ -96,4 +96,14 @@ export function webRailTargets({ rail, steps, step, kind, reach }: { rail: WebRa
     const pool = rail.active >= 0 && index < rail.active ? earlier : reach;
     return pool.find((candidate) => webStepPhase(candidate, kind) === item.id) ?? null;
   });
+}
+
+const PAGE_LABEL: Partial<Record<WebStep, string>> = { describe: "Description", details: "Mod details" };
+
+/** The pages of the rail step on screen, as in the desktop app. Only a new mod's Project step has more than one here. */
+export function webRailPages({ rail, steps, step, kind, reach, locked }: { rail: WebRail; steps: WebStep[]; step: WebStep; kind: "new" | "existing" | null; reach: WebStep[]; locked: boolean }): RailPage<WebStep>[] {
+  if (rail.manage || rail.active < 0) return [];
+  const at = steps.indexOf(step);
+  const pages = steps.filter((page) => page !== "start" && webStepPhase(page, kind) === webStepPhase(step, kind)).map((page) => ({ id: page, label: PAGE_LABEL[page] ?? page }));
+  return railPages(pages, step, (page) => !locked && (steps.indexOf(page) < at || reach.includes(page)));
 }

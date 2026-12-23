@@ -17,7 +17,13 @@ async function prepare(page: Page): Promise<string[]> {
     if (message.type() === "error") errors.push(message.text());
   });
   const hosts = new Set<string>();
-  page.on("request", (request) => hosts.add(new URL(request.url()).host));
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    // The list of free models is the one thing asked of the relay with another assistant chosen: a plain GET that
+    // carries nothing. Any other request to it counts as a contacted host.
+    if (url.href === "https://assistant.hoi4factory.app/v1/models" && request.method() === "GET" && request.postData() === null) return;
+    hosts.add(url.host);
+  });
   await page.route("https://api.github.com/**", async (route) => {
     const url = route.request().url();
     const body = url.endsWith("/Agentic-HOI4-Modding") ? { default_branch: "main" } : { sha: COMMIT };
