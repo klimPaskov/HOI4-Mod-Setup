@@ -1207,7 +1207,7 @@ async function reachReview(project, launcher, name) {
 async function nodeRow() {
   return session.waitUntil(async () => {
     const text = await session.text();
-    const match = text.match(/Node\.js(?: 24)? for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
+    const match = text.match(/Node\.js(?: 24)? for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Setup installs it|Missing)/u);
     return match ? { status: match[1], text: text.slice(match.index, match.index + 700) } : false;
   }, 120_000, "Node.js requirement row");
 }
@@ -1233,7 +1233,7 @@ async function scenarioNode() {
     const row = await nodeRow();
     step("review screen with only Node.js 20 installed", row);
     // Setup puts Node.js 24 beside it and leaves the old one alone.
-    assert.equal(row.status, "Installed by setup");
+    assert.equal(row.status, "Setup installs it");
     const beside = join(mods, "node_beside_mod");
     const oldHash = await fileHash(join(node20.directory, "node.exe"));
     await launch();
@@ -1252,7 +1252,7 @@ async function scenarioNode() {
     assert.equal(await reachReview(project, launcher, "Node Acceptance Mod"), undefined);
     const absent = await nodeRow();
     step("review screen with no Node.js", absent);
-    assert.equal(absent.status, "Installed by setup");
+    assert.equal(absent.status, "Setup installs it");
     await applyAndReady();
     const installed = join(profile, "data", "Programs", "nodejs", "node.exe");
     assert.ok(existsSync(installed), "Node.js 24 was installed for the user");
@@ -1270,7 +1270,7 @@ async function scenarioNode() {
     assert.ok(blocked === undefined || /^blocked: .*Node\.js/.test(blocked), `review refused for another reason: ${blocked}`);
     const row = await nodeRow();
     step("review screen with no /usr/bin/node", row);
-    assert.equal(row.status, "Installed by setup");
+    assert.equal(row.status, "Setup installs it");
     // Nobody can give the password on this runner, so the system refuses. Nothing changes and the page offers the way on.
     await session.click("button", "Start installation");
     const message = await session.waitUntil(async () => { const text = await session.text(); const at0 = text.search(/Node\.js could not be installed/); return at0 >= 0 && text.slice(at0, at0 + 400); }, 120_000, "the refused Node.js installation");
@@ -2034,7 +2034,7 @@ async function pythonRow() {
     const text = await session.text();
     const at0 = text.indexOf("Python for HOI4 Agent Tools");
     if (at0 < 0) return false;
-    const match = text.slice(at0).match(/Python for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Installed by setup|Missing)/u);
+    const match = text.slice(at0).match(/Python for HOI4 Agent Tools\s*\n?\s*(?:[✓!×]\s*\n?\s*)?(Found|Setup installs it|Missing)/u);
     return match ? { status: match[1], text: text.slice(at0, at0 + 900) } : false;
   }, 120_000, "Python requirement row");
 }
@@ -2091,7 +2091,7 @@ async function scenarioPython() {
       const old = await pythonRow();
       step("review screen with only Python 3.8 on PATH", old);
       // The old one stays where it is and Setup installs the right one beside it.
-      assert.equal(old.status, "Installed by setup");
+      assert.equal(old.status, "Setup installs it");
     } finally { await rm(platform === "windows" ? oldRoot : dirname(oldRoot), { recursive: true, force: true }).catch(() => {}); }
     // (a) No Python at all: Setup installs it. The scenario clean-pc does that for real.
     appOverrides = hidden();
@@ -2099,7 +2099,7 @@ async function scenarioPython() {
     assert.equal(await reachReview(join(mods, "python_absent_mod"), join(mods, "python_absent_mod.mod"), "Python Absent Mod"), undefined);
     const missing = await pythonRow();
     step("review screen with no Python", missing);
-    assert.equal(missing.status, "Installed by setup");
+    assert.equal(missing.status, "Setup installs it");
   } finally { await restore(); }
   // (b) The runner's supported Python.
   appOverrides = {};
