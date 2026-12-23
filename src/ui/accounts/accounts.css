@@ -274,8 +274,11 @@
 @media (max-height: 700px) {
   .account-dialog-backdrop { --account-dialog-top: 16px; }
   .account-dialog { gap: var(--space-3, 12px); padding-top: var(--space-3, 12px); }
-  .account-dialog .account-area, .account-dialog .account-screen { gap: var(--space-3, 12px); }
+  .account-dialog .account-area, .account-dialog .account-screen { gap: 10px; }
+  .account-dialog::after { height: 14px; }
   .account-dialog .social-buttons { gap: 6px; }
+  .account-dialog .social-buttons .social-button { min-height: 40px; height: auto; padding-block: 6px; }
+  .account-dialog .text-input { min-height: 42px; height: 42px; }
 }
 /* The dialog scrolls inside its box; a stable gutter and a visible thumb show there is more below and keep the fields inside the card. */
 .account-dialog { scrollbar-gutter: stable; overscroll-behavior: contain; }
