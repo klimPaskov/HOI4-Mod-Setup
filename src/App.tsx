@@ -2978,7 +2978,7 @@ export function assistantProblemMessage(state: WizardState): { heading: string; 
   const free = state.aiProvider === "free";
   if (account?.usage_limited) {
     return free
-      ? { heading: "The free assistant has reached today's limit", body: "Everyone shares one daily limit. Try again tomorrow, or choose Use my own AI to connect your own account or key." }
+      ? { heading: "The free assistant has reached today's limit", body: "Everyone shares one daily limit. Try again tomorrow, or choose Your account or API key here." }
       : { heading: "Your AI has reached its usage limit", body: "Try again when your plan allows it, or choose Change to pick another assistant." };
   }
   const error = account && !account.authenticated ? account.error : undefined;

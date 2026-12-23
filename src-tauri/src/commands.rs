@@ -630,6 +630,16 @@ fn provider_analysis_user_error(error: AppError) -> String {
             "The selected provider credential needs attention. Reconnect the setup assistant and try again."
                 .into()
         }
+        AppError::Process(message)
+            if [
+                crate::ai::FREE_USED_UP,
+                crate::ai::FREE_OFTEN,
+                crate::ai::FREE_BUSY,
+            ]
+            .contains(&message.as_str()) =>
+        {
+            message
+        }
         AppError::Process(message) if message.contains("usage is limited") => {
             "The selected provider's usage is currently limited. Your draft and scan are unchanged; try again when usage is available.".into()
         }
@@ -6594,8 +6604,7 @@ fn build_maintenance_plan_blocking(
                 enabled: false,
                 provider: "disabled".into(),
                 provider_status: "not_selected".into(),
-                workflow_repository: "https://github.com/hoopsmc/comfyui-hoi4-portraits"
-                    .into(),
+                workflow_repository: "https://github.com/hoopsmc/comfyui-hoi4-portraits".into(),
                 workflow_branch: "codex/portrait-pipeline".into(),
                 workflow_commit: "b47222a77f2f6454704530865aa1441fad48bdd3".into(),
                 preferred_workflow: "source".into(),
@@ -13180,6 +13189,17 @@ developer_instructions = "Work on the named files."
             assert!(message.contains("discarded"));
             assert!(!message.contains("private-output-sentinel"));
             assert!(!message.contains("Reconnect"));
+        }
+        // The window says when the free assistant is back, so it has to hear which limit it was.
+        for limit in [
+            crate::ai::FREE_USED_UP,
+            crate::ai::FREE_OFTEN,
+            crate::ai::FREE_BUSY,
+        ] {
+            assert_eq!(
+                provider_analysis_user_error(AppError::Process(limit.into())),
+                limit
+            );
         }
         for error in [
             AppError::Process("provider usage is limited; retry when available".into()),

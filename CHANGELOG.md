@@ -2,14 +2,21 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## 1.0.2 - 2026-12-24
+## 1.0.3 - 2026-12-24
 
-- The project moved to the GitHub name **hoopsmc**. Setup reads the mod tools from the new address and opens mods made with an earlier version as before.
 - Setup installs Git, Python and Node.js itself when one is missing. It says so at the start and lists each one in the review. If that fails, nothing in your mod has changed and you can try again.
 - Windows: a Node.js that is too old or too new stays, and the right one goes beside it.
 - Mac: Setup no longer takes Apple's placeholder for an installed Git.
-- **Update everything** keeps the picture tool working. Before, a mod set up with an older picture tool still started the old one, which the update had removed. If yours is affected, run **Update everything** once more.
 - Removing the setup after an update no longer asks about files that nobody edited.
+- Free assistant: "Best free model, chosen for you" stands first and says which model answers now. You can choose another free one from a live list, and Setup names the one that answered. The old fixed name is gone.
+- When the free assistant is used up for the day, Setup says when it is back in your own time and how to go on without it.
+- Your own OpenRouter account: the free models come live from OpenRouter and stand in a group of their own.
+
+## 1.0.2 - 2026-12-23
+
+- Setting up and updating a mod works again. The project's GitHub name changed to **hoopsmc** today, and Setup 1.0.0 and 1.0.1 could no longer reach the mod tools. Update in the app, or download 1.0.2 and run it. Your mods stay as they are.
+- A later change of that name no longer stops Setup.
+- **Update everything** keeps the picture tool working. Before, a mod with an older picture tool still started the old one, which the update had removed. If that happened to your mod, run **Update everything** once more.
 
 ## 1.0.1 - 2026-12-23
 
@@ -26,7 +33,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - **Repair** works after an update review that you left without confirming it.
 - **Update** uses the setup assistant your mod was set up with, also after a restart of the app.
 - Many smaller fixes: error boxes put the way out first, the account window keeps its title in view, keyboard users stay inside an open window, and equal margins on a phone.
-- The free assistant now also uses models at Cloudflare. The note under **How this works** says so. The card no longer names one fixed model, because the best free one is chosen for you.
+- The free assistant now also uses models at Cloudflare. The note under **How this works** says so.
 - Setup assistant: "connected" now means that the service answered. A wrong key and a local model app that is not running are named as such.
 - Claude Sonnet 5.6, Opus 5.6 and Fable 5.2 can be chosen as setup assistant.
 - The free assistant works on hoi4factory.app and answers in seconds instead of minutes. Several free models now stand in for each other when one is slow or full.

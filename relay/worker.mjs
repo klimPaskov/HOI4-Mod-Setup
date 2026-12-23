@@ -21,12 +21,15 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_MESSAGE_CHARS = 160_000;
 const MAX_SCHEMA_BYTES = 48 * 1024;
 const MAX_REPLY_CHARS = 1024 * 1024;
-// When to give one model up, and all of them: a user gets an answer or a clear message in about half a minute.
-const TIMING = { limit: 28_000, total: 34_000, prefer: 20_000 };
+// When to give one model up, and all of them: the first model answers in 7 to 23 seconds,
+// and with a second one a user has an answer or a clear message in under a minute.
+const TIMING = { limit: 35_000, total: 55_000, prefer: 30_000 };
 // An existing mod's evidence is up to forty times as long as a new mod's description.
-const LONG_TIMING = { limit: 50_000, total: 80_000, prefer: 30_000, stretch: 1.5 };
+const LONG_TIMING = { limit: 50_000, total: 90_000, prefer: 45_000, stretch: 1.5 };
 const ROUTE = "/v1/chat/completions";
 const LIST = "/v1/models";
+// Tests with real models say so with this header and share a small part of the day (meter.mjs).
+const TEST_HEADER = "x-free-assistant-test";
 const MODEL_ID = /^[\w.:/-]{1,128}$/;
 
 export { Meter } from "./meter.mjs";
@@ -79,10 +82,11 @@ export async function handle(request, env, upstreamFetch, later = () => {}) {
     const visitor = request.headers.get("cf-connecting-ip") ?? "unknown";
     // A counter that fails must not lock everybody out: the limit per minute above still holds.
     const { ok } = await meter(env, { op: "visit", visitor }).catch(() => ({ ok: true }));
-    if (!ok) return reply(429, "You have asked the free assistant very often. Try again in an hour, or choose another assistant.", cors);
+    if (!ok) return reply(429, "You have asked the free assistant very often. Try again later, or choose another assistant.", cors);
   }
 
-  const question = readQuestion(body);
+  const test = request.headers.has(TEST_HEADER);
+  const question = { ...readQuestion(body), test };
   try {
     const { route, answer } = await race(chosenFirst(routes, body.model), async (candidate, signal) => {
       const { content, usage } = await ask(candidate, env, question, upstreamFetch, signal).catch((error) => {
@@ -111,6 +115,7 @@ export async function handle(request, env, upstreamFetch, later = () => {}) {
     // Never the user's fault and never their key: say which model refused and why, for the maintainer.
     const state = verdict(errors);
     if (state === "busy") return reply(429, "The free assistant is busy. Wait a minute and try again.", cors);
+    if (state === "spent" && test) return reply(429, "The share of the day for tests is used up. Use the recorded answer (relay/recorded.mjs).", cors);
     if (state === "spent") return reply(429, "The free assistant is used up for today. Fill in the details yourself or choose your own assistant now. It is back at 00:00 UTC.", cors);
     const reasons = errors.map(({ route, message }) => `${route.model} ${message}`).join("; ");
     return reply(502, `The free assistant is not available right now (${reasons}). Choose another assistant.`, cors);

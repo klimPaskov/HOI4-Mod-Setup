@@ -137,7 +137,19 @@ impl HttpSourceClient {
             .timeout(Duration::from_secs(120))
             // Every request has an exact repository/route/revision. A redirect
             // must not silently substitute another path, even on the same host.
-            .redirect(reqwest::redirect::Policy::none())
+            // The one exception is GitHub's own forwarding of this repository
+            // after its account was renamed: same request, same repository.
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                let forwarded = matches!(
+                    attempt.previous(),
+                    [from] if forwards_the_source_repository(from, attempt.url())
+                );
+                if forwarded {
+                    attempt.follow()
+                } else {
+                    attempt.stop()
+                }
+            }))
             .build()
             .map_err(|error| AppError::Source(format!("HTTP client: {error}")))?;
         Ok(Self {
@@ -1107,6 +1119,41 @@ fn approved_source_url(url: &reqwest::Url) -> bool {
         }
 }
 
+/// GitHub's number of the source repository. It stays the same when the
+/// repository or its account is renamed, and no other repository gets it.
+const SOURCE_REPOSITORY_ID: u64 = 1_205_652_974;
+
+/// Whether GitHub forwards an approved request to the same place in the same
+/// repository. The API forwards to the repository's number. The website
+/// forwards to the new account name, with the rest of the address unchanged.
+fn forwards_the_source_repository(from: &reqwest::Url, to: &reqwest::Url) -> bool {
+    if !approved_source_url(from)
+        || to.scheme() != "https"
+        || !to.username().is_empty()
+        || to.password().is_some()
+        || to.port().is_some()
+        || to.fragment().is_some()
+        || to.host_str() != from.host_str()
+        || to.query() != from.query()
+    {
+        return false;
+    }
+    let rest = |prefix: String| from.path().strip_prefix(&prefix).map(str::to_owned);
+    match from.host_str() {
+        Some("api.github.com") => rest(format!("/repos/{SOURCE_OWNER}/{SOURCE_NAME}"))
+            .is_some_and(|rest| to.path() == format!("/repositories/{SOURCE_REPOSITORY_ID}{rest}")),
+        Some("github.com") => rest(format!("/{SOURCE_OWNER}/{SOURCE_NAME}")).is_some_and(|rest| {
+            to.path()
+                .strip_prefix('/')
+                .and_then(|path| path.split_once('/'))
+                .is_some_and(|(owner, path)| {
+                    !owner.is_empty() && path == format!("{SOURCE_NAME}{rest}")
+                })
+        }),
+        _ => false,
+    }
+}
+
 fn approved_git_metadata_path(url: &reqwest::Url) -> bool {
     let prefix = format!("/{SOURCE_OWNER}/{SOURCE_NAME}");
     if url.path() == format!("{prefix}.git/info/refs") {
@@ -1468,6 +1515,60 @@ mod tests {
         assert_eq!(slept.len(), 2);
         assert_eq!(slept[0], Duration::from_secs(2), "Retry-After is honoured");
         assert!(slept[1] >= Duration::from_millis(1000) && slept[1] < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn only_the_forwarding_of_the_same_repository_is_followed() {
+        let api = format!("https://api.github.com/repos/{SOURCE_OWNER}/{SOURCE_NAME}");
+        let number = format!("https://api.github.com/repositories/{SOURCE_REPOSITORY_ID}");
+        let site = format!("https://github.com/{SOURCE_OWNER}/{SOURCE_NAME}");
+        let refs = ".git/info/refs?service=git-upload-pack";
+        let follows = |from: String, to: String| {
+            forwards_the_source_repository(
+                &reqwest::Url::parse(&from).unwrap(),
+                &reqwest::Url::parse(&to).unwrap(),
+            )
+        };
+        assert!(follows(api.clone(), number.clone()));
+        assert!(follows(
+            format!("{api}/commits/main"),
+            format!("{number}/commits/main")
+        ));
+        assert!(follows(
+            format!("{site}{refs}"),
+            format!("https://github.com/another-name/{SOURCE_NAME}{refs}")
+        ));
+        for (from, to) in [
+            (
+                api.clone(),
+                "https://api.github.com/repositories/1".to_string(),
+            ),
+            (api.clone(), format!("{number}/commits/main")),
+            (
+                format!("{api}/commits/main"),
+                format!("{number}/commits/dev"),
+            ),
+            (api.clone(), format!("{number}?ref=other")),
+            (api.clone(), number.replace("https", "http")),
+            (
+                api.clone(),
+                number.replace("api.github.com", "api.example.com"),
+            ),
+            (
+                api,
+                format!("https://api.github.com/repos/other/{SOURCE_NAME}"),
+            ),
+            (
+                format!("{site}{refs}"),
+                format!("https://github.com/another-name/other{refs}"),
+            ),
+            (
+                format!("https://api.github.com/repos/other/{SOURCE_NAME}"),
+                number.clone(),
+            ),
+        ] {
+            assert!(!follows(from.clone(), to.clone()), "{from} -> {to}");
+        }
     }
 
     #[test]

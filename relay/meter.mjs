@@ -6,10 +6,15 @@
 // An address is kept only as a hash with a salt that is thrown away each day.
 
 export const NEURONS_A_DAY = 9_000;
-export const VISITS_AN_HOUR = 20;
-export const VISITS_A_DAY = 60;
+/** What tests with real models may use of that. Above it they are refused, so that visitors keep the rest. */
+export const TEST_NEURONS_A_DAY = 900;
+/** One setup asks one to three times. Twenty answers are about a sixteenth of the day, so no visitor uses it up alone. */
+export const VISITS_AN_HOUR = 10;
+export const VISITS_A_DAY = 20;
 /** How long a model that refused as overloaded is shown as busy. */
 export const BUSY_FOR = 5 * 60_000;
+/** The same for "used up". On 23 Dec 2026 Cloudflare refused at about 3,700 of 10,000 neurons, so its count is not ours. */
+export const SPENT_FOR = 15 * 60_000;
 
 export class Meter {
   constructor(ctx) {
@@ -25,7 +30,7 @@ export class Meter {
     return work;
   }
 
-  async handle({ op, visitor, neurons = 0, reserved = 0, model, state }) {
+  async handle({ op, visitor, neurons = 0, reserved = 0, model, state, test = false }) {
     const time = new Date(this.now()).toISOString();
     const day = time.slice(0, 10);
     const hour = time.slice(0, 13);
@@ -47,12 +52,15 @@ export class Meter {
     }
     if (op === "reserve") {
       if (!(neurons > 0) || today.neurons + neurons > NEURONS_A_DAY) return { ok: false };
+      if (test && (today.tests ?? 0) + neurons > TEST_NEURONS_A_DAY) return { ok: false };
       today.neurons += neurons;
+      if (test) today.tests = (today.tests ?? 0) + neurons;
       await this.storage.put("today", today);
       return { ok: true, day };
     }
     if (op === "settle") {
       today.neurons = Math.max(0, today.neurons - reserved + neurons);
+      if (test) today.tests = Math.max(0, (today.tests ?? 0) - reserved + neurons);
       if (model) delete today.trouble?.[model];
       await this.storage.put("today", today);
       return { ok: true };
@@ -63,7 +71,7 @@ export class Meter {
       return { ok: true };
     }
     if (op === "today") {
-      const lasting = Object.entries(today.trouble ?? {}).filter(([, entry]) => entry.state === "spent" || this.now() - entry.since < BUSY_FOR);
+      const lasting = Object.entries(today.trouble ?? {}).filter(([, entry]) => this.now() - entry.since < (entry.state === "spent" ? SPENT_FOR : BUSY_FOR));
       return { ok: true, neurons: today.neurons, trouble: Object.fromEntries(lasting.map(([name, entry]) => [name, entry.state])) };
     }
     return { ok: false };

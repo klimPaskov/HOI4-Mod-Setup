@@ -8,7 +8,7 @@ import { meter } from "./meter.mjs";
 import { neuronsOf, publicId } from "./models.mjs";
 
 const OPENROUTER = "https://openrouter.ai/api/v1/chat/completions";
-const APP_URL = "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/";
+const APP_URL = "https://hoopsmc.github.io/HOI4-Mod-Setup/";
 
 /** Settings that keep a model from thinking at length: filling in a form is not a puzzle. */
 function quiet(kind, model) {
@@ -69,11 +69,11 @@ function limitState(text) {
 }
 
 /** Count a coming answer. The counter gets a second try: right after a deploy its first call can fail. */
-async function reserve(env, neurons) {
+async function reserve(env, neurons, test) {
   for (const pause of [0, 300]) {
     await new Promise((resolve) => setTimeout(resolve, pause));
     try {
-      return await meter(env, { op: "reserve", neurons });
+      return await meter(env, { op: "reserve", neurons, test });
     } catch {
       // try once more, then give up
     }
@@ -107,7 +107,7 @@ export async function ask(route, env, request, upstreamFetch, signal) {
     const [tokensIn, tokensOut] = neuronsOf(route.model);
     const characters = JSON.stringify(input).length;
     reserved = Math.ceil((characters / 3 * tokensIn + 1_500 * tokensOut) / 1_000_000);
-    if (!(await reserve(env, reserved)).ok) throw new RouteError("has no free allowance left today", "spent");
+    if (!(await reserve(env, reserved, request.test)).ok) throw new RouteError("has no free allowance left today", "spent");
     try {
       response = await env.AI.run(route.model, input, { returnRawResponse: true, signal });
     } catch (error) {
@@ -138,7 +138,7 @@ export async function ask(route, env, request, upstreamFetch, signal) {
   if (reserved > 0 && Number.isFinite(reply?.usage?.completion_tokens)) {
     const [tokensIn, tokensOut] = neuronsOf(route.model);
     const used = Math.ceil(reply.usage.neurons ?? (reply.usage.prompt_tokens * tokensIn + reply.usage.completion_tokens * tokensOut) / 1_000_000);
-    await meter(env, { op: "settle", reserved, neurons: used, model: route.model }).catch(() => {});
+    await meter(env, { op: "settle", reserved, neurons: used, model: route.model, test: request.test }).catch(() => {});
   }
   const choice = reply?.choices?.[0];
   if (choice?.finish_reason === "length") throw new RouteError("the answer was cut off");

@@ -123,6 +123,8 @@ describe("browser assistant", () => {
     expect((fetchMock.mock.calls[0][1].headers as Headers).has("authorization")).toBe(false);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })));
     await expect(runAssistant(core([]).client, route, "", request)).rejects.toThrow(/free assistant is busy/);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: "The free assistant is used up for today. It is back at 00:00 UTC." } }), { status: 429 })));
+    await expect(runAssistant(core([]).client, route, "", request)).rejects.toThrow(/used up for today\. It is back (today|tomorrow) at \d\d:\d\d\. To go on now, choose Fill in myself/);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 503 })));
     await expect(runAssistant(core([]).client, route, "", request)).rejects.toThrow(/not available right now/);
   });

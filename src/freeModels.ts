@@ -59,9 +59,22 @@ export function parseFreeModels(value: unknown): FreeModelList | null {
 /** The first choice: the relay picks. */
 export const BEST_FREE_LABEL = "Best free model, chosen for you";
 
+/** When the shared free amount is new: at 00:00 UTC, said in the reader's own time. */
+export function freeBackAt(now: Date = new Date()): string {
+  const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  const time = `${String(midnight.getHours()).padStart(2, "0")}:${String(midnight.getMinutes()).padStart(2, "0")}`;
+  return `It is back ${midnight.getDate() === now.getDate() ? "today" : "tomorrow"} at ${time}.`;
+}
+
+/** The relay's own word for a day whose free amount is gone. Any other limit passes within minutes. */
+export const FREE_USED_UP = /used up for today/i;
+
+/** One visitor's own limit, which keeps the day fair for the others. */
+export const FREE_OFTEN = /asked the free assistant very often/i;
+
 /** The line under the choice: which model answers now, or what happens with a chosen one. */
 export function freeModelHint(list: FreeModelList, chosen: string): string {
-  if (list.models.every(({ state }) => state === "used_up")) return "Used up for today. It is back at 00:00 UTC.";
+  if (list.models.every(({ state }) => state === "used_up")) return `Used up for today. ${freeBackAt()}`;
   if (chosen !== BEST_FREE_MODEL) return "If this one cannot answer, the next best does.";
   const now = list.models.find(({ id }) => id === list.now)?.name;
   return now ? `${now} answers now.` : "All models are busy right now. Try again in a few minutes.";

@@ -159,7 +159,7 @@ signing in anywhere, using the maintainer's OpenRouter account.
   four system or user messages, and an optional JSON Schema
   `response_format`. It refuses tools, streaming and other
   fields; bounds the body, each message, the schema, and the reply; limits
-  each address to six requests a minute, 20 an hour and 60 a day; and accepts browser requests only
+  each address to six requests a minute, 10 an hour and 20 a day; and accepts browser requests only
   from the pages in `ALLOWED_ORIGINS`. The desktop sends no `Origin` and gets
   the same limits.
 - OpenRouter limits free models per account (20 a minute; 50 a day below 10
@@ -170,7 +170,7 @@ signing in anywhere, using the maintainer's OpenRouter account.
   today" only when the day's amount on Workers AI is really gone. When models
   are overloaded or the counter does not answer, it asks the user to try again
   in a minute. Any other failure is "not available right now", never a problem
-  with the user's credentials. The app shows its own sentence for the first two.
+  with the user's credentials. The app shows its own sentence for the first two, and for a used-up day the time it is back and the ways to go on.
 - The app records the route as `provider = free`, `auth_mode = shared_free`,
   with the model ID in `src/free-assistant.json`. That ID names the free route and
   never changes, because every version compares it when it maintains a mod.

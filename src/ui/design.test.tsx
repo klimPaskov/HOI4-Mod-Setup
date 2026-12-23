@@ -172,6 +172,8 @@ describe("state messages in plain words", () => {
     expect(describeStateMessage("write failed: No space left on device (os error 28)").heading).toBe("Your disk is full");
     expect(describeStateMessage("The provider returned 401: authentication was not accepted").heading).toBe("Your key or sign-in was not accepted");
     expect(describeStateMessage("Free assistant usage is currently limited. Planning is paused; recovery remains available.", { freeAssistant: true }).heading).toBe("The free assistant has reached today's limit");
+    const usedUp = describeStateMessage("The free assistant is used up for today.", { freeAssistant: true });
+    expect(usedUp.body).toMatch(/back (today|tomorrow) at \d\d:\d\d\. To go on now, choose Use my own AI/);
   });
 
   it("keeps a raw path out of the heading and under details", () => {

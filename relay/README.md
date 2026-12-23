@@ -9,7 +9,7 @@ The Worker accepts only what the app's core builds: a model ID, one
 to four system or user messages, and an optional JSON Schema response format.
 Requests are size-bounded, limited to six a minute per address, and browser
 requests must come from `https://hoi4factory.app`, `https://www.hoi4factory.app`, or
-`https://hoops-mccann-dev.github.io`. The desktop app sends no `Origin` header and is
+`https://hoopsmc.github.io`. The desktop app sends no `Origin` header and is
 subject to the same limits.
 
 ## How an answer is made
@@ -21,7 +21,7 @@ subject to the same limits.
 - **No long thinking.** Every route switches a model's thinking off or to its lowest level.
 - **Several models.** `ROUTES` in `wrangler.toml` lists them in order. When one has
   not answered after its number of seconds, or as soon as it fails, the next is asked as
-  well. The list is in order of quality: a later model's answer waits up to 20 seconds for an
+  well. The list is in order of quality: a later model's answer waits up to 30 seconds for an
   earlier one that is still at work (`routes.mjs`).
 
 - **A public list.** `GET /v1/models` names the models in order, with their host and whether each is
@@ -29,8 +29,13 @@ subject to the same limits.
   For a new model add its line in `models.mjs`, its place in `ROUTES` and deploy.
 - **Never a cost.** `meter.mjs` counts what Workers AI uses and stops at 9,000 of its 10,000 free
   neurons a day. OpenRouter routes must end in `:free` and are sent with a maximum price of zero.
-- **Fair shares.** One address may ask 20 times an hour and 60 times a day. Only a hash of it is kept, until
+- **Fair shares.** One address may ask 10 times an hour and 20 times a day. Only a hash of it is kept, until
   the day ends.
+- **Tests leave the day to visitors.** Every test and walk through the app uses `recorded.mjs`: the real relay code with a
+  recorded answer, also as a local server (`node relay/recorded.mjs 8790`). Only a question about the models themselves
+  needs a live request. It carries the header `x-free-assistant-test: 1`, and the relay refuses such requests above 900
+  neurons a day. A trial with `wrangler dev` counts for itself but uses the same account, so it sends the header too, and
+  there is one such trial a day at most.
 - **A daily check.** The **Free assistant models** workflow asks every model once a day and fails when one is
   gone or no longer free, when the relay's own OpenRouter key has spent anything or lost its spending limit of 0, or when
   the account's credit falls below one dollar. Below zero OpenRouter may refuse free models too.

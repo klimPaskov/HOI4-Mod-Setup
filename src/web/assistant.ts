@@ -9,7 +9,7 @@
 
 import claudeModels from "../claude-models.json";
 import freeAssistantConfig from "../free-assistant.json";
-import { BEST_FREE_MODEL, OPENROUTER_ANY_FREE } from "../freeModels";
+import { BEST_FREE_MODEL, FREE_OFTEN, FREE_USED_UP, freeBackAt, OPENROUTER_ANY_FREE } from "../freeModels";
 import { recordRequest } from "./github";
 import type { CoreClient } from "./core-client";
 import type { Analysis, AnalysisRequest, AssistantProvenance, AssistantReply, AssistantRoute, AssistantTurn } from "./protocol";
@@ -176,8 +176,10 @@ async function sendOnce(route: AssistantRoute, apiKey: string, headers: Array<[s
     signal?.removeEventListener("abort", cancel);
   }
   if (text.length > MAX_RESPONSE_BYTES) throw new AssistantError("The provider's reply was too large.");
+  if (route.provider === "free" && response.status === 429 && FREE_USED_UP.test(text)) throw new AssistantError(`The free assistant is used up for today. ${freeBackAt()} To go on now, choose Fill in myself, or another assistant on the first step.`);
+  if (route.provider === "free" && response.status === 429 && FREE_OFTEN.test(text)) throw new AssistantError("You have used your share of the free assistant. Try again in an hour or tomorrow. To go on now, choose Fill in myself, or another assistant on the first step.");
   if (route.provider === "free" && !response.ok) throw new AssistantError(response.status === 429
-    ? `The free assistant is busy or has reached its limit for now. ${RECOVER}`
+    ? `The free assistant is busy. Wait a minute and try again, choose Fill in myself, or choose another assistant on the first step.`
     : `The free assistant is not available right now. ${RECOVER}`);
   if (response.status === 429) throw new AssistantError(`Provider usage is limited right now. ${RECOVER}`);
   if (response.status === 401 || response.status === 403) throw new AssistantError("The provider did not accept the API key.");
