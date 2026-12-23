@@ -1611,7 +1611,6 @@ a.button { line-height: 1.25; }
   .footer-bar { min-height: 72px; }
   .footer-actions > .button { min-height: 48px; }
   .home-hero { margin-bottom: 16px; }
-  .content-scroll:has(> .home-hero), .content-scroll:has(.home-grid) { padding-top: 16px; }
   .home-grid { gap: 12px; }
   .home-start .choice-card { padding: 14px 24px; }
   .home-start .choice-card h2 { margin-top: 4px; }
@@ -1631,7 +1630,6 @@ a.button { line-height: 1.25; }
 .home-start .choice-card h2 { margin-bottom: 6px; }
 .home-manage { row-gap: 6px; }
 @media (min-width: 901px) and (max-height: 900px) {
-  .content-scroll:has(> .home-hero), .content-scroll:has(.home-grid) { padding-top: 10px; }
   .home-hero { margin-bottom: 12px; }
   .home-grid { gap: 10px; }
   .home-start .choice-card { padding-block: 12px; }
@@ -1907,5 +1905,28 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .help-title { margin-top: 14px; }
 /* A plan row keeps its state at the right, also in the smallest window. */
 @media (min-width: 641px) { .change-row:has(> .status) { flex-wrap: nowrap; } .change-row:has(> .status) > span:nth-child(2) { flex: 1 1 0; } .change-row > .status { flex: none; } }
-/* Room for the longest link in a wide system font, such as the one on Linux. */
-@media (min-width: 1101px) { .workspace { grid-template-columns: 244px minmax(0, 1fr); } .rail-footer .rail-link { padding-right: 0; white-space: nowrap; } }
+/* The links are quieter than the steps, and end where the steps end, in a wide system font too. */
+.rail-footer .rail-link { padding-right: 0; font-weight: 500; }
+@media (min-width: 901px) { .rail-footer .rail-link { white-space: nowrap; } }
+/* The start page begins at the same height as every other page. In a low window the two ways to start
+   give the room: their icon stands beside the words. */
+.content-home { padding-top: 42px; }
+@media (min-width: 901px) and (max-height: 900px) {
+  .home-start .choice-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; align-content: center; padding: 14px 60px 14px 24px; }
+  .home-start .choice-card > .choice-icon { grid-row: 1 / span 2; align-self: center; margin: 0; }
+  .home-start .choice-card h2 { align-self: end; margin: 0 0 4px; }
+  .home-start .choice-card p { align-self: start; margin: 0; }
+  .home-start .choice-radio { top: 50%; transform: translateY(-50%); }
+}
+@media (max-height: 700px) { .content-home { padding-top: 24px; } }
+@media (min-width: 901px) and (max-width: 1100px) {
+  .workspace { grid-template-columns: 222px minmax(0, 1fr); }
+  .setup-mode-tile { gap: 8px; padding-inline: 10px; }
+  .setup-mode-tile > :not(.icon) { min-width: 0; }
+  .setup-mode-pill { max-width: 100%; padding-inline: 5px; white-space: normal; }
+}
+@media (min-width: 901px) and (max-width: 1100px) and (max-height: 900px) {
+  .home-start .choice-card { column-gap: 14px; padding: 12px 50px 12px 18px; }
+  .home-start .choice-icon, .home-start .choice-icon .icon { width: 32px; height: 32px; }
+  .home-start .choice-radio { right: 16px; }
+}
