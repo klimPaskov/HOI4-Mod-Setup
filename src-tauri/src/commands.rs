@@ -631,7 +631,12 @@ fn provider_analysis_user_error(error: AppError) -> String {
                 .into()
         }
         AppError::Process(message)
-            if message == crate::ai::FREE_USED_UP || message == crate::ai::FREE_BUSY =>
+            if [
+                crate::ai::FREE_USED_UP,
+                crate::ai::FREE_OFTEN,
+                crate::ai::FREE_BUSY,
+            ]
+            .contains(&message.as_str()) =>
         {
             message
         }
@@ -13187,7 +13192,11 @@ developer_instructions = "Work on the named files."
             assert!(!message.contains("Reconnect"));
         }
         // The window says when the free assistant is back, so it has to hear which limit it was.
-        for limit in [crate::ai::FREE_USED_UP, crate::ai::FREE_BUSY] {
+        for limit in [
+            crate::ai::FREE_USED_UP,
+            crate::ai::FREE_OFTEN,
+            crate::ai::FREE_BUSY,
+        ] {
             assert_eq!(
                 provider_analysis_user_error(AppError::Process(limit.into())),
                 limit

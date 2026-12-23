@@ -69,6 +69,9 @@ export function freeBackAt(now: Date = new Date()): string {
 /** The relay's own word for a day whose free amount is gone. Any other limit passes within minutes. */
 export const FREE_USED_UP = /used up for today/i;
 
+/** One visitor's own limit, which keeps the day fair for the others. */
+export const FREE_OFTEN = /asked the free assistant very often/i;
+
 /** The line under the choice: which model answers now, or what happens with a chosen one. */
 export function freeModelHint(list: FreeModelList, chosen: string): string {
   if (list.models.every(({ state }) => state === "used_up")) return `Used up for today. ${freeBackAt()}`;

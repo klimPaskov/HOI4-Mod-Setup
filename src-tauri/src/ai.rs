@@ -1076,8 +1076,9 @@ fn request_provider(
 /// How long one hosted analysis request may take. A reasoning model (the free
 /// model among them) can spend minutes on a large project before it answers;
 /// the Claude route allows five. Two minutes cut those requests off.
-/// The two limits of the free assistant, as the window explains them.
+/// The limits of the free assistant, as the window explains them.
 pub(crate) const FREE_USED_UP: &str = "The free assistant is used up for today.";
+pub(crate) const FREE_OFTEN: &str = "You have asked the free assistant very often.";
 pub(crate) const FREE_BUSY: &str = "The free assistant is busy.";
 
 const HOSTED_ANALYSIS_TIMEOUT: Duration = Duration::from_secs(5 * 60);
@@ -1126,9 +1127,16 @@ fn post_provider(
     if !status.is_success() {
         if status.as_u16() == 429 && provider == FREE_PROVIDER_ID {
             // The relay says whether the day's shared amount is gone or a minute helps.
-            let used_up = String::from_utf8_lossy(&bytes).contains("used up for today");
+            let said = String::from_utf8_lossy(&bytes);
             return Err(AppError::Process(
-                if used_up { FREE_USED_UP } else { FREE_BUSY }.into(),
+                if said.contains("used up for today") {
+                    FREE_USED_UP
+                } else if said.contains("very often") {
+                    FREE_OFTEN
+                } else {
+                    FREE_BUSY
+                }
+                .into(),
             ));
         }
         if status.as_u16() == 429 {

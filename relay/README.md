@@ -29,7 +29,7 @@ subject to the same limits.
   For a new model add its line in `models.mjs`, its place in `ROUTES` and deploy.
 - **Never a cost.** `meter.mjs` counts what Workers AI uses and stops at 9,000 of its 10,000 free
   neurons a day. OpenRouter routes must end in `:free` and are sent with a maximum price of zero.
-- **Fair shares.** One address may ask 20 times an hour and 60 times a day. Only a hash of it is kept, until
+- **Fair shares.** One address may ask 10 times an hour and 20 times a day. Only a hash of it is kept, until
   the day ends.
 - **Tests leave the day to visitors.** Every test and walk through the app uses `recorded.mjs`: the real relay code with a
   recorded answer, also as a local server (`node relay/recorded.mjs 8790`). Only a question about the models themselves

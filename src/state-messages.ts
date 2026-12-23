@@ -2,7 +2,7 @@
 // plain heading that says what happened, a body that says what to do next, and
 // the raw text (paths, ids, command output) kept under "Show details".
 
-import { FREE_USED_UP, freeBackAt } from "./freeModels";
+import { FREE_OFTEN, FREE_USED_UP, freeBackAt } from "./freeModels";
 import type { BannerTone } from "./ui/Banner";
 
 export interface StateMessage {
@@ -116,6 +116,9 @@ function describe(message: string, context: StateMessageContext): StateMessage {
   }
   if (FREE_USED_UP.test(text)) {
     return { tone: "warning", kind: "limit", heading: "The free assistant is used up for today", body: `Everyone shares one daily amount. ${freeBackAt()} To go on now, choose Use my own AI to connect your own account or key.`, details };
+  }
+  if (FREE_OFTEN.test(text)) {
+    return { tone: "warning", kind: "limit", heading: "You have used your share of the free assistant", body: "Everyone gets a fair part of the day. Try again in an hour or tomorrow. To go on now, choose Use my own AI to connect your own account or key.", details };
   }
   if (/free assistant is busy/i.test(text)) {
     return { tone: "warning", kind: "limit", heading: "The free assistant is busy", body: "Wait a minute and try again. To go on now, choose Use my own AI to connect your own account or key.", details };

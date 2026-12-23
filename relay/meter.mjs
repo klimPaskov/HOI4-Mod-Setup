@@ -8,8 +8,9 @@
 export const NEURONS_A_DAY = 9_000;
 /** What tests with real models may use of that. Above it they are refused, so that visitors keep the rest. */
 export const TEST_NEURONS_A_DAY = 900;
-export const VISITS_AN_HOUR = 20;
-export const VISITS_A_DAY = 60;
+/** One setup asks one to three times. Twenty answers are about a sixteenth of the day, so no visitor uses it up alone. */
+export const VISITS_AN_HOUR = 10;
+export const VISITS_A_DAY = 20;
 /** How long a model that refused as overloaded is shown as busy. */
 export const BUSY_FOR = 5 * 60_000;
 

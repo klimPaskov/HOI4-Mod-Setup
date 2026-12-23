@@ -82,7 +82,7 @@ export async function handle(request, env, upstreamFetch, later = () => {}) {
     const visitor = request.headers.get("cf-connecting-ip") ?? "unknown";
     // A counter that fails must not lock everybody out: the limit per minute above still holds.
     const { ok } = await meter(env, { op: "visit", visitor }).catch(() => ({ ok: true }));
-    if (!ok) return reply(429, "You have asked the free assistant very often. Try again in an hour, or choose another assistant.", cors);
+    if (!ok) return reply(429, "You have asked the free assistant very often. Try again later, or choose another assistant.", cors);
   }
 
   const test = request.headers.has(TEST_HEADER);

@@ -159,7 +159,7 @@ signing in anywhere, using the maintainer's OpenRouter account.
   four system or user messages, and an optional JSON Schema
   `response_format`. It refuses tools, streaming and other
   fields; bounds the body, each message, the schema, and the reply; limits
-  each address to six requests a minute, 20 an hour and 60 a day; and accepts browser requests only
+  each address to six requests a minute, 10 an hour and 20 a day; and accepts browser requests only
   from the pages in `ALLOWED_ORIGINS`. The desktop sends no `Origin` and gets
   the same limits.
 - OpenRouter limits free models per account (20 a minute; 50 a day below 10
