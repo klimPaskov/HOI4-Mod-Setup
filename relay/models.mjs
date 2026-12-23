@@ -9,10 +9,9 @@
  * because its use could not be counted. `goodAt` is shown beside the name: a few words from our own measurements.
  */
 const MODELS = {
-  "@cf/google/gemma-4-26b-a4b-it": { name: "Gemma 4 26B", goodAt: "best answers, about 20 seconds", neurons: [9_091, 27_273] },
-  "@cf/openai/gpt-oss-20b": { name: "GPT-OSS 20B", goodAt: "fastest, simpler texts", neurons: [18_182, 27_273] },
-  "@cf/openai/gpt-oss-120b": { name: "GPT-OSS 120B", goodAt: "thorough, slower", neurons: [31_818, 68_182] },
-  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": { name: "Llama 3.3 70B", goodAt: "quick, plain answers", neurons: [26_668, 204_805] },
+  "@cf/google/gemma-4-26b-a4b-it": { name: "Gemma 4 26B", goodAt: "reliable, about 17 seconds", neurons: [9_091, 27_273] },
+  "@cf/openai/gpt-oss-20b": { name: "GPT-OSS 20B", goodAt: "fastest, makes more mistakes", neurons: [18_182, 27_273] },
+  "@cf/openai/gpt-oss-120b": { name: "GPT-OSS 120B", goodAt: "strong texts, about 23 seconds", neurons: [31_818, 68_182] },
   "z-ai/glm-5.3:free": { name: "GLM 5.3", goodAt: "large model, often busy" },
   "google/gemma-4-31b-it:free": { name: "Gemma 4 31B", goodAt: "good texts, often busy" },
 };

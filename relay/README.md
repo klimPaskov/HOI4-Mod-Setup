@@ -21,7 +21,7 @@ subject to the same limits.
 - **No long thinking.** Every route switches a model's thinking off or to its lowest level.
 - **Several models.** `ROUTES` in `wrangler.toml` lists them in order. When one has
   not answered after its number of seconds, or as soon as it fails, the next is asked as
-  well. The list is in order of quality: a later model's answer waits up to 20 seconds for an
+  well. The list is in order of quality: a later model's answer waits up to 30 seconds for an
   earlier one that is still at work (`routes.mjs`).
 
 - **A public list.** `GET /v1/models` names the models in order, with their host and whether each is

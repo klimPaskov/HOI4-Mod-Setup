@@ -21,10 +21,11 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_MESSAGE_CHARS = 160_000;
 const MAX_SCHEMA_BYTES = 48 * 1024;
 const MAX_REPLY_CHARS = 1024 * 1024;
-// When to give one model up, and all of them: a user gets an answer or a clear message in about half a minute.
-const TIMING = { limit: 28_000, total: 34_000, prefer: 20_000 };
+// When to give one model up, and all of them: the first model answers in 7 to 23 seconds,
+// and with a second one a user has an answer or a clear message in under a minute.
+const TIMING = { limit: 35_000, total: 55_000, prefer: 30_000 };
 // An existing mod's evidence is up to forty times as long as a new mod's description.
-const LONG_TIMING = { limit: 50_000, total: 80_000, prefer: 30_000, stretch: 1.5 };
+const LONG_TIMING = { limit: 50_000, total: 90_000, prefer: 45_000, stretch: 1.5 };
 const ROUTE = "/v1/chat/completions";
 const LIST = "/v1/models";
 const MODEL_ID = /^[\w.:/-]{1,128}$/;

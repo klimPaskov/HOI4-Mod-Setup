@@ -170,7 +170,7 @@ export function expandAnswer(short, request) {
   }
   const summary = cut(oneLine(short.summary), 1200);
   // A model sometimes returns a placeholder such as "value".
-  if (summary.length < 20) return { problem: "summary says nothing" };
+  if (summary.length < 20 || /^[\W_]*value\W*:/i.test(summary)) return { problem: "summary says nothing" };
   if (proposals.find((proposal) => proposal.key === "project_description").value.length < 20) return { problem: "project_description says nothing" };
   const allowed = new Set(componentIds(input));
   const seen = new Set();
