@@ -283,3 +283,10 @@
 .account-dialog::-webkit-scrollbar-track { border-left: 1px solid #1f2940; background: #0b1220; }
 .account-dialog::-webkit-scrollbar-thumb { border: 2px solid var(--surface-strong, #131d2d); border-radius: 999px; background: var(--field-line, #7a88b8); }
 .account-dialog::-webkit-scrollbar-thumb:hover { background: var(--link, #a9bdff); }
+
+/* 1.0.2: the sections of the account window look like those of the settings. */
+.account-settings-layout { grid-template-columns: 190px minmax(0, 1fr); gap: 20px; }
+.account-settings-layout > .account-nav a { min-height: 42px; padding: 6px 14px; border-radius: 10px; }
+.account-settings-layout > .account-nav a[aria-current="true"] { border-color: transparent; background: linear-gradient(120deg, #4f7bff, #7c5cf5); color: #fff; }
+.account-switch-help, .account-row-line, .account-reason { font-size: var(--text-body, 15px); line-height: 1.5; }
+@media (max-width: 720px) { .account-settings-layout { grid-template-columns: minmax(0, 1fr); } }

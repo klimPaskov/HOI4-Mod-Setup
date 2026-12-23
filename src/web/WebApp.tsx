@@ -1398,7 +1398,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
                 )}
                 {usesAssistant && (
                   <>
-                  <HomeCard className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
+                  <HomeCard icon="assistant" className="home-assistant web-assistant" labelId="home-assistant-label" label="Setup assistant" title={assistantLabel} line="Reads your description and fills in the mod's details for you.">
                     {/* On a phone the footer has room only for Continue, so the free model's privacy note sits here, where it is chosen. */}
                     {usesAssistant && assistantProvider.free && <p className="web-card-privacy">{FREE_MODEL_NOTE} The free model is shared and may keep what you send.</p>}
                     {assistantProvider.free && kind === "existing" && <p className="muted">After Continue, the free model reads the findings. This usually takes less than a minute.</p>}

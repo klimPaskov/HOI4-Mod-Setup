@@ -160,7 +160,7 @@ a.button, a.button:hover { display: inline-flex; align-items: center; justify-co
 .maintenance-key .text-input { flex: 1; }
 .panel { width: 100%; overflow: hidden; }
 .panel :where(p, label, strong, small) { max-width: 100%; overflow-wrap: anywhere; }
-.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary):not(.usage-consent):not(:where(.install-panel, .agent-start-panel > *)) > p {
+.panel:not(.form-panel):not(.recent-list):not(.scan-panel):not(.conflict-actions):not(.identity-summary):not(.usage-consent):not(:where(.install-panel, .web-assistant, .agent-start-panel > *)) > p {
   margin: 0;
   padding: 12px var(--inset) 18px;
   line-height: 1.55;
@@ -1817,7 +1817,7 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .client-card.coding-environment-option:not(:has(small, .client-card-get)) { align-content: center; }
 .client-card-main:not(:has(.status)) { grid-template-columns: auto minmax(0, 1fr); }
 .image-backend-name { font-size: var(--text-body); }
-.image-backend-title { flex-wrap: nowrap; }
+.image-backend-name { white-space: nowrap; }
 /* Project identity: the name large, then rows with one label column in readable size. */
 .identity-summary { gap: 6px; padding-bottom: 18px; }
 .identity-summary .panel-title { padding-bottom: 6px; font-size: var(--text-heading); }
@@ -1856,3 +1856,36 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .existing-setup-callout > .button { flex: none; min-height: 44px; font-size: var(--text-body); }
 .selected-finding > .selected-body { padding-inline: var(--inset); }
 .panel.form-panel div.radio-row[role="radiogroup"] { gap: 12px; min-height: 0; padding: 0; border: 0; }
+/* Messages read at the same size as the text around them. */
+.callout { padding: 14px 16px; border-radius: 12px; font-size: var(--text-body); }
+.scan-panel { padding: 24px; }
+/* The result of a removal starts at the same edge as every other card. */
+.panel.completion-panel { display: grid; grid-template-columns: auto minmax(0, 1fr); justify-content: start; align-items: start; gap: 18px; padding: 24px; text-align: left; }
+.panel.completion-panel > div { max-width: none; width: auto; }
+.panel.completion-panel p { margin-top: 6px; }
+/* Update source: a card like its neighbours. */
+.maintenance-content > .update-source-options { padding: 20px var(--inset); }
+/* Five answers to a conflict: readable text, the chosen one marked in its corner without moving the words. */
+.conflict-choice-group { gap: 12px; }
+.conflict-choice { position: relative; align-content: start; gap: 6px; min-height: 104px; padding: 14px; border-color: #37436a; border-radius: 12px; background: rgba(11, 16, 32, .8); color: var(--text-strong); }
+.conflict-choice small { font-size: var(--text-body); line-height: 1.4; }
+.conflict-choice.selected { border-color: #8f9dff; background: linear-gradient(120deg, rgba(33, 42, 100, .8), rgba(42, 36, 100, .75)); box-shadow: none; }
+.conflict-choice.selected::before { position: absolute; top: -9px; right: 12px; }
+/* Numbers over a review: one row over the full width. */
+.metric-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.metric { padding: 14px 18px; border-radius: 12px; background: rgba(20, 27, 48, .72); }
+.metric > span { font-size: var(--text-body); }
+.panel.scan-panel.scan-error > .button-row { padding: 0; }
+.callout.existing-setup-callout { padding: 18px var(--inset); }
+@media (max-width: 1100px) { .setup-mode-tile { gap: 10px; padding-inline: 12px; } .setup-mode-tile > .icon { width: 20px; height: 20px; } }
+/* The sign-ins on the last page: one left edge, the clients in rows. */
+.ready-follow-ups.panel { padding: 0 var(--inset); }
+.ready-follow-ups .ready-check-list { margin: 0 calc(-1 * var(--inset)); }
+.ready-follow-ups .ready-check-list > [role="listitem"] { padding-inline: var(--inset); }
+.ready-follow-ups .tripo-ready-group { border-top: 0; }
+.ready-follow-ups .workflow-provider-fields { padding: 14px 0 20px; }
+.ready-follow-ups .tripo-sign-in { padding: 0; margin: 0; }
+.ready-follow-ups .tripo-sign-in .text-button { padding-inline: 0; }
+.ready-follow-ups .tripo-ready-group ~ .imagegen-sign-in { margin-top: 0; }
+.ready-follow-ups .imagegen-sign-in > :is(.ready-panel-note) { padding: 12px var(--inset) 18px !important; }
+.ready-follow-ups .imagegen-sign-in > .ready-panel-action { margin: 4px var(--inset) 16px; }
