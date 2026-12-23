@@ -126,7 +126,7 @@ function publicPackageName(descriptor, extension = descriptor.extension) {
 const releaseRevision = process.env.GITHUB_SHA?.trim().toLowerCase();
 const releaseTag = process.env.GITHUB_REF_NAME?.trim();
 const downloadBase = releaseTag
-  ? `https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/download/${encodeURIComponent(releaseTag)}`
+  ? `https://github.com/hoopsmc/HOI4-Mod-Setup/releases/download/${encodeURIComponent(releaseTag)}`
   : null;
 const releaseVersion = releaseTag?.replace(/^v/, "") ?? "release";
 const platformSummaries = [];
@@ -272,13 +272,13 @@ await writeFile(resolve(outputRoot, "RELEASE_NOTES.md"), [
   "",
   "Live testing is optional. HOI4 Live Tools is experimental, slower and not fully tested, and installs on Windows and macOS. Registering it does not prove that gameplay works.",
   "",
-  "See the [README](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup#readme) and [Quickstart](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/blob/main/docs/QUICKSTART.md) for provider choices and setup steps.",
+  "See the [README](https://github.com/hoopsmc/HOI4-Mod-Setup#readme) and [Quickstart](https://github.com/hoopsmc/HOI4-Mod-Setup/blob/main/docs/QUICKSTART.md) for provider choices and setup steps.",
   "",
   ...(platformSummaries.some((summary) => summary.platform === "windows" && summary.signing === "community") ? ["The Windows installer uses the community certificate named ChaosX; Windows may show a publisher or reputation warning.", ""] : []),
   ...(platformSummaries.some((summary) => summary.platform === "macos" && summary.signing === "community") ? ["Community macOS packages use ad-hoc signing and are not Apple-notarized; macOS may block the first launch.", ""] : []),
-  "These free builds are not signed with a paid certificate, so Windows and macOS warn about an unknown publisher the first time. On Windows, click **More info**, then **Run anyway**. On macOS, open **System Settings**, then **Privacy & Security**, and click **Open Anyway**. The [step-by-step guide](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/blob/main/docs/RUN_ANYWAY.md) has the details, and the [release signing details](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/blob/main/RELEASING.md) explain why.",
+  "These free builds are not signed with a paid certificate, so Windows and macOS warn about an unknown publisher the first time. On Windows, click **More info**, then **Run anyway**. On macOS, open **System Settings**, then **Privacy & Security**, and click **Open Anyway**. The [step-by-step guide](https://github.com/hoopsmc/HOI4-Mod-Setup/blob/main/docs/RUN_ANYWAY.md) has the details, and the [release signing details](https://github.com/hoopsmc/HOI4-Mod-Setup/blob/main/RELEASING.md) explain why.",
   "",
-  "The source is public under the Apache License 2.0: <https://github.com/hoops-mccann-dev/HOI4-Mod-Setup>.",
+  "The source is public under the Apache License 2.0: <https://github.com/hoopsmc/HOI4-Mod-Setup>.",
 ].join("\n") + "\n", "utf8");
 
 console.log(`Prepared ${platformSummaries.length} user-facing installers for ${expected.size} platform targets.`);

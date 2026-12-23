@@ -58,11 +58,11 @@ function assertProfileKept(before, after, label) {
   return { files: before.size, rewritten: [...before].filter(([path, hash]) => after.get(path) !== hash).map(([path]) => path).slice(0, 20) };
 }
 
-const releases = (await githubJson("/repos/hoops-mccann-dev/HOI4-Mod-Setup/releases?per_page=10", token)).filter((release) => !release.draft && !release.prerelease);
+const releases = (await githubJson("/repos/hoopsmc/HOI4-Mod-Setup/releases?per_page=10", token)).filter((release) => !release.draft && !release.prerelease);
 const [latest, previous] = releases;
 assert.ok(latest && previous, "two published releases are needed");
 const latestVersion = latest.tag_name.replace(/^v/, "");
-const manifest = await (await fetch(`https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/latest.json`)).json();
+const manifest = await (await fetch(`https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/latest.json`)).json();
 assert.equal(manifest.version, latestVersion, "latest.json names the latest release");
 result.from = previous.tag_name; result.to = latest.tag_name;
 step("latest.json names the latest release", { from: previous.tag_name, to: latest.tag_name });

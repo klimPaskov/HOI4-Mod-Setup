@@ -35,7 +35,7 @@ source, and installs it before anything in your mod changes.
 If an installation fails or you refuse it, nothing in your mod has changed.
 The review says what is missing. Choose **Start installation** to try again, or
 install the program yourself and choose **Check again**. After setup,
-the kit's [first-run guide](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
+the kit's [first-run guide](https://github.com/hoopsmc/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
 shows how to check that your agent works.
 
 ## Using the desktop app (recommended)
@@ -350,7 +350,7 @@ These are the rules the app follows with a mod that already exists.
 
 ## The web edition (lightweight option) in detail
 
-The [web edition](https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/) needs no
+The [web edition](https://hoopsmc.github.io/HOI4-Mod-Setup/app/) needs no
 install. Choose a setup assistant: the free model, which needs no account
 when it is offered, **Sign in with OpenRouter** (free models included), or
 Claude, Gemini, Grok, DeepSeek, or GLM with your API key. Then start a new mod
@@ -385,5 +385,5 @@ move the app (its file is still named HOI4 Mod Setup) to Applications. Community
 ChaosX; community Mac builds use ad-hoc signing. Both systems warn about an
 unknown publisher the first time, which the [Run anyway and Open Anyway guide](RUN_ANYWAY.md)
 walks through. See the
-[release notes](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest)
+[release notes](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest)
 for your download's signing details.

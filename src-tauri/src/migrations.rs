@@ -857,18 +857,20 @@ mod tests {
     fn a_lock_and_state_from_before_the_account_rename_still_read() {
         let example = include_str!("../../docs/examples/installation-lock.example.json");
         let owner = crate::source::SOURCE_OWNER;
-        let former = example.replace(owner, hoi4_setup_core::renamed_owner::FORMER_OWNER);
-        assert_ne!(former, example);
-        let lock = migrate_lock(serde_json::from_str(&former).unwrap()).unwrap();
-        assert_eq!(
-            lock.source.repository,
-            format!("{owner}/{}", crate::source::SOURCE_NAME)
-        );
-        assert_eq!(
-            serde_json::to_value(&lock).unwrap(),
-            serde_json::to_value(migrate_lock(serde_json::from_str(example).unwrap()).unwrap())
-                .unwrap()
-        );
+        for name in hoi4_setup_core::renamed_owner::FORMER_OWNERS {
+            let former = example.replace(owner, name);
+            assert_ne!(former, example);
+            let lock = migrate_lock(serde_json::from_str(&former).unwrap()).unwrap();
+            assert_eq!(
+                lock.source.repository,
+                format!("{owner}/{}", crate::source::SOURCE_NAME)
+            );
+            assert_eq!(
+                serde_json::to_value(&lock).unwrap(),
+                serde_json::to_value(migrate_lock(serde_json::from_str(example).unwrap()).unwrap())
+                    .unwrap()
+            );
+        }
 
         let mut portrait = portrait_state("local", true, false);
         portrait["workflow_repository"] =

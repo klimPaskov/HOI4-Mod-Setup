@@ -18,10 +18,10 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-pub const RELEASE_REPOSITORY: &str = "hoops-mccann-dev/hoi4-engine-accelerator";
-pub const SOURCE_URL: &str = "https://github.com/hoops-mccann-dev/hoi4-engine-accelerator";
+pub const RELEASE_REPOSITORY: &str = "hoopsmc/hoi4-engine-accelerator";
+pub const SOURCE_URL: &str = "https://github.com/hoopsmc/hoi4-engine-accelerator";
 pub const LICENSE_URL: &str =
-    "https://github.com/hoops-mccann-dev/hoi4-engine-accelerator/blob/main/LICENSE";
+    "https://github.com/hoopsmc/hoi4-engine-accelerator/blob/main/LICENSE";
 /// The folder under `%LOCALAPPDATA%` that holds every installed version.
 pub const INSTALL_ROOT_NAME: &str = "hoi4-engine-accelerator";
 pub const CURRENT_FILE: &str = "current.json";
@@ -580,7 +580,7 @@ mod tests {
         let pin = pin_of(&good_zip());
         assert_eq!(
             download_url(&pin),
-            "https://github.com/hoops-mccann-dev/hoi4-engine-accelerator/releases/download/v0.1.0/hoi4-engine-accelerator-0.1.0-windows-x64.zip"
+            "https://github.com/hoopsmc/hoi4-engine-accelerator/releases/download/v0.1.0/hoi4-engine-accelerator-0.1.0-windows-x64.zip"
         );
     }
 

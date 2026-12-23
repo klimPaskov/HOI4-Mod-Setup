@@ -7,7 +7,7 @@ use crate::models::PortraitPipelineConfig;
 use crate::AppError;
 use serde::Deserialize;
 
-pub const PORTRAIT_REPOSITORY: &str = "https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits";
+pub const PORTRAIT_REPOSITORY: &str = "https://github.com/hoopsmc/comfyui-hoi4-portraits";
 pub const PORTRAIT_BRANCH: &str = "codex/portrait-pipeline";
 pub const PORTRAIT_COMMIT: &str = "b47222a77f2f6454704530865aa1441fad48bdd3";
 

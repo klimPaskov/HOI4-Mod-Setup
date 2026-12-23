@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-pub const SOURCE_REPOSITORY: &str = "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding";
-pub const SOURCE_OWNER: &str = "hoops-mccann-dev";
+pub const SOURCE_REPOSITORY: &str = "https://github.com/hoopsmc/Agentic-HOI4-Modding";
+pub const SOURCE_OWNER: &str = "hoopsmc";
 pub const SOURCE_NAME: &str = "Agentic-HOI4-Modding";
 pub const MANIFEST_PATH: &str = "hoi4-mod-setup.manifest.json";
 pub const MAX_SELECTED_FILES: usize = 20_000;

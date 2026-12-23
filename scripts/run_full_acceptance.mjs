@@ -693,7 +693,7 @@ async function startLinuxCredentialStore() {
 // The last kit commit before the publisher's GitHub account was renamed: mods made by 0.9.8 carry its name.
 const KIT_BEFORE_RENAME = "b9a09aa2e";
 const FORMER_SOURCE = "klimPaskov/Agentic-HOI4-Modding";
-const CURRENT_SOURCE = "hoops-mccann-dev/Agentic-HOI4-Modding";
+const CURRENT_SOURCE = "hoopsmc/Agentic-HOI4-Modding";
 // The last kit commit that installs hoi4-imagegen 1.0.0. A mod made from it gets a newer picture tool with the update.
 const KIT_WITH_OLDER_PICTURE_TOOL = "61bd75651f76cc704c26c4d525a30910b6d0fce0";
 // 0.9.8 looks for an update once, right after its start, and installs a newer release by itself. This scenario needs

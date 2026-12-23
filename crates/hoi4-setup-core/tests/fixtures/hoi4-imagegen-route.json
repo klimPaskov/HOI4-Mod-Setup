@@ -10,7 +10,7 @@
     ],
     "good_for": ["Concept art", "Images guided by reference files", "Transparent PNG output"],
     "cost_summary": "ChatGPT plan limits, or your provider's per-image price.",
-    "documentation_url": "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp",
+    "documentation_url": "https://github.com/hoopsmc/hoi4-imagegen-mcp",
     "models": ["Chosen by hoi4-imagegen from the signed-in provider"],
     "supported_coding_environments": ["claude_code", "codex", "github_copilot", "opencode", "cursor", "qoder"],
     "route": {
@@ -19,7 +19,7 @@
       "server_id": "hoi4_imagegen",
       "url": null,
       "component_id": "imagegen.hoi4_imagegen",
-      "source_repository": "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp",
+      "source_repository": "https://github.com/hoopsmc/hoi4-imagegen-mcp",
       "source_revision": null,
       "package_name": "hoi4-imagegen",
       "package_version": "0.2.0",
@@ -65,7 +65,7 @@
     },
     "reference_mcp": {
       "name": "hoi4-imagegen-mcp",
-      "url": "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp",
+      "url": "https://github.com/hoopsmc/hoi4-imagegen-mcp",
       "maintenance": "official",
       "authentication": "ChatGPT sign-in or provider API keys",
       "version": "0.2.0",

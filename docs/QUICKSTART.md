@@ -4,7 +4,7 @@ Set up a new or existing Hearts of Iron IV mod for AI-assisted development in ab
 
 **Before you start:** install the **coding client**, the AI tool you will chat with while modding (Claude Code, Codex or another one the app lists in step 4). Setup installs Git, Python and Node.js itself when one of them is missing. The [requirements](USER_GUIDE.md#requirements) list the rest.
 
-1. **Install HOI4 Agentic Setup.** Download the installer for your system from the [latest release](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest) and open it. Windows and macOS warn about an unknown publisher the first time, which is expected: the [Run anyway guide](RUN_ANYWAY.md) shows the two clicks. On Linux follow the [Linux guide](LINUX.md).
+1. **Install HOI4 Agentic Setup.** Download the installer for your system from the [latest release](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest) and open it. Windows and macOS warn about an unknown publisher the first time, which is expected: the [Run anyway guide](RUN_ANYWAY.md) shows the two clicks. On Linux follow the [Linux guide](LINUX.md).
 
 2. **Choose a starting point and an assistant.** Choose **Create new mod**, or **Import existing mod** for a mod you already have. Pick the **setup assistant**, a helper that only fills in the next screens (it is separate from your coding client); the free one needs no account when it is offered. [Screenshot](screenshots/01-welcome.jpg) · [Details](USER_GUIDE.md#choose-a-project-and-setup-assistant)
 
@@ -14,7 +14,7 @@ Set up a new or existing Hearts of Iron IV mod for AI-assisted development in ab
 
 5. **Review and install.** Choose a Git option (**Skip Git setup** is fine if you do not use Git; Git is what lets you undo the changes later), review the planned files, then choose **Start installation**. Nothing is written until then, and your own files are never overwritten without asking. Keep the app open until it says installation is complete, then choose **Continue**. [Screenshot](screenshots/09-dry-run.png) · [Details](USER_GUIDE.md#review-and-install)
 
-6. **Open the ready mod.** On **Setup complete**, choose **Open in** with your primary client's name (for example **Open in Claude Code**, or **Open project terminal** on Linux) and approve the project's tools when the client asks. Then follow the kit's [first-run guide](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/docs/first-run.md) to check that your agent works, and choose **Finish** in the app. [Screenshot](screenshots/08-ready.png) · [Details](USER_GUIDE.md#open-the-prepared-project)
+6. **Open the ready mod.** On **Setup complete**, choose **Open in** with your primary client's name (for example **Open in Claude Code**, or **Open project terminal** on Linux) and approve the project's tools when the client asks. Then follow the kit's [first-run guide](https://github.com/hoopsmc/Agentic-HOI4-Modding/blob/main/docs/first-run.md) to check that your agent works, and choose **Finish** in the app. [Screenshot](screenshots/08-ready.png) · [Details](USER_GUIDE.md#open-the-prepared-project)
 
 ## Later
 

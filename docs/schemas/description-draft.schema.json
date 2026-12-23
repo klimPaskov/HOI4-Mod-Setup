@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hoops-mccann-dev.github.io/hoi4-mod-setup/schemas/description-draft.schema.json",
+  "$id": "https://hoopsmc.github.io/hoi4-mod-setup/schemas/description-draft.schema.json",
   "title": "Mod Description Draft",
   "description": "The setup assistant's fuller version of a rough mod description. The user reviews it before it replaces their text.",
   "type": "object",

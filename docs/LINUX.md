@@ -1,6 +1,6 @@
 # Install on Linux
 
-Download the x86-64 [AppImage](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb). Ubuntu 22.04 is the release build and CI baseline; Ubuntu 24.04 is also tested locally. A graphical desktop, WebKitGTK 4.1, GTK 3, and a working desktop Secret Service are required. Other distributions and Linux Arm builds have not been verified.
+Download the x86-64 [AppImage](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb). Ubuntu 22.04 is the release build and CI baseline; Ubuntu 24.04 is also tested locally. A graphical desktop, WebKitGTK 4.1, GTK 3, and a working desktop Secret Service are required. Other distributions and Linux Arm builds have not been verified.
 
 For the AppImage, mark the downloaded file executable and open it:
 

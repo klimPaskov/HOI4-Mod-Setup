@@ -6,7 +6,7 @@ Read every document, schema, example, Mermaid diagram, UI reference, source audi
 
 ## Product boundary
 
-Create a new mod or import an existing one. Selectively install the current package from `https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding` without cloning the complete repository or requiring a checkout.
+Create a new mod or import an existing one. Selectively install the current package from `https://github.com/hoopsmc/Agentic-HOI4-Modding` without cloning the complete repository or requiring a checkout.
 
 The planning audit inspected commit `599497ea2f93612d9094461c6fde114fc87a5c0f`. Do not hardcode it as permanent latest. Implement exact latest and pinned resolution.
 
