@@ -37,6 +37,6 @@ On macOS 14 and earlier you can also hold **Control**, click the app in **Applic
 ## If something still does not open
 
 - A message that the file is damaged usually means an incomplete download. Delete it and download it again.
-- A work or school computer may forbid unsigned apps. Ask the person who manages it, or use the [web edition](https://hoopsmc.github.io/HOI4-Mod-Setup/app/), which installs nothing.
+- A work or school computer may forbid unsigned apps. Ask the person who manages it, or use the [web edition](https://hoi4factory.app/setup/), which installs nothing.
 - Linux shows no warning. See the [Linux guide](LINUX.md).
 - For anything else, open an [issue](https://github.com/hoopsmc/HOI4-Mod-Setup/issues) and include your Windows or macOS version.
