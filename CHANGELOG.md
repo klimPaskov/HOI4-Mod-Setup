@@ -2,6 +2,11 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## Unreleased
+
+- Account: when a mod or the setup state cannot be saved to your account, the account area says so and Setup tries again. Before, a failed setup state was dropped without a word.
+- Account: an error before you chose a mod folder now reaches ChaosX Bot too, when you switched sharing on.
+
 ## 1.0.3 - 2026-12-23
 
 - Every screen has a new, calmer layout with the same steps and buttons.
