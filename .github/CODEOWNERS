@@ -1,22 +1,22 @@
 # Default owner
-* @hoops-mccann-dev
+* @hoopsmc
 
 # Repository governance and automation
-/.github/ @hoops-mccann-dev
-/AGENTS.md @hoops-mccann-dev
-/.agents/ @hoops-mccann-dev
-/.codex/ @hoops-mccann-dev
-/SECURITY.md @hoops-mccann-dev
-/RELEASING.md @hoops-mccann-dev
+/.github/ @hoopsmc
+/AGENTS.md @hoopsmc
+/.agents/ @hoopsmc
+/.codex/ @hoopsmc
+/SECURITY.md @hoopsmc
+/RELEASING.md @hoopsmc
 
 # High-risk implementation surfaces
-/src-tauri/ @hoops-mccann-dev
-/crates/ @hoops-mccann-dev
-/docs/schemas/ @hoops-mccann-dev
-/scripts/ @hoops-mccann-dev
+/src-tauri/ @hoopsmc
+/crates/ @hoopsmc
+/docs/schemas/ @hoopsmc
+/scripts/ @hoopsmc
 
 # ChatGPT authentication and Codex integration
-/docs/30_codex_chatgpt_authentication.md @hoops-mccann-dev
-/docs/schemas/codex-analysis.schema.json @hoops-mccann-dev
-/.agents/skills/hoi4-mod-setup-codex-integration/ @hoops-mccann-dev
-/.codex/agents/hoi4setup_codex_integration_auditor.toml @hoops-mccann-dev
+/docs/30_codex_chatgpt_authentication.md @hoopsmc
+/docs/schemas/codex-analysis.schema.json @hoopsmc
+/.agents/skills/hoi4-mod-setup-codex-integration/ @hoopsmc
+/.codex/agents/hoi4setup_codex_integration_auditor.toml @hoopsmc

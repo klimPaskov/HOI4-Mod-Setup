@@ -17,7 +17,7 @@ export const MOD_FOLDER: Record<Platform, string> = {
   macos: "~/Documents/Paradox Interactive/Hearts of Iron IV/mod/",
 };
 
-export const IMAGEGEN_RELEASES = "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp/releases/latest";
+export const IMAGEGEN_RELEASES = "https://github.com/hoopsmc/hoi4-imagegen-mcp/releases/latest";
 
 const SYSTEM_NAME: Record<Platform, string> = { windows: "Windows", linux: "Linux", macos: "macOS" };
 const BOOTSTRAP = ".tools/mcp/bootstrap_hoi4_agent_tools.py";

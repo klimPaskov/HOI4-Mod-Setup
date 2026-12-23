@@ -320,7 +320,7 @@ mod tests {
             ]
         );
         assert!(authorization_url(
-            "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/openrouter-callback.html",
+            "https://hoopsmc.github.io/HOI4-Mod-Setup/app/openrouter-callback.html",
             &challenge,
             "abcdefghijklmnop"
         )

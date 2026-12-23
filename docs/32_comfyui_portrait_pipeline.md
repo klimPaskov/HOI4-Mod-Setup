@@ -4,7 +4,7 @@ The portrait workflow is optional for generic projects and a required capability
 
 ## Canonical source
 
-All workflow names, setup commands, model requirements, prompt rules, local setup, RunPod setup, browser guidance, output handling, and validation rules come from the current [ComfyUI HOI4 Portraits repository](https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits). The generated project stores the exact repository, branch, and commit in `.codex/portrait_pipeline.toml`; there is no separate upstream lock file. Plans and locks retain that exact revision, workflow hashes, and provider state; they never mix files from another revision.
+All workflow names, setup commands, model requirements, prompt rules, local setup, RunPod setup, browser guidance, output handling, and validation rules come from the current [ComfyUI HOI4 Portraits repository](https://github.com/hoopsmc/comfyui-hoi4-portraits). The generated project stores the exact repository, branch, and commit in `.codex/portrait_pipeline.toml`; there is no separate upstream lock file. Plans and locks retain that exact revision, workflow hashes, and provider state; they never mix files from another revision.
 
 The current upstream package provides source, processing-only, and text-to-image graphs. The product authorizes only `source` and `processing_only` for sourced or grounded portraits. The text-to-image graph is not an authorized product route: non-sourced fictional or impossible portraits use native ImageGen and never enter ComfyUI, and they do not receive a ComfyUI fallback.
 
@@ -39,7 +39,7 @@ export HF_TOKEN="hf_..."
 P=/workspace/comfyui-hoi4-portraits
 COMFY_ROOT=/workspace/runpod-slim/ComfyUI
 test -f "$COMFY_ROOT/main.py" || { echo "ComfyUI not found at $COMFY_ROOT; set COMFY_ROOT to the folder containing main.py."; exit 1; }
-test -d "$P/.git" || git clone --depth 1 https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits.git "$P"
+test -d "$P/.git" || git clone --depth 1 https://github.com/hoopsmc/comfyui-hoi4-portraits.git "$P"
 "$P/scripts/install_runpod.sh" "$COMFY_ROOT"
 "$P/scripts/start_runpod.sh" "$COMFY_ROOT"
 ```

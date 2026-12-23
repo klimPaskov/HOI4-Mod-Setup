@@ -127,7 +127,7 @@ describe("completion screen", () => {
     expect(COMMUNITY_LINKS.discord).toBe("https://discord.gg/rAXesGcT2t");
     expect(COMMUNITY_LINKS.youtube).toBe("https://www.youtube.com/@ChaosRedux");
     expect(COMMUNITY_LINKS.kofi).toBe("https://ko-fi.com/hoopsmccann");
-    expect(COMMUNITY_LINKS.github).toBe("https://github.com/hoops-mccann-dev/HOI4-Mod-Setup");
+    expect(COMMUNITY_LINKS.github).toBe("https://github.com/hoopsmc/HOI4-Mod-Setup");
   });
 
   it("opens a community link through the desktop opener when one is given", () => {

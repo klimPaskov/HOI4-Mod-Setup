@@ -126,7 +126,7 @@ Keep core domain logic independent from UI components and platform APIs. Platfor
 
 ## 5. Repository source rules
 
-The live workflow source is the public [Agentic HOI4 Modding](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding) repository. To test unpublished package changes end to end, set `HOI4_MOD_SETUP_SOURCE_REPOSITORY` to the absolute path of a local checkout before starting the app; it then serves the checkout's committed files in place of GitHub.
+The live workflow source is the public [Agentic HOI4 Modding](https://github.com/hoopsmc/Agentic-HOI4-Modding) repository. To test unpublished package changes end to end, set `HOI4_MOD_SETUP_SOURCE_REPOSITORY` to the absolute path of a local checkout before starting the app; it then serves the checkout's committed files in place of GitHub.
 
 The application must:
 
@@ -373,7 +373,7 @@ the explicit provider router, exactly one selected provider skill, the bounded
 portrait subagent, and non-secret configuration through the manifest dependency
 graph. Disabled projects receive none of that optional component closure.
 When enabled, the Ready screen may show one concise external link to
-`https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits`; disabled projects retain
+`https://github.com/hoopsmc/comfyui-hoi4-portraits`; disabled projects retain
 source-based portrait handling without ComfyUI-specific project instructions.
 
 The startup updater always surfaces a newer signed app version, downloads and

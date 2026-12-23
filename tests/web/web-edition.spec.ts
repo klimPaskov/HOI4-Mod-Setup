@@ -24,6 +24,8 @@ async function prepare(page: Page): Promise<string[]> {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body), headers: { "access-control-allow-origin": "*" } });
   });
   await fakeAssistant(page);
+  // The relay's model list answers only the real site. An empty list is what a visitor gets while it is away.
+  await page.route("https://assistant.hoi4factory.app/v1/models", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ object: "list", data: [] }) }));
   await page.goto("./");
   (page as Page & { hosts?: Set<string> }).hosts = hosts;
   return errors;

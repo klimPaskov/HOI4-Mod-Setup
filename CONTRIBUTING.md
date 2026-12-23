@@ -17,7 +17,7 @@ Fork the repository when you do not have direct write access, then clone your fo
 ```bash
 git clone https://github.com/<your-account>/HOI4-Mod-Setup.git
 cd HOI4-Mod-Setup
-git remote add upstream https://github.com/hoops-mccann-dev/HOI4-Mod-Setup.git
+git remote add upstream https://github.com/hoopsmc/HOI4-Mod-Setup.git
 git fetch --all --prune
 ```
 

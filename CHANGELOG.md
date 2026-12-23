@@ -4,6 +4,7 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## 1.0.2 - 2026-12-24
 
+- The project moved to the GitHub name **hoopsmc**. Setup reads the mod tools from the new address and opens mods made with an earlier version as before.
 - Setup installs Git, Python and Node.js itself when one is missing. It says so at the start and lists each one in the review. If that fails, nothing in your mod has changed and you can try again.
 - Windows: a Node.js that is too old or too new stays, and the right one goes beside it.
 - Mac: Setup no longer takes Apple's placeholder for an installed Git.

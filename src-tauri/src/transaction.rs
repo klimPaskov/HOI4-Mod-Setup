@@ -10040,7 +10040,7 @@ mod tests {
             created_at: Some(Utc::now().to_rfc3339()),
             maintenance_mode: None,
             source: SourceIdentity {
-                repository: "hoops-mccann-dev/Agentic-HOI4-Modding".into(),
+                repository: "hoopsmc/Agentic-HOI4-Modding".into(),
                 mode: SourceMode::PinnedCommit,
                 resolved_revision: "599497ea2f93612d9094461c6fde114fc87a5c0f".into(),
                 requested_ref: None,
@@ -11833,9 +11833,18 @@ my tweak
             operation(OperationAction::Replace, LocalState::Unmodified, Some(old)),
             Some(&predecessor)
         ));
-        assert!(!created(
+        // Setup created the file and nobody edited it since, so a merge adds
+        // only more of Setup's own content.
+        assert!(created(
             operation(OperationAction::Merge, LocalState::Unmodified, Some(old)),
             Some(&predecessor)
+        ));
+        // The user had the file before Setup: it stays theirs.
+        let mut theirs = predecessor.clone();
+        theirs.files[0].installer_created = false;
+        assert!(!created(
+            operation(OperationAction::Merge, LocalState::Unmodified, Some(old)),
+            Some(&theirs)
         ));
         assert!(!created(
             operation(

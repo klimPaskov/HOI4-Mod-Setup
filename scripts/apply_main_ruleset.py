@@ -65,7 +65,7 @@ def prepare_ruleset_payload(current: dict, desired: dict) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", default="hoops-mccann-dev/HOI4-Mod-Setup")
+    parser.add_argument("--repo", default="hoopsmc/HOI4-Mod-Setup")
     parser.add_argument("--sha", required=True, help="Exact current main commit with successful required CI")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
