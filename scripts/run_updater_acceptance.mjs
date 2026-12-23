@@ -193,7 +193,7 @@ async function linux() {
   step("the previous AppImage is downloaded", { previousHash, latestHash });
   const keep = ["PATH", "DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "LANG", "WEBKIT_DISABLE_DMABUF_RENDERER"];
   const env = { ...Object.fromEntries(keep.filter((key) => process.env[key]).map((key) => [key, process.env[key]])),
-    HOME: join(profile, "home"), XDG_CONFIG_HOME: join(profile, "config"), XDG_DATA_HOME: join(profile, "data"), XDG_CACHE_HOME: join(profile, "cache"), XDG_STATE_HOME: join(profile, "state"), TMPDIR: join(profile, "temp") };
+    HOME: join(profile, "home"), XDG_CONFIG_HOME: join(profile, "config"), XDG_DATA_HOME: join(profile, "data"), XDG_CACHE_HOME: join(profile, "cache"), XDG_STATE_HOME: join(profile, "state"), TMPDIR: join(profile, "temp"), TAURI_WEBVIEW_AUTOMATION: "true" };
   const session = await WebDriverSession.start({ binary: appImage, env, cwd: workRoot });
   cleanups.push(async () => {
     await session.close();
