@@ -116,7 +116,7 @@ export async function handle(request, env, upstreamFetch, later = () => {}) {
     const state = verdict(errors);
     if (state === "busy") return reply(429, "The free assistant is busy. Wait a minute and try again.", cors);
     if (state === "spent" && test) return reply(429, "The share of the day for tests is used up. Use the recorded answer (relay/recorded.mjs).", cors);
-    if (state === "spent") return reply(429, "The free assistant is used up for today. Fill in the details yourself or choose your own assistant now. It is back at 00:00 UTC.", cors);
+    if (state === "spent") return reply(429, "The free assistant is used up for now. Fill in the details yourself or choose your own assistant. It comes back during the day, often within a few hours.", cors);
     const reasons = errors.map(({ route, message }) => `${route.model} ${message}`).join("; ");
     return reply(502, `The free assistant is not available right now (${reasons}). Choose another assistant.`, cors);
   }

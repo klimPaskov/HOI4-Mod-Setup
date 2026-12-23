@@ -13,7 +13,7 @@ export const VISITS_AN_HOUR = 10;
 export const VISITS_A_DAY = 20;
 /** How long a model that refused as overloaded is shown as busy. */
 export const BUSY_FOR = 5 * 60_000;
-/** The same for "used up". On 23 Dec 2026 Cloudflare refused at about 3,700 of 10,000 neurons, so its count is not ours. */
+/** The same for "used up". Cloudflare counts the last 24 hours, not our calendar day, so it can refuse earlier and come back sooner. */
 export const SPENT_FOR = 15 * 60_000;
 
 export class Meter {

@@ -59,22 +59,21 @@ export function parseFreeModels(value: unknown): FreeModelList | null {
 /** The first choice: the relay picks. */
 export const BEST_FREE_LABEL = "Best free model, chosen for you";
 
-/** When the shared free amount is new: at 00:00 UTC, said in the reader's own time. */
-export function freeBackAt(now: Date = new Date()): string {
-  const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  const time = `${String(midnight.getHours()).padStart(2, "0")}:${String(midnight.getMinutes()).padStart(2, "0")}`;
-  return `It is back ${midnight.getDate() === now.getDate() ? "today" : "tomorrow"} at ${time}.`;
-}
+/**
+ * When a used-up assistant answers again. Cloudflare counts the last 24 hours (seen on 23 Dec 2026: refused at 12:59,
+ * answering again at 16:05), so it comes back bit by bit and no fixed time would be true.
+ */
+export const FREE_BACK = "It comes back during the day, often within a few hours.";
 
-/** The relay's own word for a day whose free amount is gone. Any other limit passes within minutes. */
-export const FREE_USED_UP = /used up for today/i;
+/** The relay's own word for a free amount that is gone. Any other limit passes within minutes. */
+export const FREE_USED_UP = /used up for (?:today|now)/i;
 
 /** One visitor's own limit, which keeps the day fair for the others. */
 export const FREE_OFTEN = /asked the free assistant very often/i;
 
 /** The line under the choice: which model answers now, or what happens with a chosen one. */
 export function freeModelHint(list: FreeModelList, chosen: string): string {
-  if (list.models.every(({ state }) => state === "used_up")) return `Used up for today. ${freeBackAt()}`;
+  if (list.models.every(({ state }) => state === "used_up")) return `Used up for now. ${FREE_BACK}`;
   if (chosen !== BEST_FREE_MODEL) return "If this one cannot answer, the next best does.";
   const now = list.models.find(({ id }) => id === list.now)?.name;
   return now ? `${now} answers now.` : "All models are busy right now. Try again in a few minutes.";
@@ -82,7 +81,7 @@ export function freeModelHint(list: FreeModelList, chosen: string): string {
 
 export function freeModelLabel(model: FreeModel): string {
   const about = [model.host, model.goodAt].filter(Boolean).join(", ");
-  const state = model.state === "used_up" ? ", used up for today" : model.state === "busy" ? ", busy right now" : "";
+  const state = model.state === "used_up" ? ", used up for now" : model.state === "busy" ? ", busy right now" : "";
   return `${model.name}${about ? ` (${about})` : ""}${state}`;
 }
 
