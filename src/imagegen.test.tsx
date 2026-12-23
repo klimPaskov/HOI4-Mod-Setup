@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImagegenComfyPanel, ImagegenSignIn, defaultImageProvider, isRetiredImageProvider, parseRiskNote } from "./App";
 import { imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenLoginRiskNote, imagegenSignIn, imagegenSignInStatus, imagegenStatus, storeImageGenerationCredential, openExternalUrlResult } from "./lib/tauri";
@@ -130,6 +130,7 @@ describe("hoi4-imagegen status", () => {
     vi.mocked(imagegenEndFallback).mockResolvedValue({ value: status({}) });
     render(<ImagegenSignIn projectRoot="C:/mods/slow" />);
     expect(await screen.findByText("Slowdown after a rate limit")).toBeInTheDocument();
+    expect(await screen.findByText("Signed in")).toBeInTheDocument();
     expect(screen.getByText("ChatGPT asked to slow down.")).toBeInTheDocument();
     // The tool's internal pacing and its log-style reason stay out of the app.
     expect(screen.queryByText("Images at a time")).not.toBeInTheDocument();
@@ -138,6 +139,25 @@ describe("hoi4-imagegen status", () => {
     await waitFor(() => expect(imagegenEndFallback).toHaveBeenCalledWith("C:/mods/slow"));
     await waitFor(() => expect(screen.queryByText("Slowdown after a rate limit")).not.toBeInTheDocument(), { timeout: 3000 });
     expect(screen.getByText("Signed in")).toBeInTheDocument();
+  });
+
+  it("does not bring an ended slowdown back when a status read overlaps the end", async () => {
+    const slow = { value: status({ fallback: { active: true, kind: "rate_limit", reason: "ChatGPT asked to slow down." } }) };
+    vi.mocked(imagegenSignInStatus).mockResolvedValue({ value: { signed_in: true, detail: "" } });
+    vi.mocked(imagegenStatus).mockResolvedValue(slow);
+    let finishEnd = (_: { value: ImagegenStatus }) => {};
+    vi.mocked(imagegenEndFallback).mockReturnValue(new Promise((done) => { finishEnd = done; }));
+    render(<ImagegenSignIn projectRoot="C:/mods/overlap" />);
+    expect(await screen.findByText("Slowdown after a rate limit")).toBeInTheDocument();
+    expect(await screen.findByText("Signed in")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "End the slowdown" }));
+    let finishRead = (_: { value: ImagegenStatus }) => {};
+    vi.mocked(imagegenStatus).mockReturnValue(new Promise((done) => { finishRead = done; }));
+    fireEvent.focus(window);
+    await act(async () => { finishEnd({ value: status({}) }); });
+    expect(screen.queryByText("Slowdown after a rate limit")).not.toBeInTheDocument();
+    await act(async () => { finishRead(slow); });
+    expect(screen.queryByText("Slowdown after a rate limit")).not.toBeInTheDocument();
   });
 
   it("shows when a plan limit ends and offers no button for it", async () => {

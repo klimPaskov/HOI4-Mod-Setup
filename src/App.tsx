@@ -6042,10 +6042,11 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
   }, [projectRoot, status]);
   const endSlowdown = async () => {
     setEnding(true);
-    // A status read started before the click must not bring the slowdown back.
+    // A status read started before the slowdown has ended must not bring it back.
     toolStatusLook.current += 1;
     try {
       const result = await imagegenEndFallback(projectRoot);
+      toolStatusLook.current += 1;
       if (result.value) setToolStatus(result.value);
       else setError(result.error ?? "The slowdown could not be ended.");
     } finally {
