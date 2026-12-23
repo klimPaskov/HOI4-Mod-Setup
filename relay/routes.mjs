@@ -8,7 +8,7 @@ import { meter } from "./meter.mjs";
 import { neuronsOf, publicId } from "./models.mjs";
 
 const OPENROUTER = "https://openrouter.ai/api/v1/chat/completions";
-const APP_URL = "https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/";
+const APP_URL = "https://hoopsmc.github.io/HOI4-Mod-Setup/";
 
 /** Settings that keep a model from thinking at length: filling in a form is not a puzzle. */
 function quiet(kind, model) {

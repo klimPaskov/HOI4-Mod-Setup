@@ -10,7 +10,7 @@ import { race, readRoutes } from "./routes.mjs";
 import { checkBody, handle } from "./worker.mjs";
 
 const MODEL = "nvidia/nemotron-3.5-super-vl:free";
-const ORIGIN = "https://hoops-mccann-dev.github.io";
+const ORIGIN = "https://hoopsmc.github.io";
 const KEY = ["sk", "or", "v1", "relay-test"].join("-");
 const env = (extra = {}) => ({ OPENROUTER_API_KEY: KEY, MODEL, ROUTES: `openrouter:${MODEL}`, ALLOWED_ORIGINS: ORIGIN, ...extra });
 const envelope = (content, extra = {}) => JSON.stringify({ choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) }, finish_reason: "stop", ...extra }] });
@@ -109,7 +109,7 @@ test("the deployed relay serves every page that hosts the web edition, and no ot
   const toml = readFileSync(new URL("./wrangler.toml", import.meta.url), "utf8");
   const ALLOWED_ORIGINS = toml.match(/^ALLOWED_ORIGINS = "(.*)"$/m)[1];
   const ask = (origin) => handle(post(body(), { origin }), env({ ALLOWED_ORIGINS }), upstreamReturning(200, DRAFT, []));
-  for (const origin of ["https://hoi4factory.app", "https://www.hoi4factory.app", "https://hoops-mccann-dev.github.io"]) {
+  for (const origin of ["https://hoi4factory.app", "https://www.hoi4factory.app", "https://hoopsmc.github.io"]) {
     const response = await ask(origin);
     assert.equal(response.status, 200, origin);
     assert.equal(response.headers.get("access-control-allow-origin"), origin);

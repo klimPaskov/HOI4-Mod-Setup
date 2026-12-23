@@ -9,7 +9,7 @@ The Worker accepts only what the app's core builds: a model ID, one
 to four system or user messages, and an optional JSON Schema response format.
 Requests are size-bounded, limited to six a minute per address, and browser
 requests must come from `https://hoi4factory.app`, `https://www.hoi4factory.app`, or
-`https://hoopsmc.github.io` (before the account was renamed: `https://hoops-mccann-dev.github.io`). The desktop app sends no `Origin` header and is
+`https://hoopsmc.github.io`. The desktop app sends no `Origin` header and is
 subject to the same limits.
 
 ## How an answer is made
