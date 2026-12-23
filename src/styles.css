@@ -1907,3 +1907,5 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .help-title { margin-top: 14px; }
 /* A plan row keeps its state at the right, also in the smallest window. */
 @media (min-width: 641px) { .change-row:has(> .status) { flex-wrap: nowrap; } .change-row:has(> .status) > span:nth-child(2) { flex: 1 1 0; } .change-row > .status { flex: none; } }
+/* Room for the longest link in a wide system font, such as the one on Linux. */
+@media (min-width: 1101px) { .workspace { grid-template-columns: 244px minmax(0, 1fr); } .rail-footer .rail-link { padding-right: 0; white-space: nowrap; } }
