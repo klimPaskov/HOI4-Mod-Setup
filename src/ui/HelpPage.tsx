@@ -19,7 +19,7 @@ export const HELP_LINKS = {
   tutorials: "https://hoi4factory.app/tutorials",
   docs: "https://docs.hoi4factory.app/hoi4-agentic-setup/",
   docsHome: "https://docs.hoi4factory.app/",
-  issues: "https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/issues",
+  issues: "https://github.com/hoopsmc/HOI4-Mod-Setup/issues",
 } as const;
 
 /** The headings in the order the page shows them. */

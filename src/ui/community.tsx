@@ -47,7 +47,7 @@ export function homeVideos(config: { videos?: VideoLink[] } = COMMUNITY_LINKS): 
 
 /** The published tutorial, or undefined while it is not set. */
 /** The licence texts of the third-party software Setup ships, online. The desktop opens its installed copy first. */
-export const THIRD_PARTY_LICENSES_URL = "https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
+export const THIRD_PARTY_LICENSES_URL = "https://github.com/hoopsmc/HOI4-Mod-Setup/blob/main/src-tauri/resources/THIRD_PARTY_LICENSES.txt";
 
 export function tutorialVideoUrl(config: { tutorialVideoUrl?: string } = COMMUNITY_LINKS): string | undefined {
   const url = config.tutorialVideoUrl?.trim();

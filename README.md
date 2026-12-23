@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/hoops-mccann-dev/HOI4-Mod-Setup?label=Download&logo=github&color=2ea44f"></a>
+  <a href="https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/hoopsmc/HOI4-Mod-Setup?label=Download&logo=github&color=2ea44f"></a>
   <a href="https://discord.gg/rAXesGcT2t"><img alt="Discord" src="https://img.shields.io/badge/Discord-Join%20Community-7289da?logo=discord&logoColor=white"></a>
   <a href="https://www.youtube.com/@ChaosRedux"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-Chaos%20Redux-ff0000?logo=youtube&logoColor=white"></a>
   <a href="https://ko-fi.com/hoopsmccann"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20the%20Project-ff5e5b?logo=kofi&logoColor=white"></a>
-  <a href="https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/issues"><img alt="Issues" src="https://img.shields.io/badge/Bugs%20%26%20Ideas-Issues-24292f?logo=github&logoColor=white"></a>
+  <a href="https://github.com/hoopsmc/HOI4-Mod-Setup/issues"><img alt="Issues" src="https://img.shields.io/badge/Bugs%20%26%20Ideas-Issues-24292f?logo=github&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -45,9 +45,9 @@ Cursor, and [many more coding clients](docs/36_coding_environment_catalog.md).
 Shows every change before writing it, can undo a setup that stops part way, and can update, repair or
 remove its setup later.
 
-- Windows: [`.exe` installer](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-windows-x64-setup.exe)
-- Mac: [Apple silicon `.dmg`](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-arm64.dmg) · [Intel `.dmg`](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-x64.dmg) (HOI4 Agent Tools and the 3D workflow need Apple silicon)
-- Linux: [AppImage](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb) ([Linux guide](docs/LINUX.md))
+- Windows: [`.exe` installer](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-windows-x64-setup.exe)
+- Mac: [Apple silicon `.dmg`](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-arm64.dmg) · [Intel `.dmg`](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-macos-x64.dmg) (HOI4 Agent Tools and the 3D workflow need Apple silicon)
+- Linux: [AppImage](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.AppImage) or [Debian package](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest/download/HOI4-Mod-Setup-linux-x64.deb) ([Linux guide](docs/LINUX.md))
 
 > [!IMPORTANT]
 > **Before the first run**, you need a coding client, such as Claude Code or Codex, signed in to its own
@@ -64,7 +64,7 @@ remove its setup later.
 > certificate, so this is expected. On Windows click **More info**, then **Run anyway**. On macOS open
 > **System Settings**, **Privacy & Security**, and click **Open Anyway**. The
 > [step-by-step guide](docs/RUN_ANYWAY.md) has the details, and the
-> [release notes](https://github.com/hoops-mccann-dev/HOI4-Mod-Setup/releases/latest) list the signing details.
+> [release notes](https://github.com/hoopsmc/HOI4-Mod-Setup/releases/latest) list the signing details.
 
 Open it, choose **Create new mod** or **Import existing mod**, and follow the steps. First a setup
 assistant fills in your mod's details and suggests components. The free model needs no account. Every
@@ -74,7 +74,7 @@ step can be checked and changed before anything is written.
   <img src="docs/screenshots/04-components.png" width="720" alt="The Components step: the recommended parts are ticked, and each part shows its file count and size">
 </p>
 
-After setup, the kit's [first-run guide](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
+After setup, the kit's [first-run guide](https://github.com/hoopsmc/Agentic-HOI4-Modding/blob/main/docs/first-run.md)
 shows how to check that your agent works.
 
 > [!TIP]
@@ -95,7 +95,7 @@ with Apple silicon") and never blocks the rest of the setup.
 
 ## Web edition (lightweight)
 
-[**Open the web edition →**](https://hoops-mccann-dev.github.io/HOI4-Mod-Setup/app/) Nothing to install,
+[**Open the web edition →**](https://hoopsmc.github.io/HOI4-Mod-Setup/app/) Nothing to install,
 and your mod's files stay on your computer (the setup assistant sees only a summary). Start a new mod or
 drop your mod's folder, review the result, and download a ZIP to unpack over a **copy** of your mod.
 
@@ -119,17 +119,17 @@ use Git or remove the components. Details in the [user guide](docs/USER_GUIDE.md
 Setup downloads only what you select, checks every file before applying it, and registers the tools
 with your coding client.
 
-- **[Agentic HOI4 Modding](https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding)** is the workflow
+- **[Agentic HOI4 Modding](https://github.com/hoopsmc/Agentic-HOI4-Modding)** is the workflow
   kit: project instructions, skills, subagents, and an offline wiki that teach your AI client how
   HOI4 modding works.
-- **[HOI4 Agent Tools](https://github.com/hoops-mccann-dev/hoi4-agent-tools)** is an MCP server with
+- **[HOI4 Agent Tools](https://github.com/hoopsmc/hoi4-agent-tools)** is an MCP server with
   local references, visual previews, and tools for focus trees, interfaces, and maps.
-- **[hoi4-imagegen](https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp)** is an MCP server that makes
+- **[hoi4-imagegen](https://github.com/hoopsmc/hoi4-imagegen-mcp)** is an MCP server that makes
   and edits graphical assets, then processes, validates, and exports them as DDS. Setup installs it
   with one checkbox and offers the ChatGPT sign-in. Sign-in, providers, and troubleshooting are in its README.
-- **[HOI4 Live Tools](https://github.com/hoops-mccann-dev/HOI4-Live-Tools)** is an experimental MCP server
+- **[HOI4 Live Tools](https://github.com/hoopsmc/HOI4-Live-Tools)** is an experimental MCP server
   that lets your AI client test the mod and play the game. Windows and macOS; slower and not fully tested.
-- **[ComfyUI portraits](https://github.com/hoops-mccann-dev/comfyui-hoi4-portraits)** are
+- **[ComfyUI portraits](https://github.com/hoopsmc/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on your own ComfyUI or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
   [Blender](https://www.blender.org/) and the HOI4 mesh tools with the same one-tick install on Windows,

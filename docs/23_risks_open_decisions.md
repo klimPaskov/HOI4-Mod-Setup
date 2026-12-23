@@ -92,7 +92,7 @@ assets, and required third-party notices before the first binary release.
 
 ### Maintainer ownership
 
-The initial CODEOWNERS template uses `@hoops-mccann-dev`. Replace or expand this with organization teams when maintainership grows. Code owner review is useful only when listed owners have the required repository access.
+The initial CODEOWNERS template uses `@hoopsmc`. Replace or expand this with organization teams when maintainership grows. Code owner review is useful only when listed owners have the required repository access.
 
 ### GitHub Actions pinning
 

@@ -81,7 +81,7 @@ const allPortraitComponentIds = [
 ];
 
 const source = {
-  repository: "hoops-mccann-dev/Agentic-HOI4-Modding",
+  repository: "hoopsmc/Agentic-HOI4-Modding",
   mode: "latest" as const,
   resolved_revision: "documentation-preview",
   manifest_sha256: "documentation-preview",
@@ -93,10 +93,10 @@ const manifest = {
   source,
   repository: {
     provider: "github",
-    owner: "hoops-mccann-dev",
+    owner: "hoopsmc",
     name: "Agentic-HOI4-Modding",
     default_branch: "main",
-    web_url: "https://github.com/hoops-mccann-dev/Agentic-HOI4-Modding",
+    web_url: "https://github.com/hoopsmc/Agentic-HOI4-Modding",
   },
   components: manifestComponents,
   profiles: [{
@@ -131,7 +131,7 @@ function hoi4ImagegenFixture(): NonNullable<SourceManifestPreview["image_generat
   requirements: ["A ChatGPT plan with browser sign-in, or at least one provider key."],
   good_for: ["Concept art", "Reference images", "Transparent PNG output"],
   cost_summary: "ChatGPT plan limits, or your provider's per-image price.",
-  documentation_url: "https://github.com/hoops-mccann-dev/hoi4-imagegen-mcp",
+  documentation_url: "https://github.com/hoopsmc/hoi4-imagegen-mcp",
   models: ["Chosen from the signed-in provider"],
   supported_coding_environments: ["claude_code", "codex", "cursor", "qoder", "opencode"],
   route: {
