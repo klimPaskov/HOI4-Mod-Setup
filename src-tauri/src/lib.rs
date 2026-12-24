@@ -4,7 +4,6 @@
 //! It never receives filesystem or credential authority directly.
 
 pub mod accelerator;
-pub mod game_files;
 pub mod account_cli;
 pub mod agent_launch;
 pub mod agent_setup;
@@ -12,6 +11,7 @@ pub mod ai;
 pub mod claude_code;
 pub mod client_detection;
 pub mod codex;
+pub mod game_files;
 pub use hoi4_setup_core::coding_environment;
 pub mod context;
 pub mod credentials;
