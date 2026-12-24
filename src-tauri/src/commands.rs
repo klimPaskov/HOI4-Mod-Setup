@@ -4727,7 +4727,7 @@ async fn accelerator_install() -> Result<String, String> {
         let http = crate::release_install::HttpReleaseDownloader::new().map_err(command_error)?;
         // Known before the download, so that a computer without the game gets no files.
         let game = crate::game_files::game_folder().map_err(command_error)?;
-        only_one_in_game(crate::extender::status(Some(&base), &[]).in_game)?;
+        only_one_in_game(crate::extender::is_in(&base, &game))?;
         let version =
             crate::accelerator::install(&base, &pin, &Bounded(http)).map_err(command_error)?;
         crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
@@ -4743,8 +4743,8 @@ async fn accelerator_switch(on: bool) -> Result<bool, String> {
         let base = crate::accelerator::local_app_data()
             .ok_or_else(|| "The accelerator is not available on this system.".to_string())?;
         if on {
-            only_one_in_game(crate::extender::status(Some(&base), &[]).in_game)?;
             let game = crate::game_files::game_folder().map_err(command_error)?;
+            only_one_in_game(crate::extender::is_in(&base, &game))?;
             crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
         } else {
             crate::accelerator::switch_off(&base).map_err(command_error)?;
@@ -4790,7 +4790,7 @@ async fn extender_install() -> Result<String, String> {
         let base = crate::accelerator::local_app_data().ok_or_else(not_here)?;
         let pin = crate::extender::shipped_pin().ok_or_else(not_here)?;
         let game = crate::game_files::game_folder().map_err(command_error)?;
-        only_one_in_game(crate::accelerator::status(Some(&base)).in_game)?;
+        only_one_in_game(crate::accelerator::is_in(&base, &game))?;
         let http = crate::release_install::HttpReleaseDownloader::new().map_err(command_error)?;
         crate::extender::install(&base, &game, &pin, &Bounded(http)).map_err(command_error)
     })

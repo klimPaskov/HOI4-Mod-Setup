@@ -472,6 +472,12 @@ pub fn switch_off(local_app_data: &Path) -> Result<bool, AppError> {
     game_files::take_out(&install_root(local_app_data))
 }
 
+/// It is in the game, from Setup or copied there by hand.
+pub fn is_in(local_app_data: &Path, game_dir: &Path) -> bool {
+    game_files::state(&install_root(local_app_data)) != InGame::Off
+        || game_files::carries(game_dir, LOADER, &["hoi4_perf_accel"])
+}
+
 /// What a removal did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoveOutcome {
@@ -872,6 +878,10 @@ mod tests {
         assert!(switch_on(base, game).is_err());
         assert_eq!(remove(base).unwrap(), RemoveOutcome::Removed);
         assert_eq!((count(game), count(base)), (1, 0));
+        // A copy that somebody placed by hand counts for the guard as well.
+        assert!(!is_in(base, game));
+        std::fs::write(game.join("version.dll"), b"x hoi4_perf_accel.ini x").unwrap();
+        assert!(is_in(base, game));
     }
 
     #[test]

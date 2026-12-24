@@ -101,6 +101,19 @@ pub fn state(user_folder: &Path) -> InGame {
     }
 }
 
+/// Whether the file `name` beside the game holds every mark, whoever put it there.
+pub fn carries(game_dir: &Path, name: &str, marks: &[&str]) -> bool {
+    RootedDir::open_read(game_dir)
+        .and_then(|game| game.read_file(name))
+        .is_ok_and(|bytes| {
+            marks.iter().all(|mark| {
+                bytes
+                    .windows(mark.len())
+                    .any(|part| part == mark.as_bytes())
+            })
+        })
+}
+
 /// Put `files` beside the game. An earlier set of this component goes first.
 /// When anything fails, nothing of the new set stays.
 pub fn put_in(

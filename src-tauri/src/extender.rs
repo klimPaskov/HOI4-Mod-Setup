@@ -85,11 +85,14 @@ pub fn download_url(pin: &AcceleratorPin) -> String {
 
 /// The extender's own installer put this file there, not Setup.
 fn from_its_own_installer(folder: &Path, game_dir: &Path) -> bool {
-    let has = |bytes: &[u8], mark: &[u8]| bytes.windows(mark.len()).any(|part| part == mark);
     game_files::state(folder) == InGame::Off
-        && RootedDir::open_read(game_dir)
-            .and_then(|game| game.read_file(LIBRARY))
-            .is_ok_and(|bytes| has(&bytes, b"HOI4 Script Extender ") && has(&bytes, b"hse_present"))
+        && game_files::carries(game_dir, LIBRARY, &["HOI4 Script Extender ", "hse_present"])
+}
+
+/// It is in the game, from Setup or from its own installer.
+pub fn is_in(local_app_data: &Path, game_dir: &Path) -> bool {
+    let folder = user_folder(local_app_data);
+    game_files::state(&folder) != InGame::Off || from_its_own_installer(&folder, game_dir)
 }
 
 /// Download the pinned release, verify it and put the library beside the game.
@@ -238,7 +241,9 @@ mod tests {
         std::fs::write(&library, b"HOI4 Script Extender 0.1.0 hse_present").unwrap();
         let error = install(base, game, &pin, &first).unwrap_err().to_string();
         assert!(error.contains("its own installer"), "{error}");
+        assert!(is_in(base, game));
         std::fs::remove_file(&library).unwrap();
+        assert!(!is_in(base, game));
 
         assert_eq!(install(base, game, &pin, &first).unwrap(), "0.1.0");
         let now = status(Some(base), &[]);
