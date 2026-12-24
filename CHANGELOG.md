@@ -2,13 +2,14 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## Unreleased
+## 1.0.4 - 2026-12-25
 
 - Account: when a mod or the setup state cannot be saved to your account, the account area says so and Setup tries again. Before, a failed setup state was dropped without a word.
 - Account: an error before you chose a mod folder now reaches ChaosX Bot too, when you switched sharing on.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
 - An update that merged your edit into AGENTS.md no longer leaves a conflict behind that nobody has.
+- 3D models with Meshy: Setup accepts the next set of its packages too, so the kit can move to repaired ones.
 
 ## 1.0.3 - 2026-12-23
 
