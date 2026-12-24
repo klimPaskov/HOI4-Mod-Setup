@@ -4036,7 +4036,7 @@ describe("live testing selection", () => {
       window.history.replaceState({}, "", "/?screenshot=live-testing");
       const state = documentationFixture(initialState)!;
       const { unmount } = render(<LiveTestingSetup state={state} update={vi.fn()} />);
-      expect(screen.queryByRole("checkbox", { name: /Engine Accelerator/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Engine Accelerator/)).not.toBeInTheDocument();
       expect(screen.queryByText(/experimental|not (?:fully|thoroughly) tested/i)).not.toBeInTheDocument();
       unmount();
     }
@@ -4050,23 +4050,29 @@ describe("live testing selection", () => {
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const update = vi.fn();
     render(<AcceleratorEntry state={documentationFixture(initialState)!} update={update} statusOverride={pinned} />);
-    const box = screen.getByRole("checkbox", { name: /Engine Accelerator/ });
+    const box = screen.getByRole("switch", { name: /Engine Accelerator/ });
     expect(box).toBeEnabled();
     fireEvent.click(box);
     expect(update.mock.calls[0][0].acceleratorSelected).toBe(true);
   });
-  it("switches an installed accelerator off, on and out, and repairs a damaged one", () => {
-    const status = { available: false, reason: "", version: null, installed_version: "0.1.0", in_game: true, needs_repair: false };
+  it("installs, updates, repairs, switches and removes the accelerator under Update and repair", () => {
+    const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false };
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
-    const { rerender } = render(<AcceleratorEntry state={state} update={vi.fn()} statusOverride={status} />);
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Switch it off" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Remove the accelerator" })).toBeEnabled();
-    rerender(<AcceleratorEntry state={state} update={vi.fn()} statusOverride={{ ...status, needs_repair: true }} />);
-    expect(screen.getByRole("button", { name: "Repair the accelerator" })).toBeEnabled();
-    rerender(<AcceleratorEntry state={state} update={vi.fn()} statusOverride={{ ...status, in_game: false }} />);
-    expect(screen.getByRole("button", { name: "Switch it on" })).toBeEnabled();
+    const show = (change: Partial<typeof status>) => <AcceleratorEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
+    const buttons = () => screen.getAllByRole("button").map((button) => button.textContent);
+    const { rerender } = render(show({}));
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(buttons()).toEqual(["Install the accelerator"]);
+    rerender(show({ installed_version: "0.1.0", in_game: true }));
+    expect(buttons()).toEqual(["Update the accelerator to 0.2.0", "Switch it off", "Remove the accelerator"]);
+    rerender(show({ installed_version: "0.2.0", in_game: true, needs_repair: true }));
+    expect(buttons()).toEqual(["Repair the accelerator", "Remove the accelerator"]);
+    rerender(show({ installed_version: "0.2.0" }));
+    expect(buttons()).toEqual(["Switch it on", "Remove the accelerator"]);
+    // An app without a pinned release still lets go of what an earlier one installed.
+    rerender(show({ available: false, version: null, installed_version: "0.2.0", in_game: true }));
+    expect(buttons()).toEqual(["Switch it off", "Remove the accelerator"]);
   });
   it("starts off and selecting HOI4 Live Tools selects its components", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");

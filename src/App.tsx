@@ -1995,10 +1995,10 @@ export default function App() {
         await runAgentSetupResult(plan.plan_id, state.identity.projectRoot);
       }
       let acceleratorMessage: string | undefined;
-      if (state.acceleratorSelected && state.maintenanceMode !== "remove") {
+      if (state.acceleratorSelected && !state.maintenanceMode) {
         update({ installStage: "Installing the engine accelerator" });
         const accelerator = await acceleratorInstall();
-        acceleratorMessage = accelerator.value ? `HOI4 Engine Accelerator ${accelerator.value} is in your game folder. Switch it off under Update and repair before you play with others.` : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
+        acceleratorMessage = accelerator.value ? `HOI4 Engine Accelerator ${accelerator.value} is in your game folder. Switch it off under Update and repair, Add or remove parts, before you play with others.` : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       const maintenance = state.maintenanceMode !== undefined;
       recordSetupRun(state.maintenanceMode, "worked", state.primaryCodingEnvironment, runStartedAt);
@@ -4467,8 +4467,6 @@ export function withoutExperimentalLabel(text: string): string {
     .trim();
 }
 
-const ACCELERATOR_SOURCE = "https://github.com/hoopsmc/hoi4-engine-accelerator";
-const ACCELERATOR_LICENSE = "https://github.com/hoopsmc/hoi4-engine-accelerator/blob/main/LICENSE";
 const PLATFORM_NAME = { windows: "Windows", macos: "macOS", linux: "Linux" } as const;
 
 /** The pure rule of the entry: a verified release must exist for this system before it can be chosen. */
@@ -4477,36 +4475,79 @@ export function acceleratorChoice(status: AcceleratorStatus | null | undefined, 
   return { selectable: false, notice: status?.reason || `Not available yet for ${PLATFORM_NAME[platform]}` };
 }
 
-/** Hidden until a verified release is pinned for this system. An installed copy can always be switched off or removed. */
-export function AcceleratorEntry({ state, update, statusOverride }: { state: WizardState; update: (patch: Partial<WizardState>) => void; statusOverride?: AcceleratorStatus }) {
+type GamePartResult = Promise<{ value: string | boolean | null; error?: string }>;
+/** One of our own parts that sits beside the game itself. It belongs to the computer, not to one mod. */
+interface GamePart {
+  /** "accelerator", as in "Remove the accelerator". */
+  name: string;
+  icon: IconName;
+  title: string;
+  detail: string;
+  note: ReactNode;
+  status: () => Promise<{ value: AcceleratorStatus | null; error?: string }>;
+  install: () => GamePartResult;
+  remove: () => GamePartResult;
+  /** Off without removing it. */
+  switchTo?: (on: boolean) => GamePartResult;
+}
+const ACCELERATOR_SOURCE = "https://github.com/hoopsmc/hoi4-engine-accelerator";
+const ACCELERATOR: GamePart = {
+  name: "accelerator",
+  icon: "play",
+  title: "HOI4 Engine Accelerator (experimental)",
+  detail: "Meant to make long test runs of the game faster. How much it helps on your computer is not measured yet. Off by default.",
+  note: <>For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink> <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
+};
+
+/** Hidden until a verified release is pinned for this system. An installed copy can always be switched off or removed.
+ *  In a new setup it is a tick that the installation carries out. Under Update and repair (`direct`) it is a button. */
+function GamePartEntry({ part, checked, onCheck, direct = false, message, onMessage, statusOverride }: { part: GamePart; checked: boolean; onCheck: (checked: boolean) => void; direct?: boolean; message?: string; onMessage: (message: string) => void; statusOverride?: AcceleratorStatus }) {
   const [loaded, setLoaded] = useState<AcceleratorStatus | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (statusOverride || !isTauriRuntime()) return;
     let active = true;
-    void acceleratorStatus().then((result) => { if (active) setLoaded(result.value); });
+    void part.status().then((result) => { if (active) setLoaded(result.value); });
     return () => { active = false; };
-  }, [statusOverride]);
+  }, [part, statusOverride]);
   const status = statusOverride ?? loaded;
-  const choice = acceleratorChoice(status, currentUiPlatform());
-  if (!choice.selectable && !status?.installed_version) return null;
-  const run = async (action: () => Promise<{ value: string | boolean | null; error?: string }>, done: string, failed: string) => {
+  const available = status?.available === true;
+  const installed = status?.installed_version ?? null;
+  if (!available && !installed) return null;
+  const run = async (action: () => GamePartResult, done: string) => {
     setBusy(true);
     const result = await action();
-    setLoaded((await acceleratorStatus()).value ?? status);
+    setLoaded((await part.status()).value ?? status);
     setBusy(false);
-    update({ acceleratorMessage: result.error ?? (result.value === null ? failed : done) });
+    onMessage(result.error ?? (result.value === null ? `That did not work. The ${part.name} is as it was before.` : done));
   };
+  const button = (label: string, action: () => GamePartResult, done: string) => <button type="button" className="button secondary" disabled={busy} onClick={() => void run(action, done)}>{label}</button>;
   const on = status?.in_game === true;
-  return <div className="accelerator-entry">
-    {choice.selectable && <label className="radio-option"><input type="checkbox" checked={state.acceleratorSelected === true} onChange={(event) => update({ acceleratorSelected: event.target.checked, plan: undefined })} /><span><strong>HOI4 Engine Accelerator (experimental)</strong><small>Meant to make long test runs of the game faster. How much it helps on your computer is not measured yet. Off by default.</small></span></label>}
-    <p className="muted">For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink> <ExternalLink href={ACCELERATOR_LICENSE}>MIT licence</ExternalLink></p>
-    {status?.installed_version && <p className="muted">{`Version ${status.installed_version} is ${status.needs_repair ? "switched on, but a file in the game folder is missing or changed" : on ? "switched on" : "switched off"}. `}
-      {status.needs_repair && <button type="button" className="button" disabled={busy} onClick={() => void run(() => acceleratorSwitch(true), "The accelerator is repaired.", "The accelerator could not be repaired.")}>Repair the accelerator</button>}
-      <button type="button" className="button" disabled={busy} onClick={() => void run(() => acceleratorSwitch(!on), on ? "The accelerator is switched off." : "The accelerator is switched on.", "The accelerator could not be switched.")}>{on ? "Switch it off" : "Switch it on"}</button>
-      <button type="button" className="button" disabled={busy} onClick={() => void run(acceleratorRemove, "The accelerator was removed from this computer.", "The accelerator could not be removed.")}>Remove the accelerator</button></p>}
-    {state.acceleratorMessage && <p className="muted" role="status">{state.acceleratorMessage}</p>}
-  </div>;
+  const newer = available && installed !== null && status?.version !== installed;
+  const say = !installed ? "" : status?.needs_repair ? `Version ${installed} was installed, but a file in the game folder is missing or changed.`
+    : part.switchTo ? `Version ${installed} is switched ${on ? "on" : "off"}.` : `Version ${installed} is installed.`;
+  return <section className="panel game-part" aria-label={part.title}>
+    {available && !direct
+      ? <ToggleRow icon={part.icon} label={part.title} detail={part.detail} checked={checked} onChange={onCheck} />
+      : <div className="toggle-row"><Icon name={part.icon} size={32} className="row-icon" /><span className="toggle-copy"><strong>{part.title}</strong><small>{part.detail}</small></span></div>}
+    <div className="game-part-body"><p className="muted">{part.note}</p>
+      {say && <p>{say}</p>}
+      {(installed || direct) && <div className="button-row">
+        {direct && available && !installed && button(`Install the ${part.name}`, part.install, `The ${part.name} is in your game folder.`)}
+        {newer && button(`Update the ${part.name} to ${status?.version}`, part.install, `The ${part.name} is up to date.`)}
+        {!newer && available && status?.needs_repair && button(`Repair the ${part.name}`, part.install, `The ${part.name} is repaired.`)}
+        {installed && part.switchTo && !status?.needs_repair && button(on ? "Switch it off" : "Switch it on", () => part.switchTo!(!on), `The ${part.name} is switched ${on ? "off" : "on"}.`)}
+        {installed && button(`Remove the ${part.name}`, part.remove, `The ${part.name} was removed from this computer.`)}
+      </div>}
+      {message && <p role="status">{message}</p>}</div>
+  </section>;
+}
+
+export function AcceleratorEntry({ state, update, direct, statusOverride }: { state: WizardState; update: (patch: Partial<WizardState>) => void; direct?: boolean; statusOverride?: AcceleratorStatus }) {
+  return <GamePartEntry part={ACCELERATOR} direct={direct} statusOverride={statusOverride}
+    checked={state.acceleratorSelected === true} onCheck={(checked) => update({ acceleratorSelected: checked, plan: undefined })}
+    message={state.acceleratorMessage} onMessage={(acceleratorMessage) => update({ acceleratorMessage })} />;
 }
 
 /** What a freshly read setup source changes: the source itself, and an image service it does not offer. */
@@ -6471,7 +6512,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><AcceleratorEntry state={state} update={update} /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => prepare("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail={preparing === "repair" ? "Preparing…" : "Restore missing or damaged setup files."} onClick={() => prepare("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => prepare("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">{preparing === "remove" ? "Preparing…" : "Remove components"}</button></div></fieldset>;
 }
