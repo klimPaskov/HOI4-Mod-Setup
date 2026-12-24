@@ -30,7 +30,7 @@ import { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTA
 export { CODING_ENVIRONMENTS, DEFAULT_PRIMARY_CODING_ENVIRONMENT, OFFICIAL_INSTALL_PAGES, clientInstallPage, codingEnvironmentOptions, mcpSupportNote, type CodingEnvironmentOption } from "./ui/clients";
 import { AccountEntry, GetHelp, LinkDiscordCard, useAccountSync, useSupportState } from "./ui/accounts";
 import { accountConfig, appendHistory, chooseContinueFolder, continueProjectState, historyEventFor } from "./accounts/continueProject";
-import { recordError } from "./accounts/supportState";
+import { EARLY_SETUP_ID, earlySetupDraft, recordError } from "./accounts/supportState";
 import type { SupportError } from "./accounts/supportState";
 import { osFamily, stepFailed, supportStateFromWizard } from "./accounts/supportFromWizard";
 import { assistantPreferences, assistantToApply } from "./accounts/preferences";
@@ -968,9 +968,9 @@ export default function App() {
   }, [settingsSection]);
   const accountSync = useAccountSync({
     onRemote: (_projects, preferences) => setAccountPrefs((current) => sameContent(current, preferences) ? current : preferences),
-    draft: accountDraft(state),
+    draft: accountDraft(state) ?? (stepFailed(state) ? earlySetupDraft() : null),
     preferences: assistantPreferences(state.aiProvider),
-    removedProjectId: state.removalSummary ? state.identity.projectId : undefined,
+    removedProjectId: state.removalSummary ? state.identity.projectId : accountDraft(state) ? EARLY_SETUP_ID : undefined,
     // The account's assistant applies on Home only, when this app offers it and nothing typed or found would be lost.
     onRemotePreferences: (preferences) => {
       const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
@@ -1047,9 +1047,9 @@ export default function App() {
     return () => { active = false; };
   }, [failedStep, state.transactionError]);
   useSupportState({
-    projectId: state.identity.projectId?.trim() || undefined,
+    projectId: accountDraft(state)?.id ?? (failedStep ? EARLY_SETUP_ID : undefined),
     key: JSON.stringify([state.screen, failedStep, state.transactionError ?? "", state.selectedComponents, state.primaryCodingEnvironment, state.additionalCodingEnvironments, Boolean(diagnosticsText), appVersion]),
-    build: () => state.identity.projectRoot ? supportStateFromWizard(state, supportErrors.current, appVersion, diagnosticsText) : null,
+    build: () => supportStateFromWizard(state, supportErrors.current, appVersion, diagnosticsText),
   });
   // Accounts: Continue on this computer asks only for this computer's mod folder. An existing folder takes the Import existing mod path.
   const continueOnThisComputer = async (project: ProjectDraft) => {
@@ -5882,6 +5882,9 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
   };
   // A repair or update ends here too, as a Manage result: what changed and Open in the client, without the first-run extras.
   const manageFinish = Boolean(state.maintenanceResult);
+  // Missing or changed setup files have one cure, so the banner names them and offers it.
+  const blockedChecks = report?.checks.filter((check) => check.blocking && check.status === "block") ?? [];
+  const damagedFiles = blockedChecks.length === 1 && blockedChecks[0].id === "hashes.managed" ? blockedChecks[0].message : undefined;
   const clientMissing = state.clientsOnComputer !== undefined && !state.clientsOnComputer.includes(primaryEnvironment) && Boolean(clientInstallPage(primaryEnvironment, state.manifestPreview));
   // When Setup cannot start the client itself, the line says how to start it by hand.
   const [manualStart, setManualStart] = useState(false);
@@ -5894,7 +5897,7 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
   return (
     <CompletionLayout
       celebration={<Confetti play={celebrate} />}
-      banner={!readinessPending && !coreReady ? <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : missingParts.length ? <PartsNotInstalledBanner parts={missingParts} onRetry={onRetryInstall} /> : undefined}
+      banner={!readinessPending && !coreReady ? damagedFiles ? <Banner tone="warning" heading="Some setup files need a repair" actions={[{ label: "Repair", primary: true, onClick: () => onRetryInstall?.() }, { label: "Check again", onClick: () => update({ readiness: null }) }]}><p>{damagedFiles}</p></Banner> : <Banner tone="warning" heading="Some checks need your attention" actions={[{ label: "Check again", primary: true, onClick: () => update({ readiness: null }) }]}><p>Open Readiness details below to see which check is blocked, fix it, then choose Check again. Repair under Manage installation puts back missing setup files.</p></Banner> : missingParts.length ? <PartsNotInstalledBanner parts={missingParts} onRetry={onRetryInstall} /> : undefined}
       state={readinessPending ? "checking" : coreReady ? "pass" : "block"}
       title={title}
       line={manageFinish && state.maintenanceResult ? maintenanceChangeSentence(state.maintenanceResult) : readinessPending ? "Testing the installed files and HOI4 Agent Tools." : coreReady ? manualStart ? `Start ${primaryLabel} yourself.` : clientMissing ? `Get ${primaryLabel}, then tell the agent what to build.` : `Open it in ${primaryLabel} and tell the agent what to build.` : "Some required checks did not pass yet."}

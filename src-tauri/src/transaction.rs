@@ -5998,6 +5998,8 @@ fn build_transaction_readiness(
         git_status,
         environment_status: "pass".into(),
         hashes_valid,
+        edited_files: Vec::new(),
+        damaged_files: Vec::new(),
         conflict_status: if plan
             .conflicts
             .iter()
@@ -6189,6 +6191,10 @@ fn build_lock(
                                 &existing_hash,
                             );
                         }
+                    } else if operation.local_sha256.as_deref() == Some(existing_hash.as_str()) {
+                        // The file holds the installed bytes again, so an
+                        // earlier kept edit of it is history.
+                        remove_local_modification(&mut local_modifications, &operation.destination);
                     }
                     // A kept or skipped file in a maintenance plan joins the
                     // plan's revision: readiness requires one revision across
@@ -6584,6 +6590,8 @@ fn build_lock(
             });
         }
     }
+    // A file Setup no longer tracks has no kept edit to answer for.
+    local_modifications.retain(|edit| files.iter().any(|file| file.path == edit.path));
     local_modifications.sort_by(|left, right| left.path.cmp(&right.path));
     local_modifications.dedup_by(|left, right| left.path == right.path);
     let mut rollback_records = previous_lock

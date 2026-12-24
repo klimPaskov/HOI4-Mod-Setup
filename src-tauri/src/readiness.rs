@@ -507,6 +507,12 @@ pub struct ReadinessInput {
     pub environment_status: String,
     #[serde(default)]
     pub hashes_valid: bool,
+    /// Text files the user or a coding agent edited since Setup last ran. Fine, and named.
+    #[serde(default)]
+    pub edited_files: Vec<String>,
+    /// Setup files that are missing, or changed where nobody edits by hand.
+    #[serde(default)]
+    pub damaged_files: Vec<String>,
     #[serde(default)]
     pub conflict_status: String,
     #[serde(default)]
@@ -587,6 +593,8 @@ impl Default for ReadinessInput {
             git_status: "not_selected".into(),
             environment_status: "not_selected".into(),
             hashes_valid: false,
+            edited_files: Vec::new(),
+            damaged_files: Vec::new(),
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             workflow_3d_state: "not_selected".into(),
@@ -928,16 +936,7 @@ pub fn evaluate(input: &ReadinessInput) -> ReadinessReport {
         "Every selected coding client has its complete native package and synchronized agents.",
         ".codex/, .claude/, .cursor/, .qoder/, or .opencode/",
     );
-    add_bool_check(
-        &mut checks,
-        "hashes.managed",
-        "Managed file hashes",
-        "hash",
-        input.hashes_valid,
-        true,
-        "Installed files match the recorded source and result hashes.",
-        ".hoi4-mod-setup/install.lock.json",
-    );
+    checks.push(managed_files_check(input));
     add_status_check(
         &mut checks,
         "conflicts.resolved",
@@ -1105,6 +1104,91 @@ fn add_bool_check(
             path: Some(path.into()),
         }],
     });
+}
+
+/// "CLAUDE.md", "CLAUDE.md and AGENTS.md" or "CLAUDE.md, AGENTS.md and 3 more".
+fn name_files(files: &[String]) -> String {
+    match files {
+        [] => String::new(),
+        [one] => one.clone(),
+        [one, two] => format!("{one} and {two}"),
+        [one, two, rest @ ..] => format!("{one}, {two} and {} more", rest.len()),
+    }
+}
+
+/// One row for the state of Setup's files, which names the files it is about.
+fn managed_files_check(input: &ReadinessInput) -> ReadinessCheck {
+    let (status, message) = if !input.hashes_valid {
+        let message = if input.damaged_files.is_empty() {
+            "The record of the installed files could not be read. Choose Repair to write it again."
+                .into()
+        } else {
+            format!(
+                "{} {} missing or changed. Choose Repair to put {} back.",
+                name_files(&input.damaged_files),
+                if input.damaged_files.len() == 1 {
+                    "is"
+                } else {
+                    "are"
+                },
+                if input.damaged_files.len() == 1 {
+                    "it"
+                } else {
+                    "them"
+                },
+            )
+        };
+        ("block", message)
+    } else if !input.edited_files.is_empty() {
+        (
+            "warn",
+            format!(
+                "{} changed since Setup last ran. That is fine. An update asks before it replaces your changes.",
+                name_files(&input.edited_files)
+            ),
+        )
+    } else {
+        (
+            "pass",
+            "Installed files match the recorded source and result hashes.".into(),
+        )
+    };
+    let evidence = |kind: &str, files: &[String]| ReadinessEvidence {
+        kind: kind.into(),
+        value: json!(files.iter().take(50).collect::<Vec<_>>()),
+        path: Some(".hoi4-mod-setup/install.lock.json".into()),
+    };
+    ReadinessCheck {
+        id: "hashes.managed".into(),
+        category: "hash".into(),
+        label: "Managed file hashes".into(),
+        status: status.into(),
+        blocking: status == "block",
+        message: Some(message),
+        evidence: vec![
+            evidence("damaged_files", &input.damaged_files),
+            evidence("edited_files", &input.edited_files),
+        ],
+    }
+}
+
+/// Whether people and their coding agents edit this installed file in normal work: the
+/// instructions, skills and settings, never the tools' programs or Setup's own records.
+fn edited_in_normal_work(path: &str) -> bool {
+    let path = path.replace('\\', "/");
+    if path.starts_with(".tools/") || path.starts_with(".hoi4-mod-setup/") {
+        return false;
+    }
+    path == ".gitignore"
+        || Path::new(&path)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                matches!(
+                    extension.to_ascii_lowercase().as_str(),
+                    "md" | "mdc" | "json" | "toml" | "mod" | "txt" | "yml" | "yaml" | "png"
+                )
+            })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1583,7 +1667,9 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
             })
         })
     };
-    let hashes_valid = lock.as_ref().is_some_and(|lock| {
+    let mut edited_files = Vec::new();
+    let mut damaged_files = Vec::new();
+    let source_verified = lock.as_ref().is_some_and(|lock| {
         crate::source::validate_commit(&lock.source.revision).is_ok()
             && crate::source::validate_sha256(&lock.source.manifest_sha256).is_ok()
             && matches!(
@@ -1591,9 +1677,14 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
                 "remote" | "bundled_revision_bootstrap"
             )
             && lock.files.iter().all(|file| {
-                let Some(path) = locked_file_destination(project_root, file).ok() else {
-                    return false;
-                };
+                file.source_revision == lock.source.revision
+                    && crate::source::validate_sha256(&file.source_sha256).is_ok()
+                    && crate::source::validate_sha256(&file.installed_sha256).is_ok()
+            })
+    });
+    if let Some(lock) = lock.as_ref() {
+        for file in &lock.files {
+            let intact = locked_file_destination(project_root, file).is_ok_and(|path| {
                 let kept_edit = !file.external && kept_edit_holds(&file.path);
                 let hash_valid = kept_edit
                     || sha256_file(&path)
@@ -1608,14 +1699,25 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
                                 .unwrap_or(false)
                         })
                         .unwrap_or(true);
-                hash_valid
-                    && size_valid
-                    && locked_executable_state_matches(&path, file.executable)
-                    && file.source_revision == lock.source.revision
-                    && crate::source::validate_sha256(&file.source_sha256).is_ok()
-                    && crate::source::validate_sha256(&file.installed_sha256).is_ok()
-            })
-    });
+                hash_valid && size_valid && locked_executable_state_matches(&path, file.executable)
+            });
+            if intact {
+                continue;
+            }
+            let edited = !file.external
+                && edited_in_normal_work(&file.path)
+                && safe_join(project_root, &file.path).is_ok_and(|path| {
+                    fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+                        && locked_executable_state_matches(&path, file.executable)
+                });
+            if edited {
+                edited_files.push(file.path.clone());
+            } else {
+                damaged_files.push(file.path.clone());
+            }
+        }
+    }
+    let hashes_valid = lock.is_some() && damaged_files.is_empty();
     let preserved_descriptor = lock.as_ref().is_some_and(|lock| {
         lock.files
             .iter()
@@ -1926,7 +2028,7 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
             .map(|lock| lock.additional_coding_environments.clone())
             .unwrap_or_default(),
         coding_environments_status: coding_environments_status.into(),
-        source_verified: lock.is_some() && hashes_valid,
+        source_verified,
         descriptors_valid: descriptor_valid,
         launcher_valid: launcher_descriptors_valid,
         thumbnail_valid,
@@ -1961,19 +2063,14 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
         environment_status: "pass".into(),
         wiki_broken_links,
         hashes_valid,
+        edited_files,
+        damaged_files,
+        // A kept edit is reported here. A file that changed after it was kept is one
+        // cause, and the row about the installed files names it.
         conflict_status: match lock.as_ref() {
             Some(lock) if lock.local_modifications.is_empty() => "pass".into(),
-            // Kept edits that still hold the bytes the user kept are reported,
-            // not blocking; a recorded file changed again is.
-            Some(lock)
-                if lock
-                    .local_modifications
-                    .iter()
-                    .all(|modification| kept_edit_holds(&modification.path)) =>
-            {
-                "warn".into()
-            }
-            _ => "block".into(),
+            Some(_) => "warn".into(),
+            None => "block".into(),
         },
         dependency_status: dependency_status.into(),
         workflow_3d_state,
@@ -2036,7 +2133,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_kept_edit_to_a_managed_file_does_not_block_readiness_until_it_changes_again() {
+    fn an_edited_instruction_file_is_named_and_only_damage_blocks() {
         let project = tempfile::tempdir().unwrap();
         let root = project.path();
         fs::create_dir_all(root.join(".hoi4-mod-setup")).unwrap();
@@ -2064,10 +2161,17 @@ my notes
             )
             .unwrap();
         };
-        // An edit nobody has reviewed still blocks.
+        // An edit of the instructions is normal work: named, not blocking.
         write_lock(&lock);
         let input = project_input(root, "example").unwrap();
-        assert!(!input.hashes_valid);
+        assert!(input.hashes_valid && input.source_verified);
+        assert_eq!(input.edited_files, ["AGENTS.md"]);
+        let row = managed_files_check(&input);
+        assert_eq!((row.status.as_str(), row.blocking), ("warn", false));
+        assert!(row
+            .message
+            .unwrap()
+            .starts_with("AGENTS.md changed since Setup last ran."));
         // The same edit, recorded when the user kept it, does not.
         lock.local_modifications = vec![LocalModification {
             path: "AGENTS.md".into(),
@@ -2077,13 +2181,31 @@ my notes
         }];
         write_lock(&lock);
         let input = project_input(root, "example").unwrap();
-        assert!(input.hashes_valid);
+        assert!(input.hashes_valid && input.edited_files.is_empty());
         assert_eq!(input.conflict_status, "warn");
-        // Edited again after it was kept: blocking again.
+        // Edited again after it was kept: named once, and no other row fails with it.
         fs::write(root.join("AGENTS.md"), b"edited again").unwrap();
         let input = project_input(root, "example").unwrap();
-        assert!(!input.hashes_valid);
-        assert_eq!(input.conflict_status, "block");
+        assert!(input.hashes_valid && input.source_verified);
+        assert_eq!(input.edited_files, ["AGENTS.md"]);
+        assert_eq!(input.conflict_status, "warn");
+        // A missing file is damage. One row blocks, names it and says what helps.
+        fs::remove_file(root.join("AGENTS.md")).unwrap();
+        let input = project_input(root, "example").unwrap();
+        assert!(!input.hashes_valid && input.source_verified);
+        assert_eq!(input.conflict_status, "warn");
+        let row = managed_files_check(&input);
+        assert!(row.blocking);
+        assert_eq!(
+            row.message.unwrap(),
+            "AGENTS.md is missing or changed. Choose Repair to put it back."
+        );
+        // A changed tool program is damage too, unlike a changed skill.
+        assert!(!edited_in_normal_work(".tools/check.py"));
+        assert!(!edited_in_normal_work(".tools/requirements.txt"));
+        assert!(!edited_in_normal_work(".claude/skills/x/tool.py"));
+        assert!(edited_in_normal_work(".claude/skills/x/SKILL.md"));
+        assert!(edited_in_normal_work(".mcp.json"));
     }
 
     #[test]
@@ -2166,6 +2288,8 @@ my notes
             git_status: "not_selected".into(),
             environment_status: "pass".into(),
             hashes_valid: true,
+            edited_files: Vec::new(),
+            damaged_files: Vec::new(),
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             workflow_3d_state: "incomplete".into(),
@@ -2212,6 +2336,8 @@ my notes
             git_status: "not_selected".into(),
             environment_status: "pass".into(),
             hashes_valid: true,
+            edited_files: Vec::new(),
+            damaged_files: Vec::new(),
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             ..Default::default()
@@ -2249,6 +2375,8 @@ my notes
             git_status: "not_selected".into(),
             environment_status: "pass".into(),
             hashes_valid: true,
+            edited_files: Vec::new(),
+            damaged_files: Vec::new(),
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             ..Default::default()
@@ -2284,6 +2412,8 @@ my notes
             git_status: "not_selected".into(),
             environment_status: "pass".into(),
             hashes_valid: true,
+            edited_files: Vec::new(),
+            damaged_files: Vec::new(),
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             ..Default::default()
@@ -2651,6 +2781,8 @@ my notes
             git_status: "not_selected".into(),
             environment_status: "pass".into(),
             hashes_valid: true,
+            edited_files: Vec::new(),
+            damaged_files: Vec::new(),
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             ..Default::default()

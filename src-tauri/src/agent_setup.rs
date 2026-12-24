@@ -315,6 +315,16 @@ pub fn amend_lock(
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join(LOCK_PATH))?)?;
     let mut lock = crate::migrations::migrate_lock(value)?;
     for (relative, hash, size) in &changes.regenerated {
+        // A file that carries the user's merged edit keeps the kit's bytes as its
+        // baseline. Its record follows the file, or it would name bytes that are gone.
+        if let Some(edit) = lock
+            .local_modifications
+            .iter_mut()
+            .find(|edit| &edit.path == relative)
+        {
+            edit.current_sha256 = hash.clone();
+            continue;
+        }
         if let Some(file) = lock
             .files
             .iter_mut()
@@ -358,6 +368,37 @@ mod tests {
             })
             .collect();
         lock
+    }
+
+    /// An update merges the user's edit into AGENTS.md, then the setup command writes the file
+    /// again. The record of the edit must follow, or Readiness reports a conflict nobody has.
+    #[test]
+    fn a_merged_edit_keeps_its_record_when_the_command_writes_the_file_again() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        std::fs::create_dir_all(root.join(".hoi4-mod-setup")).unwrap();
+        let mut lock = lock_with(&[("AGENTS.md", b"kit"), (".codex/config.toml", b"kit")]);
+        lock.local_modifications = vec![LocalModification {
+            path: "AGENTS.md".into(),
+            installed_sha256: sha256_bytes(b"kit"),
+            current_sha256: sha256_bytes(b"kit and edit"),
+            detected_at: "2026-12-23T00:00:00Z".into(),
+        }];
+        atomic_write_json(&root.join(LOCK_PATH), &lock).unwrap();
+        let written = sha256_bytes(b"written again");
+        let changes = Changes {
+            regenerated: vec![
+                ("AGENTS.md".into(), written.clone(), 13),
+                (".codex/config.toml".into(), written.clone(), 13),
+            ],
+            unexpected: vec![],
+        };
+        amend_lock(root, &changes, "ready", None).unwrap();
+        let value = serde_json::from_slice(&std::fs::read(root.join(LOCK_PATH)).unwrap()).unwrap();
+        let lock = crate::migrations::migrate_lock(value).unwrap();
+        assert_eq!(lock.local_modifications[0].current_sha256, written);
+        assert_eq!(lock.files[0].installed_sha256, sha256_bytes(b"kit"));
+        assert_eq!(lock.files[1].installed_sha256, written);
     }
 
     #[test]

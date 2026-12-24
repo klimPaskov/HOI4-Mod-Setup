@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Account as AccountRecord, ProjectDraft, SessionInfo, SyncProject } from "../../accounts/client";
+import { EARLY_SETUP_ID } from "../../accounts/supportState";
 import { ASSISTANT_PREFERENCE } from "../../accounts/preferences";
 import { MultiSelect } from "../MultiSelect";
 import { readSetupDefault, setupDefaultChange as changeOf } from "../../accounts/setupDefaults";
@@ -415,7 +416,7 @@ function YourData({ account, offline, refresh, saveExport, onDeleted, onContinue
     let live = true;
     void controller.client.listProjects().then(async (result) => {
       if (!live) return;
-      if (result.ok) setProjects({ kind: "server", projects: result.value });
+      if (result.ok) setProjects({ kind: "server", projects: result.value.filter((project) => project.id !== EARLY_SETUP_ID) });
       // Offline, the list is this computer's copy of the synced projects.
       else if (result.error.kind === "network") setProjects({ kind: "local", projects: sync.projects() });
       else { await controller.noteError(result.error); if (live) setProjects({ kind: "error" }); }

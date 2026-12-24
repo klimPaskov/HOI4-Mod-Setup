@@ -13,9 +13,18 @@ use std::path::{Path, PathBuf};
 const CLI_MARKER: &str = "--run-verified-meshy-mcp";
 const PACKAGE_NAME: &str = "@meshy-ai/meshy-mcp-server";
 const PACKAGE_VERSION: &str = "0.6.9";
-const RUNTIME_TREE_SHA256: &str =
-    "25ee1fcbe68f931c1786725a252dff4b5e06a0f464c6ac13ffb0e31bb88506cd";
-const RUNTIME_FILE_COUNT: u64 = 3950;
+/// The reviewed runtimes: the tree and its file count. The kit pins one of them, and a computer
+/// keeps the one it installed, so the older one stays accepted when the kit moves to the newer.
+const REVIEWED_RUNTIMES: [(&str, u64); 2] = [
+    (
+        "25ee1fcbe68f931c1786725a252dff4b5e06a0f464c6ac13ffb0e31bb88506cd",
+        3950,
+    ),
+    (
+        "c974abb539abaa6246b0d2ec0480845724d6347888b70f3e2c0749930f284e78",
+        3953,
+    ),
+];
 /// What npm itself writes at the top of `node_modules`: its record of the
 /// install and its command shims. npm versions write different bytes for the
 /// same packages, and the runtime entry loads neither, so the pin and the
@@ -144,18 +153,17 @@ fn copy_private_node(node: &Path, private_root: &Path) -> Result<PathBuf, AppErr
 /// Copy the installed runtime into a private directory named `node_modules`,
 /// because the reviewed tree is the hoisted npm dependency directory and its
 /// entry package imports sibling packages such as `dotenv` by bare specifier.
-/// The private copy must match the reviewed tree identity and package.
+/// The private copy must match one reviewed tree identity and the package.
 fn materialize_reviewed_runtime(
     runtime_root: &Path,
-    tree_sha256: &str,
-    file_count: u64,
+    reviewed: &[(&str, u64)],
 ) -> Result<VerifiedPackageTree, AppError> {
     let tree = materialize_verified_package_tree_without(
         runtime_root,
         PrivateTreeLayout::NodeModules,
         &NPM_OWN_FILES,
     )?;
-    if tree.sha256 != tree_sha256 || tree.file_count != file_count {
+    if !reviewed.contains(&(tree.sha256.as_str(), tree.file_count)) {
         return Err(AppError::Credential(
             "the installed Meshy runtime does not match the reviewed lock".into(),
         ));
@@ -185,8 +193,7 @@ fn launch() -> Result<i32, AppError> {
         .ok_or_else(|| AppError::Credential("MESHY_API_KEY is missing".into()))?;
     std::env::remove_var("MESHY_API_KEY");
 
-    let (tree_sha256, file_count) = (RUNTIME_TREE_SHA256, RUNTIME_FILE_COUNT);
-    let tree = materialize_reviewed_runtime(&installed_runtime_root()?, tree_sha256, file_count)?;
+    let tree = materialize_reviewed_runtime(&installed_runtime_root()?, &REVIEWED_RUNTIMES)?;
     let node = crate::process::find_path_executable(&["node.exe", "node"])?;
     let private_root = tree
         .root
@@ -337,7 +344,7 @@ process.stdout.write(value);
         let runtime = tempfile::tempdir().unwrap();
         write_meshy_runtime_fixture(runtime.path());
         let (sha256, count) = fixture_identity(runtime.path());
-        let tree = materialize_reviewed_runtime(runtime.path(), &sha256, count).unwrap();
+        let tree = materialize_reviewed_runtime(runtime.path(), &[(&sha256, count)]).unwrap();
         assert_eq!(tree.root.file_name().unwrap(), "node_modules");
         // The private Node copy lands beside the verified tree, so the
         // pre-spawn rehash still covers exactly the reviewed runtime.
@@ -366,7 +373,7 @@ process.stdout.write(value);
             for own in [".package-lock.json", ".bin/tool.cmd"] {
                 std::fs::write(runtime.path().join(own), written_by).unwrap();
             }
-            let tree = materialize_reviewed_runtime(runtime.path(), &sha256, count).unwrap();
+            let tree = materialize_reviewed_runtime(runtime.path(), &[(&sha256, count)]).unwrap();
             assert!(!tree.root.join(".package-lock.json").exists());
             assert!(!tree.root.join(".bin").exists());
             verify_materialized_package_tree(&tree).unwrap();
@@ -380,7 +387,7 @@ process.stdout.write(value);
             let before = std::fs::read(&path).ok();
             std::fs::write(&path, b"tampered").unwrap();
             assert!(
-                materialize_reviewed_runtime(runtime.path(), &sha256, count).is_err(),
+                materialize_reviewed_runtime(runtime.path(), &[(&sha256, count)]).is_err(),
                 "{changed}"
             );
             match before {
@@ -396,13 +403,20 @@ process.stdout.write(value);
         write_meshy_runtime_fixture(runtime.path());
         let (sha256, count) = fixture_identity(runtime.path());
         let blocked = |sha: &str, files: u64| {
-            materialize_reviewed_runtime(runtime.path(), sha, files)
+            materialize_reviewed_runtime(runtime.path(), &[(sha, files)])
                 .err()
                 .unwrap()
                 .to_string()
         };
         assert!(blocked(&"0".repeat(64), count).contains("reviewed lock"));
         assert!(blocked(&sha256, count + 1).contains("reviewed lock"));
+        // Any one of the reviewed sets is enough, whichever the kit installed.
+        let other = "0".repeat(64);
+        materialize_reviewed_runtime(runtime.path(), &[(&other, 1), (&sha256, count)]).unwrap();
+        // The tree of one set with the file count of another is no reviewed runtime.
+        assert!(
+            materialize_reviewed_runtime(runtime.path(), &[(&other, count), (&sha256, 1)]).is_err()
+        );
         std::fs::write(
             runtime.path().join("dotenv.js"),
             b"extra
@@ -424,11 +438,13 @@ process.stdout.write(value);
         )
         .unwrap();
         let (sha256, count) = fixture_identity(runtime.path());
-        assert!(materialize_reviewed_runtime(runtime.path(), &sha256, count)
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("package identity"));
+        assert!(
+            materialize_reviewed_runtime(runtime.path(), &[(&sha256, count)])
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("package identity")
+        );
     }
 
     #[test]

@@ -28,7 +28,7 @@ import { AccountEntry, GetHelp, useAccountSync, useMaybeAccountServices, useSupp
 import { finishSocialReturn, setSocialNotice, takeSocialReturn } from "../accounts/social";
 import { appendHistory } from "../accounts/continueProject";
 import type { HistoryEvent } from "../accounts/continueProject";
-import { buildSupportState, recordError } from "../accounts/supportState";
+import { EARLY_SETUP_ID, buildSupportState, earlySetupDraft, recordError } from "../accounts/supportState";
 import type { SupportError } from "../accounts/supportState";
 import { assistantPreferences, assistantToApply } from "../accounts/preferences";
 import { CODING_CLIENT_CHOICES, COMPONENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, tickedWithAccountList } from "../accounts/flowDefaults";
@@ -278,7 +278,7 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   useEffect(() => { if (error) supportErrors.current = recordError(supportErrors.current, step, error); }, [error, step]);
   const STEP_ORDER: Step[] = ["start", "describe", "details", "components", "integrations", "review", "done"];
   useSupportState({
-    projectId: accountDraft?.id,
+    projectId: accountDraft?.id ?? (error ? EARLY_SETUP_ID : undefined),
     key: JSON.stringify([step, error ?? "", Array.from(optional), primary, Array.from(additional)]),
     build: () => buildSupportState({
       edition: "web", appVersion: packageInfo.version, os: { family: "web" },
@@ -296,7 +296,8 @@ export default function WebApp({ client: providedClient }: { client?: CoreClient
   const noteApplied = (keys: string[]) => setAccountKeys((current) => Array.from(new Set([...current, ...keys])));
   const accountSync = useAccountSync({
     onRemote: (_projects, preferences) => setAccountPrefs((current) => JSON.stringify(current) === JSON.stringify(preferences) ? current : preferences),
-    draft: accountDraft,
+    draft: accountDraft ?? (error ? earlySetupDraft() : null),
+    removedProjectId: accountDraft ? EARLY_SETUP_ID : undefined,
     preferences: assistantPreferences(assistantId),
     // The account's assistant applies when this page offers it and the switch loses nothing typed or found.
     onRemotePreferences: (preferences) => {

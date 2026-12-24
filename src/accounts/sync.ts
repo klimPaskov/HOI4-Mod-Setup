@@ -8,6 +8,7 @@
 // Pure logic: the client, the saved snapshot and the clock are injected.
 
 import type { ApiError, PreferencesRecord, ProjectDraft, SyncProject } from "./client";
+import { EARLY_SETUP_ID } from "./supportState";
 import { copyName } from "./copyName";
 import { normalizePreferences } from "./preferences";
 
@@ -129,6 +130,7 @@ export class SyncEngine {
   private syncing = false;
   private offline = false;
   private lastError: string | null = null;
+  private supportProblem: string | null = null;
   private listeners = new Set<() => void>();
   private chain: Promise<unknown> = Promise.resolve();
   private readonly now: () => Date;
@@ -159,8 +161,16 @@ export class SyncEngine {
     if (conflicts > 0) return { kind: "conflict", count: conflicts };
     if (this.offline) return { kind: "offline", queued: this.queued() };
     if (this.lastError) return { kind: "error", message: this.lastError };
+    if (this.supportProblem) return { kind: "error", message: `Your setup state could not be saved to your account. ${this.supportProblem}` };
     if (this.snapshot.lastSyncedAt) return { kind: "synced", at: this.snapshot.lastSyncedAt };
     return { kind: "idle" };
+  }
+
+  /** The setup state is written apart from the projects. Its failure shows in the same status line. */
+  noteSupport(problem: string | null): void {
+    if (problem === this.supportProblem) return;
+    this.supportProblem = problem;
+    this.notify();
   }
 
   /** Changes waiting to go to the server. */
@@ -170,7 +180,7 @@ export class SyncEngine {
   }
   /** The projects this device holds, not counting ones deleted and waiting to be sent. */
   projects(): ProjectDraft[] {
-    return Object.values(this.snapshot.projects).filter((state) => !state.deleted).map((state) => state.draft);
+    return Object.values(this.snapshot.projects).filter((state) => !state.deleted && state.draft.id !== EARLY_SETUP_ID).map((state) => state.draft);
   }
   preferences(): Record<string, unknown> { return this.snapshot.preferences.value; }
   conflicts(): Array<{ id: string } & ProjectConflict> {
@@ -402,6 +412,7 @@ export class SyncEngine {
         this.keepBoth(id, state, result.error.current);
       } else {
         await this.handle(result.error);
+        if (result.error.kind !== "network" && result.error.kind !== "unauthenticated") this.lastError = `${sent.name} could not be saved to your account. ${result.error.message}`;
         if (result.error.kind === "network" || result.error.kind === "unauthenticated") return false;
       }
     }
@@ -483,6 +494,7 @@ export class SyncEngine {
     this.snapshot = emptySnapshot();
     this.offline = false;
     this.lastError = null;
+    this.supportProblem = null;
     await this.persist();
   }
 }

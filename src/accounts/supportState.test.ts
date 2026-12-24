@@ -48,4 +48,22 @@ describe("writer", () => {
     expect(put).toHaveBeenCalledWith("p1", { status: "failed" });
     vi.useRealTimers();
   });
+  it("tries a refused state again, reports the second refusal and clears the report once it is stored", async () => {
+    vi.useFakeTimers();
+    const refused = { ok: false, error: { message: "Not found." } };
+    const put = vi.fn().mockResolvedValueOnce(refused).mockResolvedValueOnce(refused).mockResolvedValue({ ok: true });
+    const onResult = vi.fn();
+    const writer = createSupportWriter({ put, onResult, delayMs: 100 });
+    writer.schedule("new_mod", { status: "failed" });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(onResult).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(onResult).toHaveBeenLastCalledWith("Not found.");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(put).toHaveBeenCalledTimes(3);
+    expect(put).toHaveBeenLastCalledWith("new_mod", { status: "failed" });
+    expect(onResult).toHaveBeenLastCalledWith(null);
+    vi.useRealTimers();
+  });
 });
