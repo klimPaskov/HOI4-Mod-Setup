@@ -9,6 +9,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
 - An update that merged your edit into AGENTS.md no longer leaves a conflict behind that nobody has.
+- Web edition: a file that fails to download for a moment is asked for again, up to three times. Before, one lost answer among several hundred files stopped the whole setup.
 - 3D models with Meshy: Setup accepts the next set of its packages too, so the kit can move to repaired ones.
 
 ## 1.0.3 - 2026-12-23

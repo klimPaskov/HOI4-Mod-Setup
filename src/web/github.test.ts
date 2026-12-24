@@ -7,7 +7,7 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("web source resolution", () => {
   it("reads raw files only at an exact commit and encodes each segment", () => {
@@ -48,8 +48,29 @@ describe("web source resolution", () => {
   });
 
   it("reports an unreachable network without leaking details", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    await expect(fetchRaw(COMMIT, "README.md")).rejects.toThrow(/Downloading README.md failed/);
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetchMock);
+    const failed = expect(fetchRaw(COMMIT, "README.md")).rejects.toThrow(/Downloading README.md failed/);
+    await vi.runAllTimersAsync();
+    await failed;
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(networkLog().at(-1)?.status).toBe("failed");
+  });
+
+  it("asks again for a file that failed for a moment, not for one that is missing", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(new Response("busy", { status: 429 }))
+      .mockResolvedValueOnce(new Response("text"));
+    vi.stubGlobal("fetch", fetchMock);
+    const file = fetchRaw(COMMIT, "README.md");
+    await vi.runAllTimersAsync();
+    expect(new TextDecoder().decode(await file)).toBe("text");
+    const missing = vi.fn().mockResolvedValue(new Response("Not Found", { status: 404 }));
+    vi.stubGlobal("fetch", missing);
+    await expect(fetchRaw(COMMIT, "gone.md")).rejects.toThrow("Downloading gone.md failed with 404.");
+    expect(missing).toHaveBeenCalledTimes(1);
   });
 });

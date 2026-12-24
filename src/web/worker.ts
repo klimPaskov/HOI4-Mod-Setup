@@ -4,7 +4,7 @@
 // page thread keeps the interface responsive on large mods.
 
 import { cachedFile, storeFile } from "./cache";
-import { rawUrl } from "./github";
+import { downloadFile } from "./github";
 import type { CoreOperations, Operation, Request, WorkerMessage } from "./protocol";
 
 interface WasmProject {
@@ -77,18 +77,8 @@ function post(message: WorkerMessage, transfer: Transferable[] = []): void {
   scope.postMessage(message, transfer);
 }
 
-async function fetchFile(revision: string, path: string): Promise<Uint8Array> {
-  const url = rawUrl(revision, path);
-  let response: Response;
-  try {
-    response = await fetch(url, { redirect: "error" });
-  } catch {
-    post({ kind: "network", url, status: "failed", at: new Date().toISOString() });
-    throw new Error(`Downloading ${path} failed. Check your connection and try again.`);
-  }
-  post({ kind: "network", url, status: response.status, at: new Date().toISOString() });
-  if (!response.ok) throw new Error(`Downloading ${path} failed with ${response.status}.`);
-  return new Uint8Array(await response.arrayBuffer());
+function fetchFile(revision: string, path: string): Promise<Uint8Array> {
+  return downloadFile(revision, path, (url, status) => post({ kind: "network", url, status, at: new Date().toISOString() }));
 }
 
 /** Installed versions of changed files, fetched at their locked revision and

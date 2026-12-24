@@ -106,17 +106,43 @@ export async function resolveSource(mode: SourceMode, reference: string, token?:
   return { mode, revision: commit.sha, requestedRef: null, branch };
 }
 
-/** Bytes of one file at an exact commit. */
-export async function fetchRaw(revision: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
-  const url = rawUrl(revision, path);
-  let response: Response;
-  try {
-    response = await fetch(url, { redirect: "error", signal });
-  } catch (error) {
-    recordRequest(url, "failed");
-    throw error instanceof DOMException && error.name === "AbortError" ? error : new Error(`Downloading ${path} failed. Check your connection and try again.`);
-  }
-  recordRequest(url, response.status);
-  if (!response.ok) throw new Error(`Downloading ${path} failed with ${response.status}.`);
-  return new Uint8Array(await response.arrayBuffer());
+/** Waits before the second, third and fourth try, in milliseconds. */
+const RETRY_WAITS = [1_000, 3_000, 8_000];
+
+function pause(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => { clearTimeout(timer); reject(signal?.reason ?? new DOMException("Stopped", "AbortError")); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, milliseconds);
+    if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop, { once: true });
+  });
 }
+
+/** Bytes of one file at an exact commit. */
+export function fetchRaw(revision: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
+  return downloadFile(revision, path, recordRequest, signal);
+}
+
+/** A setup reads several hundred files, so one that fails for a moment is asked for again.
+ *  A file that is not there is not. Also used by the worker, which records requests its own way. */
+export async function downloadFile(revision: string, path: string, record: (url: string, status: number | "failed") => void, signal?: AbortSignal): Promise<Uint8Array> {
+  const url = rawUrl(revision, path);
+  for (let attempt = 0; ; attempt += 1) {
+    let problem: string;
+    try {
+      const response = await fetch(url, { redirect: "error", signal });
+      record(url, response.status);
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
+      problem = `Downloading ${path} failed with ${response.status}.`;
+      if (response.status !== 408 && response.status !== 429 && response.status < 500) throw new RefusedError(problem);
+    } catch (error) {
+      if (error instanceof RefusedError || (error instanceof DOMException && error.name === "AbortError")) throw error;
+      record(url, "failed");
+      problem = `Downloading ${path} failed. Check your connection and try again.`;
+    }
+    if (attempt === RETRY_WAITS.length) throw new Error(problem);
+    await pause(RETRY_WAITS[attempt], signal);
+  }
+}
+
+/** An answer that another try would not change. */
+class RefusedError extends Error {}
