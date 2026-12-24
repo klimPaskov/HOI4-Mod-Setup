@@ -4493,10 +4493,10 @@ interface GamePart {
 const ACCELERATOR_SOURCE = "https://github.com/hoopsmc/hoi4-engine-accelerator";
 const ACCELERATOR: GamePart = {
   name: "accelerator",
-  icon: "play",
+  icon: "zap",
   title: "HOI4 Engine Accelerator (experimental)",
   detail: "Meant to make long test runs of the game faster. How much it helps on your computer is not measured yet. Off by default.",
-  note: <>For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink> <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  note: <>For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
 };
 

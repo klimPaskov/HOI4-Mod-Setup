@@ -29,6 +29,7 @@ const SCENARIOS = {
   offline: "No network for the app",
   locked: "A managed file held open while Remove components deletes it, then Undo",
   workflows: "Super Events, portraits, 3D and live testing selected together",
+  "game-parts": "Windows: the parts beside the game itself, installed, switched, removed, and never over another tool's file",
   "live-tools": "Windows: a kit whose Live Tools install fails is reported on the last page, and Update everything installs them",
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
   "update-last": "Make a mod with the last release, install the candidate over it, update the mod, and start its tools",
@@ -1626,6 +1627,65 @@ async function scenarioWorkflows() {
 // Kit 7277a2f4 refused the Live Tools 1.5.0 archive (436 files, limit 400), so every setup made between 21 and
 // 22 December 2026 has no Live Tools. The last page must say so, and Update everything must repair it.
 const KIT_WITHOUT_LIVE_TOOLS = "7277a2f4";
+// Parts beside the game itself, with their real published releases. The game is a stand-in: a folder with a file named hoi4.exe.
+const GAME_PARTS = [
+  { title: "HOI4 Engine Accelerator", name: "accelerator", library: "version.dll", folder: "hoi4-engine-accelerator", switches: true },
+];
+async function scenarioGameParts() {
+  assert.equal(platform, "windows", "this scenario runs on Windows");
+  const steam = join(workRoot, "GameStandIn");
+  const game = join(steam, "Steam", "steamapps", "common", "Hearts of Iron IV");
+  await mkdir(game, { recursive: true });
+  await writeFile(join(game, "hoi4.exe"), "stand-in");
+  // The app sees this folder as Steam's. Its data folder is the one of the test profile.
+  appOverrides = { "ProgramFiles(x86)": steam };
+  const inGame = async () => (await readdir(game)).sort();
+  const parts = async () => { await session.click("button", "Repair or add workflows"); await at("Update and repair"); await maintenanceTask("Add or remove parts"); };
+  const click = async (label, done) => { await session.click("button", label, { timeout: 180_000 }); await session.waitUntil(async () => (await session.text()).includes(done), 180_000, done); };
+  for (const [index, part] of GAME_PARTS.entries()) {
+    const name = `Game Part ${index + 1} Mod`;
+    const project = join(mods, `game_part_${index + 1}_mod`);
+    const kept = join(profile, "data", part.folder);
+    planner = await startPlannerFixture({ projectName: name });
+    await launch();
+    await createNew({ name, project, launcher: join(mods, `game_part_${index + 1}_mod.mod`) });
+    await next();
+    await chooseEnvironments("Claude Code");
+    await chooseImage(false);
+    await chooseWorkflows([part.title]);
+    await chooseGit("skip");
+    assert.equal(await waitForReview(false), undefined);
+    assert.deepEqual(await inGame(), ["hoi4.exe"], "nothing reaches the game before the installation is confirmed");
+    await applyAndReady();
+    assert.match(await session.text(), new RegExp(`${part.title} \\d+\\.\\d+\\.\\d+ is in your game folder`));
+    const placed = await inGame();
+    assert.ok(placed.includes(part.library), `${part.library} is missing: ${placed.join(", ")}`);
+    step(`${part.title}: ticked in a new mod, its files are beside the game`, { placed });
+    await stopApp(); await launch();
+    await importExisting(project, { expectExisting: true });
+    await parts();
+    if (part.switches) {
+      await click("Switch it off", `The ${part.name} is switched off.`);
+      assert.deepEqual(await inGame(), ["hoi4.exe"]);
+      await click("Switch it on", `The ${part.name} is switched on.`);
+      assert.deepEqual(await inGame(), placed);
+      step(`${part.title}: switched off and on again`);
+    }
+    await click(`Remove the ${part.name}`, `The ${part.name} was removed from this computer.`);
+    assert.deepEqual(await inGame(), ["hoi4.exe"], "the removal left files beside the game");
+    assert.ok(!existsSync(kept), `the removal left ${kept}`);
+    await writeFile(join(game, part.library), "another tool");
+    await session.click("button", `Install the ${part.name}`);
+    await session.waitUntil(async () => (await session.text()).includes(`already has ${part.library} from another tool`), 180_000, "Setup names the other tool's file");
+    assert.equal(await readFile(join(game, part.library), "utf8"), "another tool");
+    await rm(join(game, part.library));
+    await click(`Remove the ${part.name}`, `The ${part.name} was removed from this computer.`);
+    assert.ok(!existsSync(kept), `the removal left ${kept}`);
+    step(`${part.title}: removed without a rest, and a file of another tool stays`);
+    await record(`game-part-${part.name}`);
+    await stopApp();
+  }
+}
 async function scenarioLiveTools() {
   assert.equal(platform, "windows", "this scenario runs on Windows");
   const project = join(mods, "live_acceptance_mod");
@@ -2256,7 +2316,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, repeat: scenarioRepeat, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
+        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, "game-parts": scenarioGameParts, repeat: scenarioRepeat, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);

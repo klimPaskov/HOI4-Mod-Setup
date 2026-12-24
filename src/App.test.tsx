@@ -4060,7 +4060,7 @@ describe("live testing selection", () => {
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
     const show = (change: Partial<typeof status>) => <AcceleratorEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
-    const buttons = () => screen.getAllByRole("button").map((button) => button.textContent);
+    const buttons = () => within(screen.getByRole("region", { name: /Engine Accelerator/ })).getAllByRole("button").map((button) => button.textContent);
     const { rerender } = render(show({}));
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(buttons()).toEqual(["Install the accelerator"]);
