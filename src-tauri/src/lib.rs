@@ -4,6 +4,7 @@
 //! It never receives filesystem or credential authority directly.
 
 pub mod accelerator;
+pub mod game_files;
 pub mod account_cli;
 pub mod agent_launch;
 pub mod agent_setup;

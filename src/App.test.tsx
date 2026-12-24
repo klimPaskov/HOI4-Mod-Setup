@@ -4042,7 +4042,7 @@ describe("live testing selection", () => {
     }
   });
   it("lets a pinned accelerator be chosen on Windows only", () => {
-    const pinned = { available: true, reason: "", version: "0.1.0", installed_version: null };
+    const pinned = { available: true, reason: "", version: "0.1.0", installed_version: null, in_game: false, needs_repair: false };
     expect(acceleratorChoice(pinned, "windows").selectable).toBe(true);
     expect(acceleratorChoice(null, "windows")).toEqual({ selectable: false, notice: "Not available yet for Windows" });
     expect(acceleratorChoice({ ...pinned, available: false, reason: "Not available yet for macOS" }, "macos").notice).toBe("Not available yet for macOS");
@@ -4054,6 +4054,19 @@ describe("live testing selection", () => {
     expect(box).toBeEnabled();
     fireEvent.click(box);
     expect(update.mock.calls[0][0].acceleratorSelected).toBe(true);
+  });
+  it("switches an installed accelerator off, on and out, and repairs a damaged one", () => {
+    const status = { available: false, reason: "", version: null, installed_version: "0.1.0", in_game: true, needs_repair: false };
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = documentationFixture(initialState)!;
+    const { rerender } = render(<AcceleratorEntry state={state} update={vi.fn()} statusOverride={status} />);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Switch it off" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove the accelerator" })).toBeEnabled();
+    rerender(<AcceleratorEntry state={state} update={vi.fn()} statusOverride={{ ...status, needs_repair: true }} />);
+    expect(screen.getByRole("button", { name: "Repair the accelerator" })).toBeEnabled();
+    rerender(<AcceleratorEntry state={state} update={vi.fn()} statusOverride={{ ...status, in_game: false }} />);
+    expect(screen.getByRole("button", { name: "Switch it on" })).toBeEnabled();
   });
   it("starts off and selecting HOI4 Live Tools selects its components", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
