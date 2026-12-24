@@ -1177,6 +1177,9 @@ pub fn run() {
             accelerator_install,
             accelerator_switch,
             accelerator_remove,
+            extender_status,
+            extender_install,
+            extender_remove,
             inspect_local_portrait_provider,
             install_local_portrait_workflows,
             run_mcp_health_check,
@@ -4691,6 +4694,23 @@ async fn accelerator_status() -> Result<crate::accelerator::AcceleratorStatus, S
     .await
 }
 
+/// The script extender and the engine accelerator both change the running game,
+/// and nobody has tested the two together.
+fn only_one_in_game(other_is_in: bool) -> Result<(), String> {
+    if other_is_in {
+        return Err("The script extender and the engine accelerator are not tested together yet. Take the other one out of the game first.".into());
+    }
+    Ok(())
+}
+
+/// A download with a size limit of its own.
+struct Bounded(crate::release_install::HttpReleaseDownloader);
+impl crate::release_install::ReleaseDownloader for Bounded {
+    fn download(&self, url: &str, limit: u64) -> Result<Vec<u8>, AppError> {
+        self.0.download_up_to(url, limit)
+    }
+}
+
 /// Download, verify and install the pinned accelerator release for this user,
 /// and switch it on in the game.
 #[tauri::command(async)]
@@ -4705,14 +4725,9 @@ async fn accelerator_install() -> Result<String, String> {
         )
         .ok_or_else(|| "The accelerator is not available on this system yet.".to_string())?;
         let http = crate::release_install::HttpReleaseDownloader::new().map_err(command_error)?;
-        struct Bounded(crate::release_install::HttpReleaseDownloader);
-        impl crate::release_install::ReleaseDownloader for Bounded {
-            fn download(&self, url: &str, limit: u64) -> Result<Vec<u8>, AppError> {
-                self.0.download_up_to(url, limit)
-            }
-        }
         // Known before the download, so that a computer without the game gets no files.
         let game = crate::game_files::game_folder().map_err(command_error)?;
+        only_one_in_game(crate::extender::status(Some(&base), &[]).in_game)?;
         let version =
             crate::accelerator::install(&base, &pin, &Bounded(http)).map_err(command_error)?;
         crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
@@ -4728,6 +4743,7 @@ async fn accelerator_switch(on: bool) -> Result<bool, String> {
         let base = crate::accelerator::local_app_data()
             .ok_or_else(|| "The accelerator is not available on this system.".to_string())?;
         if on {
+            only_one_in_game(crate::extender::status(Some(&base), &[]).in_game)?;
             let game = crate::game_files::game_folder().map_err(command_error)?;
             crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
         } else {
@@ -4748,6 +4764,47 @@ async fn accelerator_remove() -> Result<bool, String> {
         crate::accelerator::remove(&base)
             .map(|outcome| outcome == crate::accelerator::RemoveOutcome::Removed)
             .map_err(command_error)
+    })
+    .await
+}
+
+/// The experimental HOI4 Script Extender entry: whether it can be chosen here,
+/// the installed version, and whether its file in the game folder is still there.
+#[tauri::command(async)]
+async fn extender_status() -> Result<crate::accelerator::AcceleratorStatus, String> {
+    run_blocking_command("extender-status", move || {
+        Ok(crate::extender::status(
+            crate::accelerator::local_app_data().as_deref(),
+            crate::extender::PINS,
+        ))
+    })
+    .await
+}
+
+/// Download and verify the pinned extender release and put it beside the game.
+/// Also repairs it.
+#[tauri::command(async)]
+async fn extender_install() -> Result<String, String> {
+    run_blocking_command("extender-install", move || {
+        let not_here = || "The script extender is not available on this system yet.".to_string();
+        let base = crate::accelerator::local_app_data().ok_or_else(not_here)?;
+        let pin = crate::extender::shipped_pin().ok_or_else(not_here)?;
+        let game = crate::game_files::game_folder().map_err(command_error)?;
+        only_one_in_game(crate::accelerator::status(Some(&base)).in_game)?;
+        let http = crate::release_install::HttpReleaseDownloader::new().map_err(command_error)?;
+        crate::extender::install(&base, &game, &pin, &Bounded(http)).map_err(command_error)
+    })
+    .await
+}
+
+/// Take the extender out of the game folder and remove its record and log.
+#[tauri::command(async)]
+async fn extender_remove() -> Result<bool, String> {
+    run_blocking_command("extender-remove", move || {
+        let Some(base) = crate::accelerator::local_app_data() else {
+            return Ok(false);
+        };
+        crate::extender::remove(&base).map_err(command_error)
     })
     .await
 }

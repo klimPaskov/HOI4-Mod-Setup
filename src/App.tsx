@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { saveAccountExport, acceleratorInstall, acceleratorRemove, acceleratorStatus, acceleratorSwitch, applyInstallationResult, approveInstallation, checkInstallationRequirements, checkToolsBeforeStart, installMissingTools, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
+import { saveAccountExport, acceleratorInstall, acceleratorRemove, acceleratorStatus, acceleratorSwitch, extenderInstall, extenderRemove, extenderStatus, applyInstallationResult, approveInstallation, checkInstallationRequirements, checkToolsBeforeStart, installMissingTools, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
@@ -2000,6 +2000,12 @@ export default function App() {
         const accelerator = await acceleratorInstall();
         acceleratorMessage = accelerator.value ? `HOI4 Engine Accelerator ${accelerator.value} is in your game folder. Switch it off under Update and repair, Add or remove parts, before you play with others.` : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
       }
+      let extenderMessage: string | undefined;
+      if (extenderWanted(state) && currentUiPlatform() === "windows" && state.maintenanceMode !== "remove") {
+        update({ installStage: "Installing the script extender" });
+        const extender = await extenderInstall();
+        extenderMessage = extender.value ? `HOI4 Script Extender ${extender.value} is in your game folder.` : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
+      }
       const maintenance = state.maintenanceMode !== undefined;
       recordSetupRun(state.maintenanceMode, "worked", state.primaryCodingEnvironment, runStartedAt);
       const removalSummary = state.maintenanceMode === "remove"
@@ -2020,6 +2026,7 @@ export default function App() {
         transaction: journal,
         transactionError: undefined,
         acceleratorMessage,
+        extenderMessage,
         readiness: maintenance ? null : state.readiness,
         installProgress: 100,
         installStage: journal.last_checkpoint,
@@ -4496,13 +4503,13 @@ const ACCELERATOR: GamePart = {
   icon: "zap",
   title: "HOI4 Engine Accelerator (experimental)",
   detail: "Meant to make long test runs of the game faster. How much it helps on your computer is not measured yet. Off by default.",
-  note: <>For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  note: <>For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. It is not tested together with the script extender, so only one of the two can be in the game. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
 };
 
 /** Hidden until a verified release is pinned for this system. An installed copy can always be switched off or removed.
  *  In a new setup it is a tick that the installation carries out. Under Update and repair (`direct`) it is a button. */
-function GamePartEntry({ part, checked, onCheck, direct = false, message, onMessage, statusOverride }: { part: GamePart; checked: boolean; onCheck: (checked: boolean) => void; direct?: boolean; message?: string; onMessage: (message: string) => void; statusOverride?: AcceleratorStatus }) {
+function GamePartEntry({ part, checked, onCheck, direct = false, message, onMessage, onInstalled, statusOverride }: { part: GamePart; checked: boolean; onCheck: (checked: boolean) => void; direct?: boolean; message?: string; onMessage: (message: string) => void; onInstalled?: (installed: boolean) => void; statusOverride?: AcceleratorStatus }) {
   const [loaded, setLoaded] = useState<AcceleratorStatus | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -4520,6 +4527,7 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
     const result = await action();
     setLoaded((await part.status()).value ?? status);
     setBusy(false);
+    if (result.value && (action === part.install || action === part.remove)) onInstalled?.(action === part.install);
     onMessage(result.error ?? (result.value === null ? `That did not work. The ${part.name} is as it was before.` : done));
   };
   const button = (label: string, action: () => GamePartResult, done: string) => <button type="button" className="button secondary" disabled={busy} onClick={() => void run(action, done)}>{label}</button>;
@@ -4546,8 +4554,38 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
 
 export function AcceleratorEntry({ state, update, direct, statusOverride }: { state: WizardState; update: (patch: Partial<WizardState>) => void; direct?: boolean; statusOverride?: AcceleratorStatus }) {
   return <GamePartEntry part={ACCELERATOR} direct={direct} statusOverride={statusOverride}
-    checked={state.acceleratorSelected === true} onCheck={(checked) => update({ acceleratorSelected: checked, plan: undefined })}
+    checked={state.acceleratorSelected === true} onCheck={(checked) => update({ ...(checked ? extenderChoice(state, false) : {}), acceleratorSelected: checked, plan: undefined })}
     message={state.acceleratorMessage} onMessage={(acceleratorMessage) => update({ acceleratorMessage })} />;
+}
+
+/** The kit's part for the extender (its skill and the lines in the instructions), once the chosen source has one. */
+export const EXTENDER_COMPONENT = "workflow.script_extender";
+/** Ticked by hand here, or already part of this mod. */
+export function extenderWanted(state: Pick<WizardState, "extenderSelected" | "selectedComponents">): boolean {
+  return state.extenderSelected ?? state.selectedComponents.includes(EXTENDER_COMPONENT);
+}
+/** One tick for the file in the game folder and the kit's part. */
+export function extenderChoice(state: WizardState, checked: boolean): Partial<WizardState> {
+  const offered = state.manifestPreview?.components.some((component) => component.id === EXTENDER_COMPONENT && manifestComponentSupportsPlatform(component)) === true;
+  const change = (ids: string[]) => { const rest = ids.filter((id) => id !== EXTENDER_COMPONENT); return checked && offered ? [...rest, EXTENDER_COMPONENT] : rest; };
+  return { extenderSelected: checked, ...(checked ? { acceleratorSelected: false } : {}), plan: undefined, selectedComponents: change(state.selectedComponents), maintenanceOptionalSelections: change(state.maintenanceOptionalSelections ?? []) };
+}
+const EXTENDER_SOURCE = "https://github.com/hoopsmc/hoi4-script-extender";
+const EXTENDER: GamePart = {
+  name: "extender",
+  icon: "code",
+  title: "HOI4 Script Extender (experimental)",
+  detail: "Lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Off by default.",
+  note: <>An early version for single player. Setup puts one file, winmm.dll, into the game folder and changes no file of the game. After a game update it stays off until a new version is out. <ExternalLink href={EXTENDER_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${EXTENDER_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  status: extenderStatus, install: extenderInstall, remove: extenderRemove,
+};
+
+/** Under Update and repair its buttons act at once. The kit's part of this mod follows with Review changes. */
+export function ExtenderEntry({ state, update, direct, statusOverride }: { state: WizardState; update: (patch: Partial<WizardState>) => void; direct?: boolean; statusOverride?: AcceleratorStatus }) {
+  return <GamePartEntry part={EXTENDER} direct={direct} statusOverride={statusOverride}
+    checked={extenderWanted(state)} onCheck={(checked) => update(extenderChoice(state, checked))}
+    onInstalled={(installed) => update({ ...extenderChoice(state, installed), extenderSelected: undefined })}
+    message={state.extenderMessage} onMessage={(extenderMessage) => update({ extenderMessage })} />;
 }
 
 /** What a freshly read setup source changes: the source itself, and an image service it does not offer. */
@@ -4966,6 +5004,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
     && !dependencyOnlyWorkflowIds.has(component.id)
     && component.id !== "workflow.3d"
     && component.id !== "workflow.super_events"
+    && component.id !== EXTENDER_COMPONENT
     && !component.id.startsWith("workflow.portraits")
   );
   const setWorkflow = (id: string, checked: boolean, patch: Partial<WizardState>) => {
@@ -5057,7 +5096,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
     <FaultReportsBox checked={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />
     <UsageConsentBox checked={state.shareUsageData} onChange={(checked) => update({ shareUsageData: checked })} />
   </section>;
-  return <PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} after={<><AcceleratorEntry state={state} update={update} />{reports}</>} />;
+  return <PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} after={<><ExtenderEntry state={state} update={update} /><AcceleratorEntry state={state} update={update} />{reports}</>} />;
 }
 
 export const PREVIEW_GALLERY_HINT = "Ask the agent for a preview or a prototype";
@@ -5960,6 +5999,7 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance<Icon name="external" /></ExternalLink></div>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
+          {state.extenderMessage && <p className="ready-panel-note muted">{state.extenderMessage}</p>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && !missingParts.some((part) => part.name === "Live testing") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide<Icon name="external" /></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
       </div>}
       </>}
@@ -6512,7 +6552,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => prepare("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail={preparing === "repair" ? "Preparing…" : "Restore missing or damaged setup files."} onClick={() => prepare("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => prepare("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">{preparing === "remove" ? "Preparing…" : "Remove components"}</button></div></fieldset>;
 }

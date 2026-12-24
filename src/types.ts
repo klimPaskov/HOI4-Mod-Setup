@@ -899,6 +899,10 @@ export interface WizardState {
   acceleratorSelected?: boolean;
   /** What happened when the accelerator was installed or removed. */
   acceleratorMessage?: string;
+  /** The experimental HOI4 Script Extender is chosen. Off by default. */
+  extenderSelected?: boolean;
+  /** What happened when the extender was installed, repaired or removed. */
+  extenderMessage?: string;
   imageGenerationCredentialDrafts: Record<string, string>;
   installedCodingEnvironments?: CodingEnvironmentId[];
   /** Coding clients found on this computer's PATH, once checked. */

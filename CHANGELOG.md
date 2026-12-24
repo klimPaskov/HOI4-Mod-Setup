@@ -4,13 +4,17 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## 1.0.4 - 2026-12-25
 
+- New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again. After a game update it stays off until a new version is out.
+- New optional part: **HOI4 Engine Accelerator** (experimental, Windows), meant to make long test runs of a mod faster, in single player. You switch it on and off under **Update and repair**, **Add or remove parts**. How much it helps on your computer is not measured yet.
+- Both are off until you choose them, are made for game version 1.20.3 (open beta), and cannot be in the game together yet. Setup never replaces a file of the game or of another tool, and removing a part leaves nothing behind.
+- New mods get HOI4 Agent Tools 4.24.1, an existing mod with **Update everything**: a new island gets a soft coast, the sea around it stays as it was, and map work needs less memory.
 - Account: when a mod or the setup state cannot be saved to your account, the account area says so and Setup tries again. Before, a failed setup state was dropped without a word.
 - Account: an error before you chose a mod folder now reaches ChaosX Bot too, when you switched sharing on.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
-- An update that merged your edit into AGENTS.md no longer leaves a conflict behind that nobody has.
 - Web edition: a file that fails to download for a moment is asked for again, up to three times. Before, one lost answer among several hundred files stopped the whole setup.
-- 3D models with Meshy: Setup accepts the next set of its packages too, so the kit can move to repaired ones.
+- After an update that kept your own changes in AGENTS.md, Setup no longer reports a conflict that does not exist.
+- 3D models with Meshy: Setup is ready for a newer, repaired version of the Meshy connection. The one you have keeps working.
 
 ## 1.0.3 - 2026-12-23
 

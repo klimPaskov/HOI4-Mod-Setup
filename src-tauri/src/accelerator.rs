@@ -216,18 +216,46 @@ pub struct VerifiedRelease {
     pub files: Vec<(String, Vec<u8>)>,
 }
 
+/// What a release zip of one of our native components looks like.
+pub(crate) struct ReleaseShape {
+    /// Starts every error message.
+    pub label: &'static str,
+    pub project: &'static str,
+    pub manifest: &'static str,
+    pub required: &'static [&'static str],
+}
+
+const SHAPE: ReleaseShape = ReleaseShape {
+    label: "engine accelerator",
+    project: "hoi4-engine-accelerator",
+    manifest: MANIFEST_FILE,
+    required: &REQUIRED_FILES,
+};
+
 /// Check a downloaded zip against the pin and open it. Nothing is written.
 pub fn verify_release(zip: &[u8], pin: &AcceleratorPin) -> Result<VerifiedRelease, AppError> {
+    verify_release_of(zip, pin, &SHAPE)
+}
+
+pub(crate) fn verify_release_of(
+    zip: &[u8],
+    pin: &AcceleratorPin,
+    shape: &ReleaseShape,
+) -> Result<VerifiedRelease, AppError> {
+    let invalid = |message: String| AppError::Source(format!("{}: {message}", shape.label));
+    let manifest_file = shape.manifest;
     validate_pin(pin)?;
     if zip.len() as u64 > MAX_ZIP_BYTES {
-        return Err(invalid("the release is larger than allowed"));
+        return Err(invalid("the release is larger than allowed".into()));
     }
     if sha256_hex(zip) != pin.zip_sha256 {
-        return Err(invalid("the download does not match the pinned SHA-256"));
+        return Err(invalid(
+            "the download does not match the pinned SHA-256".into(),
+        ));
     }
     let extracted = extract_all_zip(zip)?;
     if extracted.len() > MAX_FILES {
-        return Err(invalid("the release holds too many files"));
+        return Err(invalid("the release holds too many files".into()));
     }
     let mut found: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut lowered = BTreeSet::new();
@@ -241,25 +269,27 @@ pub fn verify_release(zip: &[u8], pin: &AcceleratorPin) -> Result<VerifiedReleas
         found.insert(file.archive_path, file.bytes);
     }
     let manifest_bytes = found
-        .remove(MANIFEST_FILE)
-        .ok_or_else(|| invalid("accelerator.json is missing"))?;
+        .remove(manifest_file)
+        .ok_or_else(|| invalid(format!("{manifest_file} is missing")))?;
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
-        .map_err(|error| invalid(format!("accelerator.json is not valid: {error}")))?;
-    if manifest.name != "hoi4-engine-accelerator" {
-        return Err(invalid("accelerator.json names another project"));
+        .map_err(|error| invalid(format!("{manifest_file} is not valid: {error}")))?;
+    if manifest.name != shape.project {
+        return Err(invalid(format!("{manifest_file} names another project")));
     }
     if manifest.version != pin.version {
-        return Err(invalid("the release version does not match the pin"));
+        return Err(invalid("the release version does not match the pin".into()));
     }
     if manifest.platform != pin.platform {
-        return Err(invalid("the release platform does not match the pin"));
+        return Err(invalid(
+            "the release platform does not match the pin".into(),
+        ));
     }
     if !is_hex(&manifest.commit, 40) {
-        return Err(invalid("the release commit is not 40 hex digits"));
+        return Err(invalid("the release commit is not 40 hex digits".into()));
     }
     let mut listed = BTreeSet::new();
     for entry in &manifest.files {
-        if !safe_manifest_path(&entry.path) || entry.path == MANIFEST_FILE {
+        if !safe_manifest_path(&entry.path) || entry.path == manifest_file {
             return Err(invalid(format!("unsafe listed path {:?}", entry.path)));
         }
         if !is_hex(&entry.sha256, 64) {
@@ -273,7 +303,7 @@ pub fn verify_release(zip: &[u8], pin: &AcceleratorPin) -> Result<VerifiedReleas
             .ok_or_else(|| invalid(format!("{} is listed but missing", entry.path)))?;
         if sha256_hex(bytes) != entry.sha256 {
             return Err(invalid(format!(
-                "{} does not match accelerator.json",
+                "{} does not match {manifest_file}",
                 entry.path
             )));
         }
@@ -281,13 +311,13 @@ pub fn verify_release(zip: &[u8], pin: &AcceleratorPin) -> Result<VerifiedReleas
     if let Some(extra) = found.keys().find(|name| !listed.contains(name.as_str())) {
         return Err(invalid(format!("{extra} is in the zip but not listed")));
     }
-    for required in REQUIRED_FILES {
+    for required in shape.required {
         if !listed.contains(required) {
             return Err(invalid(format!("{required} is missing from the release")));
         }
     }
     let mut files = found.into_iter().collect::<Vec<_>>();
-    files.push((MANIFEST_FILE.to_owned(), manifest_bytes));
+    files.push((manifest_file.to_owned(), manifest_bytes));
     Ok(VerifiedRelease {
         version: pin.version.to_owned(),
         files,

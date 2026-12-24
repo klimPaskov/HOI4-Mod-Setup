@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USAGE_PARAGRAPH } from "./ui/usage-copy";
-import App, { installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
+import App, { installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, EXTENDER_COMPONENT, ExtenderEntry, extenderChoice, extenderWanted, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, installMissingTools, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -4073,6 +4073,35 @@ describe("live testing selection", () => {
     // An app without a pinned release still lets go of what an earlier one installed.
     rerender(show({ available: false, version: null, installed_version: "0.2.0", in_game: true }));
     expect(buttons()).toEqual(["Switch it off", "Remove the accelerator"]);
+  });
+  it("offers the script extender only with a pinned release, one tick for its file and the kit's part, and never together with the accelerator", () => {
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = documentationFixture(initialState)!;
+    const status = { available: false, reason: "", version: null, installed_version: null, in_game: false, needs_repair: false };
+    const update = vi.fn();
+    const { container, rerender } = render(<ExtenderEntry state={state} update={update} statusOverride={status} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<ExtenderEntry state={state} update={update} statusOverride={{ ...status, available: true, version: "0.1.0" }} />);
+    const box = screen.getByRole("switch", { name: /Script Extender \(experimental\)/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    expect(update.mock.calls[0][0]).toMatchObject({ extenderSelected: true, acceleratorSelected: false });
+    // Without a kit part in the source the tick is the file alone.
+    expect(update.mock.calls[0][0].selectedComponents).not.toContain(EXTENDER_COMPONENT);
+    const part = { ...state.manifestPreview!.components[0], id: EXTENDER_COMPONENT, optional: true, supported_platforms: ["all"] };
+    const offered = { ...state, manifestPreview: { ...state.manifestPreview!, components: [...state.manifestPreview!.components, part] } } as WizardState;
+    const ticked = { ...offered, ...extenderChoice(offered, true) };
+    expect(ticked.selectedComponents).toContain(EXTENDER_COMPONENT);
+    const unticked = { ...ticked, ...extenderChoice(ticked, false) };
+    expect(unticked.selectedComponents).not.toContain(EXTENDER_COMPONENT);
+    expect(extenderWanted(unticked)).toBe(false);
+    // A mod that has the part keeps the tick without a new choice.
+    expect(extenderWanted({ selectedComponents: [EXTENDER_COMPONENT] })).toBe(true);
+    const chosen = vi.fn();
+    cleanup();
+    render(<AcceleratorEntry state={ticked} update={chosen} statusOverride={{ ...status, available: true, version: "0.1.0" }} />);
+    fireEvent.click(screen.getByRole("switch", { name: /Engine Accelerator/ }));
+    expect(chosen.mock.calls[0][0]).toMatchObject({ acceleratorSelected: true, extenderSelected: false });
   });
   it("starts off and selecting HOI4 Live Tools selects its components", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");

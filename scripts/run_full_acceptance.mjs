@@ -1629,6 +1629,7 @@ async function scenarioWorkflows() {
 const KIT_WITHOUT_LIVE_TOOLS = "7277a2f4";
 // Parts beside the game itself, with their real published releases. The game is a stand-in: a folder with a file named hoi4.exe.
 const GAME_PARTS = [
+  { title: "HOI4 Script Extender", name: "extender", library: "winmm.dll", folder: "hoi4-script-extender", switches: false },
   { title: "HOI4 Engine Accelerator", name: "accelerator", library: "version.dll", folder: "hoi4-engine-accelerator", switches: true },
 ];
 async function scenarioGameParts() {

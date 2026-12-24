@@ -145,6 +145,9 @@ interface TauriCommandMap {
   accelerator_install: { args: Record<string, never>; result: string };
   accelerator_switch: { args: { on: boolean }; result: boolean };
   accelerator_remove: { args: Record<string, never>; result: boolean };
+  extender_status: { args: Record<string, never>; result: AcceleratorStatus };
+  extender_install: { args: Record<string, never>; result: string };
+  extender_remove: { args: Record<string, never>; result: boolean };
   tripo_mcp_check: { args: { projectRoot: string | null; clientIds: string[] }; result: TripoMcpCheck };
   preview_descriptors: { args: { state: WizardState }; result: GeneratedArtifactPreview[] };
   preview_installation_conflict: { args: { planId: string; path: string }; result: ConflictPreview };
@@ -807,6 +810,19 @@ export async function acceleratorSwitch(on: boolean): Promise<CommandResult<bool
 
 export async function acceleratorRemove(): Promise<CommandResult<boolean>> {
   return invokeCommandResult("accelerator_remove", {});
+}
+
+export async function extenderStatus(): Promise<CommandResult<AcceleratorStatus>> {
+  if (!isTauriRuntime()) return { value: null, error: "The script extender is installed from the desktop app." };
+  return invokeCommandResult("extender_status", {});
+}
+
+export async function extenderInstall(): Promise<CommandResult<string>> {
+  return invokeCommandResult("extender_install", {});
+}
+
+export async function extenderRemove(): Promise<CommandResult<boolean>> {
+  return invokeCommandResult("extender_remove", {});
 }
 
 export async function runMcpHealthCheck(projectRoot: string): Promise<WorkflowHealthResult | null> {
