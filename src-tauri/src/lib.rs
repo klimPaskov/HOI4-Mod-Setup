@@ -11,6 +11,7 @@ pub mod ai;
 pub mod claude_code;
 pub mod client_detection;
 pub mod codex;
+pub mod game_files;
 pub use hoi4_setup_core::coding_environment;
 pub mod context;
 pub mod credentials;

@@ -997,6 +997,10 @@ export interface AcceleratorStatus {
   reason: string;
   version: string | null;
   installed_version: string | null;
+  /** Its files are in the game folder. */
+  in_game: boolean;
+  /** Switched on, but a file in the game folder is gone or changed. */
+  needs_repair: boolean;
 }
 
 /** The outcome of an applied Update, Repair, Reinstall or Remove, shown in the Manage flow. */

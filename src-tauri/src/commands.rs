@@ -1175,6 +1175,7 @@ pub fn run() {
             tripo_mcp_check,
             accelerator_status,
             accelerator_install,
+            accelerator_switch,
             accelerator_remove,
             inspect_local_portrait_provider,
             install_local_portrait_workflows,
@@ -4690,7 +4691,8 @@ async fn accelerator_status() -> Result<crate::accelerator::AcceleratorStatus, S
     .await
 }
 
-/// Download, verify and install the pinned accelerator release for this user.
+/// Download, verify and install the pinned accelerator release for this user,
+/// and switch it on in the game.
 #[tauri::command(async)]
 async fn accelerator_install() -> Result<String, String> {
     run_blocking_command("accelerator-install", move || {
@@ -4709,12 +4711,34 @@ async fn accelerator_install() -> Result<String, String> {
                 self.0.download_up_to(url, limit)
             }
         }
-        crate::accelerator::install(&base, &pin, &Bounded(http)).map_err(command_error)
+        // Known before the download, so that a computer without the game gets no files.
+        let game = crate::game_files::game_folder().map_err(command_error)?;
+        let version =
+            crate::accelerator::install(&base, &pin, &Bounded(http)).map_err(command_error)?;
+        crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
+        Ok(version)
     })
     .await
 }
 
-/// Remove the installed accelerator folder and its `current.json`.
+/// Put the installed accelerator into the game folder, or take it out.
+#[tauri::command(async)]
+async fn accelerator_switch(on: bool) -> Result<bool, String> {
+    run_blocking_command("accelerator-switch", move || {
+        let base = crate::accelerator::local_app_data()
+            .ok_or_else(|| "The accelerator is not available on this system.".to_string())?;
+        if on {
+            let game = crate::game_files::game_folder().map_err(command_error)?;
+            crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
+        } else {
+            crate::accelerator::switch_off(&base).map_err(command_error)?;
+        }
+        Ok(on)
+    })
+    .await
+}
+
+/// Take the accelerator out of the game and remove everything of it.
 #[tauri::command(async)]
 async fn accelerator_remove() -> Result<bool, String> {
     run_blocking_command("accelerator-remove", move || {

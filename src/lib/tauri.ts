@@ -143,6 +143,7 @@ interface TauriCommandMap {
   tripo_mcp_status: { args: { projectRoot: string | null; clientIds: string[] }; result: string[] };
   accelerator_status: { args: Record<string, never>; result: AcceleratorStatus };
   accelerator_install: { args: Record<string, never>; result: string };
+  accelerator_switch: { args: { on: boolean }; result: boolean };
   accelerator_remove: { args: Record<string, never>; result: boolean };
   tripo_mcp_check: { args: { projectRoot: string | null; clientIds: string[] }; result: TripoMcpCheck };
   preview_descriptors: { args: { state: WizardState }; result: GeneratedArtifactPreview[] };
@@ -798,6 +799,10 @@ export async function acceleratorStatus(): Promise<CommandResult<AcceleratorStat
 
 export async function acceleratorInstall(): Promise<CommandResult<string>> {
   return invokeCommandResult("accelerator_install", {});
+}
+
+export async function acceleratorSwitch(on: boolean): Promise<CommandResult<boolean>> {
+  return invokeCommandResult("accelerator_switch", { on });
 }
 
 export async function acceleratorRemove(): Promise<CommandResult<boolean>> {

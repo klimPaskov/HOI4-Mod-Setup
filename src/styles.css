@@ -1207,6 +1207,13 @@ input[type="radio"]:disabled { opacity: .45; cursor: not-allowed; }
 .usage-line { display: block; }
 .usage-line-list { padding-left: 12px; border-left: 2px solid var(--line); }
 
+/* A part beside the game itself: the switch row, what it does, and its buttons. */
+.game-part-body { display: grid; gap: 12px; padding: 0 24px 20px 76px; line-height: 1.45; }
+.game-part-body > p { margin: 0; }
+.game-part > .toggle-row { border-bottom: 0; }
+.game-part > div.toggle-row > .toggle-copy { flex: 1 1 0; margin-left: 0; }
+.game-part-body > .button-row { justify-content: flex-start; }
+
 /* Components: the parts list is the step's content. */
 .component-list-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 16px var(--inset) 12px; border-bottom: 1px solid var(--line); }
 .component-list-head > .panel-title { margin: 0; padding: 0; }

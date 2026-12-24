@@ -1,15 +1,16 @@
 //! The optional, experimental HOI4 Engine Accelerator component.
 //!
 //! The accelerator is a separate MIT project that makes the game simulate
-//! faster for testing. Setup only downloads one pinned release and keeps it in
-//! a per-user folder. HOI4 Live Tools copies it into the game for one session
-//! when the user switches acceleration on there. Setup never touches the game
-//! folder, never runs anything from the archive and starts no process.
+//! faster for testing. Setup downloads one pinned release, keeps it in a
+//! per-user folder and, while it is switched on, places the files that the
+//! release names beside `hoi4.exe` ([`crate::game_files`]). Setup never runs
+//! anything from the archive and starts no process.
 //!
 //! The pin holds a version and the SHA-256 of the release zip per platform. A
 //! platform with no pin is "not available yet". Adding the Windows pin is the
 //! one line in [`PINS`].
 
+use crate::game_files::{self, InGame};
 use crate::release_install::{extract_all_zip, ReleaseDownloader};
 use crate::safe_fs::RootedDir;
 use crate::AppError;
@@ -31,7 +32,9 @@ pub const WINDOWS_X64: &str = "windows-x64";
 /// A release zip larger than this is refused.
 pub const MAX_ZIP_BYTES: u64 = 64 * 1024 * 1024;
 /// Files a release must carry.
-const REQUIRED_FILES: [&str; 3] = ["version.dll", "LICENSE", "NOTICE"];
+const REQUIRED_FILES: [&str; 3] = [LOADER, "LICENSE", "NOTICE"];
+/// The library that the game loads from its own folder.
+const LOADER: &str = "version.dll";
 const MAX_FILES: usize = 256;
 
 /// One pinned release for one platform.
@@ -57,6 +60,10 @@ pub struct AcceleratorStatus {
     pub version: Option<String>,
     /// The version installed on this computer, if any.
     pub installed_version: Option<String>,
+    /// Its files are in the game folder.
+    pub in_game: bool,
+    /// Switched on, but a file in the game folder is gone or changed.
+    pub needs_repair: bool,
 }
 
 fn invalid(message: impl Into<String>) -> AppError {
@@ -125,12 +132,16 @@ pub fn status_for(pins: &[AcceleratorPin], os: &str, arch: &str) -> AcceleratorS
             reason: String::new(),
             version: Some(pin.version.to_owned()),
             installed_version: None,
+            in_game: false,
+            needs_repair: false,
         },
         None => AcceleratorStatus {
             available: false,
             reason: format!("Not available yet for {}", system_name(os)),
             version: None,
             installed_version: None,
+            in_game: false,
+            needs_repair: false,
         },
     }
 }
@@ -171,6 +182,12 @@ struct Manifest {
     #[serde(default)]
     game_builds: Vec<serde_json::Value>,
     files: Vec<ManifestFile>,
+    /// The files of the zip that belong beside `hoi4.exe`.
+    #[serde(default)]
+    game_files: Vec<String>,
+    /// What the plugin writes there by itself, so that switching off removes it.
+    #[serde(default)]
+    written_files: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -317,6 +334,8 @@ pub fn install(
     let zip = downloader.download(&download_url(pin), MAX_ZIP_BYTES)?;
     let release = verify_release(&zip, pin)?;
     drop(zip);
+    game_set(&release.files)?;
+    let previous = installed_version(local_app_data).filter(|old| *old != release.version);
     std::fs::create_dir_all(install_root(local_app_data)).map_err(AppError::Io)?;
     let root = RootedDir::open(&install_root(local_app_data))?;
     if root.exists(&release.version)? {
@@ -351,7 +370,76 @@ pub fn install(
         let _ = root.remove_tree(&release.version);
         return Err(error);
     }
+    if let Some(old) = previous {
+        if root.exists(&old)? {
+            root.remove_tree(&old)?;
+        }
+    }
     Ok(release.version)
+}
+
+type GameSet = (Vec<(String, Vec<u8>)>, Vec<String>);
+
+/// What the release puts beside the game, and what the plugin writes there.
+fn game_set(files: &[(String, Vec<u8>)]) -> Result<GameSet, AppError> {
+    let bytes_of = |name: &str| {
+        files
+            .iter()
+            .find(|(path, _)| path == name)
+            .map(|(_, bytes)| bytes)
+            .ok_or_else(|| invalid(format!("{name} is missing from the release")))
+    };
+    let manifest: Manifest = serde_json::from_slice(bytes_of(MANIFEST_FILE)?)
+        .map_err(|error| invalid(format!("{MANIFEST_FILE} is not valid: {error}")))?;
+    if !manifest.game_files.iter().any(|name| name == LOADER) {
+        return Err(invalid(format!(
+            "{MANIFEST_FILE} does not name {LOADER} for the game folder"
+        )));
+    }
+    game_files::check_names(
+        manifest
+            .game_files
+            .iter()
+            .chain(&manifest.written_files)
+            .map(String::as_str),
+    )?;
+    let set = manifest
+        .game_files
+        .iter()
+        .map(|name| Ok((name.clone(), bytes_of(name)?.clone())))
+        .collect::<Result<Vec<_>, AppError>>()?;
+    for (name, bytes) in &set {
+        let listed = manifest.files.iter().find(|file| file.path == *name);
+        if listed.is_none_or(|file| file.sha256 != sha256_hex(bytes)) {
+            return Err(invalid(format!("{name} is damaged. Install it again")));
+        }
+    }
+    Ok((set, manifest.written_files))
+}
+
+/// Put the installed release beside the game. Also the repair.
+pub fn switch_on(local_app_data: &Path, game_dir: &Path) -> Result<(), AppError> {
+    let version =
+        installed_version(local_app_data).ok_or_else(|| invalid("it is not installed"))?;
+    let root = install_root(local_app_data);
+    let folder = RootedDir::open_read(&root)?.open_dir(&version)?;
+    let manifest = folder.read_file(MANIFEST_FILE)?;
+    let listed: Manifest = serde_json::from_slice(&manifest)
+        .map_err(|error| invalid(format!("{MANIFEST_FILE} is not valid: {error}")))?;
+    let mut files = vec![(MANIFEST_FILE.to_owned(), manifest)];
+    for name in listed.game_files {
+        // Checked before it is read: the name goes into a path.
+        game_files::check_names([name.as_str()])?;
+        let bytes = folder.read_file(&name)?;
+        files.push((name, bytes));
+    }
+    let (set, written) = game_set(&files)?;
+    game_files::put_in(&root, game_dir, &set, &written)
+}
+
+/// Take it out of the game folder. The download stays for the next time.
+pub fn switch_off(local_app_data: &Path) -> Result<bool, AppError> {
+    game_files::take_out(&install_root(local_app_data))
 }
 
 /// What a removal did.
@@ -361,7 +449,8 @@ pub enum RemoveOutcome {
     NothingInstalled,
 }
 
-/// Remove the installed folder and `current.json`, and nothing else. The folder
+/// Take it out of the game, then remove the installed folder and
+/// `current.json`, and nothing else. The folder
 /// that `current.json` names must be a direct child of the install root.
 pub fn remove(local_app_data: &Path) -> Result<RemoveOutcome, AppError> {
     let root_path = install_root(local_app_data);
@@ -397,6 +486,7 @@ pub fn remove(local_app_data: &Path) -> Result<RemoveOutcome, AppError> {
                 "current.json names a folder outside the accelerator folder".into(),
             )
         })?;
+    switch_off(local_app_data)?;
     root.remove_tree(&name)?;
     root.remove_file(CURRENT_FILE)?;
     drop(root);
@@ -408,6 +498,11 @@ pub fn remove(local_app_data: &Path) -> Result<RemoveOutcome, AppError> {
 pub fn status(local_app_data: Option<&Path>) -> AcceleratorStatus {
     let mut status = status_for(PINS, std::env::consts::OS, std::env::consts::ARCH);
     status.installed_version = local_app_data.and_then(installed_version);
+    if let Some(base) = local_app_data {
+        let state = game_files::state(&install_root(base));
+        status.in_game = state != InGame::Off;
+        status.needs_repair = state == InGame::Damaged;
+    }
     status
 }
 
@@ -443,7 +538,8 @@ mod tests {
             .collect::<Vec<_>>();
         serde_json::to_vec(&serde_json::json!({
             "name": "hoi4-engine-accelerator", "version": version, "platform": platform,
-            "commit": COMMIT, "game_builds": ["1.16.0"], "files": listed
+            "commit": COMMIT, "game_builds": ["1.16.0"], "files": listed,
+            "game_files": ["version.dll", "speed.ini"], "written_files": ["speed.log"]
         }))
         .unwrap()
     }
@@ -451,7 +547,7 @@ mod tests {
     fn base_files() -> Vec<(&'static str, &'static [u8])> {
         vec![
             ("version.dll", b"dll-bytes"),
-            ("plugins/speed.bin", b"plugin"),
+            ("speed.ini", b"plugin"),
             ("LICENSE", b"MIT"),
             ("NOTICE", b"notice"),
         ]
@@ -689,10 +785,7 @@ mod tests {
             std::fs::read(folder.join("version.dll")).unwrap(),
             b"dll-bytes"
         );
-        assert_eq!(
-            std::fs::read(folder.join("plugins/speed.bin")).unwrap(),
-            b"plugin"
-        );
+        assert_eq!(std::fs::read(folder.join("speed.ini")).unwrap(), b"plugin");
         assert!(folder.join(MANIFEST_FILE).is_file());
         let current: serde_json::Value = serde_json::from_slice(
             &std::fs::read(install_root(base.path()).join(CURRENT_FILE)).unwrap(),
@@ -710,6 +803,65 @@ mod tests {
             remove(base.path()).unwrap(),
             RemoveOutcome::NothingInstalled
         );
+    }
+
+    #[test]
+    fn the_switch_and_an_update_and_the_removal_leave_only_the_game() {
+        let base = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        let (base, game) = (base.path(), game.path());
+        std::fs::write(game.join("hoi4.exe"), b"game").unwrap();
+        let count = |folder: &Path| std::fs::read_dir(folder).unwrap().count();
+        let zip = good_zip();
+        assert!(switch_on(base, game).is_err(), "nothing is installed");
+        install(base, &pin_of(&zip), &fake(zip)).unwrap();
+        assert_eq!(count(game), 1, "installing alone leaves the game as it is");
+        switch_on(base, game).unwrap();
+        let now = status(Some(base));
+        assert!(now.in_game && !now.needs_repair);
+        std::fs::write(game.join("speed.log"), b"log").unwrap();
+        assert_eq!(count(game), 4);
+        assert!(switch_off(base).unwrap());
+        assert_eq!(count(game), 1);
+        assert!(!status(Some(base)).in_game);
+        // An update drops the older download.
+        let mut files = base_files();
+        files[0] = ("version.dll", b"newer");
+        let zip = zip_of(&files, &manifest("0.2.0", WINDOWS_X64, &files));
+        let pin = AcceleratorPin {
+            version: "0.2.0",
+            ..pin_of(&zip)
+        };
+        switch_on(base, game).unwrap();
+        install(base, &pin, &fake(zip)).unwrap();
+        switch_on(base, game).unwrap();
+        assert_eq!(std::fs::read(game.join("version.dll")).unwrap(), b"newer");
+        assert!(!install_root(base).join("0.1.0").exists());
+        // A damaged download never reaches the game.
+        std::fs::write(install_root(base).join("0.2.0/speed.ini"), b"x").unwrap();
+        assert!(switch_on(base, game).is_err());
+        assert_eq!(remove(base).unwrap(), RemoveOutcome::Removed);
+        assert_eq!((count(game), count(base)), (1, 0));
+    }
+
+    #[test]
+    fn a_release_that_names_no_files_for_the_game_is_refused() {
+        let files = base_files();
+        let text = String::from_utf8(manifest("0.1.0", WINDOWS_X64, &files)).unwrap();
+        for (from, to) in [
+            ("\"version.dll\",\"speed.ini\"", "\"speed.ini\""),
+            ("speed.log", "../speed.log"),
+            ("speed.log", "hoi4.exe"),
+        ] {
+            assert!(text.contains(from));
+            let zip = zip_of(&files, text.replace(from, to).as_bytes());
+            let base = tempfile::tempdir().unwrap();
+            assert!(
+                install(base.path(), &pin_of(&zip), &fake(zip)).is_err(),
+                "{to}"
+            );
+            assert!(!install_root(base.path()).exists());
+        }
     }
 
     #[test]
