@@ -39,8 +39,8 @@ differences:
 | `fast-uri` | 3.1.7 | 3.1.8 |
 
 Primary evidence: [registry artifact](https://registry.npmjs.org/hoi4-agent-tools/3.6.0),
-[v3.6.0 package](https://raw.githubusercontent.com/hoops-mccann-dev/hoi4-agent-tools/v3.6.0/package.json),
-[v3.6.0 lock](https://raw.githubusercontent.com/hoops-mccann-dev/hoi4-agent-tools/v3.6.0/package-lock.json).
+[v3.6.0 package](https://raw.githubusercontent.com/hoopsmc/hoi4-agent-tools/v3.6.0/package.json),
+[v3.6.0 lock](https://raw.githubusercontent.com/hoopsmc/hoi4-agent-tools/v3.6.0/package-lock.json).
 
 Publish a new immutable version, such as 3.6.1, with a reviewed complete bundled
 production runtime or an enforced `npm-shrinkwrap.json`. Verify that the packed
