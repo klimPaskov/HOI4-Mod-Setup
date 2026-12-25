@@ -2604,6 +2604,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       launcher_descriptor_path: "C:\\mods\\atlantis_rising.mod",
       project_exists: false,
       launcher_descriptor_exists: false,
+      game_version: "1.20.*",
     });
     vi.mocked(runCodexAnalysisResult).mockResolvedValue({
       value: {
@@ -2643,6 +2644,15 @@ describe("HOI4 Agentic Setup wizard", () => {
     await waitFor(() => expect(screen.getByLabelText("Project folder")).toHaveValue("C:\\mods\\atlantis_rising"));
     fireEvent.click(screen.getByText("Launcher file location"));
     expect(screen.getByLabelText("Launcher descriptor path")).toHaveValue("C:\\mods\\atlantis_rising.mod");
+    // The version of the installed game, until the user types another one.
+    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.20.*");
+    fireEvent.change(screen.getByLabelText("Supported game version"), { target: { value: "1.18.*" } });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Atlantis Two" } });
+    await waitFor(() => expect(suggestProjectPaths).toHaveBeenLastCalledWith("atlantis_two"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(screen.getAllByText(/The project will be created in/)).not.toHaveLength(0));
+    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.18.*");
   });
 
   it("does not open recovery for an automatically suggested new-project destination", async () => {

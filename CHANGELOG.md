@@ -13,6 +13,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
 - A script prefix, namespace or project ID typed in capitals, such as a country tag, becomes small letters while you type. The setup record of a mod allows no capitals there.
+- A new mod is made for the version of your installed game, such as 1.20.*, so the launcher does not show it as outdated. Before, it was always 1.19.*.
 - Web edition: a file that fails to download for a moment is asked for again, up to three times. Before, one lost answer among several hundred files stopped the whole setup.
 - After an update that kept your own changes in AGENTS.md, Setup no longer reports a conflict that does not exist.
 - 3D models with Meshy: Setup is ready for a newer, repaired version of the Meshy connection. The one you have keeps working.

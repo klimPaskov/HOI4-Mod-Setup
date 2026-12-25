@@ -125,6 +125,8 @@ struct SuggestedProjectPaths {
     launcher_descriptor_path: String,
     project_exists: bool,
     launcher_descriptor_exists: bool,
+    /// The installed game's version for the descriptor, such as "1.20.*".
+    game_version: Option<String>,
 }
 
 /// What is already at the folder a user typed for a new mod, so the identity
@@ -2848,6 +2850,9 @@ fn suggest_project_paths(project_id: String) -> Result<SuggestedProjectPaths, St
         mod_directory: crate::paths::user_facing_path(&mod_directory),
         project_exists: project_root.exists(),
         launcher_descriptor_exists: launcher_descriptor_path.exists(),
+        game_version: crate::game_files::descriptor_version(Path::new(
+            &crate::paths::game_install().game_dir,
+        )),
         project_root: crate::paths::user_facing_path(&project_root),
         launcher_descriptor_path: crate::paths::user_facing_path(&launcher_descriptor_path),
     })

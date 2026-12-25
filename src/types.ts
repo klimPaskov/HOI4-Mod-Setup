@@ -666,6 +666,8 @@ export interface SuggestedProjectPaths {
   launcher_descriptor_path: string;
   project_exists: boolean;
   launcher_descriptor_exists: boolean;
+  /** The installed game's version for the descriptor, such as "1.20.*". */
+  game_version?: string | null;
 }
 
 export interface ProjectLocationCheck {

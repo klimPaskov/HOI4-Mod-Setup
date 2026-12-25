@@ -1222,6 +1222,8 @@ export default function App() {
             ...current.identity,
             projectRoot: paths.project_root,
             launcherDescriptorPath: paths.launcher_descriptor_path,
+            // The launcher marks a mod made for another version as outdated. A version the user typed stays.
+            ...(paths.game_version && current.identity.supportedGameVersion === DEFAULT_IDENTITY.supportedGameVersion ? { supportedGameVersion: paths.game_version } : {}),
           },
           projectPathStatus: collision ? "collision" : "ready",
           projectPathMessage: collision

@@ -129,6 +129,21 @@ fn dotted(numbers: &[u32]) -> String {
     texts.join(".")
 }
 
+/// The version number the game's own launcher shows, from the game folder.
+fn launcher_version(game: &RootedDir) -> Option<Vec<u32>> {
+    let text = String::from_utf8(game.read_file("launcher-settings.json").ok()?).ok()?;
+    let settings: serde_json::Value =
+        serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let numbers = version_numbers(settings["rawVersion"].as_str()?);
+    (numbers.len() > 1).then_some(numbers)
+}
+
+/// What a new mod's descriptor says for the game in this folder, such as "1.20.*".
+pub fn descriptor_version(game_dir: &Path) -> Option<String> {
+    let numbers = launcher_version(&RootedDir::open_read(game_dir).ok()?)?;
+    Some(format!("{}.*", dotted(&numbers[..2])))
+}
+
 /// Compare the game in `game_dir` with the builds a component names.
 /// `None` when there is nothing to compare.
 pub fn check_game(game_dir: &Path, builds: &[GameBuild]) -> Option<GameCheck> {
@@ -138,16 +153,7 @@ pub fn check_game(game_dir: &Path, builds: &[GameBuild]) -> Option<GameCheck> {
         .iter()
         .map(|build| version_numbers(&build.name))
         .max()?;
-    let installed = game
-        .read_file("launcher-settings.json")
-        .ok()
-        .and_then(|bytes| {
-            let text = String::from_utf8(bytes).ok()?;
-            let settings: serde_json::Value =
-                serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
-            Some(version_numbers(settings["rawVersion"].as_str()?))
-        })
-        .filter(|numbers| numbers.len() > 1);
+    let installed = launcher_version(&game);
     let fit = if builds.iter().any(|build| build.sha256 == hash) {
         GameFit::Fits
     } else {
@@ -401,6 +407,7 @@ mod tests {
         };
         let builds = [build("1.20.3.0.ffbb (02c5), Steam open beta", b"game")];
         assert_eq!(check_recorded_game(user), None, "nothing is in the game");
+        assert_eq!(descriptor_version(game), None, "an unknown version");
         put_in(user, game, &set(b"one"), &[], &builds).unwrap();
         assert_eq!(check_recorded_game(user).unwrap().fit, GameFit::Fits);
         // Steam replaces the program and the component switches itself off.
@@ -417,6 +424,9 @@ mod tests {
             let check = check_recorded_game(user).unwrap();
             assert_eq!((check.fit, check.made_for.as_str()), (fit, "1.20.3"));
             assert_eq!(check.installed.is_none(), version == "unknown");
+            let descriptor = descriptor_version(game);
+            assert_eq!(descriptor.is_none(), version == "unknown");
+            assert!(version != "1.20.4.0" || descriptor.as_deref() == Some("1.20.*"));
         }
         assert_eq!(state(user), InGame::On, "its files are still complete");
         assert!(valid_builds([(
