@@ -21,6 +21,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
 - A script prefix, namespace or project ID typed in capitals, such as a country tag, becomes small letters while you type. The setup record of a mod allows no capitals there.
 - In the desktop app, a new mod is made for the version of your installed game, such as 1.20.*, so the launcher does not show it as outdated. Without an installed game and in the web edition it is 1.20.*. Before, it was always 1.19.*.
+- Web edition: the review of an existing mod says what **Skip** and **Conflicts** mean, each in one line.
 - Web edition: a file that fails to download for a moment is asked for again, up to three times. Before, one lost answer among several hundred files stopped the whole setup.
 - After an update that kept your own changes in AGENTS.md, Setup no longer reports a conflict that does not exist.
 - The 3D models workflow also installs **HOI4 Blender Tools** in your Blender: open a finished unit, see it at map size, change it and export a copy. An existing mod gets it with **Update everything**.

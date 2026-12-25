@@ -147,10 +147,11 @@ export default function ReviewStep(props: Props) {
         {(decide.length > 0 || !fresh) && <Metric label="Conflicts" value={String(decide.length)} tone={decide.length > 0 ? "block" : "pass"} />}
       </div>}
       {!onlyNew && <section className="panel web-review-files">
-        {(own.length > 0 || decide.length > 0) && (
+        {/* What the two tiles mean, in one line each. The kept files are listed once, below. */}
+        {(skipped > 0 || decide.length > 0) && (
           <ul className="web-counts">
-            {own.length > 0 && <li><strong>{own.length}</strong> of your own files kept</li>}
-            {decide.length > 0 && <li><strong>{decide.length}</strong> need a decision</li>}
+            {skipped > 0 && <li><strong>Skip:</strong> {skipped === 1 ? "1 file already in your mod stays as it is." : `${skipped} files already in your mod stay as they are.`}</li>}
+            {decide.length > 0 && <li><strong>Conflicts:</strong> {decide.length === 1 ? "1 file differs" : `${decide.length} files differ`} from the setup's version. Choose for each one.</li>}
           </ul>
         )}
         {decide.map(row)}
