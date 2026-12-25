@@ -428,8 +428,9 @@ async function applyAndReady(maintenance = false, { needsReview = false, title =
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   // Since 1.0.1 Setup goes on by itself after the install. An earlier release still waits for Continue.
+  // Before that the kit's own command prepares its Python packages, which took 75 seconds on a slow Windows machine.
   if (!maintenance) {
-    await session.waitUntil(async () => (await heading()) !== "Installing components" || await session.isEnabled("button", "Continue").catch(() => false), 60_000, "the install screen to finish");
+    await session.waitUntil(async () => (await heading()) !== "Installing components" || await session.isEnabled("button", "Continue").catch(() => false), 300_000, "the install screen to finish");
     if ((await heading()) === "Installing components") await next("Continue");
   }
   // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
@@ -1601,7 +1602,12 @@ async function scenarioWorkflows() {
   await chooseWorkflows(switches, live);
   await chooseGit("skip");
   assert.equal(await waitForReview(false), undefined);
-  const { readiness } = await applyAndReady();
+  // Ubuntu 22.04 has only Python 3.10. The 3D part needs 3.11 to 3.13, and since 1.0.4 the last page says so.
+  const { readiness } = await applyAndReady(false, { title: platform === "linux" ? /^(Setup complete|Setup finished, but one part is missing)$/ : READY_TITLE });
+  if (/one part is missing/.test(await heading())) {
+    assert.match(await session.text(), /3D models workflow needs Python 3\.11, 3\.12 or 3\.13/, "the last page says why the 3D part is missing");
+    step("the last page names the missing 3D part and the Python it needs");
+  }
   const lock = await lockOf(project);
   const optional = readiness.checks.filter((check) => !/^core|^project|^launcher/.test(check.id)).map((check) => ({ id: check.id, status: check.status, blocking: check.blocking, message: String(check.message ?? "").slice(0, 300) }));
   step("core readiness passes with every optional workflow selected, and each optional state is reported", { components: lock.components.map((component) => `${component.id}:${component.state}`), optional });
