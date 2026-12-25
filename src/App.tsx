@@ -98,6 +98,11 @@ export function normalizeCodingEnvironmentSelection(
 }
 
 /** The names that follow from the mod's name. Without a name there are none yet, so nothing is made up. */
+/** What a script prefix, a namespace or a project ID may contain. The setup record of a mod allows nothing else. */
+function asIdentifier(value: string): string {
+  return value.toLowerCase().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, "").replace(/^[0-9]+/, "");
+}
+
 function generatedIdentityFor(name: string, description: string) {
   const generated = deriveGeneratedIdentity(name, description);
   return name.trim() ? generated : { ...generated, projectId: "", scriptPrefix: "", primaryNamespace: "" };
@@ -1499,6 +1504,10 @@ export default function App() {
   const updateIdentity = (patch: Partial<ProjectIdentity>) => setState((current) => {
     const oldProjectId = current.identity.projectId;
     const identity = { ...current.identity, ...patch };
+    for (const field of ["projectId", "scriptPrefix", "primaryNamespace"] as const) {
+      const typed = patch[field];
+      if (typeof typed === "string") identity[field] = asIdentifier(typed);
+    }
     let gitHubRepository = current.gitHubRepository;
     const overrides = new Set(current.identityOverrides ?? []);
     const semanticOverrides = new Set(current.semanticProposalOverrides ?? []);

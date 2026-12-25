@@ -2263,7 +2263,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByRole("checkbox", { name: "Gameplay" })).toBeChecked();
     expect(screen.getByLabelText("Initial folders")).toHaveValue("common, events, localisation/english, gfx, interface, docs, history");
 
-    fireEvent.change(screen.getByLabelText("Script prefix"), { target: { value: "iron" } });
+    // A country tag in capitals, as modders write it. The setup record allows only small letters.
+    fireEvent.change(screen.getByLabelText("Primary namespace"), { target: { value: "1 IRN-Dawn!" } });
+    expect(screen.getByLabelText("Primary namespace")).toHaveValue("_irn_dawn");
+    fireEvent.change(screen.getByLabelText("Script prefix"), { target: { value: "IRON" } });
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "A focused portrait workflow." } });
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
