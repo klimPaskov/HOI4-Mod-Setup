@@ -196,7 +196,7 @@ impl HttpSourceClient {
         let response = match self
             .client
             .get(url)
-            .header("Accept", "application/json")
+            .header("Accept", accepted_type(url))
             .send()
         {
             Ok(response) => response,
@@ -291,10 +291,13 @@ impl HttpSourceClient {
         request: &SourceRequest,
     ) -> Result<(String, Option<String>, Option<String>), AppError> {
         match self.resolve_commit_rest(request) {
-            Err(AppError::Source(message))
-                if message.starts_with("GitHub rate limit") && self.local_repository.is_none() =>
+            Err(AppError::Source(first))
+                if self.local_repository.is_none()
+                    && (request.mode == SourceMode::Latest
+                        || first.starts_with("GitHub rate limit")) =>
             {
                 self.resolve_advertised_commit(request)
+                    .map_err(|second| both_routes_failed(&first, &second))
             }
             result => result,
         }
@@ -481,15 +484,20 @@ impl HttpSourceClient {
         }
     }
 
+    /// The manifest from GitHub's file server, or from its API when the file
+    /// server refuses. Each has its own limit for one internet address.
     pub fn fetch_manifest(&self, revision: &str) -> Result<Vec<u8>, AppError> {
         validate_commit(revision)?;
-        self.get_bytes(&format!(
-            "https://raw.githubusercontent.com/{}/{}/{}/{}",
-            self.owner,
-            self.name,
-            revision,
-            encode_source_path(MANIFEST_PATH)
-        ))
+        let path = encode_source_path(MANIFEST_PATH);
+        match self.get_bytes(&format!(
+            "https://raw.githubusercontent.com/{}/{}/{revision}/{path}",
+            self.owner, self.name
+        )) {
+            Err(AppError::Source(first)) if self.local_repository.is_none() => self
+                .get_bytes(&self.repo_url(&format!("contents/{path}?ref={revision}")))
+                .map_err(|second| both_routes_failed(&first, &second)),
+            result => result,
+        }
     }
 
     pub fn fetch_tree(&self, revision: &str) -> Result<Vec<TreeEntry>, AppError> {
@@ -994,6 +1002,20 @@ fn parse_ref_advertisement(bytes: &[u8]) -> Result<RefAdvertisement, AppError> {
         }
     }
     Ok(result)
+}
+
+/// GitHub's API sends a file over 1 MB only as raw bytes.
+fn accepted_type(url: &str) -> &'static str {
+    if url.contains("/contents/") {
+        "application/vnd.github.raw+json"
+    } else {
+        "application/json"
+    }
+}
+
+/// The first route's error leads, because callers recognize it.
+fn both_routes_failed(first: &str, second: &AppError) -> AppError {
+    AppError::Source(format!("{first}; second route: {second}"))
 }
 
 /// The outcome of one source request.
@@ -2892,6 +2914,29 @@ mod tests {
             assert_eq!(response.url().path(), "/exact-source");
             server.join().unwrap();
         }
+    }
+
+    #[test]
+    fn the_manifest_has_a_second_route_through_the_api() {
+        let revision = "a".repeat(40);
+        let url = format!(
+            "https://api.github.com/repos/{SOURCE_OWNER}/{SOURCE_NAME}/contents/{MANIFEST_PATH}?ref={revision}"
+        );
+        assert!(approved_source_url(&reqwest::Url::parse(&url).unwrap()));
+        assert_eq!(accepted_type(&url), "application/vnd.github.raw+json");
+        assert_eq!(
+            accepted_type(&format!(
+                "https://raw.githubusercontent.com/{SOURCE_OWNER}/{SOURCE_NAME}/{revision}/{MANIFEST_PATH}"
+            )),
+            "application/json"
+        );
+        let error = both_routes_failed(
+            "GitHub rate limit returned HTTP 429 Too Many Requests",
+            &AppError::Source("request failed".into()),
+        );
+        assert!(
+            matches!(error, AppError::Source(message) if message.starts_with("GitHub rate limit") && message.contains("request failed"))
+        );
     }
 
     #[test]

@@ -6918,12 +6918,21 @@ struct KnownFiles {
 }
 
 impl KnownFiles {
+    /// On Linux `bop_fin.png` and `bop_FIN.png` are two files, so one says
+    /// nothing about the other.
+    fn key(path: &str) -> Result<String, AppError> {
+        if cfg!(target_os = "linux") {
+            normalize_relative_path(path)
+        } else {
+            canonical_relative_key(path)
+        }
+    }
+
     fn contain(&self, operation: &JournalOperation) -> bool {
         recorded_as_created(operation)
             && !operation.external
             && (self.unreadable_repository
-                || canonical_relative_key(&operation.destination)
-                    .is_ok_and(|key| self.paths.contains(&key)))
+                || Self::key(&operation.destination).is_ok_and(|key| self.paths.contains(&key)))
     }
 }
 
@@ -6952,15 +6961,13 @@ fn files_known_before_run(
             lock.files
                 .iter()
                 .filter(|file| !file.external)
-                .filter_map(|file| canonical_relative_key(&file.path).ok()),
+                .filter_map(|file| KnownFiles::key(&file.path).ok()),
         );
     }
     match crate::git_index::tracked_files(project_root) {
-        Ok(paths) => known.paths.extend(
-            paths
-                .iter()
-                .filter_map(|path| canonical_relative_key(path).ok()),
-        ),
+        Ok(paths) => known
+            .paths
+            .extend(paths.iter().filter_map(|path| KnownFiles::key(path).ok())),
         Err(_) => known.unreadable_repository = true,
     }
     known
@@ -17678,6 +17685,15 @@ description: Example skill.
         git(&["init", "-q"]);
         let (mut journal, journal_path) = stopped(&prepared, &plan, project.path(), app.path());
         git(&["add", "AGENTS.md"]);
+        // On Linux a name with other upper and lower case is another file.
+        let other_case = KnownFiles {
+            paths: [KnownFiles::key("agents.md").unwrap()].into(),
+            unreadable_repository: false,
+        };
+        assert_eq!(
+            other_case.contain(&journal.operations[0]),
+            !cfg!(target_os = "linux")
+        );
         rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
         assert_eq!(fs::read(project.path().join("AGENTS.md")).unwrap(), b"safe");
     }

@@ -607,7 +607,9 @@ fn provider_analysis_user_error(error: AppError) -> String {
             "The response contained an unsafe project value. Review the proposal and try again."
                 .into()
         }
-        AppError::Source(_) => {
+        AppError::Source(cause) => {
+            // The sentence hides the cause, so "Copy diagnostics" must have it.
+            crate::paths::record_diagnostic("load the setup source", &cause);
             "The verified setup source could not be loaded. Check the connection and try again."
                 .into()
         }
