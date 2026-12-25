@@ -1605,6 +1605,8 @@ async function scenarioWorkflows() {
   // Ubuntu 22.04 has only Python 3.10. The 3D part needs 3.11 to 3.13, and since 1.0.4 the last page says so.
   const { readiness } = await applyAndReady(false, { title: platform === "linux" ? /^(Setup complete|Setup finished, but one part is missing)$/ : READY_TITLE });
   if (/one part is missing/.test(await heading())) {
+    // The reason is in the closed "Show details".
+    await session.run("document.querySelectorAll('main details').forEach((item) => { item.open = true; }); return true;");
     assert.match(await session.text(), /3D models workflow needs Python 3\.11, 3\.12 or 3\.13/, "the last page says why the 3D part is missing");
     step("the last page names the missing 3D part and the Python it needs");
   }
