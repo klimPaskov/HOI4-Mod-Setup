@@ -23,7 +23,6 @@ HOI4 Agentic Setup follows semantic versioning.
 - Web edition: the review of an existing mod says what **Skip** and **Conflicts** mean, each in one line.
 - Web edition: a file that fails to download for a moment is asked for again, up to three times. Before, one lost answer among several hundred files stopped the whole setup.
 - After an update that kept your own changes in AGENTS.md, Setup no longer reports a conflict that does not exist.
-- The 3D models workflow also installs **HOI4 Blender Tools** in your Blender: open a finished unit, see it at map size, change it and export a copy. An existing mod gets it with **Update everything**.
 - When the 3D models workflow could not be set up, for example because no fitting Blender runs on your computer, the last page says why and offers **Try again**. A finished 3D setup is no longer shown as incomplete.
 - 3D models with Meshy: Setup is ready for a newer, repaired version of the Meshy connection. The one you have keeps working.
 
