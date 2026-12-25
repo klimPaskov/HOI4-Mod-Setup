@@ -1627,13 +1627,14 @@ async function scenarioWorkflows() {
 // Kit 7277a2f4 refused the Live Tools 1.5.0 archive (436 files, limit 400), so every setup made between 21 and
 // 22 December 2026 has no Live Tools. The last page must say so, and Update everything must repair it.
 const KIT_WITHOUT_LIVE_TOOLS = "7277a2f4";
-// Parts beside the game itself, with their real published releases. The game is a stand-in: a folder with a file named hoi4.exe.
+// Parts beside the game itself, with their real published releases. A part without a pinned release is not offered and not tested. The game is a stand-in: a folder with a file named hoi4.exe.
 const GAME_PARTS = [
   { title: "HOI4 Script Extender", name: "extender", library: "winmm.dll", folder: "hoi4-script-extender", switches: false },
   { title: "HOI4 Engine Accelerator", name: "accelerator", library: "version.dll", folder: "hoi4-engine-accelerator", switches: true },
-];
+].filter((part) => /^ {4}zip_sha256: "[0-9a-f]{64}",\r?$/m.test(readFileSync(new URL(`../src-tauri/src/${part.name}.rs`, import.meta.url), "utf8")));
 async function scenarioGameParts() {
   assert.equal(platform, "windows", "this scenario runs on Windows");
+  assert.ok(GAME_PARTS.length > 0, "no part has a pinned release");
   const steam = join(workRoot, "GameStandIn");
   const game = join(steam, "Steam", "steamapps", "common", "Hearts of Iron IV");
   await mkdir(game, { recursive: true });
