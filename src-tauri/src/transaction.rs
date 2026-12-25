@@ -1739,7 +1739,14 @@ fn run_transaction_inner(
         )?;
         if let Some(setup) = &plan.git_setup {
             journal.git_initialized = setup.mode == crate::git::GitMode::Initialize;
-            if setup.mode == crate::git::GitMode::Preserve && setup.remote_url.is_some() {
+            // A remote that is there already belongs to the user's repository.
+            let adds_remote = setup.mode == crate::git::GitMode::Preserve
+                && setup.remote_url.is_some()
+                && !setup
+                    .remote_name
+                    .as_deref()
+                    .is_some_and(|name| crate::git::has_remote(&project_root, name));
+            if adds_remote {
                 // Record the expected remote identity before invoking Git.
                 // If the process stops after Git changes the repository but
                 // before the result checkpoint, rollback can still compare
@@ -1804,9 +1811,9 @@ fn run_transaction_inner(
                 ));
             }
             journal.git_initialized = git_result.initialized;
-            if git_result.remote_configured && setup.mode == crate::git::GitMode::Preserve {
-                journal.git_remote_added_name = setup.remote_name.clone();
-                journal.git_remote_added_url = setup.remote_url.clone();
+            if !(git_result.remote_configured && adds_remote) {
+                journal.git_remote_added_name = None;
+                journal.git_remote_added_url = None;
             }
             journal.last_checkpoint = "git-verified".into();
             persist_journal(&store, &mut journal)?;
@@ -8185,8 +8192,8 @@ pub fn rollback_transaction(
                     step_target.as_ref(),
                     restored,
                 ) {
-                    let (directory, leaf) =
-                        backups.resolve(backup, &format!("{}.bak", operation.id))?;
+                    let backup_leaf = format!("{}.bak", operation.id);
+                    let (directory, leaf) = backups.resolve(backup, &backup_leaf)?;
                     if operation.before_sha256.as_deref()
                         != Some(directory.hash_file(leaf)?.as_str())
                     {

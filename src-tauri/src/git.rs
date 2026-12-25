@@ -1824,6 +1824,11 @@ pub fn rollback_initialized_git(root: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+pub(crate) fn has_remote(root: &Path, name: &str) -> bool {
+    run_git_read_only(root, &["remote", "get-url", name])
+        .is_ok_and(|output| process_succeeded(&output))
+}
+
 /// Counts every commit any branch, tag, stash or HEAD reaches. A repository
 /// that cannot be read is not Setup's to remove.
 fn holds_only_the_setup_commit(root: &Path) -> bool {
@@ -1836,7 +1841,9 @@ fn holds_only_the_setup_commit(root: &Path) -> bool {
     match read(&["rev-list", "--count", "--all"]).as_deref() {
         Some("0") => true,
         Some("1") => {
-            read(&["log", "-1", "--all", "--format=%s"]).as_deref() == Some(INITIAL_COMMIT_SUBJECT)
+            // Amending it makes the user its committer, and it theirs.
+            read(&["log", "-1", "--all", "--format=%ce %s"])
+                == Some(format!("{APP_GIT_USER_EMAIL} {INITIAL_COMMIT_SUBJECT}"))
         }
         _ => false,
     }
@@ -1853,30 +1860,15 @@ pub fn rollback_added_remote(root: &Path, name: &str, expected_url: &str) -> Res
         ));
     }
     validate_remote_url(expected_url)?;
-    let current = run_git_rollback(root, &["remote", "get-url", name])?;
-    if !process_output_complete(&current) {
-        return Err(AppError::Process(
-            "Git remote inspection did not complete during rollback".into(),
-        ));
+    // Gone already, given another address by the user, or in a repository the
+    // hardened runner does not open: the remote stays. It harms nothing, and a
+    // refusal here would keep every file of the stopped run from being undone.
+    let ours = run_git_rollback(root, &["remote", "get-url", name])
+        .is_ok_and(|current| process_succeeded(&current) && current.stdout.trim() == expected_url);
+    if ours {
+        let _ = run_git_rollback(root, &["remote", "remove", name]);
     }
-    if current.status_code != Some(0) {
-        // If the user already removed the transaction-added remote, there is
-        // nothing left for rollback to do. Other Git failures remain visible.
-        return Ok(());
-    }
-    if current.stdout.trim() != expected_url {
-        // The user gave it another address since: it is theirs and stays.
-        return Ok(());
-    }
-    let output = run_git_rollback(root, &["remote", "remove", name])?;
-    if process_succeeded(&output) {
-        Ok(())
-    } else {
-        Err(AppError::Process(format!(
-            "git remote remove failed: {}",
-            output.stderr.trim()
-        )))
-    }
+    Ok(())
 }
 
 pub fn validate_remote_url(value: &str) -> Result<(), AppError> {

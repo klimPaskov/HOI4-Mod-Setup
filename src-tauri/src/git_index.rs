@@ -36,17 +36,21 @@ pub(crate) fn tracked_files(root: &Path) -> Result<Vec<String>, String> {
         .strip_prefix(top)
         .map_err(|error| error.to_string())?
         .components()
-        .map(|part| format!("{}/", part.as_os_str().to_string_lossy()))
-        .collect::<String>();
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    // One spelling for case and for composed or decomposed letters.
+    let key = |path: &str| crate::security::canonical_relative_key(path).ok();
+    let below_key = key(&below.join("/"));
     // SHA-1 repositories first, then the rare SHA-256 ones.
     let paths = parse(&bytes, 20).or_else(|_| parse(&bytes, 32))?;
     Ok(paths
         .into_iter()
         .filter_map(|path| {
-            let head = path.get(..below.len())?;
-            head.to_lowercase()
-                .eq(&below.to_lowercase())
-                .then(|| path[below.len()..].to_string())
+            if below.is_empty() {
+                return Some(path);
+            }
+            let (cut, _) = path.match_indices('/').nth(below.len() - 1)?;
+            (key(&path[..cut]) == below_key).then(|| path[cut + 1..].to_string())
         })
         .collect())
 }

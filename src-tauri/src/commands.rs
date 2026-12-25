@@ -3396,17 +3396,7 @@ fn run_reviewed_post_install_actions(
 /// last page shows it, so a computer without a fitting Blender is told so.
 fn three_d_problem(result: &crate::process::ProcessResult) -> String {
     if result.timed_out {
-        // The kit's script waits for free memory before Blender starts and
-        // says so. Then that is the reason, not a slow computer.
-        let waited = [&result.stderr, &result.stdout]
-            .into_iter()
-            .any(|text| text.contains("heavy job: waiting"));
-        return if waited {
-            "Too little memory was free for Blender for 30 minutes. Close other programs, then try again."
-        } else {
-            "It took longer than 30 minutes and was stopped. Try again."
-        }
-        .into();
+        return "It took longer than 30 minutes and was stopped. Try again.".into();
     }
     let said = result
         .stderr
@@ -14552,21 +14542,15 @@ developer_instructions = "Work on the named files."
                     let operation = &operations[0];
                     let expected = match state {
                         "healthy" => OperationAction::Replace,
-                        "missing" => OperationAction::Create,
+                        // Missing project instructions always come back.
+                        "missing" | "preserved_missing" => OperationAction::Create,
                         _ => OperationAction::Skip,
                     };
                     assert_eq!(operation.action, expected, "{mode} {path} {state}");
                     assert_eq!(operation.source_sha256, selection.expected_sha256);
                     assert_eq!(operation.ownership, Some(selection.ownership));
-                    if matches!(state, "modified" | "preserved" | "preserved_missing") {
-                        assert_eq!(
-                            operation.local_state,
-                            if state == "preserved_missing" {
-                                LocalState::Unknown
-                            } else {
-                                LocalState::Modified
-                            }
-                        );
+                    if matches!(state, "modified" | "preserved") {
+                        assert_eq!(operation.local_state, LocalState::Modified);
                         assert_eq!(operation.resolution.as_deref(), Some("review_required"));
                         assert_eq!(
                             maintenance_conflicts(&operations, &[], &HashMap::new()).len(),
@@ -14598,12 +14582,6 @@ developer_instructions = "Work on the named files."
                     plan.approvals.dry_run_reviewed = true;
                     plan.approvals.external_actions_reviewed = true;
                     crate::transaction::validate_plan(&plan).unwrap();
-                    if state == "preserved_missing" {
-                        plan.operations[0].action = OperationAction::Replace;
-                        plan.operations[0].resolution = Some("replace".into());
-                        crate::transaction::validate_plan(&plan).unwrap();
-                        assert_eq!(plan.operations[0].rollback, RollbackAction::RemoveCreated);
-                    }
                     let mut duplicate = plan.operations[0].clone();
                     duplicate.id.push_str("-duplicate");
                     plan.operations.push(duplicate);
@@ -15518,10 +15496,6 @@ developer_instructions = "Work on the named files."
             "Its script stopped with code 1."
         );
         assert!(three_d_problem(&result("", None, true)).contains("30 minutes"));
-        assert!(
-            three_d_problem(&result("heavy job: waiting for memory", None, true))
-                .contains("Close other programs")
-        );
     }
 
     #[test]
