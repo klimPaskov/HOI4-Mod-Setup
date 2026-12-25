@@ -13,6 +13,11 @@ HOI4 Agentic Setup follows semantic versioning.
 - Account: when a mod or the setup state cannot be saved to your account, the account area says so and Setup tries again. Before, a failed setup state was dropped without a word.
 - Account: an error before you chose a mod folder now reaches ChaosX Bot too, when you switched sharing on.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
+- **Undo changes never deletes a file your mod already had**, also when the stopped update had taken it for new. Before, an undo could remove hundreds of them.
+- Undo changes always finishes. A file that changed since the setup stopped stays as you have it, and Setup names it. Before, one such file blocked every undo and every new setup. A mod that is stuck this way from 1.0.3 can be undone with this version.
+- Repair and **Update everything** put a missing CLAUDE.md or AGENTS.md back. Before, they left it out and then stopped at the last check.
+- When your own CLAUDE.md or AGENTS.md cannot be used, for example because it is empty, Setup says so before it changes anything.
+- **Copy diagnostics** contains the checks that block Readiness, each with its reason. Before, it was empty.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
 - A script prefix, namespace or project ID typed in capitals, such as a country tag, becomes small letters while you type. The setup record of a mod allows no capitals there.
 - In the desktop app, a new mod is made for the version of your installed game, such as 1.20.*, so the launcher does not show it as outdated. Without an installed game and in the web edition it is 1.20.*. Before, it was always 1.19.*.

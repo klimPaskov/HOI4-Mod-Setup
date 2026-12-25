@@ -208,7 +208,7 @@ On the recovery screen, select an available choice and press the matching button
 
 - **Continue setup:** Check the prepared files again and continue where setup stopped.
 - **Discard prepared files:** Remove temporary setup files without changing the project.
-- **Undo changes:** Return the project to the state it had before this setup began.
+- **Undo changes:** Return the project to the state it had before this setup began. A file your mod already had, or one that changed since, stays as it is and is named afterwards.
 
 Only safe choices for the current setup are shown.
 If the screen says “Some project files were already changed, so continuing automatically is unavailable.”, use an offered recovery choice rather than starting installation again.

@@ -73,16 +73,143 @@ fn bounded_agent_files(root: &Path, suffix: &str) -> Option<Vec<PathBuf>> {
     Some(files)
 }
 
+const TEMPLATE_TAGS: [&str; 4] = ["{{PROJECT_", "<PROJECT_", "[MOD_NAME]", "[MOD_PREFIX]"];
+
+/// Why a project instruction file cannot be used, in words that name the file
+/// and what helps. `None` when it is fine.
+pub(crate) fn instruction_file_problem(project_root: &Path, name: &str) -> Option<String> {
+    let path = project_root.join(name);
+    if valid_instruction_file(&path) {
+        return None;
+    }
+    if fs::symlink_metadata(&path).is_err() {
+        return Some(format!("{name} is missing. Choose Repair to put it back."));
+    }
+    Some(match fs::read_to_string(&path) {
+        Err(_) => format!("{name} cannot be read as text. Save it as UTF-8 text in your editor."),
+        Ok(text) if text.trim().is_empty() => {
+            format!("{name} is empty. Delete it, then choose Repair to put it back.")
+        }
+        Ok(text) => match TEMPLATE_TAGS.iter().find(|tag| text.contains(**tag)) {
+            Some(tag) => format!(
+                "{name} still contains the placeholder {tag}. Write your mod's own value there, or delete the file and choose Repair."
+            ),
+            None => format!("{name} is not a normal file. Remove it, then choose Repair."),
+        },
+    })
+}
+
+/// What is missing or damaged in the package of one coding client.
+fn coding_environment_problem(project_root: &Path, environment: &str) -> Option<String> {
+    use crate::coding_environment::Layout;
+    let repair = |what: String| Some(format!("{what} Choose Repair to put it back."));
+    let Some(client) = crate::coding_environment::native_client(environment) else {
+        return (environment == crate::coding_environment::CODEX)
+            .then(|| {
+                if !project_root.join(".codex/config.toml").is_file() {
+                    repair(".codex/config.toml is missing.".into())
+                } else if !valid_subagent_tree(project_root) {
+                    repair("The agent files for Codex are missing or damaged.".into())
+                } else {
+                    None
+                }
+            })
+            .flatten();
+    };
+    if let Some(layout) = client
+        .layout
+        .iter()
+        .find(|layout| !valid_layout(project_root, **layout))
+    {
+        return match layout {
+            Layout::Text(path) => instruction_file_problem(project_root, path)
+                .or_else(|| repair(format!("{path} is missing or empty."))),
+            Layout::Json(path) => repair(format!("{path} is missing or damaged.")),
+            Layout::Agents(folder, _) => repair(format!(
+                "The agent files in {folder} are missing or damaged."
+            )),
+            Layout::Skills(folder) => {
+                repair(format!("The skills in {folder} are missing or damaged."))
+            }
+        };
+    }
+    client
+        .mcp
+        .filter(|route| !registered_route(project_root, *route))
+        .and_then(|route| repair(format!("{} has no entry for HOI4 Agent Tools.", route.path)))
+}
+
+/// Give the blocked rows about the project instructions and the coding clients
+/// a message that names the file, instead of the sentence that describes the
+/// check. A person cannot act on "Check is not satisfied".
+pub(crate) fn name_blocking_files<'a>(
+    report: &mut ReadinessReport,
+    project_root: &Path,
+    environments: impl IntoIterator<Item = &'a str>,
+) {
+    let environments: Vec<&str> = environments.into_iter().collect();
+    for check in report
+        .checks
+        .iter_mut()
+        .filter(|check| check.status == "block")
+    {
+        let problem = match check.id.as_str() {
+            "codex.agents" => ["CLAUDE.md", "AGENTS.md"]
+                .into_iter()
+                .filter(|name| *name == "AGENTS.md" || project_root.join(name).exists())
+                .find_map(|name| instruction_file_problem(project_root, name)),
+            "coding.environments" => environments
+                .iter()
+                .find_map(|environment| coding_environment_problem(project_root, environment)),
+            _ => None,
+        };
+        if problem.is_some() {
+            check.message = problem;
+        }
+    }
+}
+
+/// The failing rows of a report as one line for the diagnostics log, with the
+/// setup record they belong to. `None` when nothing blocks.
+pub(crate) fn readiness_diagnostic(
+    report: &ReadinessReport,
+    lock: Option<&InstallationLock>,
+) -> Option<String> {
+    let blocking: Vec<String> = report
+        .checks
+        .iter()
+        .filter(|check| check.blocking && check.status == "block")
+        .map(|check| {
+            format!(
+                "{} ({})",
+                check.id,
+                check.message.as_deref().unwrap_or("no reason given")
+            )
+        })
+        .collect();
+    if blocking.is_empty() {
+        return None;
+    }
+    let record = match lock {
+        Some(lock) => format!(
+            "setup of {}, kit {}",
+            lock.updated_at.as_deref().unwrap_or(&lock.installed_at),
+            lock.source
+                .release
+                .as_deref()
+                .unwrap_or(&lock.source.revision)
+        ),
+        None => "no setup record".into(),
+    };
+    Some(format!("blocked, {record}: {}", blocking.join(", ")))
+}
+
 fn valid_instruction_file(path: &Path) -> bool {
     fs::symlink_metadata(path)
         .ok()
         .is_some_and(|metadata| metadata.is_file() && !path_has_link_component(path))
         && fs::read_to_string(path).ok().is_some_and(|text| {
-            !text.trim().is_empty()
-                && !text.contains("{{PROJECT_")
-                && !text.contains("<PROJECT_")
-                && !text.contains("[MOD_NAME]")
-                && !text.contains("[MOD_PREFIX]")
+            !text.trim().is_empty() && !TEMPLATE_TAGS.iter().any(|tag| text.contains(tag))
         })
 }
 
@@ -1115,7 +1242,7 @@ fn add_bool_check(
 }
 
 /// "CLAUDE.md", "CLAUDE.md and AGENTS.md" or "CLAUDE.md, AGENTS.md and 3 more".
-fn name_files(files: &[String]) -> String {
+pub(crate) fn name_files(files: &[String]) -> String {
     match files {
         [] => String::new(),
         [one] => one.clone(),
@@ -2146,6 +2273,49 @@ pub fn check_project_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Reported as a check nobody could act on and as empty diagnostics.
+    #[test]
+    fn a_blocked_report_names_the_file_and_reaches_the_diagnostics() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        fs::write(root.join("AGENTS.md"), "Rules").unwrap();
+        fs::write(root.join("CLAUDE.md"), "Rules for [MOD_NAME]").unwrap();
+        let mut report = evaluate(&ReadinessInput {
+            coding_environments_status: "block".into(),
+            ..Default::default()
+        });
+        name_blocking_files(&mut report, root, ["claude_code"]);
+        let message = |report: &ReadinessReport, id: &str| {
+            report
+                .checks
+                .iter()
+                .find(|check| check.id == id)
+                .and_then(|check| check.message.clone())
+                .unwrap()
+        };
+        assert!(message(&report, "codex.agents")
+            .starts_with("CLAUDE.md still contains the placeholder [MOD_NAME]."));
+        fs::remove_file(root.join("CLAUDE.md")).unwrap();
+        name_blocking_files(&mut report, root, ["claude_code"]);
+        assert_eq!(
+            message(&report, "coding.environments"),
+            "CLAUDE.md is missing. Choose Repair to put it back."
+        );
+        let line = readiness_diagnostic(&report, None).unwrap();
+        assert!(line.starts_with("blocked, no setup record: "), "{line}");
+        assert!(
+            line.contains(
+                "coding.environments (CLAUDE.md is missing. Choose Repair to put it back.)"
+            ),
+            "{line}"
+        );
+        let healthy = ReadinessReport {
+            checks: Vec::new(),
+            ..report
+        };
+        assert!(readiness_diagnostic(&healthy, None).is_none());
+    }
 
     #[test]
     fn an_edited_instruction_file_is_named_and_only_damage_blocks() {

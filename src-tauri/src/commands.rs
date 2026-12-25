@@ -3372,7 +3372,7 @@ fn run_reviewed_post_install_actions(
             return Ok(PostInstallActionOutcome {
                 component_id: "workflow.3d".into(),
                 state: "incomplete".into(),
-                evidence: "the source-declared 3D bootstrap could not be started".into(),
+                evidence: "Its script could not be started. Restart Setup, then try again.".into(),
             });
         }
     };
@@ -3396,7 +3396,17 @@ fn run_reviewed_post_install_actions(
 /// last page shows it, so a computer without a fitting Blender is told so.
 fn three_d_problem(result: &crate::process::ProcessResult) -> String {
     if result.timed_out {
-        return "It took longer than 30 minutes and was stopped.".into();
+        // The kit's script waits for free memory before Blender starts and
+        // says so. Then that is the reason, not a slow computer.
+        let waited = [&result.stderr, &result.stdout]
+            .into_iter()
+            .any(|text| text.contains("heavy job: waiting"));
+        return if waited {
+            "Too little memory was free for Blender for 30 minutes. Close other programs, then try again."
+        } else {
+            "It took longer than 30 minutes and was stopped. Try again."
+        }
+        .into();
     }
     let said = result
         .stderr
@@ -3410,14 +3420,20 @@ fn three_d_problem(result: &crate::process::ProcessResult) -> String {
     }
 }
 
+const THREE_D_PYTHON_MISSING: &str =
+    "The 3D models workflow needs Python 3.11, 3.12 or 3.13. Install Python 3.13 from python.org, then try again.";
+
 /// The interpreter the 3D bootstrap and health check run with. Windows keeps the
 /// publisher check. macOS and Linux take the first Python 3.11 to 3.13 found.
 fn three_d_python() -> Result<PathBuf, &'static str> {
     if Platform::current() == Platform::Windows {
         let python = crate::process::find_path_executable(&["python.exe", "python"])
-            .map_err(|_| "Python is unavailable for the source-declared 3D bootstrap")?;
+            .map_err(|_| THREE_D_PYTHON_MISSING)?;
         crate::process::validate_executable_publisher(&python, "Python Software Foundation")
-            .map_err(|_| "Python publisher validation did not pass")?;
+            .map_err(|_| "The Python on this computer is not the one from python.org. Install Python 3.13 from python.org, then try again.")?;
+        if !python_in_three_d_range(&python) {
+            return Err(THREE_D_PYTHON_MISSING);
+        }
         return Ok(python);
     }
     crate::python_lookup::posix_three_d_candidates(
@@ -3426,7 +3442,7 @@ fn three_d_python() -> Result<PathBuf, &'static str> {
     )
     .into_iter()
     .find(|candidate| python_in_three_d_range(candidate))
-    .ok_or("Python 3.11, 3.12 or 3.13 was not found for the 3D bootstrap")
+    .ok_or(THREE_D_PYTHON_MISSING)
 }
 
 fn python_in_three_d_range(python: &Path) -> bool {
@@ -4955,7 +4971,54 @@ fn evaluate_installed_readiness(
     detected.notes.extend(notes);
     let mut report = crate::readiness::evaluate(&detected);
     name_failed_mcp_health(&mut report, || mcp_bootstrap_python().is_err());
+    let lock = read_project_lock(project_root).ok();
+    if let Some(lock) = lock.as_ref() {
+        crate::readiness::name_blocking_files(
+            &mut report,
+            project_root,
+            std::iter::once(lock.primary_coding_environment.as_str()).chain(
+                lock.additional_coding_environments
+                    .iter()
+                    .map(String::as_str),
+            ),
+        );
+        if let Some(check) = report
+            .checks
+            .iter_mut()
+            .find(|check| check.id == "conflicts.resolved" && check.status == "warn")
+        {
+            check.message = Some(format!(
+                "You keep your own version of {}. An update asks before it changes that.",
+                crate::readiness::name_files(
+                    &lock
+                        .local_modifications
+                        .iter()
+                        .map(|modification| modification.path.clone())
+                        .collect::<Vec<_>>()
+                )
+            ));
+        }
+    }
+    record_readiness_diagnostic(crate::readiness::readiness_diagnostic(
+        &report,
+        lock.as_ref(),
+    ));
     Ok(report)
+}
+
+/// Keep what blocks Readiness in the diagnostics log, once per change: the
+/// check runs often, and "Copy diagnostics" must not be empty while it fails.
+fn record_readiness_diagnostic(line: Option<String>) {
+    static LAST: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    let Ok(mut last) = LAST.get_or_init(|| Mutex::new(None)).lock() else {
+        return;
+    };
+    if *last != line {
+        if let Some(line) = line.as_deref() {
+            crate::paths::record_diagnostic("readiness", line);
+        }
+        *last = line;
+    }
 }
 
 /// What Readiness details says when the tools could not be installed
@@ -15450,6 +15513,10 @@ developer_instructions = "Work on the named files."
             "Its script stopped with code 1."
         );
         assert!(three_d_problem(&result("", None, true)).contains("30 minutes"));
+        assert!(
+            three_d_problem(&result("heavy job: waiting for memory", None, true))
+                .contains("Close other programs")
+        );
     }
 
     #[test]

@@ -561,6 +561,14 @@ export function maintenanceChangeSentence(result: MaintenanceResult): string {
   return `Setup ${sentence}.${result.kept ? ` ${files(result.kept)} stayed as ${result.kept === 1 ? "it was" : "they were"}.` : ""}`;
 }
 
+/** What an undo left behind. It keeps files the mod already had and files that changed since, and names them. */
+export function undoneSentence(journal: TransactionJournal): string {
+  const kept = (journal.operations ?? []).filter((operation) => operation.resolution === "kept_by_undo").map((operation) => operation.destination);
+  if (!kept.length) return "The partial setup was undone and your mod is as it was.";
+  const named = kept.length <= 2 ? kept.join(" and ") : `${kept.slice(0, 2).join(", ")} and ${(kept.length - 2).toLocaleString("en-US")} more`;
+  return `The partial setup was undone. ${named} stayed, because your mod already had ${kept.length === 1 ? "this file" : "these files"} or ${kept.length === 1 ? "it" : "they"} changed since.`;
+}
+
 /** The title of the Manage result screen. The change counts are said once, in the hero line under the title. */
 export function maintenanceResultHeading(result: MaintenanceResult, projectName?: string): { title: string; supporting: string; status: { label: string; tone: StatusTone } } {
   const title = result.mode === "update"
@@ -2247,7 +2255,7 @@ export default function App() {
         screen: "dry-run",
       } : {
         transaction: result.value,
-        transactionError: `The partial setup was undone and your mod is as it was. ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false, undefined, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
+        transactionError: `${undoneSentence(result.value)} ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false, undefined, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
         readiness: null,
         recoveryEntry: false,
         screen: "welcome",

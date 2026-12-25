@@ -1067,6 +1067,23 @@ fn untracked_agent_files(root: &Path) -> Result<Vec<String>, AppError> {
         .collect())
 }
 
+/// Every path the project's own repository tracks. Empty without a repository
+/// or without Git, so a caller may only use it as additional evidence.
+pub(crate) fn tracked_files(root: &Path) -> Vec<String> {
+    if !root.join(".git").exists() {
+        return Vec::new();
+    }
+    match run_git_read_only(root, &["ls-files", "--cached", "-z", "--"]) {
+        Ok(output) if process_succeeded(&output) => output
+            .stdout
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn run_git(root: &Path, args: &[&str]) -> Result<(), AppError> {
     let output = run_hardened_git(root, HardenedGitProfile::Mutation, args, &[])?;
     if process_succeeded(&output) {
