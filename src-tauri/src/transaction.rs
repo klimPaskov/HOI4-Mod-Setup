@@ -6888,6 +6888,13 @@ fn rollback_live_executable(
     }
 }
 
+/// The run met no file here, so an undo has no earlier bytes to restore.
+fn recorded_as_created(operation: &JournalOperation) -> bool {
+    operation.rollback == Some(RollbackAction::RemoveCreated)
+        && operation.before_sha256.is_none()
+        && operation.backup_path.is_none()
+}
+
 /// Marks an operation whose live file an undo left in place.
 pub const KEPT_BY_UNDO: &str = "kept_by_undo";
 
@@ -6903,11 +6910,7 @@ fn files_known_before_run(
     backups: &JournalBackups,
 ) -> BTreeSet<String> {
     let mut known = BTreeSet::new();
-    if journal.transaction_kind == "rollback"
-        || !journal
-            .operations
-            .iter()
-            .any(|operation| operation.rollback == Some(RollbackAction::RemoveCreated))
+    if journal.transaction_kind == "rollback" || !journal.operations.iter().any(recorded_as_created)
     {
         return known;
     }
@@ -6950,7 +6953,7 @@ fn undo_keeps_live_file(
     let Some(current) = current else {
         return false;
     };
-    if operation.rollback == Some(RollbackAction::RemoveCreated)
+    if recorded_as_created(operation)
         && !operation.external
         && canonical_relative_key(&operation.destination)
             .is_ok_and(|key| known_before.contains(&key))
