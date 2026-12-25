@@ -219,12 +219,6 @@ project files for a ChatGPT project.
   others: open the mod, then **Update and repair**, **Add or remove parts**.
   Without a mod in Setup, close the game and delete the extender's `winmm.dll`
   in the game folder.
-- **HOI4 Engine Accelerator** (experimental, Windows) is meant to make the
-  game run faster in single player. Setup puts `version.dll` and its settings
-  file beside `hoi4.exe`. It works only with the game version that Setup names.
-  Switch it off before you play with others or in Ironman mode: open the mod,
-  then **Update and repair**, **Add or remove parts**. If you installed it with
-  its own `Install.cmd`, remove that copy with its `Uninstall.cmd` first.
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
   experimental, slower and not fully tested, and installs on Windows and macOS
   only. None disables live testing.
