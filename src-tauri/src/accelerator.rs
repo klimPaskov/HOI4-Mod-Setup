@@ -10,7 +10,7 @@
 //! platform with no pin is "not available yet". Adding the Windows pin is the
 //! one line in [`PINS`].
 
-use crate::game_files::{self, InGame};
+use crate::game_files::{self, GameBuild, GameCheck, InGame};
 use crate::release_install::{extract_all_zip, ReleaseDownloader};
 use crate::safe_fs::RootedDir;
 use crate::AppError;
@@ -44,11 +44,21 @@ pub struct AcceleratorPin {
     pub version: &'static str,
     /// SHA-256 of the release zip, 64 lowercase hex digits.
     pub zip_sha256: &'static str,
+    /// Name and SHA-256 of every `hoi4.exe` it works with, as in the release's manifest.
+    pub game_builds: &'static [(&'static str, &'static str)],
+}
+
+impl AcceleratorPin {
+    pub(crate) fn builds(&self) -> Vec<GameBuild> {
+        let build = |&(name, sha256): &(&str, &str)| GameBuild {
+            name: name.into(),
+            sha256: sha256.into(),
+        };
+        self.game_builds.iter().map(build).collect()
+    }
 }
 
 /// The verified releases. Empty until a release exists and has been checked.
-/// To pin the Windows build, add one line:
-/// `AcceleratorPin { platform: WINDOWS_X64, version: "0.1.0", zip_sha256: "<64 hex>" },`
 pub const PINS: &[AcceleratorPin] = &[];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -64,6 +74,8 @@ pub struct AcceleratorStatus {
     pub in_game: bool,
     /// Switched on, but a file in the game folder is gone or changed.
     pub needs_repair: bool,
+    /// The installed game against what this release is made for.
+    pub game: Option<GameCheck>,
 }
 
 fn invalid(message: impl Into<String>) -> AppError {
@@ -98,6 +110,9 @@ pub fn validate_pin(pin: &AcceleratorPin) -> Result<(), AppError> {
     }
     if !is_hex(pin.zip_sha256, 64) {
         return Err(invalid("the pinned SHA-256 is not 64 lowercase hex digits"));
+    }
+    if !game_files::valid_builds(pin.game_builds.iter().copied()) {
+        return Err(invalid("the pin does not name the game it works with"));
     }
     Ok(())
 }
@@ -134,6 +149,7 @@ pub fn status_for(pins: &[AcceleratorPin], os: &str, arch: &str) -> AcceleratorS
             installed_version: None,
             in_game: false,
             needs_repair: false,
+            game: None,
         },
         None => AcceleratorStatus {
             available: false,
@@ -142,6 +158,7 @@ pub fn status_for(pins: &[AcceleratorPin], os: &str, arch: &str) -> AcceleratorS
             installed_version: None,
             in_game: false,
             needs_repair: false,
+            game: None,
         },
     }
 }
@@ -178,9 +195,7 @@ struct Manifest {
     version: String,
     platform: String,
     commit: String,
-    #[allow(dead_code)]
-    #[serde(default)]
-    game_builds: Vec<serde_json::Value>,
+    game_builds: Vec<GameBuild>,
     files: Vec<ManifestFile>,
     /// The files of the zip that belong beside `hoi4.exe`.
     #[serde(default)]
@@ -286,6 +301,11 @@ pub(crate) fn verify_release_of(
     }
     if !is_hex(&manifest.commit, 40) {
         return Err(invalid("the release commit is not 40 hex digits".into()));
+    }
+    if manifest.game_builds != pin.builds() {
+        return Err(invalid(
+            "the release is made for another game than the pin says".into(),
+        ));
     }
     let mut listed = BTreeSet::new();
     for entry in &manifest.files {
@@ -408,7 +428,7 @@ pub fn install(
     Ok(release.version)
 }
 
-type GameSet = (Vec<(String, Vec<u8>)>, Vec<String>);
+type GameSet = (Vec<(String, Vec<u8>)>, Manifest);
 
 /// What the release puts beside the game, and what the plugin writes there.
 fn game_set(files: &[(String, Vec<u8>)]) -> Result<GameSet, AppError> {
@@ -444,7 +464,7 @@ fn game_set(files: &[(String, Vec<u8>)]) -> Result<GameSet, AppError> {
             return Err(invalid(format!("{name} is damaged. Install it again")));
         }
     }
-    Ok((set, manifest.written_files))
+    Ok((set, manifest))
 }
 
 /// Put the installed release beside the game. Also the repair.
@@ -463,8 +483,9 @@ pub fn switch_on(local_app_data: &Path, game_dir: &Path) -> Result<(), AppError>
         let bytes = folder.read_file(&name)?;
         files.push((name, bytes));
     }
-    let (set, written) = game_set(&files)?;
-    game_files::put_in(&root, game_dir, &set, &written)
+    let (set, manifest) = game_set(&files)?;
+    let (written, builds) = (&manifest.written_files, &manifest.game_builds);
+    game_files::put_in(&root, game_dir, &set, written, builds)
 }
 
 /// Take it out of the game folder. The download stays for the next time.
@@ -531,6 +552,14 @@ pub fn remove(local_app_data: &Path) -> Result<RemoveOutcome, AppError> {
     Ok(RemoveOutcome::Removed)
 }
 
+/// The release in the game folder decides, else the one that would be installed.
+pub(crate) fn check_game(folder: &Path, pin: Option<AcceleratorPin>) -> Option<GameCheck> {
+    game_files::check_recorded_game(folder).or_else(|| {
+        let builds = pin?.builds();
+        game_files::check_game(&game_files::game_folder().ok()?, &builds)
+    })
+}
+
 pub fn status(local_app_data: Option<&Path>) -> AcceleratorStatus {
     let mut status = status_for(PINS, std::env::consts::OS, std::env::consts::ARCH);
     status.installed_version = local_app_data.and_then(installed_version);
@@ -538,6 +567,8 @@ pub fn status(local_app_data: Option<&Path>) -> AcceleratorStatus {
         let state = game_files::state(&install_root(base));
         status.in_game = state != InGame::Off;
         status.needs_repair = state == InGame::Damaged;
+        let pin = pin_for(PINS, std::env::consts::OS, std::env::consts::ARCH);
+        status.game = check_game(&install_root(base), pin);
     }
     status
 }
@@ -558,6 +589,11 @@ mod tests {
     use hoi4_setup_core::zip::{write_zip, ZipEntry};
     use std::cell::RefCell;
 
+    /// The SHA-256 of `b"game"`.
+    const GAME: (&str, &str) = (
+        "1.20.3.0.ffbb (02c5)",
+        "6ca5cab77e702c787b4c14b3d3bf26bad43da606be6eed04ab0b9720120ae081",
+    );
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
     fn entry(path: &str, bytes: &[u8]) -> ZipEntry {
@@ -574,7 +610,8 @@ mod tests {
             .collect::<Vec<_>>();
         serde_json::to_vec(&serde_json::json!({
             "name": "hoi4-engine-accelerator", "version": version, "platform": platform,
-            "commit": COMMIT, "game_builds": ["1.16.0"], "files": listed,
+            "commit": COMMIT, "files": listed,
+            "game_builds": [{"name": GAME.0, "sha256": GAME.1}],
             "game_files": ["version.dll", "speed.ini"], "written_files": ["speed.log"]
         }))
         .unwrap()
@@ -605,6 +642,7 @@ mod tests {
             platform: WINDOWS_X64,
             version: "0.1.0",
             zip_sha256: Box::leak(sha256_hex(zip).into_boxed_str()),
+            game_builds: &[GAME],
         }
     }
 
@@ -634,8 +672,14 @@ mod tests {
             platform: WINDOWS_X64,
             version: "1.20.3",
             zip_sha256: hash,
+            game_builds: &[GAME],
         };
         assert!(validate_pin(&good).is_ok());
+        let nameless = AcceleratorPin {
+            game_builds: &[],
+            ..good
+        };
+        assert!(validate_pin(&nameless).is_err());
         for version in ["1.2", "1.2.3.4", "v1.2.3", "01.2.3", "1.2.x", ""] {
             let pin = AcceleratorPin {
                 version,
@@ -799,8 +843,15 @@ mod tests {
     }
 
     #[test]
-    fn a_version_or_platform_that_differs_from_the_pin_is_refused() {
+    fn a_version_platform_or_game_that_differs_from_the_pin_is_refused() {
         let files = base_files();
+        let zip = good_zip();
+        let other = AcceleratorPin {
+            game_builds: &[("1.20.4.0", GAME.1)],
+            ..pin_of(&zip)
+        };
+        let error = verify_release(&zip, &other).unwrap_err().to_string();
+        assert!(error.contains("another game"), "{error}");
         let zip = zip_of(&files, &manifest("0.2.0", WINDOWS_X64, &files));
         assert!(verify_release(&zip, &pin_of(&zip)).is_err());
         let zip = zip_of(&files, &manifest("0.1.0", "linux-x64", &files));
@@ -855,6 +906,7 @@ mod tests {
         switch_on(base, game).unwrap();
         let now = status(Some(base));
         assert!(now.in_game && !now.needs_repair);
+        assert_eq!(now.game.unwrap().fit, game_files::GameFit::Fits);
         std::fs::write(game.join("speed.log"), b"log").unwrap();
         assert_eq!(count(game), 4);
         assert!(switch_off(base).unwrap());

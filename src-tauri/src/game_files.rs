@@ -14,6 +14,33 @@ use std::path::{Path, PathBuf};
 const RECORD_FILE: &str = "in-game.json";
 const GAME_PROGRAM: &str = "hoi4.exe";
 
+/// One `hoi4.exe` that a component works with. The name starts with the game's version number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameBuild {
+    pub name: String,
+    pub sha256: String,
+}
+
+/// How the installed game differs from what a component is made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameFit {
+    Fits,
+    Newer,
+    Older,
+    /// The same version number with other bytes, or a version Setup cannot read.
+    OtherBuild,
+}
+
+/// The component stays off in a game that does not fit, whatever its files say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GameCheck {
+    pub fit: GameFit,
+    /// The version of the installed game, such as "1.20.3".
+    pub installed: Option<String>,
+    pub made_for: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Record {
     game_dir: String,
@@ -21,6 +48,9 @@ struct Record {
     files: BTreeMap<String, String>,
     /// Files and folders the component writes there by itself.
     written: Vec<String>,
+    /// The game files this release works with.
+    #[serde(default)]
+    builds: Vec<GameBuild>,
 }
 
 /// Whether a component's files are in the game folder.
@@ -81,6 +111,82 @@ fn record(user: &RootedDir) -> Result<Option<Record>, AppError> {
     Ok(Some(record))
 }
 
+/// "1.20.3.0.ffbb (02c5), Steam" is [1, 20, 3]: a last 0 says nothing.
+fn version_numbers(text: &str) -> Vec<u32> {
+    let mut numbers = text
+        .trim_start_matches('v')
+        .split('.')
+        .map_while(|part| part.parse().ok())
+        .collect::<Vec<u32>>();
+    while numbers.len() > 2 && numbers.last() == Some(&0) {
+        numbers.pop();
+    }
+    numbers
+}
+
+fn dotted(numbers: &[u32]) -> String {
+    let texts = numbers.iter().map(u32::to_string).collect::<Vec<_>>();
+    texts.join(".")
+}
+
+/// Compare the game in `game_dir` with the builds a component names.
+/// `None` when there is nothing to compare.
+pub fn check_game(game_dir: &Path, builds: &[GameBuild]) -> Option<GameCheck> {
+    let game = RootedDir::open_read(game_dir).ok()?;
+    let hash = game.hash_file(GAME_PROGRAM).ok()?;
+    let newest = builds
+        .iter()
+        .map(|build| version_numbers(&build.name))
+        .max()?;
+    let installed = game
+        .read_file("launcher-settings.json")
+        .ok()
+        .and_then(|bytes| {
+            let text = String::from_utf8(bytes).ok()?;
+            let settings: serde_json::Value =
+                serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+            Some(version_numbers(settings["rawVersion"].as_str()?))
+        })
+        .filter(|numbers| numbers.len() > 1);
+    let fit = if builds.iter().any(|build| build.sha256 == hash) {
+        GameFit::Fits
+    } else {
+        match installed.as_ref().map(|version| version.cmp(&newest)) {
+            Some(std::cmp::Ordering::Greater) => GameFit::Newer,
+            Some(std::cmp::Ordering::Less) => GameFit::Older,
+            _ => GameFit::OtherBuild,
+        }
+    };
+    Some(GameCheck {
+        fit,
+        installed: installed.as_deref().map(dotted),
+        made_for: dotted(&newest),
+    })
+}
+
+/// The same for the release whose files are in the game folder now.
+pub fn check_recorded_game(user_folder: &Path) -> Option<GameCheck> {
+    let record = record(&RootedDir::open_read(user_folder).ok()?).ok()??;
+    check_game(Path::new(&record.game_dir), &record.builds)
+}
+
+/// Every build has a readable version and a full SHA-256, and there is at least one.
+pub fn valid_builds<'a>(builds: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    let mut any = false;
+    for (name, sha256) in builds {
+        any = true;
+        if version_numbers(name).len() < 2
+            || sha256.len() != 64
+            || !sha256
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return false;
+        }
+    }
+    any
+}
+
 pub fn state(user_folder: &Path) -> InGame {
     let Ok(Some(record)) = RootedDir::open_read(user_folder).and_then(|user| record(&user)) else {
         return InGame::Off;
@@ -121,6 +227,7 @@ pub fn put_in(
     game_dir: &Path,
     files: &[(String, Vec<u8>)],
     written: &[String],
+    builds: &[GameBuild],
 ) -> Result<(), AppError> {
     let names = || files.iter().map(|(name, _)| name.as_str());
     check_names(names().chain(written.iter().map(String::as_str)))?;
@@ -145,6 +252,7 @@ pub fn put_in(
             .map(|(name, bytes)| (name.clone(), hex::encode(Sha256::digest(bytes))))
             .collect(),
         written: written.to_vec(),
+        builds: builds.to_vec(),
     };
     let json =
         serde_json::to_vec_pretty(&next).map_err(|error| refused(format!("record: {error}")))?;
@@ -246,7 +354,7 @@ mod tests {
         let (user, game) = (user.path(), game.path());
         let written = ["speed.log".to_string(), "speed_cache".to_string()];
         assert_eq!(state(user), InGame::Off);
-        put_in(user, game, &set(b"one"), &written).unwrap();
+        put_in(user, game, &set(b"one"), &written, &[]).unwrap();
         assert_eq!(state(user), InGame::On);
         // The component's own files and an edited setting are no obstacle.
         std::fs::write(game.join("speed.log"), b"log").unwrap();
@@ -254,7 +362,7 @@ mod tests {
         std::fs::write(game.join("speed_cache/a.bin"), b"a").unwrap();
         std::fs::write(game.join("speed.ini"), b"on=0").unwrap();
         assert_eq!(state(user), InGame::On);
-        put_in(user, game, &set(b"two"), &written).unwrap();
+        put_in(user, game, &set(b"two"), &written, &[]).unwrap();
         assert_eq!(std::fs::read(game.join("version.dll")).unwrap(), b"two");
         assert!(!game.join("speed.log").exists());
         std::fs::remove_file(game.join("version.dll")).unwrap();
@@ -271,11 +379,11 @@ mod tests {
         let (user, game) = (user.path(), game.path());
         let library = game.join("version.dll");
         std::fs::write(&library, b"other").unwrap();
-        assert!(put_in(user, game, &set(b"one"), &[]).is_err());
+        assert!(put_in(user, game, &set(b"one"), &[], &[]).is_err());
         assert_eq!(left_in(game), [GAME_PROGRAM, "version.dll"]);
         assert_eq!(state(user), InGame::Off);
         std::fs::remove_file(&library).unwrap();
-        put_in(user, game, &set(b"one"), &[]).unwrap();
+        put_in(user, game, &set(b"one"), &[], &[]).unwrap();
         std::fs::write(&library, b"other").unwrap();
         assert_eq!(state(user), InGame::Damaged);
         assert!(take_out(user).unwrap());
@@ -284,10 +392,46 @@ mod tests {
     }
 
     #[test]
+    fn the_installed_game_is_compared_with_what_the_release_is_made_for() {
+        let (user, game) = (tempfile::tempdir().unwrap(), game());
+        let (user, game) = (user.path(), game.path());
+        let build = |name: &str, bytes: &[u8]| GameBuild {
+            name: name.into(),
+            sha256: hex::encode(Sha256::digest(bytes)),
+        };
+        let builds = [build("1.20.3.0.ffbb (02c5), Steam open beta", b"game")];
+        assert_eq!(check_recorded_game(user), None, "nothing is in the game");
+        put_in(user, game, &set(b"one"), &[], &builds).unwrap();
+        assert_eq!(check_recorded_game(user).unwrap().fit, GameFit::Fits);
+        // Steam replaces the program and the component switches itself off.
+        std::fs::write(game.join(GAME_PROGRAM), b"after an update").unwrap();
+        for (version, fit) in [
+            ("1.20.4.0", GameFit::Newer),
+            ("1.21.0.0", GameFit::Newer),
+            ("1.19.12.1", GameFit::Older),
+            ("1.20.3.0", GameFit::OtherBuild),
+            ("unknown", GameFit::OtherBuild),
+        ] {
+            let settings = format!("\u{feff}{{\"rawVersion\": \"{version}\"}}");
+            std::fs::write(game.join("launcher-settings.json"), settings).unwrap();
+            let check = check_recorded_game(user).unwrap();
+            assert_eq!((check.fit, check.made_for.as_str()), (fit, "1.20.3"));
+            assert_eq!(check.installed.is_none(), version == "unknown");
+        }
+        assert_eq!(state(user), InGame::On, "its files are still complete");
+        assert!(valid_builds([(
+            builds[0].name.as_str(),
+            builds[0].sha256.as_str()
+        )]));
+        assert!(!valid_builds([]) && !valid_builds([("1.20.3.0", "ab")]));
+        assert!(!valid_builds([("open beta", builds[0].sha256.as_str())]));
+    }
+
+    #[test]
     fn only_plain_names_beside_a_game_are_accepted() {
         let user = tempfile::tempdir().unwrap();
         let empty = tempfile::tempdir().unwrap();
-        assert!(put_in(user.path(), empty.path(), &set(b"one"), &[]).is_err());
+        assert!(put_in(user.path(), empty.path(), &set(b"one"), &[], &[]).is_err());
         assert!(left_in(empty.path()).is_empty());
         for name in ["", "../a.dll", "a/b.dll", "C:a.dll", "HOI4.exe", ".", "a."] {
             assert!(check_names([name]).is_err(), "{name}");

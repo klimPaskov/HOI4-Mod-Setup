@@ -6,7 +6,7 @@ import { USAGE_PARAGRAPH } from "./ui/usage-copy";
 import App, { installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, EXTENDER_COMPONENT, ExtenderEntry, extenderChoice, extenderWanted, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, installMissingTools, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
-import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
+import type { AcceleratorStatus, AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
 
@@ -4042,7 +4042,7 @@ describe("live testing selection", () => {
     }
   });
   it("lets a pinned accelerator be chosen on Windows only", () => {
-    const pinned = { available: true, reason: "", version: "0.1.0", installed_version: null, in_game: false, needs_repair: false };
+    const pinned = { available: true, reason: "", version: "0.1.0", installed_version: null, in_game: false, needs_repair: false, game: null };
     expect(acceleratorChoice(pinned, "windows").selectable).toBe(true);
     expect(acceleratorChoice(null, "windows")).toEqual({ selectable: false, notice: "Not available yet for Windows" });
     expect(acceleratorChoice({ ...pinned, available: false, reason: "Not available yet for macOS" }, "macos").notice).toBe("Not available yet for macOS");
@@ -4056,7 +4056,7 @@ describe("live testing selection", () => {
     expect(update.mock.calls[0][0].acceleratorSelected).toBe(true);
   });
   it("installs, updates, repairs, switches and removes the accelerator under Update and repair", () => {
-    const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false };
+    const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false, game: null };
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
     const show = (change: Partial<typeof status>) => <AcceleratorEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
@@ -4074,10 +4074,30 @@ describe("live testing selection", () => {
     rerender(show({ available: false, version: null, installed_version: "0.2.0", in_game: true }));
     expect(buttons()).toEqual(["Switch it off", "Remove the accelerator"]);
   });
+  it("says that a part is not active when the installed game is not the one it is made for", () => {
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = documentationFixture(initialState)!;
+    const status: AcceleratorStatus = { available: true, reason: "", version: "0.1.0", installed_version: "0.1.0", in_game: true, needs_repair: false, game: { fit: "fits", installed: "1.20.3", made_for: "1.20.3" } };
+    const game = (fit: "newer" | "older" | "other_build", installed: string | null) => ({ fit, installed, made_for: "1.20.3" });
+    const show = (change: Partial<AcceleratorStatus>) => <ExtenderEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
+    const card = () => screen.getByRole("region", { name: /Script Extender/ }).textContent;
+    const { rerender } = render(show({}));
+    expect(card()).toContain("Version 0.1.0 is installed.");
+    rerender(show({ game: game("newer", "1.20.4") }));
+    expect(card()).toContain("Version 0.1.0 is installed, but not active: your game version (1.20.4) is newer than 1.20.3. An update comes with a new version of Setup.");
+    rerender(show({ game: game("newer", "1.20.4"), version: "0.1.1" }));
+    expect(card()).toContain("newer than 1.20.3. Update it here.");
+    expect(screen.getByRole("button", { name: "Update the extender to 0.1.1" })).toBeInTheDocument();
+    rerender(show({ game: game("other_build", "1.20.3") }));
+    expect(card()).toContain("but not active: your game is another build of version 1.20.3.");
+    // Before the installation, for a player who is not in the open beta.
+    rerender(show({ installed_version: null, in_game: false, game: game("older", "1.19.12") }));
+    expect(card()).toContain("Does not work with your game now: your game version (1.19.12) is older. This part is made for 1.20.3");
+  });
   it("offers the script extender only with a pinned release, one tick for its file and the kit's part, and never together with the accelerator", () => {
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
-    const status = { available: false, reason: "", version: null, installed_version: null, in_game: false, needs_repair: false };
+    const status = { available: false, reason: "", version: null, installed_version: null, in_game: false, needs_repair: false, game: null };
     const update = vi.fn();
     const { container, rerender } = render(<ExtenderEntry state={state} update={update} statusOverride={status} />);
     expect(container).toBeEmptyDOMElement();

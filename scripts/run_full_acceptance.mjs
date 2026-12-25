@@ -1639,9 +1639,11 @@ async function scenarioGameParts() {
   const game = join(steam, "Steam", "steamapps", "common", "Hearts of Iron IV");
   await mkdir(game, { recursive: true });
   await writeFile(join(game, "hoi4.exe"), "stand-in");
+  // As after a Steam update: a game that is newer than the one every part is made for.
+  await writeFile(join(game, "launcher-settings.json"), JSON.stringify({ rawVersion: "9.99.1.0" }));
   // The app sees this folder as Steam's. Its data folder is the one of the test profile.
   appOverrides = { "ProgramFiles(x86)": steam };
-  const inGame = async () => (await readdir(game)).sort();
+  const inGame = async () => (await readdir(game)).filter((name) => name !== "launcher-settings.json").sort();
   const parts = async () => { await session.click("button", "Repair or add workflows"); await at("Update and repair"); await maintenanceTask("Add or remove parts"); };
   const click = async (label, done) => { await session.click("button", label, { timeout: 180_000 }); await session.waitUntil(async () => (await session.text()).includes(done), 180_000, done); };
   for (const [index, part] of GAME_PARTS.entries()) {
@@ -1666,6 +1668,7 @@ async function scenarioGameParts() {
     await stopApp(); await launch();
     await importExisting(project, { expectExisting: true });
     await parts();
+    await session.waitUntil(async () => (await session.text()).includes("is installed, but not active: your game version (9.99.1) is newer"), 60_000, "Setup says that the part is not active in this game");
     if (part.switches) {
       await click("Switch it off", `The ${part.name} is switched off.`);
       assert.deepEqual(await inGame(), ["hoi4.exe"]);

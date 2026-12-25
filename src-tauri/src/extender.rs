@@ -10,8 +10,8 @@
 //! Adding the Windows release is the one line in [`PINS`].
 
 use crate::accelerator::{
-    pin_for, status_for, validate_pin, verify_release_of, AcceleratorPin, AcceleratorStatus,
-    ReleaseShape, MAX_ZIP_BYTES,
+    check_game, pin_for, status_for, validate_pin, verify_release_of, AcceleratorPin,
+    AcceleratorStatus, ReleaseShape, MAX_ZIP_BYTES,
 };
 use crate::game_files::{self, InGame};
 use crate::release_install::ReleaseDownloader;
@@ -34,8 +34,7 @@ const SHAPE: ReleaseShape = ReleaseShape {
     required: &[LIBRARY, "LICENSE", "NOTICE"],
 };
 
-/// The verified releases. Empty until a release was proven in the game:
-/// `AcceleratorPin { platform: WINDOWS_X64, version: "0.1.0", zip_sha256: "<64 hex>" },`
+/// The verified releases. Empty until a release was proven in the game.
 pub const PINS: &[AcceleratorPin] = &[];
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -68,6 +67,8 @@ pub fn status(local_app_data: Option<&Path>, pins: &[AcceleratorPin]) -> Acceler
         status.installed_version = installed_version(&folder);
         status.in_game = state != InGame::Off;
         status.needs_repair = status.installed_version.is_some() && state != InGame::On;
+        let pin = pin_for(pins, std::env::consts::OS, std::env::consts::ARCH);
+        status.game = check_game(&folder, pin);
     }
     status
 }
@@ -123,18 +124,19 @@ pub fn install(
     };
     let library = file(LIBRARY)?;
     std::fs::create_dir_all(&folder).map_err(AppError::Io)?;
-    let placed = game_files::put_in(&folder, game_dir, &[library], &[]).and_then(|()| {
-        let user = RootedDir::open(&folder)?;
-        for name in KEPT_TEXTS {
-            user.write_atomic(name, &file(name)?.1)?;
-        }
-        let installed = Installed {
-            version: release.version.clone(),
-        };
-        let json = serde_json::to_vec_pretty(&installed)
-            .map_err(|error| invalid(format!("record: {error}")))?;
-        user.write_atomic(VERSION_FILE, &json)
-    });
+    let placed =
+        game_files::put_in(&folder, game_dir, &[library], &[], &pin.builds()).and_then(|()| {
+            let user = RootedDir::open(&folder)?;
+            for name in KEPT_TEXTS {
+                user.write_atomic(name, &file(name)?.1)?;
+            }
+            let installed = Installed {
+                version: release.version.clone(),
+            };
+            let json = serde_json::to_vec_pretty(&installed)
+                .map_err(|error| invalid(format!("record: {error}")))?;
+            user.write_atomic(VERSION_FILE, &json)
+        });
     if let Err(error) = placed {
         // Goes only when empty, so an earlier installation keeps its record.
         let _ = std::fs::remove_dir(&folder);
@@ -169,6 +171,11 @@ mod tests {
     use hoi4_setup_core::zip::{write_zip, ZipEntry};
     use sha2::{Digest, Sha256};
 
+    const GAME: (&str, &str) = (
+        "1.20.3.0.ffbb (02c5)",
+        "0000000000000000000000000000000000000000000000000000000000000000",
+    );
+
     fn sha256_hex(bytes: &[u8]) -> String {
         hex::encode(Sha256::digest(bytes))
     }
@@ -193,7 +200,8 @@ mod tests {
             .collect::<Vec<_>>();
         let manifest = serde_json::to_vec(&serde_json::json!({
             "name": "hoi4-script-extender", "version": version, "platform": WINDOWS_X64,
-            "commit": "0123456789abcdef0123456789abcdef01234567", "files": listed
+            "commit": "0123456789abcdef0123456789abcdef01234567", "files": listed,
+            "game_builds": [{"name": GAME.0, "sha256": GAME.1}]
         }))
         .unwrap();
         let mut entries = files
@@ -212,6 +220,7 @@ mod tests {
             platform: WINDOWS_X64,
             version,
             zip_sha256: Box::leak(sha256_hex(&zip).into_boxed_str()),
+            game_builds: &[GAME],
         };
         (Fake(zip), pin)
     }
@@ -249,6 +258,9 @@ mod tests {
         let now = status(Some(base), &[]);
         assert_eq!(now.installed_version.as_deref(), Some("0.1.0"));
         assert!(!now.needs_repair);
+        let game_now = now.game.unwrap();
+        assert_ne!(game_now.fit, crate::game_files::GameFit::Fits);
+        assert_eq!(game_now.made_for, "1.20.3");
 
         std::fs::remove_file(&library).unwrap();
         assert!(status(Some(base), &[]).needs_repair);

@@ -1005,6 +1005,8 @@ export interface AcceleratorStatus {
   in_game: boolean;
   /** Switched on, but a file in the game folder is gone or changed. */
   needs_repair: boolean;
+  /** The installed game against what this release is made for. In a game that does not fit the part stays off. */
+  game: { fit: "fits" | "newer" | "older" | "other_build"; installed: string | null; made_for: string } | null;
 }
 
 /** The outcome of an applied Update, Repair, Reinstall or Remove, shown in the Manage flow. */

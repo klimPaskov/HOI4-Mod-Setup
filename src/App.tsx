@@ -1998,13 +1998,13 @@ export default function App() {
       if (state.acceleratorSelected && !state.maintenanceMode) {
         update({ installStage: "Installing the engine accelerator" });
         const accelerator = await acceleratorInstall();
-        acceleratorMessage = accelerator.value ? `HOI4 Engine Accelerator ${accelerator.value} is in your game folder. Switch it off under Update and repair, Add or remove parts, before you play with others.` : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
+        acceleratorMessage = accelerator.value ? await placedMessage(`HOI4 Engine Accelerator ${accelerator.value}`, acceleratorStatus, " Switch it off under Update and repair, Add or remove parts, before you play with others.") : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       let extenderMessage: string | undefined;
       if (extenderWanted(state) && currentUiPlatform() === "windows" && state.maintenanceMode !== "remove") {
         update({ installStage: "Installing the script extender" });
         const extender = await extenderInstall();
-        extenderMessage = extender.value ? `HOI4 Script Extender ${extender.value} is in your game folder.` : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
+        extenderMessage = extender.value ? await placedMessage(`HOI4 Script Extender ${extender.value}`, extenderStatus) : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       const maintenance = state.maintenanceMode !== undefined;
       recordSetupRun(state.maintenanceMode, "worked", state.primaryCodingEnvironment, runStartedAt);
@@ -4507,6 +4507,21 @@ const ACCELERATOR: GamePart = {
   status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
 };
 
+/** Why the part stays off in the installed game, or nothing when it fits. Each release works with one exact game file. */
+export function gamePartOffReason(status: AcceleratorStatus | null | undefined): string {
+  const game = status?.game;
+  if (!game || game.fit === "fits") return "";
+  const update = status.installed_version && status.version && status.version !== status.installed_version ? "Update it here." : "An update comes with a new version of Setup.";
+  if (game.fit === "newer") return `your game version (${game.installed}) is newer than ${game.made_for}. ${update}`;
+  if (game.fit === "older") return `your game version (${game.installed}) is older. This part is made for ${game.made_for} and works once your game has that version.`;
+  return game.installed === game.made_for ? `your game is another build of version ${game.made_for}. ${update}` : `Setup does not know your game version. This part is made for ${game.made_for}.`;
+}
+/** After an installation: where the part is, and whether it works with this game. */
+async function placedMessage(label: string, statusOf: GamePart["status"], rest = ""): Promise<string> {
+  const reason = gamePartOffReason((await statusOf()).value);
+  return `${label} is in your game folder${reason ? `, but not active: ${reason}` : "."}${rest}`;
+}
+
 /** Hidden until a verified release is pinned for this system. An installed copy can always be switched off or removed.
  *  In a new setup it is a tick that the installation carries out. Under Update and repair (`direct`) it is a button. */
 function GamePartEntry({ part, checked, onCheck, direct = false, message, onMessage, onInstalled, statusOverride }: { part: GamePart; checked: boolean; onCheck: (checked: boolean) => void; direct?: boolean; message?: string; onMessage: (message: string) => void; onInstalled?: (installed: boolean) => void; statusOverride?: AcceleratorStatus }) {
@@ -4533,7 +4548,9 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
   const button = (label: string, action: () => GamePartResult, done: string) => <button type="button" className="button secondary" disabled={busy} onClick={() => void run(action, done)}>{label}</button>;
   const on = status?.in_game === true;
   const newer = available && installed !== null && status?.version !== installed;
+  const off = gamePartOffReason(status);
   const say = !installed ? "" : status?.needs_repair ? `Version ${installed} was installed, but a file in the game folder is missing or changed.`
+    : on && off ? `Version ${installed} is installed, but not active: ${off}`
     : part.switchTo ? `Version ${installed} is switched ${on ? "on" : "off"}.` : `Version ${installed} is installed.`;
   return <section className="panel game-part" aria-label={part.title}>
     {available && !direct
@@ -4541,6 +4558,7 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
       : <div className="toggle-row"><Icon name={part.icon} size={32} className="row-icon" /><span className="toggle-copy"><strong>{part.title}</strong><small>{part.detail}</small></span></div>}
     <div className="game-part-body"><p className="muted">{part.note}</p>
       {say && <p>{say}</p>}
+      {off && !on && <p>Does not work with your game now: {off}</p>}
       {(installed || direct) && <div className="button-row">
         {direct && available && !installed && button(`Install the ${part.name}`, part.install, `The ${part.name} is in your game folder.`)}
         {newer && button(`Update the ${part.name} to ${status?.version}`, part.install, `The ${part.name} is up to date.`)}
