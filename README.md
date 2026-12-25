@@ -142,7 +142,7 @@ with your coding client.
 
 ## More HOI4 Factory tools
 
-Installed separately:
+Newer tools of the same family. The 3D models workflow installs Blender Tools for you.
 
 <table>
   <tr>
