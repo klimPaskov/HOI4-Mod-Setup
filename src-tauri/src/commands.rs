@@ -3417,14 +3417,31 @@ const THREE_D_PYTHON_MISSING: &str =
 /// publisher check. macOS and Linux take the first Python 3.11 to 3.13 found.
 fn three_d_python() -> Result<PathBuf, &'static str> {
     if Platform::current() == Platform::Windows {
-        let python = crate::process::find_path_executable(&["python.exe", "python"])
-            .map_err(|_| THREE_D_PYTHON_MISSING)?;
-        crate::process::validate_executable_publisher(&python, "Python Software Foundation")
-            .map_err(|_| "The Python on this computer is not the one from python.org. Install Python 3.13 from python.org, then try again.")?;
-        if !python_in_three_d_range(&python) {
-            return Err(THREE_D_PYTHON_MISSING);
+        // A newer Python may come first on PATH while a fitting one is installed too.
+        let mut from_python_org = false;
+        for python in crate::python_lookup::search(
+            &crate::python_lookup::Roots::from_environment(),
+            Platform::Windows,
+        )
+        .candidates
+        .into_iter()
+        .take(8)
+        {
+            if crate::process::validate_executable_publisher(&python, "Python Software Foundation")
+                .is_err()
+            {
+                continue;
+            }
+            from_python_org = true;
+            if python_in_three_d_range(&python) {
+                return Ok(python);
+            }
         }
-        return Ok(python);
+        return Err(if from_python_org {
+            THREE_D_PYTHON_MISSING
+        } else {
+            "No Python from python.org was found on this computer. Install Python 3.13 from python.org, then try again."
+        });
     }
     crate::python_lookup::posix_three_d_candidates(
         &crate::python_lookup::Roots::from_environment(),
