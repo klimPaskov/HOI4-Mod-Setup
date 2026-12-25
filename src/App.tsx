@@ -2026,7 +2026,7 @@ export default function App() {
       if (extenderWanted(state) && currentUiPlatform() === "windows" && state.maintenanceMode !== "remove") {
         update({ installStage: "Installing the script extender" });
         const extender = await placed(extenderStatus, extenderInstall);
-        extenderMessage = extender.value ? await placedMessage(`HOI4 Script Extender ${extender.value}`, extenderStatus, " Remove it under Update and repair, Add or remove parts, before you play with others.") : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
+        extenderMessage = extender.value ? await placedMessage(`HOI4 Script Extender ${extender.value}`, extenderStatus, " You can remove it under Update and repair, Add or remove parts.") : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       const maintenance = state.maintenanceMode !== undefined;
       recordSetupRun(state.maintenanceMode, "worked", state.primaryCodingEnvironment, runStartedAt);
@@ -4625,7 +4625,7 @@ const EXTENDER: GamePart = {
   icon: "code",
   title: "HOI4 Script Extender (experimental)",
   detail: "Lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Off by default.",
-  note: <>An early version for single player. Remove it before you play with others. What a mod changed in a save with it stays there, so back up your saves first. Setup puts one file, winmm.dll, into the game folder and changes no file of the game. After a game update it stays off until a new version is out. <ExternalLink href={EXTENDER_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${EXTENDER_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  note: <>An early version. In multiplayer every player needs the same version and the same mods. This is not tested yet, and the effects of this version pause in shared games. What a mod changed in a save with it stays there, so back up your saves first. Setup puts one file, winmm.dll, into the game folder and changes no file of the game. After a game update it stays off until a new version is out. <ExternalLink href={EXTENDER_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${EXTENDER_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: extenderStatus, install: extenderInstall, remove: extenderRemove,
 };
 

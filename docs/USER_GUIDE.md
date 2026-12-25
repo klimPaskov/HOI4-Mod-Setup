@@ -214,8 +214,10 @@ project files for a ChatGPT project.
 - **HOI4 Script Extender** (experimental, Windows) lets a mod do what the
   game's own scripting cannot. Setup puts one file, `winmm.dll`, beside
   `hoi4.exe`. It works only with the game version that Setup names, so the
-  screen says when it stays off in your game. Remove it before you play with
-  others: open the mod, then **Update and repair**, **Add or remove parts**.
+  screen says when it stays off in your game. In multiplayer every player needs
+  the same version of the extender and the same mods. This is new and not tested
+  yet, and in 0.1.0 the effects pause in shared games. To remove it, open the
+  mod, then **Update and repair**, **Add or remove parts**.
   Without a mod in Setup, close the game and delete the extender's `winmm.dll`
   in the game folder.
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
