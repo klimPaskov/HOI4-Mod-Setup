@@ -6252,11 +6252,16 @@ fn append_additional_component_operations(
             .map(|file| file.installed_sha256.as_str())
             .unwrap_or(expected_sha256);
         let (action, local_state, resolution) = match local_sha256.as_deref() {
-            None if current_locked_file.is_some_and(|file| file.preserved_local) => (
-                OperationAction::Skip,
-                LocalState::Unknown,
-                Some("review_required".into()),
-            ),
+            None if current_locked_file.is_some_and(|file| {
+                file.preserved_local && !crate::transaction::missing_file_comes_back(file)
+            }) =>
+            {
+                (
+                    OperationAction::Skip,
+                    LocalState::Unknown,
+                    Some("review_required".into()),
+                )
+            }
             None => (OperationAction::Create, LocalState::Absent, None),
             Some(hash)
                 if hash == unmodified_sha256

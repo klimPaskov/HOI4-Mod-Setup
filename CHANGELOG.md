@@ -14,7 +14,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - Account: an error before you chose a mod folder now reaches ChaosX Bot too, when you switched sharing on.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
 - **Undo changes never deletes a file your mod already had**, also when the stopped update had taken it for new. Before, an undo could remove hundreds of them.
-- Undo changes always finishes. A file that changed since the setup stopped stays as you have it, and Setup names it. Before, one such file blocked every undo and every new setup. A mod that is stuck this way from 1.0.3 can be undone with this version.
+- Undo changes always finishes. A file that changed since the setup stopped stays as you have it, and Setup names it. Your earlier version of such a file is put beside it with the ending `.before-setup`. Before, one such file, or a Git repository that Setup had just made, blocked every undo and every new setup. A repository with commits of yours is never removed. A mod that is stuck this way from 1.0.3 can be undone with this version.
 - Repair and **Update everything** put a missing CLAUDE.md or AGENTS.md back. Before, they left it out and then stopped at the last check.
 - When your own CLAUDE.md or AGENTS.md cannot be used, for example because it is empty, Setup says so before it changes anything.
 - **Copy diagnostics** contains the checks that block Readiness, each with its reason. Before, it was empty.

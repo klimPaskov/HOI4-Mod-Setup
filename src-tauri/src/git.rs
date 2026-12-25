@@ -1067,23 +1067,6 @@ fn untracked_agent_files(root: &Path) -> Result<Vec<String>, AppError> {
         .collect())
 }
 
-/// Every path the project's own repository tracks. Empty without a repository
-/// or without Git, so a caller may only use it as additional evidence.
-pub(crate) fn tracked_files(root: &Path) -> Vec<String> {
-    if !root.join(".git").exists() {
-        return Vec::new();
-    }
-    match run_git_read_only(root, &["ls-files", "--cached", "-z", "--"]) {
-        Ok(output) if process_succeeded(&output) => output
-            .stdout
-            .split('\0')
-            .filter(|path| !path.is_empty())
-            .map(str::to_string)
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 fn run_git(root: &Path, args: &[&str]) -> Result<(), AppError> {
     let output = run_hardened_git(root, HardenedGitProfile::Mutation, args, &[])?;
     if process_succeeded(&output) {
@@ -1826,30 +1809,37 @@ pub(crate) fn find_git_executable() -> Result<PathBuf, AppError> {
         })
 }
 
+/// Undo the repository a run created. It goes only while it holds nothing but
+/// that run: no commit at all, or the one first commit Setup made. Whatever
+/// else is in it belongs to the user, so then the repository stays.
 pub fn rollback_initialized_git(root: &Path) -> Result<(), AppError> {
     let git = root.join(".git");
-    let metadata = std::fs::symlink_metadata(&git);
-    if metadata.as_ref().is_ok_and(is_link_metadata) || path_has_link_component(&git) {
-        return Err(AppError::PathSecurity(
-            "refusing to remove linked .git metadata".into(),
-        ));
+    let ours = std::fs::symlink_metadata(&git)
+        .is_ok_and(|metadata| metadata.is_dir() && !is_link_metadata(&metadata))
+        && !path_has_link_component(&git)
+        && holds_only_the_setup_commit(root);
+    if ours {
+        std::fs::remove_dir_all(&git)?;
     }
-    if !metadata.is_ok_and(|metadata| metadata.is_dir()) {
-        return Ok(());
-    }
-    let inspection = inspect_read_only(root);
-    if inspection.status_probe != "complete" {
-        return Err(AppError::Process(
-            "cannot verify Git state before rollback".into(),
-        ));
-    }
-    if inspection.status.dirty != Some(false) {
-        return Err(AppError::Transaction(
-            "Git contains user changes; refusing to remove initialized metadata".into(),
-        ));
-    }
-    std::fs::remove_dir_all(&git)?;
     Ok(())
+}
+
+/// Counts every commit any branch, tag, stash or HEAD reaches. A repository
+/// that cannot be read is not Setup's to remove.
+fn holds_only_the_setup_commit(root: &Path) -> bool {
+    let read = |arguments: &[&str]| {
+        run_git_read_only(root, arguments)
+            .ok()
+            .filter(process_succeeded)
+            .map(|output| output.stdout.trim().to_string())
+    };
+    match read(&["rev-list", "--count", "--all"]).as_deref() {
+        Some("0") => true,
+        Some("1") => {
+            read(&["log", "-1", "--all", "--format=%s"]).as_deref() == Some(INITIAL_COMMIT_SUBJECT)
+        }
+        _ => false,
+    }
 }
 
 pub fn rollback_added_remote(root: &Path, name: &str, expected_url: &str) -> Result<(), AppError> {
@@ -1875,9 +1865,8 @@ pub fn rollback_added_remote(root: &Path, name: &str, expected_url: &str) -> Res
         return Ok(());
     }
     if current.stdout.trim() != expected_url {
-        return Err(AppError::Transaction(
-            "Git remote changed after setup; refusing to remove the user-updated remote".into(),
-        ));
+        // The user gave it another address since: it is theirs and stays.
+        return Ok(());
     }
     let output = run_git_rollback(root, &["remote", "remove", name])?;
     if process_succeeded(&output) {

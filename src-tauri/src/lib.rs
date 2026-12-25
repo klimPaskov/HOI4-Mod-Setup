@@ -19,6 +19,7 @@ pub mod credentials;
 pub mod descriptors;
 pub mod flatten;
 pub mod git;
+mod git_index;
 pub mod imagegen;
 pub mod imagegen_actions;
 pub mod imagegen_comfy;

@@ -566,7 +566,9 @@ export function undoneSentence(journal: TransactionJournal): string {
   const kept = (journal.operations ?? []).filter((operation) => operation.resolution === "kept_by_undo").map((operation) => operation.destination);
   if (!kept.length) return "The partial setup was undone and your mod is as it was.";
   const named = kept.length <= 2 ? kept.join(" and ") : `${kept.slice(0, 2).join(", ")} and ${(kept.length - 2).toLocaleString("en-US")} more`;
-  return `The partial setup was undone. ${named} stayed, because your mod already had ${kept.length === 1 ? "this file" : "these files"} or ${kept.length === 1 ? "it" : "they"} changed since.`;
+  const earlier = (journal.operations ?? []).filter((operation) => operation.resolution === "kept_by_undo" && operation.before_sha256);
+  const beside = earlier.length ? ` Your earlier version of ${earlier.length === 1 ? `${earlier[0].destination} is beside it, with the ending` : "a changed file is beside it, with the ending"} .before-setup.` : "";
+  return `The partial setup was undone. ${named} stayed, because your mod already had ${kept.length === 1 ? "this file" : "these files"} or ${kept.length === 1 ? "it" : "they"} changed since.${beside}`;
 }
 
 /** The title of the Manage result screen. The change counts are said once, in the hero line under the title. */
@@ -2249,7 +2251,7 @@ export default function App() {
       update(state.plan ? {
         transaction: result.value,
         plan: undefined,
-        transactionError: undefined,
+        transactionError: (result.value.operations ?? []).some((operation) => operation.resolution === "kept_by_undo") ? undoneSentence(result.value) : undefined,
         readiness: null,
         installProgress: 0,
         screen: "dry-run",

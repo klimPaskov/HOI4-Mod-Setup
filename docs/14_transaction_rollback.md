@@ -133,9 +133,9 @@ Recovery handles every crash point:
 | Changed bytes journaled, before the move back | Destination absent, quarantine holds the changed bytes | Rollback moves the changed bytes back and does not restore the backup over them. |
 | After placement, before the result checkpoint | New bytes, verified quarantine | Rollback moves the installed bytes into its own quarantine, moves the original bytes back, and releases its quarantine after both rollback records are synced. |
 | After the result checkpoint, before release | New bytes, verified quarantine | Same as the previous row. |
-| Edited after placement | Local bytes at the destination, verified quarantine, no `after_sha256` | Apply fails as a conflict and rollback keeps the new local bytes. A quarantine it cannot match to them stops it with both files kept. |
+| Edited after placement | Local bytes at the destination, verified quarantine, no `after_sha256` | Apply fails as a conflict. Rollback keeps the new local bytes and places the earlier ones beside them with the ending `.before-setup`. |
 | Changed bytes moved back | Local bytes at the destination, quarantine absent, `quarantine_sha256` differs from `backup_sha256` | Rollback treats the local bytes as the restored state and does not replace them. |
-| Changed bytes and a new destination file | Both files present | Rollback refuses and keeps both files. |
+| Changed bytes and a new destination file | Both files present | Rollback keeps the new file and places the earlier bytes beside it with the ending `.before-setup`. |
 
 Once project apply has started, resume remains refused and rollback is the recovery route for file operations.
 Rollback restores the quarantined bytes rather than the backup copy because they are the newest bytes the user saw at that path.
@@ -154,11 +154,12 @@ An unverified forward operation is recognized by its missing result evidence, so
 
 The undo of a setup, update, repair or removal leaves a live file in place, records the operation as `rolled_back` with the resolution `kept_by_undo`, and goes on with the other files, when:
 
-- the run recorded the file as created, but the previous setup record lists it or the mod's own Git repository tracks it. A run can meet such a file as absent, so its journal alone is no proof that the file is new.
-- the live bytes are not the ones the run left there. Someone changed the file since, and those bytes are newer than everything the undo could restore. The replaced original stays in the backup.
+- the run recorded the file as created, but the previous setup record lists it or the Git repository around the mod tracks it. A run can meet such a file as absent, so its journal alone is no proof that the file is new. The index is read directly, without starting Git. When it cannot be read, every created file stays.
+- the live bytes are not the ones the run left there. Someone changed the file since, and those bytes are newer than everything the undo could restore. The original the run replaced is placed beside it with the ending `.before-setup`.
 
 A file that is gone since the run needs no removal, and a replaced one comes back from its verified backup.
 When an earlier attempt of the same undo saved other bytes, that copy is set aside under its own hash and the newest bytes are captured.
+The repository a run created is removed only while it holds no commit, or only the first commit Setup made. Otherwise it stays, and so do the files it tracks.
 The inverse of a rollback keeps the strict rule: it restores exactly the recorded state or stops.
 
 Rollback steps journal their own quarantine on the child rollback operation, named with the child transaction ID.

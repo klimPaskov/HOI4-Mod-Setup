@@ -1447,7 +1447,7 @@ fn refuse_unusable_kept_instructions(
             !operation.external
                 && operation.destination == name
                 && operation.action == OperationAction::Skip
-                && operation.local_sha256.is_some()
+                && (operation.local_sha256.is_some() || name == "AGENTS.md")
         });
         if !kept {
             continue;
@@ -6898,18 +6898,37 @@ fn recorded_as_created(operation: &JournalOperation) -> bool {
 /// Marks an operation whose live file an undo left in place.
 pub const KEPT_BY_UNDO: &str = "kept_by_undo";
 
-/// The files that belonged to the mod before this run: everything its previous
-/// setup record lists, and everything its own Git repository tracks. A run can
+/// What is known about files that belonged to the mod before a run. A run can
 /// meet such a file as absent and write it as new (a file that was moved away,
 /// or a run that failed while the user went on working), so an undo never
-/// deletes one of them. Reading this evidence is best effort: without it, an
-/// undo removes exactly what the journal says the run created.
+/// deletes one of them.
+#[derive(Default)]
+struct KnownFiles {
+    paths: BTreeSet<String>,
+    /// A repository is there and cannot be read. Then nothing proves that a
+    /// created file is Setup's alone, and all of them stay.
+    unreadable_repository: bool,
+}
+
+impl KnownFiles {
+    fn contain(&self, operation: &JournalOperation) -> bool {
+        recorded_as_created(operation)
+            && !operation.external
+            && (self.unreadable_repository
+                || canonical_relative_key(&operation.destination)
+                    .is_ok_and(|key| self.paths.contains(&key)))
+    }
+}
+
+/// Everything the previous setup record lists, and everything the repository
+/// around the mod tracks. Call it after the repository a run created itself is
+/// gone, because that one tracks what the run wrote.
 fn files_known_before_run(
     project_root: &Path,
     journal: &TransactionJournal,
     backups: &JournalBackups,
-) -> BTreeSet<String> {
-    let mut known = BTreeSet::new();
+) -> KnownFiles {
+    let mut known = KnownFiles::default();
     if journal.transaction_kind == "rollback" || !journal.operations.iter().any(recorded_as_created)
     {
         return known;
@@ -6922,20 +6941,20 @@ fn files_known_before_run(
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|value| crate::migrations::migrate_lock(value).ok());
     if let Some(lock) = previous_lock {
-        known.extend(
+        known.paths.extend(
             lock.files
                 .iter()
                 .filter(|file| !file.external)
                 .filter_map(|file| canonical_relative_key(&file.path).ok()),
         );
     }
-    // A repository this run created tracks only what the run wrote.
-    if !journal.git_initialized {
-        known.extend(
-            crate::git::tracked_files(project_root)
+    match crate::git_index::tracked_files(project_root) {
+        Ok(paths) => known.paths.extend(
+            paths
                 .iter()
                 .filter_map(|path| canonical_relative_key(path).ok()),
-        );
+        ),
+        Err(_) => known.unreadable_repository = true,
     }
     known
 }
@@ -6948,16 +6967,12 @@ fn files_known_before_run(
 fn undo_keeps_live_file(
     operation: &JournalOperation,
     current: Option<&str>,
-    known_before: &BTreeSet<String>,
+    known: &KnownFiles,
 ) -> bool {
     let Some(current) = current else {
         return false;
     };
-    if recorded_as_created(operation)
-        && !operation.external
-        && canonical_relative_key(&operation.destination)
-            .is_ok_and(|key| known_before.contains(&key))
-    {
+    if known.contain(operation) {
         return true;
     }
     match (operation.after_sha256.as_deref(), operation.after_exists) {
@@ -6968,6 +6983,72 @@ fn undo_keeps_live_file(
                 && operation.expected_sha256.as_deref() != Some(current)
         }
     }
+}
+
+/// Record on both journals that an undo is done with a file it left in place.
+fn keep_live_file(
+    journal: &mut TransactionJournal,
+    store: &TransactionStore,
+    index: usize,
+    rollback_journal: &mut TransactionJournal,
+    rollback_store: &TransactionStore,
+    child_index: usize,
+    current: Option<String>,
+) -> Result<(), AppError> {
+    let checkpoint = format!("rollback-kept-{}", journal.operations[index].id);
+    let operation = &mut journal.operations[index];
+    operation.status = "rolled_back".into();
+    if current != operation.before_sha256 {
+        operation.resolution = Some(KEPT_BY_UNDO.into());
+    }
+    journal.last_checkpoint = checkpoint.clone();
+    persist_operation_checkpoint_batch(store, journal, &[index])?;
+    persist_rollback_result(
+        rollback_journal,
+        rollback_store,
+        child_index,
+        current,
+        &checkpoint,
+    )
+}
+
+/// Where the user's earlier version of a kept file goes: beside it, under a
+/// name neither the game nor a coding client reads.
+fn earlier_version_name(relative: &str, attempt: usize) -> String {
+    match attempt {
+        0 => format!("{relative}.before-setup"),
+        _ => format!("{relative}.before-setup-{}", attempt + 1),
+    }
+}
+
+/// Put the bytes a run replaced beside the live file that stays. Without this
+/// a finished undo would leave the user's earlier version only in the app's
+/// own backup folder, where nobody looks for it.
+fn place_earlier_version(
+    source: &RootedDir,
+    source_relative: &str,
+    target: &LiveTarget<'_>,
+) -> Result<(), AppError> {
+    let bytes = source.hash_file(source_relative)?;
+    for attempt in 0..100 {
+        let name = earlier_version_name(&target.relative, attempt);
+        if target.dir().exists(&name)? {
+            if target.dir().is_regular_file(&name)? && target.dir().hash_file(&name)? == bytes {
+                return Ok(());
+            }
+            continue;
+        }
+        if source
+            .copy_file_atomic_noreplace_hashed_to(source_relative, target.dir(), &name)?
+            .is_some()
+        {
+            return Ok(());
+        }
+    }
+    Err(AppError::Transaction(format!(
+        "no free name beside {} for its earlier version",
+        target.relative
+    )))
 }
 
 fn rollback_operation_is_actionable(
@@ -7764,7 +7845,6 @@ pub fn rollback_transaction(
             &journal.project_root_lifecycle,
         )?);
     }
-    let known_before = files_known_before_run(&project_root, journal, &backups);
     // A rollback of a rollback puts back exactly what it recorded or stops.
     let undoing_a_run = journal.transaction_kind != "rollback";
     let result = (|| -> Result<(), AppError> {
@@ -7800,6 +7880,7 @@ pub fn rollback_transaction(
             rollback_journal.last_checkpoint = "rollback-git-cleanup".into();
             persist_journal(&rollback_store, &mut rollback_journal)?;
         }
+        let known_before = files_known_before_run(&project_root, journal, &backups);
         let operation_count = journal.operations.len();
         for index in (0..operation_count).rev() {
             let processed = operation_count - 1 - index;
@@ -7977,6 +8058,30 @@ pub fn rollback_transaction(
                             && (current == operation.expected_sha256
                                 || (operation.after_sha256.is_some()
                                     && current == operation.after_sha256));
+                        if undoing_a_run && current.is_some() && !installed {
+                            // Someone wrote a new file while the earlier one
+                            // was set aside. Both stay: the new one in place,
+                            // the earlier one beside it under a plain name.
+                            place_earlier_version(target.dir(), &forward_quarantine, &target)?;
+                            target.dir().remove_file(&forward_quarantine)?;
+                            keep_live_file(
+                                journal,
+                                store,
+                                index,
+                                &mut rollback_journal,
+                                &rollback_store,
+                                child_index,
+                                current,
+                            )?;
+                            if batch_complete {
+                                compact_operation_checkpoints(store, journal)?;
+                                compact_operation_checkpoints(
+                                    &rollback_store,
+                                    &mut rollback_journal,
+                                )?;
+                            }
+                            continue;
+                        }
                         if current.is_some() && !installed {
                             return Err(AppError::Transaction(format!(
                                 "{} differs from the installed bytes while its earlier bytes are quarantined at {forward_quarantine}; both files were kept for manual review",
@@ -8074,16 +8179,32 @@ pub fn rollback_transaction(
             };
             if undoing_a_run && undo_keeps_live_file(&operation, current.as_deref(), &known_before)
             {
-                journal.operations[index].status = "rolled_back".into();
-                journal.operations[index].resolution = Some(KEPT_BY_UNDO.into());
-                journal.last_checkpoint = format!("rollback-kept-{}", operation.id);
-                persist_operation_checkpoint_batch(store, journal, &[index])?;
-                persist_rollback_result(
+                let restored = current.is_some() && current == operation.before_sha256;
+                if let (Some(backup), Some(target), false) = (
+                    operation.backup_path.as_deref(),
+                    step_target.as_ref(),
+                    restored,
+                ) {
+                    let (directory, leaf) =
+                        backups.resolve(backup, &format!("{}.bak", operation.id))?;
+                    if operation.before_sha256.as_deref()
+                        != Some(directory.hash_file(leaf)?.as_str())
+                    {
+                        return Err(AppError::Transaction(format!(
+                            "backup checksum mismatch for {}",
+                            operation.destination
+                        )));
+                    }
+                    place_earlier_version(directory, leaf, target)?;
+                }
+                keep_live_file(
+                    journal,
+                    store,
+                    index,
                     &mut rollback_journal,
                     &rollback_store,
                     child_index,
                     current,
-                    &format!("rollback-kept-{}", operation.id),
                 )?;
                 if batch_complete {
                     compact_operation_checkpoints(store, journal)?;
@@ -9259,7 +9380,7 @@ pub fn recovery_action(journal: &TransactionJournal) -> String {
 /// returns, also where Setup had merged into the user's file. A file of the
 /// user's own that Setup only recorded stays theirs to restore, except the
 /// project instructions, without which no coding client starts.
-fn missing_file_comes_back(file: &LockedFile) -> bool {
+pub(crate) fn missing_file_comes_back(file: &LockedFile) -> bool {
     let has_content = !file.source_path.starts_with("generated:")
         || file.generated_content.is_some()
         || file.generated_bytes.is_some();
@@ -17235,13 +17356,18 @@ description: Example skill.
             journal.operations[0].quarantine_sha256.as_deref(),
             Some(sha256_bytes(b"old").as_str())
         );
-        let error = rollback_transaction(project.path(), &mut journal, &journal_path).unwrap_err();
-        assert!(error.to_string().contains("manual review"));
+        // The undo finishes, with the earlier file beside the new one.
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(journal.state, "rolled_back");
         assert_eq!(
             fs::read(project.path().join("AGENTS.md")).unwrap(),
             b"user created"
         );
-        assert_eq!(fs::read(&quarantined[0]).unwrap(), b"old");
+        assert_eq!(
+            fs::read(project.path().join("AGENTS.md.before-setup")).unwrap(),
+            b"old"
+        );
+        assert!(quarantine_files(project.path()).is_empty());
     }
 
     #[test]
@@ -17622,6 +17748,74 @@ description: Example skill.
             .unwrap()
             .is_none());
         assert!(quarantine_files(project.path()).is_empty());
+    }
+
+    /// The default choice "Initialize Git": the repository of the stopped run is
+    /// dirty in every mod that has files of its own, which refused every undo.
+    #[test]
+    fn undo_handles_the_repository_the_run_created() {
+        for committed in [false, true] {
+            let project = tempdir().unwrap();
+            let app = tempdir().unwrap();
+            let (mut plan, prepared) = existing_file_fixture(project.path());
+            fs::write(project.path().join("events.txt"), b"mine").unwrap();
+            plan.git_setup = Some(crate::git::GitSetup {
+                mode: crate::git::GitMode::Initialize,
+                branch: "main".into(),
+                initial_commit: false,
+                remote_name: None,
+                remote_url: None,
+                push_approved: false,
+            });
+            run_test_transaction(
+                project.path(),
+                &plan,
+                &prepared,
+                &TransactionOptions {
+                    app_data_root: Some(app.path().into()),
+                    fail_after_git: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap_err();
+            fs::write(project.path().join("AGENTS.md"), b"edited after").unwrap();
+            if committed {
+                for arguments in [&["add", "."][..], &["commit", "-q", "-m", "My work"]] {
+                    assert!(std::process::Command::new("git")
+                        .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+                        .args(arguments)
+                        .current_dir(project.path())
+                        .output()
+                        .unwrap()
+                        .status
+                        .success());
+                }
+            }
+            let journal_path = transaction_journal_path(app.path(), plan.plan_id);
+            let mut journal = read_journal(&journal_path).unwrap();
+            assert!(journal.git_initialized);
+            rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+            assert_eq!(journal.state, "rolled_back");
+            assert_eq!(
+                project.path().join(".git").exists(),
+                committed,
+                "the repository goes only while it holds no commit of the user"
+            );
+            assert_eq!(
+                fs::read(project.path().join("events.txt")).unwrap(),
+                b"mine"
+            );
+            // The edited file stays, and the version from before the run is
+            // beside it instead of only in the app's backup folder.
+            assert_eq!(
+                fs::read(project.path().join("AGENTS.md")).unwrap(),
+                b"edited after"
+            );
+            assert_eq!(
+                fs::read(project.path().join("AGENTS.md.before-setup")).unwrap(),
+                b"old"
+            );
+        }
     }
 
     /// Reported as a Readiness that no Repair could clear: the user had moved

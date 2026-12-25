@@ -3203,6 +3203,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(undoneSentence(journal())).toBe("The partial setup was undone and your mod is as it was.");
     expect(undoneSentence(journal("CLAUDE.md"))).toBe("The partial setup was undone. CLAUDE.md stayed, because your mod already had this file or it changed since.");
     expect(undoneSentence(journal("a.md", "b.md", "c.md", "d.md"))).toContain("a.md, b.md and 2 more stayed");
+    const replaced = journal("CLAUDE.md");
+    replaced.operations[1].before_sha256 = "a".repeat(64);
+    expect(undoneSentence(replaced)).toContain("Your earlier version of CLAUDE.md is beside it, with the ending .before-setup.");
   });
 
   it("redacts raw rollback command errors before displaying them", async () => {
