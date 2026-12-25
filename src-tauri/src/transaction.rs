@@ -6020,6 +6020,7 @@ fn build_transaction_readiness(
             .get("workflow.live_tools")
             .cloned()
             .unwrap_or_default(),
+        workflow_3d_reason: install_failure_reason(journal, "workflow.3d").unwrap_or_default(),
         live_testing_runtime_reason: install_failure_reason(journal, "workflow.live_tools")
             .unwrap_or_default(),
         imagegen_state: plan
@@ -6535,7 +6536,9 @@ fn build_lock(
                 } else if state == "incomplete"
                     && matches!(
                         id.as_str(),
-                        "workflow.live_tools" | hoi4_setup_core::release_binary::COMPONENT_ID
+                        "workflow.3d"
+                            | "workflow.live_tools"
+                            | hoi4_setup_core::release_binary::COMPONENT_ID
                     )
                 {
                     // The last page names it, also after the app was closed.

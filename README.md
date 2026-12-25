@@ -132,7 +132,7 @@ with your coding client.
 - **[ComfyUI portraits](https://github.com/hoopsmc/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on your own ComfyUI or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares
-  [Blender](https://www.blender.org/) and the HOI4 mesh tools with the same one-tick install on Windows,
+  [Blender](https://www.blender.org/) with the HOI4 mesh tools and [HOI4 Blender Tools](https://github.com/hoopsmc/hoi4-blender-tools), with the same one-tick install on Windows,
   Apple silicon Macs and Linux. It needs Python 3.11 to 3.13. It includes a humanoid motion library
   (ticked by default). [Tripo](https://studio.tripo3d.ai/?utm_source=creator_invite&utm_medium=linkcopy&utm_campaign=referral_landing_page&invite_code=WZ7AIS&uid=2251799817726814) is recommended: it gives better, more reliable
   results and is tested more. [Meshy](https://www.meshy.ai/?utm_source=meshy&utm_medium=referral-program&utm_content=PDYWQV&share_type=invite-friends) (the maintainer's referral link) is fully supported for every kind of model

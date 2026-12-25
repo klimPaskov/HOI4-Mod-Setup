@@ -139,7 +139,8 @@ project files for a ChatGPT project.
 
 ![Choose the optional workflows](screenshots/05-integrations.png)
 
-- **3D models workflow** prepares Blender and the HOI4 mesh tools, with the same
+- **3D models workflow** prepares Blender, the HOI4 mesh tools and
+  [HOI4 Blender Tools](https://github.com/hoopsmc/hoi4-blender-tools), with the same
   one-tick install on Windows, Apple silicon Macs and Linux when the selected source version supports
   your system. It needs Python 3.11, 3.12 or 3.13 on every system. Under the switch:
   - **Humanoid motion library** (ticked by default) downloads ready-made
@@ -322,6 +323,8 @@ folders left empty. Edited setup files are shown for review; your mod content
 stays in place, including `descriptor.mod`, the launcher file, `thumbnail.png`,
 `README.md`, and any documents or images you added through the app, which are
 left as they are and no longer managed. Removal needs no AI assistant.
+Blender and its add-ons stay too, because your other mods use them. You remove an
+add-on in Blender under **Edit**, **Preferences**, **Add-ons**.
 
 The app checks for updates when it opens. When a newer signed version is out,
 the title bar says so with **Update now** and **Later**. Update now installs it

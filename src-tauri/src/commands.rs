@@ -373,11 +373,14 @@ fn normalized_three_d_state(
             return state.to_string();
         }
     }
-    // Ready is session-health evidence, not a durable assertion about a
-    // credential that may have been deleted or changed while the app was not
-    // running. Without a matching cache entry the optional workflow must be
-    // checked again and remains non-blocking but incomplete.
-    "incomplete".into()
+    // Without a newer check the lock tells how the last setup run ended. The
+    // Meshy key is optional, so a deleted key does not undo a finished setup.
+    if lock_state == "ready" {
+        "ready"
+    } else {
+        "incomplete"
+    }
+    .into()
 }
 
 fn cached_three_d_state(project_root: &Path, lock: &InstallationLock) -> String {
@@ -3381,14 +3384,30 @@ fn run_reviewed_post_install_actions(
     Ok(PostInstallActionOutcome {
         component_id: "workflow.3d".into(),
         state: state.into(),
-        evidence: format!(
-            "bootstrap exit={} timed_out={}",
-            result
-                .status_code
-                .map_or_else(|| "none".into(), |code| code.to_string()),
-            result.timed_out
-        ),
+        evidence: if state == "ready" {
+            "bootstrap exit=0".into()
+        } else {
+            three_d_problem(&result)
+        },
     })
+}
+
+/// Why the 3D setup did not finish, in the words of the kit's own script. The
+/// last page shows it, so a computer without a fitting Blender is told so.
+fn three_d_problem(result: &crate::process::ProcessResult) -> String {
+    if result.timed_out {
+        return "It took longer than 30 minutes and was stopped.".into();
+    }
+    let said = result
+        .stderr
+        .split_once("3D workflow setup blocked: ")
+        .map(|(_, reason)| reason)
+        .and_then(|reason| reason.lines().map(str::trim).find(|line| !line.is_empty()));
+    match (said, result.status_code) {
+        (Some(reason), _) => reason.chars().take(600).collect(),
+        (None, Some(code)) => format!("Its script stopped with code {code}."),
+        (None, None) => "Its script was stopped.".into(),
+    }
 }
 
 /// The interpreter the 3D bootstrap and health check run with. Windows keeps the
@@ -15397,11 +15416,40 @@ developer_instructions = "Work on the named files."
             normalized_three_d_state("selected_pending", None, false),
             "incomplete"
         );
-        assert_eq!(normalized_three_d_state("ready", None, false), "incomplete");
+        assert_eq!(normalized_three_d_state("ready", None, false), "ready");
+        assert_eq!(
+            normalized_three_d_state("ready", Some("incomplete"), true),
+            "incomplete"
+        );
         assert_eq!(
             normalized_three_d_state("not_selected", Some("ready"), true),
             "not_selected"
         );
+    }
+
+    #[test]
+    fn a_failed_three_d_setup_says_what_the_script_said() {
+        let result = |stderr: &str, status_code, timed_out| crate::process::ProcessResult {
+            status_code,
+            stdout: String::new(),
+            stderr: stderr.into(),
+            timed_out,
+            stdout_truncated: false,
+            stderr_truncated: false,
+        };
+        assert_eq!(
+            three_d_problem(&result(
+                "Downloading ...\n3D workflow setup blocked: The kit has no pinned blender build for this machine.\nmore",
+                Some(2),
+                false
+            )),
+            "The kit has no pinned blender build for this machine."
+        );
+        assert_eq!(
+            three_d_problem(&result("Traceback", Some(1), false)),
+            "Its script stopped with code 1."
+        );
+        assert!(three_d_problem(&result("", None, true)).contains("30 minutes"));
     }
 
     #[test]

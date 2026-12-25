@@ -3458,7 +3458,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByText(/high risk|approval required|external tools/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Setup checks", { selector: "summary" }));
     expect(screen.getByText("Check the installed AI tools")).toBeInTheDocument();
-    expect(screen.getByText("Check the 3D workflow")).toBeInTheDocument();
+    expect(screen.getByText("Set up Blender and its HOI4 add-ons")).toBeInTheDocument();
   });
 
   it("lists a setup check one line each, in words", () => {

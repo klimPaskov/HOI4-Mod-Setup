@@ -519,6 +519,9 @@ pub struct ReadinessInput {
     pub dependency_status: String,
     #[serde(default)]
     pub workflow_3d_state: String,
+    /// Why the 3D setup did not finish, in its own words.
+    #[serde(default)]
+    pub workflow_3d_reason: String,
     /// State of the development tools step (`runtime.agent_sync`) in the lock:
     /// empty when the project never had one.
     #[serde(default)]
@@ -598,6 +601,7 @@ impl Default for ReadinessInput {
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             workflow_3d_state: "not_selected".into(),
+            workflow_3d_reason: String::new(),
             development_tools_state: String::new(),
             development_tools_reason: String::new(),
             workflow_super_events_state: "not_selected".into(),
@@ -1004,7 +1008,11 @@ pub fn evaluate(input: &ReadinessInput) -> ReadinessReport {
             }],
         });
     }
-    add_workflow_3d_check(&mut checks, &input.workflow_3d_state);
+    add_workflow_3d_check(
+        &mut checks,
+        &input.workflow_3d_state,
+        &input.workflow_3d_reason,
+    );
     add_development_tools_check(
         &mut checks,
         &input.development_tools_state,
@@ -1536,7 +1544,7 @@ fn add_development_tools_check(checks: &mut Vec<ReadinessCheck>, state: &str, re
     });
 }
 
-fn add_workflow_3d_check(checks: &mut Vec<ReadinessCheck>, status: &str) {
+fn add_workflow_3d_check(checks: &mut Vec<ReadinessCheck>, status: &str, reason: &str) {
     let normalized = match status {
         "ready" | "healthy" | "installed" => "pass",
         "not_selected" => "not_selected",
@@ -1551,10 +1559,12 @@ fn add_workflow_3d_check(checks: &mut Vec<ReadinessCheck>, status: &str) {
         status: normalized.into(),
         blocking: false,
         message: Some(match normalized {
-            "pass" => "Credential, dependencies, and selected 3D health checks passed.".into(),
+            "pass" => "Blender, its HOI4 add-ons and the 3D tools of the mod are set up.".into(),
             "unsupported_platform" => "Not available on this computer.".into(),
             "not_selected" => "The 3D workflow was not selected.".into(),
-            _ => "The optional 3D workflow is incomplete; core setup remains usable.".into(),
+            _ => format!("The 3D models workflow is not set up. {}", reason.trim())
+                .trim()
+                .to_string(),
         }),
         evidence: vec![ReadinessEvidence {
             kind: "workflow_state".into(),
@@ -2074,6 +2084,11 @@ pub fn project_input(project_root: &Path, project_id: &str) -> Result<ReadinessI
         },
         dependency_status: dependency_status.into(),
         workflow_3d_state,
+        workflow_3d_reason: lock
+            .as_ref()
+            .and_then(|lock| lock.optional_workflows.get("workflow.3d"))
+            .and_then(|workflow| workflow.reason.clone())
+            .unwrap_or_default(),
         development_tools_state: lock
             .as_ref()
             .and_then(|lock| lock.optional_workflows.get(crate::agent_setup::COMPONENT_ID))
@@ -2293,16 +2308,17 @@ my notes
             conflict_status: "pass".into(),
             dependency_status: "pass".into(),
             workflow_3d_state: "incomplete".into(),
+            workflow_3d_reason: "No fitting Blender.".into(),
             workflow_super_events_state: "ready".into(),
             wiki_required_pages: vec![],
             ..Default::default()
         };
         let report = evaluate(&input);
         assert!(report.open_in_codex.enabled);
-        assert!(report
-            .checks
-            .iter()
-            .any(|check| check.id == "workflow.3d" && check.status == "warn"));
+        assert!(report.checks.iter().any(|check| check.id == "workflow.3d"
+            && check.status == "warn"
+            && check.message.as_deref()
+                == Some("The 3D models workflow is not set up. No fitting Blender.")));
         assert!(report
             .checks
             .iter()

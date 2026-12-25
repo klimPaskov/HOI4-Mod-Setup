@@ -5363,7 +5363,7 @@ function PortraitProviderSetup({
   return <div className="stack narrow workflows-step">
     <section className="panel">
       <FromAccount settingKey="workflows" value={state.selectedComponents.filter((id) => workflowsOffered.includes(id))} offered={workflowsOffered} also={[{ settingKey: "portraits_route", value: portrait.provider }]} />
-      <ToggleRow icon="box" label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
+      <ToggleRow icon="box" label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender with the HOI4 mesh tools and HOI4 Blender Tools, for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
       {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow icon="star" label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
       <ToggleRow icon="portrait" label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
@@ -5569,7 +5569,7 @@ export function DryRun({ state, update }: { state: WizardState; update: (patch: 
   const setupCheckLabel = (componentId: string) => componentId === "mcp.hoi4_agent_tools"
     ? "Check the installed AI tools"
     : componentId === "workflow.3d"
-      ? "Check the 3D workflow"
+      ? "Set up Blender and its HOI4 add-ons"
       : componentId === "runtime.agent_sync"
         ? "Prepare the development tools"
         : "Check an installed integration";
@@ -5931,6 +5931,7 @@ export function ReadinessCheckList({ checks, title, titleId }: { checks: Readine
 
 /** The chosen parts that Setup downloads and installs itself, so they can fail while the setup around them works. */
 const INSTALLED_PARTS: Record<string, { name: string; guide?: string }> = {
+  "workflow.3d": { name: "3D models workflow" },
   "workflow.live_testing": { name: "Live testing", guide: LIVE_TOOLS_INSTALL_PAGE },
   "imagegen.hoi4_imagegen": { name: "Image generation" },
 };
