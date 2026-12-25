@@ -139,7 +139,8 @@ project files for a ChatGPT project.
 
 ![Choose the optional workflows](screenshots/05-integrations.png)
 
-- **3D models workflow** prepares Blender and the HOI4 mesh tools, with the same
+- **3D models workflow** prepares Blender, the HOI4 mesh tools and
+  [HOI4 Blender Tools](https://github.com/hoopsmc/hoi4-blender-tools), with the same
   one-tick install on Windows, Apple silicon Macs and Linux when the selected source version supports
   your system. It needs Python 3.11, 3.12 or 3.13 on every system. Under the switch:
   - **Humanoid motion library** (ticked by default) downloads ready-made
