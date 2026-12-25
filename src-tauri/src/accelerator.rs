@@ -467,8 +467,25 @@ fn game_set(files: &[(String, Vec<u8>)]) -> Result<GameSet, AppError> {
     Ok((set, manifest))
 }
 
+/// This copy of the accelerator is from its own script or from a hand, not from Setup.
+fn another_copy(local_app_data: &Path, game_dir: &Path) -> bool {
+    !game_files::is_ours(&install_root(local_app_data), game_dir, LOADER)
+        && game_files::carries(game_dir, LOADER, &["hoi4_perf_accel"])
+}
+
+/// Setup never takes over a copy that somebody else put into the game.
+pub fn refuse_another_copy(local_app_data: &Path, game_dir: &Path) -> Result<(), AppError> {
+    if another_copy(local_app_data, game_dir) {
+        return Err(invalid(
+            "your game folder has another copy of it, from its own Install.cmd or copied by hand. Remove it with its Uninstall.cmd or delete version.dll and hoi4_perf_accel.ini in the game folder, then try again",
+        ));
+    }
+    Ok(())
+}
+
 /// Put the installed release beside the game. Also the repair.
 pub fn switch_on(local_app_data: &Path, game_dir: &Path) -> Result<(), AppError> {
+    refuse_another_copy(local_app_data, game_dir)?;
     let version =
         installed_version(local_app_data).ok_or_else(|| invalid("it is not installed"))?;
     let root = install_root(local_app_data);
@@ -488,15 +505,36 @@ pub fn switch_on(local_app_data: &Path, game_dir: &Path) -> Result<(), AppError>
     game_files::put_in(&root, game_dir, &set, written, builds)
 }
 
-/// Take it out of the game folder. The download stays for the next time.
-pub fn switch_off(local_app_data: &Path) -> Result<bool, AppError> {
-    game_files::take_out(&install_root(local_app_data))
+fn take_out(local_app_data: &Path, game_dir: Option<&Path>) -> Result<bool, AppError> {
+    let root = install_root(local_app_data);
+    if let Some(game_dir) = game_dir {
+        game_files::follow_moved_game(&root, game_dir)?;
+    }
+    game_files::take_out(&root)
 }
 
-/// It is in the game, from Setup or copied there by hand.
+/// "Off" would be wrong while another copy still works in the game.
+fn nothing_left(local_app_data: &Path, game_dir: Option<&Path>) -> Result<(), AppError> {
+    if game_dir.is_some_and(|game_dir| another_copy(local_app_data, game_dir)) {
+        return Err(invalid(
+            "Setup took its part out, but another copy of it is still in your game folder. Remove it with its own Uninstall.cmd or delete version.dll there",
+        ));
+    }
+    Ok(())
+}
+
+/// Take it out of the game folder. The download stays for the next time.
+/// `game_dir` is where the game is now, when it was found.
+pub fn switch_off(local_app_data: &Path, game_dir: Option<&Path>) -> Result<bool, AppError> {
+    let was_in = take_out(local_app_data, game_dir)?;
+    nothing_left(local_app_data, game_dir)?;
+    Ok(was_in)
+}
+
+/// It is in the game, whoever put it there.
 pub fn is_in(local_app_data: &Path, game_dir: &Path) -> bool {
     game_files::state(&install_root(local_app_data)) != InGame::Off
-        || game_files::carries(game_dir, LOADER, &["hoi4_perf_accel"])
+        || another_copy(local_app_data, game_dir)
 }
 
 /// What a removal did.
@@ -509,7 +547,7 @@ pub enum RemoveOutcome {
 /// Take it out of the game, then remove the installed folder and
 /// `current.json`, and nothing else. The folder
 /// that `current.json` names must be a direct child of the install root.
-pub fn remove(local_app_data: &Path) -> Result<RemoveOutcome, AppError> {
+pub fn remove(local_app_data: &Path, game_dir: Option<&Path>) -> Result<RemoveOutcome, AppError> {
     let root_path = install_root(local_app_data);
     if !root_path.exists() {
         return Ok(RemoveOutcome::NothingInstalled);
@@ -543,12 +581,13 @@ pub fn remove(local_app_data: &Path) -> Result<RemoveOutcome, AppError> {
                 "current.json names a folder outside the accelerator folder".into(),
             )
         })?;
-    switch_off(local_app_data)?;
+    take_out(local_app_data, game_dir)?;
     root.remove_tree(&name)?;
     root.remove_file(CURRENT_FILE)?;
     drop(root);
     // The root goes only when empty.
     let _ = std::fs::remove_dir(&root_path);
+    nothing_left(local_app_data, game_dir)?;
     Ok(RemoveOutcome::Removed)
 }
 
@@ -883,11 +922,11 @@ mod tests {
         assert_eq!(installed_version(base.path()).as_deref(), Some("0.1.0"));
         // A second install replaces the folder without error.
         install(base.path(), &pin, &downloader).unwrap();
-        assert_eq!(remove(base.path()).unwrap(), RemoveOutcome::Removed);
+        assert_eq!(remove(base.path(), None).unwrap(), RemoveOutcome::Removed);
         assert!(!install_root(base.path()).exists());
         assert_eq!(std::fs::read_dir(base.path()).unwrap().count(), 0);
         assert_eq!(
-            remove(base.path()).unwrap(),
+            remove(base.path(), None).unwrap(),
             RemoveOutcome::NothingInstalled
         );
     }
@@ -909,7 +948,7 @@ mod tests {
         assert_eq!(now.game.unwrap().fit, game_files::GameFit::Fits);
         std::fs::write(game.join("speed.log"), b"log").unwrap();
         assert_eq!(count(game), 4);
-        assert!(switch_off(base).unwrap());
+        assert!(switch_off(base, Some(game)).unwrap());
         assert_eq!(count(game), 1);
         assert!(!status(Some(base)).in_game);
         // An update drops the older download.
@@ -928,12 +967,54 @@ mod tests {
         // A damaged download never reaches the game.
         std::fs::write(install_root(base).join("0.2.0/speed.ini"), b"x").unwrap();
         assert!(switch_on(base, game).is_err());
-        assert_eq!(remove(base).unwrap(), RemoveOutcome::Removed);
+        assert_eq!(remove(base, Some(game)).unwrap(), RemoveOutcome::Removed);
         assert_eq!((count(game), count(base)), (1, 0));
-        // A copy that somebody placed by hand counts for the guard as well.
+    }
+
+    #[test]
+    fn a_copy_from_its_own_script_is_named_and_never_replaced() {
+        let base = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        let (base, game) = (base.path(), game.path());
+        std::fs::write(game.join("hoi4.exe"), b"game").unwrap();
+        let (library, own) = (game.join("version.dll"), b"x hoi4_perf_accel.ini x");
+        let zip = good_zip();
+        install(base, &pin_of(&zip), &fake(zip)).unwrap();
         assert!(!is_in(base, game));
-        std::fs::write(game.join("version.dll"), b"x hoi4_perf_accel.ini x").unwrap();
+        std::fs::write(&library, own).unwrap();
         assert!(is_in(base, game));
+        let error = switch_on(base, game).unwrap_err().to_string();
+        assert!(error.contains("Uninstall.cmd"), "{error}");
+        assert_eq!(std::fs::read(&library).unwrap(), own);
+
+        // Put over Setup's file: no switch and no removal that claims too much.
+        std::fs::remove_file(&library).unwrap();
+        switch_on(base, game).unwrap();
+        std::fs::write(&library, own).unwrap();
+        assert!(switch_off(base, Some(game)).is_err());
+        let error = remove(base, Some(game)).unwrap_err().to_string();
+        assert!(error.contains("delete version.dll"), "{error}");
+        assert!(!install_root(base).exists());
+        assert_eq!(std::fs::read(&library).unwrap(), own);
+    }
+
+    #[test]
+    fn it_can_be_switched_off_after_steam_moved_the_game() {
+        let base = tempfile::tempdir().unwrap();
+        let drive = tempfile::tempdir().unwrap();
+        let (base, old, new) = (
+            base.path(),
+            drive.path().join("old"),
+            drive.path().join("new"),
+        );
+        std::fs::create_dir(&old).unwrap();
+        std::fs::write(old.join("hoi4.exe"), b"game").unwrap();
+        let zip = good_zip();
+        install(base, &pin_of(&zip), &fake(zip)).unwrap();
+        switch_on(base, &old).unwrap();
+        std::fs::rename(&old, &new).unwrap();
+        assert!(switch_off(base, Some(&new)).unwrap());
+        assert_eq!(std::fs::read_dir(&new).unwrap().count(), 1);
     }
 
     #[test]
@@ -970,7 +1051,7 @@ mod tests {
         ] {
             let current = serde_json::json!({"version": "0.1.0", "path": path});
             std::fs::write(root.join(CURRENT_FILE), current.to_string()).unwrap();
-            assert!(remove(base.path()).is_err(), "{path:?}");
+            assert!(remove(base.path(), None).is_err(), "{path:?}");
         }
         assert!(outside.path().join("keep.txt").is_file());
         assert!(root.join(CURRENT_FILE).is_file());

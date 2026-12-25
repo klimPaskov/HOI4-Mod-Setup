@@ -2009,15 +2009,13 @@ export default function App() {
       let acceleratorMessage: string | undefined;
       if (state.acceleratorSelected && !state.maintenanceMode) {
         update({ installStage: "Installing the engine accelerator" });
-        const accelerator = await acceleratorInstall();
+        const accelerator = await placed(acceleratorStatus, acceleratorInstall);
         acceleratorMessage = accelerator.value ? await placedMessage(`HOI4 Engine Accelerator ${accelerator.value}`, acceleratorStatus, " Switch it off under Update and repair, Add or remove parts, before you play with others.") : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       let extenderMessage: string | undefined;
       if (extenderWanted(state) && currentUiPlatform() === "windows" && state.maintenanceMode !== "remove") {
         update({ installStage: "Installing the script extender" });
-        const now = (await extenderStatus()).value;
-        // Already there in this version: nothing to download, and a running game does not matter.
-        const extender = now?.in_game && !now.needs_repair && now.installed_version && now.installed_version === now.version ? { value: now.installed_version, error: null } : await extenderInstall();
+        const extender = await placed(extenderStatus, extenderInstall);
         extenderMessage = extender.value ? await placedMessage(`HOI4 Script Extender ${extender.value}`, extenderStatus, " Remove it under Update and repair, Add or remove parts, before you play with others.") : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       const maintenance = state.maintenanceMode !== undefined;
@@ -4519,8 +4517,8 @@ const ACCELERATOR: GamePart = {
   name: "accelerator",
   icon: "zap",
   title: "HOI4 Engine Accelerator (experimental)",
-  detail: "Meant to make long test runs of the game faster. How much it helps on your computer is not measured yet. Off by default.",
-  note: <>For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. It is not tested together with the script extender, so only one of the two can be in the game. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  detail: "Meant to make the game run faster in single player. How much it helps on your computer is not measured yet. Off by default.",
+  note: <>An early version for single player. Switch it off before you play with others or in Ironman mode, and back up your saves first. Setup puts its files into the game folder and changes no file of the game. After a game update it stays off until a new version is out. It is not tested together with the script extender, so only one of the two can be in the game. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
 };
 
@@ -4533,6 +4531,11 @@ export function gamePartOffReason(status: AcceleratorStatus | null | undefined):
   if (game.fit === "newer") return `your game version (${game.installed}) is newer than ${game.made_for}. ${update}`;
   if (game.fit === "older") return `your game version (${game.installed}) is older. This part works only with ${madeFor} and does nothing in your game.`;
   return game.installed === game.made_for ? `your game is another build of version ${game.made_for}. ${update}` : `Setup does not know your game version. This part works only with ${madeFor}.`;
+}
+/** Already there in this version: nothing to download, and a running game does not matter. */
+async function placed<T extends { value: string | null; error?: string }>(statusOf: GamePart["status"], install: () => Promise<T>): Promise<{ value: string | null; error?: string }> {
+  const now = (await statusOf()).value;
+  return now?.in_game && !now.needs_repair && now.installed_version && now.installed_version === now.version ? { value: now.installed_version } : install();
 }
 /** After an installation: where the part is, and whether it works with this game. */
 async function placedMessage(label: string, statusOf: GamePart["status"], rest = ""): Promise<string> {

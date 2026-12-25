@@ -4067,6 +4067,12 @@ describe("live testing selection", () => {
     expect(box).toBeEnabled();
     fireEvent.click(box);
     expect(update.mock.calls[0][0].acceleratorSelected).toBe(true);
+    // The same warnings as the extender: other players, saves, the open beta.
+    cleanup();
+    const game = { fit: "older" as const, installed: "1.20.2.1", made_for: "1.20.3", open_beta: true };
+    render(<AcceleratorEntry state={documentationFixture(initialState)!} update={update} statusOverride={{ ...pinned, game }} />);
+    const card = screen.getByRole("region", { name: /Engine Accelerator/ }).textContent;
+    for (const text of ["before you play with others", "back up your saves", "works only with the open beta of 1.20.3 and does nothing in your game"]) expect(card).toContain(text);
   });
   it("installs, updates, repairs, switches and removes the accelerator under Update and repair", () => {
     const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false, game: null };

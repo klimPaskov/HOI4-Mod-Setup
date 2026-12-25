@@ -4733,6 +4733,7 @@ async fn accelerator_install() -> Result<String, String> {
         // Known before the download, so that a computer without the game gets no files.
         let game = crate::game_files::game_folder().map_err(command_error)?;
         only_one_in_game(crate::extender::is_in(&base, &game))?;
+        crate::accelerator::refuse_another_copy(&base, &game).map_err(command_error)?;
         let version =
             crate::accelerator::install(&base, &pin, &Bounded(http)).map_err(command_error)?;
         crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
@@ -4752,7 +4753,8 @@ async fn accelerator_switch(on: bool) -> Result<bool, String> {
             only_one_in_game(crate::extender::is_in(&base, &game))?;
             crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
         } else {
-            crate::accelerator::switch_off(&base).map_err(command_error)?;
+            let game = crate::game_files::game_folder().ok();
+            crate::accelerator::switch_off(&base, game.as_deref()).map_err(command_error)?;
         }
         Ok(on)
     })
@@ -4766,7 +4768,8 @@ async fn accelerator_remove() -> Result<bool, String> {
         let Some(base) = crate::accelerator::local_app_data() else {
             return Ok(false);
         };
-        crate::accelerator::remove(&base)
+        let game = crate::game_files::game_folder().ok();
+        crate::accelerator::remove(&base, game.as_deref())
             .map(|outcome| outcome == crate::accelerator::RemoveOutcome::Removed)
             .map_err(command_error)
     })
