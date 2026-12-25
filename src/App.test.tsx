@@ -2604,7 +2604,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       launcher_descriptor_path: "C:\\mods\\atlantis_rising.mod",
       project_exists: false,
       launcher_descriptor_exists: false,
-      game_version: "1.20.*",
+      game_version: "1.21.*",
     });
     vi.mocked(runCodexAnalysisResult).mockResolvedValue({
       value: {
@@ -2645,14 +2645,14 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByText("Launcher file location"));
     expect(screen.getByLabelText("Launcher descriptor path")).toHaveValue("C:\\mods\\atlantis_rising.mod");
     // The version of the installed game, until the user types another one.
-    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.20.*");
-    fireEvent.change(screen.getByLabelText("Supported game version"), { target: { value: "1.18.*" } });
+    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.21.*");
+    fireEvent.change(screen.getByLabelText("Supported game version"), { target: { value: "1.20.*" } });
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Atlantis Two" } });
     await waitFor(() => expect(suggestProjectPaths).toHaveBeenLastCalledWith("atlantis_two"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getAllByText(/The project will be created in/)).not.toHaveLength(0));
-    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.18.*");
+    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.20.*");
   });
 
   it("does not open recovery for an automatically suggested new-project destination", async () => {
@@ -4090,8 +4090,8 @@ describe("live testing selection", () => {
   it("says that a part is not active when the installed game is not the one it is made for", () => {
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
-    const status: AcceleratorStatus = { available: true, reason: "", version: "0.1.0", installed_version: "0.1.0", in_game: true, needs_repair: false, game: { fit: "fits", installed: "1.20.3", made_for: "1.20.3" } };
-    const game = (fit: "newer" | "older" | "other_build", installed: string | null) => ({ fit, installed, made_for: "1.20.3" });
+    const status: AcceleratorStatus = { available: true, reason: "", version: "0.1.0", installed_version: "0.1.0", in_game: true, needs_repair: false, game: { fit: "fits", installed: "1.20.3", made_for: "1.20.3", open_beta: true } };
+    const game = (fit: "newer" | "older" | "other_build", installed: string | null) => ({ fit, installed, made_for: "1.20.3", open_beta: true });
     const show = (change: Partial<AcceleratorStatus>) => <ExtenderEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
     const card = () => screen.getByRole("region", { name: /Script Extender/ }).textContent;
     const { rerender } = render(show({}));
@@ -4104,8 +4104,8 @@ describe("live testing selection", () => {
     rerender(show({ game: game("other_build", "1.20.3") }));
     expect(card()).toContain("but not active: your game is another build of version 1.20.3.");
     // Before the installation, for a player who is not in the open beta.
-    rerender(show({ installed_version: null, in_game: false, game: game("older", "1.19.12") }));
-    expect(card()).toContain("Does not work with your game now: your game version (1.19.12) is older. This part is made for 1.20.3");
+    rerender(show({ installed_version: null, in_game: false, game: game("older", "1.20.2.1") }));
+    expect(card()).toContain("Does not work with your game now: your game version (1.20.2.1) is older. This part works only with the open beta of 1.20.3 and does nothing in your game.");
   });
   it("offers the script extender only with a pinned release, one tick for its file and the kit's part, and never together with the accelerator", () => {
     window.history.replaceState({}, "", "/?screenshot=live-testing");
@@ -4135,6 +4135,14 @@ describe("live testing selection", () => {
     render(<AcceleratorEntry state={ticked} update={chosen} statusOverride={{ ...status, available: true, version: "0.1.0" }} />);
     fireEvent.click(screen.getByRole("switch", { name: /Engine Accelerator/ }));
     expect(chosen.mock.calls[0][0]).toMatchObject({ acceleratorSelected: true, extenderSelected: false });
+  });
+  it("forgets a tick for the game folder when another mod starts", () => {
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const update = vi.fn();
+    render(<Welcome state={{ ...documentationFixture(initialState)!, extenderSelected: true, extenderMessage: "in your game folder" }} update={update} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage an existing project" }));
+    expect(update.mock.calls.at(-1)![0]).toMatchObject({ mode: "existing", extenderSelected: undefined, extenderMessage: undefined });
+    expect(update.mock.calls.at(-1)![0]).toHaveProperty("extenderSelected");
   });
   it("starts off and selecting HOI4 Live Tools selects its components", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");

@@ -4809,7 +4809,8 @@ async fn extender_remove() -> Result<bool, String> {
         let Some(base) = crate::accelerator::local_app_data() else {
             return Ok(false);
         };
-        crate::extender::remove(&base).map_err(command_error)
+        let game = crate::game_files::game_folder().ok();
+        crate::extender::remove(&base, game.as_deref()).map_err(command_error)
     })
     .await
 }

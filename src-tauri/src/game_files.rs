@@ -39,6 +39,8 @@ pub struct GameCheck {
     /// The version of the installed game, such as "1.20.3".
     pub installed: Option<String>,
     pub made_for: String,
+    /// That version exists only as an open beta, which most players do not have.
+    pub open_beta: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,10 +151,10 @@ pub fn descriptor_version(game_dir: &Path) -> Option<String> {
 pub fn check_game(game_dir: &Path, builds: &[GameBuild]) -> Option<GameCheck> {
     let game = RootedDir::open_read(game_dir).ok()?;
     let hash = game.hash_file(GAME_PROGRAM).ok()?;
-    let newest = builds
+    let newest_build = builds
         .iter()
-        .map(|build| version_numbers(&build.name))
-        .max()?;
+        .max_by_key(|build| version_numbers(&build.name))?;
+    let newest = version_numbers(&newest_build.name);
     let installed = launcher_version(&game);
     let fit = if builds.iter().any(|build| build.sha256 == hash) {
         GameFit::Fits
@@ -167,6 +169,7 @@ pub fn check_game(game_dir: &Path, builds: &[GameBuild]) -> Option<GameCheck> {
         fit,
         installed: installed.as_deref().map(dotted),
         made_for: dotted(&newest),
+        open_beta: newest_build.name.to_lowercase().contains("open beta"),
     })
 }
 
@@ -226,6 +229,57 @@ pub fn carries(game_dir: &Path, name: &str, marks: &[&str]) -> bool {
         })
 }
 
+fn same_folder(one: &Path, other: &Path) -> bool {
+    one == other
+        || matches!((one.canonicalize(), other.canonicalize()), (Ok(one), Ok(other)) if one == other)
+}
+
+impl Record {
+    /// Whether the file `name` beside this game is the one Setup or the component wrote.
+    fn wrote(&self, game: &RootedDir, name: &str) -> bool {
+        self.written.iter().any(|written| written == name)
+            || self.files.get(name).is_some_and(|sha256| {
+                !is_library(name) || game.hash_file(name).is_ok_and(|hash| hash == *sha256)
+            })
+    }
+}
+
+/// Whether Setup wrote the file `name` that is in this game folder now.
+pub fn is_ours(user_folder: &Path, game_dir: &Path, name: &str) -> bool {
+    let Ok(Some(record)) = RootedDir::open_read(user_folder).and_then(|user| record(&user)) else {
+        return false;
+    };
+    RootedDir::open_read(game_dir).is_ok_and(|game| record.wrote(&game, name))
+}
+
+/// Steam can move the game to another drive, the files beside it included.
+/// The record then follows, so that Setup still knows its own files.
+pub fn follow_moved_game(user_folder: &Path, game_dir: &Path) -> Result<(), AppError> {
+    if !user_folder.is_dir() {
+        return Ok(());
+    }
+    let user = RootedDir::open(user_folder)?;
+    let Some(mut record) = record(&user)? else {
+        return Ok(());
+    };
+    let recorded = Path::new(&record.game_dir);
+    if recorded.join(GAME_PROGRAM).exists() || same_folder(recorded, game_dir) {
+        return Ok(());
+    }
+    let game = RootedDir::open_read(game_dir)?;
+    if !record
+        .files
+        .keys()
+        .any(|name| is_library(name) && record.wrote(&game, name))
+    {
+        return Ok(());
+    }
+    record.game_dir = game_dir.to_string_lossy().into_owned();
+    let json =
+        serde_json::to_vec_pretty(&record).map_err(|error| refused(format!("record: {error}")))?;
+    user.write_atomic(RECORD_FILE, &json)
+}
+
 /// Put `files` beside the game. An earlier set of this component goes first.
 /// When anything fails, nothing of the new set stays.
 pub fn put_in(
@@ -243,14 +297,22 @@ pub fn put_in(
             "Hearts of Iron IV was not found in the game folder",
         ));
     }
-    take_out(user_folder)?;
+    follow_moved_game(user_folder, game_dir)?;
+    // Looked at before the earlier set goes, so that a refusal changes nothing.
+    let earlier = if user_folder.is_dir() {
+        record(&RootedDir::open(user_folder)?)?
+    } else {
+        None
+    }
+    .filter(|record| same_folder(Path::new(&record.game_dir), game_dir));
     for name in names().chain(written.iter().map(String::as_str)) {
-        if game.exists(name)? {
+        if game.exists(name)? && !earlier.as_ref().is_some_and(|set| set.wrote(&game, name)) {
             return Err(refused(format!(
                 "the game folder already has {name} from another tool. Setup left it as it is"
             )));
         }
     }
+    take_out(user_folder)?;
     let next = Record {
         game_dir: game_dir.to_string_lossy().into_owned(),
         files: files
@@ -392,9 +454,31 @@ mod tests {
         put_in(user, game, &set(b"one"), &[], &[]).unwrap();
         std::fs::write(&library, b"other").unwrap();
         assert_eq!(state(user), InGame::Damaged);
+        assert!(put_in(user, game, &set(b"two"), &[], &[]).is_err());
+        assert_eq!(state(user), InGame::Damaged, "a refusal keeps the record");
         assert!(take_out(user).unwrap());
         assert_eq!(std::fs::read(&library).unwrap(), b"other");
         assert_eq!(left_in(game), [GAME_PROGRAM, "version.dll"]);
+    }
+
+    #[test]
+    fn a_game_that_moved_to_another_drive_keeps_its_files_known() {
+        let (user, old, new) = (tempfile::tempdir().unwrap(), game(), game());
+        let (user, old, new) = (user.path(), old.path(), new.path());
+        put_in(user, old, &set(b"one"), &[], &[]).unwrap();
+        std::fs::write(new.join("version.dll"), b"one").unwrap();
+        follow_moved_game(user, new).unwrap();
+        assert!(old.join("version.dll").exists() && state(user) == InGame::On);
+        for name in [GAME_PROGRAM, "version.dll", "speed.ini"] {
+            std::fs::remove_file(old.join(name)).unwrap();
+        }
+        assert_eq!(state(user), InGame::Damaged);
+        assert!(is_ours(user, new, "version.dll"));
+        put_in(user, new, &set(b"two"), &[], &[]).unwrap();
+        assert_eq!(std::fs::read(new.join("version.dll")).unwrap(), b"two");
+        assert_eq!(state(user), InGame::On);
+        assert!(take_out(user).unwrap());
+        assert_eq!(left_in(new), [GAME_PROGRAM]);
     }
 
     #[test]
@@ -424,6 +508,7 @@ mod tests {
             let check = check_recorded_game(user).unwrap();
             assert_eq!((check.fit, check.made_for.as_str()), (fit, "1.20.3"));
             assert_eq!(check.installed.is_none(), version == "unknown");
+            assert!(check.open_beta);
             let descriptor = descriptor_version(game);
             assert_eq!(descriptor.is_none(), version == "unknown");
             assert!(version != "1.20.4.0" || descriptor.as_deref() == Some("1.20.*"));

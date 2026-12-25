@@ -211,6 +211,13 @@ project files for a ChatGPT project.
 - **ComfyUI portrait production** supports Local ComfyUI or RunPod.
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
+- **HOI4 Script Extender** (experimental, Windows) lets a mod do what the
+  game's own scripting cannot. Setup puts one file, `winmm.dll`, beside
+  `hoi4.exe`. It works only with the game version that Setup names, so the
+  screen says when it stays off in your game. Remove it before you play with
+  others: open the mod, then **Update and repair**, **Add or remove parts**.
+  Without a mod in Setup, close the game and delete `winmm.dll` in the game
+  folder.
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
   experimental, slower and not fully tested, and installs on Windows and macOS
   only. None disables live testing.

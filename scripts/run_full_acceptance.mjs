@@ -1684,8 +1684,9 @@ async function scenarioGameParts() {
     await session.waitUntil(async () => (await session.text()).includes(`already has ${part.library} from another tool`), 180_000, "Setup names the other tool's file");
     assert.equal(await readFile(join(game, part.library), "utf8"), "another tool");
     await rm(join(game, part.library));
-    await click(`Remove the ${part.name}`, `The ${part.name} was removed from this computer.`);
-    assert.ok(!existsSync(kept), `the removal left ${kept}`);
+    // A part that can be switched off keeps its download after such a refusal. The other one leaves nothing.
+    if (part.switches) await click(`Remove the ${part.name}`, `The ${part.name} was removed from this computer.`);
+    assert.ok(!existsSync(kept), `the refused installation or the removal left ${kept}`);
     step(`${part.title}: removed without a rest, and a file of another tool stays`);
     await record(`game-part-${part.name}`);
     await stopApp();

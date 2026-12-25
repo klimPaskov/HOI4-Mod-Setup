@@ -116,7 +116,7 @@ const DEFAULT_IDENTITY: ProjectIdentity = {
   projectId: DEFAULT_GENERATED_IDENTITY.projectId,
   author: "",
   version: "0.1.0",
-  supportedGameVersion: "1.19.*",
+  supportedGameVersion: "1.20.*",
   projectRoot: "",
   defaultBranch: "main",
   scriptPrefix: DEFAULT_GENERATED_IDENTITY.scriptPrefix,
@@ -225,10 +225,10 @@ function countLabel(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-/** Forget every attachment and return the patch that clears context state. */
+/** Another mod starts: forget every attachment and what was ticked for the game folder. */
 function clearedContext(state: WizardState): Partial<WizardState> {
   for (const attachment of [...(state.contextDocuments ?? []), ...(state.contextImages ?? [])]) void forgetContextAttachment(attachment.id);
-  return { contextDocuments: [], contextImages: [], contextThumbnail: undefined, contextAnalysisDocumentIds: undefined };
+  return { extenderSelected: undefined, extenderMessage: undefined, acceleratorSelected: undefined, acceleratorMessage: undefined, contextDocuments: [], contextImages: [], contextThumbnail: undefined, contextAnalysisDocumentIds: undefined };
 }
 
 // Scan findings that carry machine-local routes. They restore settings in the
@@ -1223,7 +1223,7 @@ export default function App() {
             projectRoot: paths.project_root,
             launcherDescriptorPath: paths.launcher_descriptor_path,
             // The launcher marks a mod made for another version as outdated. A version the user typed stays.
-            ...(paths.game_version && current.identity.supportedGameVersion === DEFAULT_IDENTITY.supportedGameVersion ? { supportedGameVersion: paths.game_version } : {}),
+            ...(paths.game_version && !current.identityOverrides?.includes("supportedGameVersion") ? { supportedGameVersion: paths.game_version } : {}),
           },
           projectPathStatus: collision ? "collision" : "ready",
           projectPathMessage: collision
@@ -1523,6 +1523,7 @@ export default function App() {
     for (const field of GENERATED_IDENTITY_FIELDS) {
       if (field !== "folderProfile" && Object.prototype.hasOwnProperty.call(patch, field)) overrides.add(field);
     }
+    if (patch.supportedGameVersion !== undefined) overrides.add("supportedGameVersion");
     for (const [field, key] of Object.entries(semanticKeyByIdentityField) as Array<[keyof ProjectIdentity, SemanticProposalKey]>) {
       if (current.codexAnalysis && Object.prototype.hasOwnProperty.call(patch, field)) semanticOverrides.add(key);
     }
@@ -2014,8 +2015,10 @@ export default function App() {
       let extenderMessage: string | undefined;
       if (extenderWanted(state) && currentUiPlatform() === "windows" && state.maintenanceMode !== "remove") {
         update({ installStage: "Installing the script extender" });
-        const extender = await extenderInstall();
-        extenderMessage = extender.value ? await placedMessage(`HOI4 Script Extender ${extender.value}`, extenderStatus) : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
+        const now = (await extenderStatus()).value;
+        // Already there in this version: nothing to download, and a running game does not matter.
+        const extender = now?.in_game && !now.needs_repair && now.installed_version && now.installed_version === now.version ? { value: now.installed_version, error: null } : await extenderInstall();
+        extenderMessage = extender.value ? await placedMessage(`HOI4 Script Extender ${extender.value}`, extenderStatus, " Remove it under Update and repair, Add or remove parts, before you play with others.") : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       const maintenance = state.maintenanceMode !== undefined;
       recordSetupRun(state.maintenanceMode, "worked", state.primaryCodingEnvironment, runStartedAt);
@@ -2038,6 +2041,8 @@ export default function App() {
         transactionError: undefined,
         acceleratorMessage,
         extenderMessage,
+        acceleratorSelected: undefined,
+        extenderSelected: undefined,
         readiness: maintenance ? null : state.readiness,
         installProgress: 100,
         installStage: journal.last_checkpoint,
@@ -4523,9 +4528,10 @@ export function gamePartOffReason(status: AcceleratorStatus | null | undefined):
   const game = status?.game;
   if (!game || game.fit === "fits") return "";
   const update = status.installed_version && status.version && status.version !== status.installed_version ? "Update it here." : "An update comes with a new version of Setup.";
+  const madeFor = `${game.open_beta ? "the open beta of " : ""}${game.made_for}`;
   if (game.fit === "newer") return `your game version (${game.installed}) is newer than ${game.made_for}. ${update}`;
-  if (game.fit === "older") return `your game version (${game.installed}) is older. This part is made for ${game.made_for} and works once your game has that version.`;
-  return game.installed === game.made_for ? `your game is another build of version ${game.made_for}. ${update}` : `Setup does not know your game version. This part is made for ${game.made_for}.`;
+  if (game.fit === "older") return `your game version (${game.installed}) is older. This part works only with ${madeFor} and does nothing in your game.`;
+  return game.installed === game.made_for ? `your game is another build of version ${game.made_for}. ${update}` : `Setup does not know your game version. This part works only with ${madeFor}.`;
 }
 /** After an installation: where the part is, and whether it works with this game. */
 async function placedMessage(label: string, statusOf: GamePart["status"], rest = ""): Promise<string> {
@@ -4605,7 +4611,7 @@ const EXTENDER: GamePart = {
   icon: "code",
   title: "HOI4 Script Extender (experimental)",
   detail: "Lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Off by default.",
-  note: <>An early version for single player. Setup puts one file, winmm.dll, into the game folder and changes no file of the game. After a game update it stays off until a new version is out. <ExternalLink href={EXTENDER_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${EXTENDER_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  note: <>An early version for single player. Remove it before you play with others. What a mod changed in a save with it stays there, so back up your saves first. Setup puts one file, winmm.dll, into the game folder and changes no file of the game. After a game update it stays off until a new version is out. <ExternalLink href={EXTENDER_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${EXTENDER_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: extenderStatus, install: extenderInstall, remove: extenderRemove,
 };
 

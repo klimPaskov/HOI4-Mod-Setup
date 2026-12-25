@@ -874,7 +874,7 @@ export interface WizardState {
   recoveryFromOverview?: boolean;
   identity: ProjectIdentity;
   /** Fields the user explicitly changed; generated conventions stay live elsewhere. */
-  identityOverrides?: IdentityGeneratedField[];
+  identityOverrides?: (IdentityGeneratedField | "supportedGameVersion")[];
   projectPathsOverridden?: boolean;
   projectPathStatus?: "resolving" | "ready" | "collision" | "unavailable" | "manual";
   projectPathMessage?: string;
@@ -1008,7 +1008,7 @@ export interface AcceleratorStatus {
   /** Switched on, but a file in the game folder is gone or changed. */
   needs_repair: boolean;
   /** The installed game against what this release is made for. In a game that does not fit the part stays off. */
-  game: { fit: "fits" | "newer" | "older" | "other_build"; installed: string | null; made_for: string } | null;
+  game: { fit: "fits" | "newer" | "older" | "other_build"; installed: string | null; made_for: string; open_beta: boolean } | null;
 }
 
 /** The outcome of an applied Update, Repair, Reinstall or Remove, shown in the Manage flow. */

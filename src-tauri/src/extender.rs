@@ -92,16 +92,16 @@ pub fn download_url(pin: &AcceleratorPin) -> String {
     )
 }
 
-/// The extender's own installer put this file there, not Setup.
-fn from_its_own_installer(folder: &Path, game_dir: &Path) -> bool {
-    game_files::state(folder) == InGame::Off
+/// This copy of the extender is from its own installer or from a hand, not from Setup.
+fn another_copy(folder: &Path, game_dir: &Path) -> bool {
+    !game_files::is_ours(folder, game_dir, LIBRARY)
         && game_files::carries(game_dir, LIBRARY, &["HOI4 Script Extender ", "hse_present"])
 }
 
-/// It is in the game, from Setup or from its own installer.
+/// It is in the game, whoever put it there.
 pub fn is_in(local_app_data: &Path, game_dir: &Path) -> bool {
     let folder = user_folder(local_app_data);
-    game_files::state(&folder) != InGame::Off || from_its_own_installer(&folder, game_dir)
+    game_files::state(&folder) != InGame::Off || another_copy(&folder, game_dir)
 }
 
 /// Download the pinned release, verify it and put the library beside the game.
@@ -114,9 +114,9 @@ pub fn install(
 ) -> Result<String, AppError> {
     validate_pin(pin)?;
     let folder = user_folder(local_app_data);
-    if from_its_own_installer(&folder, game_dir) {
+    if another_copy(&folder, game_dir) {
         return Err(invalid(
-            "it is in your game already, from its own installer. Update or remove it there",
+            "your game folder has another copy of it, from its own installer or copied by hand. Remove it with that installer or delete winmm.dll in the game folder, then try again",
         ));
     }
     let zip = downloader.download(&download_url(pin), MAX_ZIP_BYTES)?;
@@ -154,8 +154,12 @@ pub fn install(
 }
 
 /// Remove everything Setup and the extender wrote. `false` when nothing was installed.
-pub fn remove(local_app_data: &Path) -> Result<bool, AppError> {
+/// `game_dir` is where the game is now, when it was found.
+pub fn remove(local_app_data: &Path, game_dir: Option<&Path>) -> Result<bool, AppError> {
     let folder = user_folder(local_app_data);
+    if let Some(game_dir) = game_dir {
+        game_files::follow_moved_game(&folder, game_dir)?;
+    }
     let in_game = game_files::take_out(&folder)?;
     if !in_game && installed_version(&folder).is_none() {
         return Ok(false);
@@ -169,6 +173,11 @@ pub fn remove(local_app_data: &Path) -> Result<bool, AppError> {
     drop(user);
     // The folder goes only when empty.
     let _ = std::fs::remove_dir(&folder);
+    if game_dir.is_some_and(|game_dir| another_copy(&folder, game_dir)) {
+        return Err(invalid(
+            "Setup removed its part, but another copy of it is still in your game folder. Remove it with its own installer or delete winmm.dll there",
+        ));
+    }
     Ok(true)
 }
 
@@ -280,10 +289,20 @@ mod tests {
         assert_eq!(std::fs::read(&library).unwrap(), b"two");
 
         std::fs::write(base.join(USER_FOLDER_NAME).join(LOG_FILE), b"log").unwrap();
-        assert!(remove(base).unwrap());
+        assert!(remove(base, Some(game)).unwrap());
         assert!(!library.exists() && game.join("hoi4.exe").exists());
         assert!(!base.join(USER_FOLDER_NAME).exists());
-        assert!(!remove(base).unwrap());
+        assert!(!remove(base, Some(game)).unwrap());
+
+        // A newer copy by hand over Setup's file: named, never replaced, and no removal that claims too much.
+        install(base, game, &pin, &first).unwrap();
+        std::fs::write(&library, b"HOI4 Script Extender 0.3.0 hse_present").unwrap();
+        assert!(status(Some(base), &[]).needs_repair);
+        assert!(install(base, game, &newer, &second).is_err());
+        assert!(status(Some(base), &[]).installed_version.is_some());
+        let error = remove(base, Some(game)).unwrap_err().to_string();
+        assert!(error.contains("delete winmm.dll"), "{error}");
+        assert!(library.exists() && !base.join(USER_FOLDER_NAME).exists());
     }
 
     #[test]
@@ -294,7 +313,7 @@ mod tests {
         let (download, pin) = release("0.1.0", b"one");
         install(base.path(), game.path(), &pin, &download).unwrap();
         std::fs::write(game.path().join(LIBRARY), b"another tool").unwrap();
-        assert!(remove(base.path()).unwrap());
+        assert!(remove(base.path(), Some(game.path())).unwrap());
         assert_eq!(
             std::fs::read(game.path().join(LIBRARY)).unwrap(),
             b"another tool"

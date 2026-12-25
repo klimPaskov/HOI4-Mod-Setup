@@ -4,15 +4,16 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## 1.0.4 - 2026-12-25
 
-- New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again. After a game update it stays off until a new version is out.
-- It is off until you choose it and is made for game version 1.20.3 (open beta). Setup never replaces a file of the game or of another tool, and removing the extender leaves nothing behind.
+- New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again. For single player: remove it before you play with others.
+- It is off until you choose it. It works only with the open beta of game version 1.20.3 and does nothing in the normal version 1.20.2.1. After a game update it stays off until a new version is out, and Setup says why.
+- Setup never replaces a file of the game or of another tool, and removing the extender takes its file out again. What a mod changed in a save with it stays in that save, so back up your saves first.
 - New mods get HOI4 Agent Tools 4.24.1, an existing mod with **Update everything**: a new island gets a soft coast, the sea around it stays as it was, and map work needs less memory.
 - Account: when a mod or the setup state cannot be saved to your account, the account area says so and Setup tries again. Before, a failed setup state was dropped without a word.
 - Account: an error before you chose a mod folder now reaches ChaosX Bot too, when you switched sharing on.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
 - A script prefix, namespace or project ID typed in capitals, such as a country tag, becomes small letters while you type. The setup record of a mod allows no capitals there.
-- A new mod is made for the version of your installed game, such as 1.20.*, so the launcher does not show it as outdated. Before, it was always 1.19.*.
+- In the desktop app, a new mod is made for the version of your installed game, such as 1.20.*, so the launcher does not show it as outdated. Without an installed game and in the web edition it is 1.20.*. Before, it was always 1.19.*.
 - Web edition: a file that fails to download for a moment is asked for again, up to three times. Before, one lost answer among several hundred files stopped the whole setup.
 - After an update that kept your own changes in AGENTS.md, Setup no longer reports a conflict that does not exist.
 - 3D models with Meshy: Setup is ready for a newer, repaired version of the Meshy connection. The one you have keeps working.
