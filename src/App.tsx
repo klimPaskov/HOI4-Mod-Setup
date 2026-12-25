@@ -3773,7 +3773,7 @@ export function ContextAttachments({ state, update, resetAnalysisOnChange = fals
     <summary>Add context (optional){summary && <span className="context-summary"> · {summary}</span>}</summary>
     <div className="context-body">
       <p className="muted context-intro">Documents help the setup assistant understand the mod. Images can become the thumbnail or visual references.</p>
-      {contextChangedSinceAnalysis && <div className="callout review context-note"><span>Context changed — run the review again to use it.</span><button type="button" className="text-button" onClick={reviewAgain}>Review again</button></div>}
+      {contextChangedSinceAnalysis && <div className="callout review context-note"><span>The context changed. Run the review again to use it.</span><button type="button" className="text-button" onClick={reviewAgain}>Review again</button></div>}
       <section className="context-section" aria-labelledby={`${uid}-documents`}>
         <div className="context-section-heading"><h3 id={`${uid}-documents`}>Documents</h3><button ref={addDocumentsButton} type="button" className="button" aria-busy={picking === "documents" || undefined} onClick={() => void addDocuments()}>{picking === "documents" ? "Adding documents…" : "Add documents…"}</button></div>
         {documents.length > 0 && <ul className="context-list">{documents.map((document) => {
@@ -4672,7 +4672,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   }, [catalog, state.sourceMode, state.pinnedRef]);
 
   const fallbackManual: ImageGenerationProviderDefinition = {
-    id: "none", display_name: "None — I will make art myself", description: "Use artwork you create or source yourself.", availability: "supported", requirements: ["No account or install."], good_for: ["Your own artwork"], cost_summary: "No provider charge.", models: [], supported_coding_environments: ["claude_code", "codex", "cursor", "qoder", "opencode"], route: { kind: "manual", auth_method: "none" }, capabilities: { reference_images: { supported: false, notes: "Add your own files to the project." }, image_edits: false, transparent_background: { native: false, notes: "Check the alpha in the files you add." }, size_limits: { notes: "Use the required asset dimensions." }, one_image_per_call: true, fallback_if_no_alpha: "Edit the image yourself and check its alpha.", fallback_if_no_edits: "Edit the image yourself." },
+    id: "none", display_name: "None. I make the art myself", description: "Use artwork you create or source yourself.", availability: "supported", requirements: ["No account or install."], good_for: ["Your own artwork"], cost_summary: "No provider charge.", models: [], supported_coding_environments: ["claude_code", "codex", "cursor", "qoder", "opencode"], route: { kind: "manual", auth_method: "none" }, capabilities: { reference_images: { supported: false, notes: "Add your own files to the project." }, image_edits: false, transparent_background: { native: false, notes: "Check the alpha in the files you add." }, size_limits: { notes: "Use the required asset dimensions." }, one_image_per_call: true, fallback_if_no_alpha: "Edit the image yourself and check its alpha.", fallback_if_no_edits: "Edit the image yourself." },
   };
   // The retired GPTImage route can still be listed by an older setup package. It is never offered.
   const providers = (catalog?.providers ?? [fallbackManual]).filter((provider) => !isRetiredImageProvider(provider));

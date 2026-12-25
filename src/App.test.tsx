@@ -4395,7 +4395,7 @@ describe("optional setup context", () => {
     const state = { ...initialState, mode: "existing", codexAnalysis: semanticAnalysisFixture() as unknown as WizardState["codexAnalysis"], contextAnalysisDocumentIds: [], contextDocuments: [{ ...contextDocument("doc-1", "pitch.md"), includeInAnalysis: true, keepCopy: false }] } as WizardState;
     render(<ContextAttachments state={state} update={update} />);
 
-    expect(screen.getByText("Context changed — run the review again to use it.")).toBeInTheDocument();
+    expect(screen.getByText("The context changed. Run the review again to use it.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Review again" }));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ codexAnalysis: undefined, codexAnalysisRecord: undefined, plan: undefined }));
   });

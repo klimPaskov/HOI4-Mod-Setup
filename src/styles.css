@@ -1397,7 +1397,7 @@ a.button { line-height: 1.25; }
 /* A row of buttons directly inside a panel keeps the panel inset instead of touching its border. */
 .panel:not(.form-panel) > .button-row { margin: 0; padding: 0 var(--inset) 18px; }
 /* The source-version block in Update and repair reads like the panels above and below it. */
-.update-source-options { padding: 16px var(--inset); }
+.update-source-options, fieldset.panel.update-source-options { padding: 16px var(--inset); }
 /* The components source note and the proposal buttons keep the same inset as the panel title. */
 .panel > p.component-source { padding-inline: var(--inset); }
 .proposal-actions { padding-inline: var(--inset); }
