@@ -4136,6 +4136,14 @@ describe("live testing selection", () => {
     fireEvent.click(screen.getByRole("switch", { name: /Engine Accelerator/ }));
     expect(chosen.mock.calls[0][0]).toMatchObject({ acceleratorSelected: true, extenderSelected: false });
   });
+  it("shows a suggested prefix that the user types in capitals in small letters", () => {
+    window.history.replaceState({}, "", "/?screenshot=identity");
+    const pick = vi.fn().mockResolvedValue(null);
+    render(<Identity state={documentationFixture(initialState)!} update={vi.fn()} updateIdentity={vi.fn()} onPickProjectFolder={pick} onPickLauncherFolder={pick} onConfirmAnalysis={vi.fn()} />);
+    const prefix = document.getElementById("proposal-script_prefix") as HTMLInputElement;
+    fireEvent.change(prefix, { target: { value: "BYN" } });
+    expect(prefix).toHaveValue("byn");
+  });
   it("forgets a tick for the game folder when another mod starts", () => {
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const update = vi.fn();

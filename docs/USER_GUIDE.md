@@ -216,8 +216,8 @@ project files for a ChatGPT project.
   `hoi4.exe`. It works only with the game version that Setup names, so the
   screen says when it stays off in your game. Remove it before you play with
   others: open the mod, then **Update and repair**, **Add or remove parts**.
-  Without a mod in Setup, close the game and delete `winmm.dll` in the game
-  folder.
+  Without a mod in Setup, close the game and delete the extender's `winmm.dll`
+  in the game folder.
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
   experimental, slower and not fully tested, and installs on Windows and macOS
   only. None disables live testing.

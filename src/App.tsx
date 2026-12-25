@@ -97,12 +97,12 @@ export function normalizeCodingEnvironmentSelection(
   return { primary: resolvedPrimary, additional: resolvedAdditional };
 }
 
-/** The names that follow from the mod's name. Without a name there are none yet, so nothing is made up. */
 /** What a script prefix, a namespace or a project ID may contain. The setup record of a mod allows nothing else. */
 function asIdentifier(value: string): string {
   return value.toLowerCase().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, "").replace(/^[0-9]+/, "");
 }
 
+/** The names that follow from the mod's name. Without a name there are none yet, so nothing is made up. */
 function generatedIdentityFor(name: string, description: string) {
   const generated = deriveGeneratedIdentity(name, description);
   return name.trim() ? generated : { ...generated, projectId: "", scriptPrefix: "", primaryNamespace: "" };
@@ -3861,8 +3861,9 @@ function CodexReview({ state, update, updateIdentity, updateDescription, onConfi
   const confirmedFields = new Set(state.codexAnalysisRecord?.confirmed_fields ?? []);
   const confirmed = analysisConfirmed(state);
   const providerLabel = assistantLabel(state.aiProvider, state.aiProfiles);
-  const setProposalValue = (proposal: { key: string; value: unknown }, value: string | string[]) => {
+  const setProposalValue = (proposal: { key: string; value: unknown }, typed: string | string[]) => {
     const key = proposal.key as SemanticProposalKey;
+    const value = typeof typed === "string" && ["project_id", "script_prefix", "primary_namespace"].includes(key) ? asIdentifier(typed) : typed;
     setDraftValues((current) => ({ ...current, [key]: value }));
     const markEdited = () => update?.({ semanticProposalOverrides: semanticProposalOverrideSet(state, key), codexAnalysisRecord: unconfirmedRecord(state.codexAnalysisRecord), transactionError: undefined });
     switch (key) {
