@@ -98,6 +98,8 @@ export function cleanProcessEnvironment(profile) {
     ...env, HOME: join(profile, "home"), USERPROFILE: join(profile, "home"),
     APPDATA: join(profile, "config"), LOCALAPPDATA: join(profile, "data"),
     TEMP: join(profile, "temp"), TMP: join(profile, "temp"),
+    // Blender on Windows ignores APPDATA and would use the real user folder, while the 3D setup looks in this profile.
+    BLENDER_USER_RESOURCES: join(profile, "blender"),
   };
 }
 

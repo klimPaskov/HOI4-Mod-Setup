@@ -56,7 +56,7 @@ const profile = join(workRoot, "profile");
 const modsName = scenario === "paths" ? "Mods Ünï тест" : "mods";
 const mods = join(workRoot, modsName);
 const output = resolve(repository, "test-results", `full-${platform}-${scenario}`);
-for (const path of [output, mods, ...["home", "config", "data", "cache", "state", "temp"].map((part) => join(profile, part))]) await mkdir(path, { recursive: true });
+for (const path of [output, mods, ...["home", "config", "data", "cache", "state", "temp", "blender"].map((part) => join(profile, part))]) await mkdir(path, { recursive: true });
 const result = { scenario, description: SCENARIOS[scenario], platform, applicationVersion: version, sourceRevision: revision,
   ai: "deterministic loopback HTTP fixture; real provider authentication and semantic quality are not tested",
   nativeIpc: "unmodified candidate installed with its own installer; no IPC mocks or application test hooks", stages: [], steps: [], screenshots: [], success: false };
@@ -2342,7 +2342,9 @@ try {
       try { result.failureClass = await classifyFailure(error); error.message = `${result.failureClass}: ${error.message}`; result.error = String(error.message).slice(0, 2000); } catch { /* best effort */ }
       if (session) {
         try { await record("failure"); } catch { /* keep the primary failure */ }
-        try { result.failureText = (await session.text()).slice(0, 2000); } catch { /* best effort */ }
+        // The reason of a missing part stands under Show details.
+        try { await session.run("document.querySelectorAll('main details').forEach((d) => { d.open = true; });"); } catch { /* best effort */ }
+        try { result.failureText = (await session.text()).slice(0, 6000); } catch { /* best effort */ }
         try { result.failureControls = await session.controls(); } catch { /* best effort */ }
         try { result.failureFooter = await footerText(); } catch { /* best effort */ }
       }
