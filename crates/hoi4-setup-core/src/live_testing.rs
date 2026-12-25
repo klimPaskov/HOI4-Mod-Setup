@@ -1,4 +1,6 @@
-use crate::models::{LiveTestingSelection, LockComponent, Platform, RemoteManifest};
+use crate::models::{
+    LiveTestingSelection, LockComponent, ManifestPlatform, Platform, RemoteManifest,
+};
 use crate::AppError;
 use serde_json::{json, Value};
 
@@ -65,12 +67,69 @@ pub fn legacy_selection(components: &[LockComponent]) -> LiveTestingSelection {
 
 /// Platforms with a reviewed HOI4 Live Tools installer route.
 pub fn live_tools_supported(platform: Platform) -> bool {
-    matches!(platform, Platform::Windows | Platform::Macos)
+    matches!(
+        platform,
+        Platform::Windows | Platform::Macos | Platform::Linux
+    )
 }
 
-/// The launcher HOI4 Live Tools' installer writes for the current user:
-/// `%LOCALAPPDATA%\hoi4-live-tools\app\hoi4-live-tools.cmd` on Windows and
-/// `~/Library/Application Support/hoi4-live-tools/app/hoi4-live-tools` on macOS.
+/// The kit's installer component says with this capability that its pinned
+/// HOI4 Live Tools release runs on Linux. The kit must not list Linux as a
+/// platform instead, because every Setup takes the newest package: up to 1.0.4
+/// it would offer the tools on Linux and then refuse the plan, or refuse the
+/// whole package when a catalog lists it.
+const LINUX_CAPABILITY: &str = "linux x64";
+
+/// Gives HOI4 Live Tools its Linux route when the kit announces it with
+/// [`LINUX_CAPABILITY`], so every screen and the plan treat Linux like the
+/// systems the package lists.
+pub fn offer_announced_linux(manifest: &mut RemoteManifest) {
+    if !manifest.components.iter().any(|component| {
+        component.id == "mcp.hoi4_live.bootstrap"
+            && component.capabilities.iter().any(|c| c == LINUX_CAPABILITY)
+    }) {
+        return;
+    }
+    for component in manifest.components.iter_mut().filter(|component| {
+        matches!(
+            component.id.as_str(),
+            "workflow.live_tools" | "mcp.hoi4_live.bootstrap"
+        ) || component.id.ends_with(".live_tools_skill")
+    }) {
+        if !component.platforms.contains(&ManifestPlatform::Linux) {
+            component.platforms.push(ManifestPlatform::Linux);
+        }
+        for rule in component
+            .validation
+            .iter_mut()
+            .filter(|rule| rule.id == "live.bootstrap")
+        {
+            let pins = rule
+                .parameters
+                .entry("platform_pins".to_string())
+                .or_insert_with(|| json!({}));
+            pins["linux"] = json!({
+                "expected_writes": ["~/.local/share/hoi4-live-tools/**", "~/.local/bin/hoi4-live"],
+                "network_access": "Required to download the pinned HOI4 Live Tools release archive (checked against the pinned SHA-256 and size) and its Linux runtime from https://github.com.",
+            });
+        }
+    }
+    if let Some(row) = manifest
+        .live_testing
+        .as_mut()
+        .and_then(|catalog| catalog["providers"].as_array_mut())
+        .and_then(|rows| rows.iter_mut().find(|row| row["id"] == "hoi4_live_tools"))
+    {
+        row["supported_platforms"] = json!(["windows", "macos", "linux"]);
+    }
+}
+
+/// What the clients start: the launcher HOI4 Live Tools' installer writes for
+/// the current user, `%LOCALAPPDATA%\hoi4-live-tools\app\hoi4-live-tools.cmd`
+/// on Windows and
+/// `~/Library/Application Support/hoi4-live-tools/app/hoi4-live-tools` on
+/// macOS. On Linux it is the native runtime itself, in
+/// `~/.local/share/hoi4-live-tools/native`.
 pub fn live_tools_launcher(platform: Platform) -> Result<std::path::PathBuf, AppError> {
     let absolute = |name: &str| {
         std::env::var_os(name)
@@ -88,8 +147,12 @@ pub fn live_tools_launcher(platform: Platform) -> Result<std::path::PathBuf, App
         }
         Platform::Macos => Ok(absolute("HOME")?
             .join("Library/Application Support/hoi4-live-tools/app/hoi4-live-tools")),
+        // The same folder rule as the installer's default_prefix.
+        Platform::Linux => Ok(absolute("XDG_DATA_HOME")
+            .or_else(|_| absolute("HOME").map(|home| home.join(".local/share")))?
+            .join("hoi4-live-tools/native/hoi4-live-native")),
         _ => Err(AppError::InvalidInput(
-            "HOI4 Live Tools supports Windows and macOS".into(),
+            "HOI4 Live Tools supports Windows, macOS and Linux".into(),
         )),
     }
 }
@@ -100,7 +163,7 @@ pub fn validate(selection: &LiveTestingSelection, platform: Platform) -> Result<
         return Err(invalid("unknown live testing provider"));
     }
     if selection.provider == "hoi4_live_tools" && !live_tools_supported(platform) {
-        return Err(invalid("HOI4 Live Tools supports Windows and macOS"));
+        return Err(invalid("HOI4 Live Tools supports Windows, macOS and Linux"));
     }
     Ok(())
 }
@@ -134,6 +197,17 @@ pub fn from_state(
         selection.provider = "none".into();
     }
     validate(&selection, platform)?;
+    if selection.provider == "hoi4_live_tools"
+        && manifest.components.iter().any(|component| {
+            component.id == "workflow.live_tools"
+                && !component.platforms.iter().any(|p| p.supports(platform))
+        })
+    {
+        return Err(AppError::UnsupportedPlatform(
+            "this setup package has no HOI4 Live Tools for this computer. Set live testing to Off"
+                .into(),
+        ));
+    }
     if selection.provider != "none"
         && manifest.live_testing.as_ref().is_some_and(|catalog| {
             !catalog["providers"]
@@ -193,12 +267,20 @@ fn route_with(
     if selection.provider != "hoi4_live_tools" {
         return Ok(None);
     }
-    let command = launcher(platform)?.to_string_lossy().into_owned();
+    let command = launcher(platform)?;
+    // On Linux the runtime connects to the game that `hoi4-live start` runs.
+    let args = match (platform, command.ancestors().nth(2)) {
+        (Platform::Linux, Some(prefix)) => {
+            json!(["--connect", prefix.join("run/current").to_string_lossy()])
+        }
+        _ => json!([]),
+    };
+    let command = command.to_string_lossy().into_owned();
     Ok(Some((
         "hoi4-live",
         // HOI4 Live Tools starts in its play mode, where every test tool refuses.
         // In a mod it is there for testing.
-        json!({"command":command,"args":[],"cwd":".","env":{"HOI4_TEST_MODE":"1"}}),
+        json!({"command":command,"args":args,"cwd":".","env":{"HOI4_TEST_MODE":"1"}}),
     )))
 }
 
@@ -442,11 +524,12 @@ pub fn validate_catalog(manifest: &RemoteManifest) -> Result<(), AppError> {
         }
         if id == "hoi4_live_tools"
             && ((row["supported_platforms"] != json!(["windows"])
-                && row["supported_platforms"] != json!(["windows", "macos"]))
+                && row["supported_platforms"] != json!(["windows", "macos"])
+                && row["supported_platforms"] != json!(["windows", "macos", "linux"]))
                 || route["source_repository"] != "hoopsmc/HOI4-Live-Tools")
         {
             return Err(invalid(
-                "HOI4 Live Tools declares Windows, or Windows and macOS, from its own repository",
+                "HOI4 Live Tools declares Windows, then macOS, then Linux, from its own repository",
             ));
         }
         if id == "hoi4_live_tools" {
@@ -728,11 +811,62 @@ mod tests {
     }
 
     #[test]
-    fn live_tools_is_offered_on_windows_and_macos_only() {
-        assert!(validate(&live_tools(), Platform::Windows).is_ok());
-        assert!(validate(&live_tools(), Platform::Macos).is_ok());
-        assert!(validate(&live_tools(), Platform::Linux).is_err());
-        assert!(live_tools_launcher(Platform::Linux).is_err());
+    fn live_tools_is_offered_on_the_three_systems_only() {
+        for platform in [Platform::Windows, Platform::Macos, Platform::Linux] {
+            assert!(validate(&live_tools(), platform).is_ok());
+        }
+        assert!(validate(&live_tools(), Platform::Unsupported).is_err());
+        assert!(live_tools_launcher(Platform::Unsupported).is_err());
+    }
+
+    #[test]
+    fn linux_needs_the_word_of_the_package_and_connects_to_the_started_game() {
+        let mut manifest = manifest();
+        let wanted = ["workflow.live_tools".to_string()];
+        let choose = |manifest: &RemoteManifest| {
+            from_state(
+                &json!({"live_testing":{"provider":"hoi4_live_tools"}}),
+                manifest,
+                &wanted,
+                Platform::Linux,
+            )
+        };
+        offer_announced_linux(&mut manifest);
+        assert!(choose(&manifest).is_err(), "a package without the word");
+        manifest
+            .components
+            .iter_mut()
+            .find(|component| component.id == "mcp.hoi4_live.bootstrap")
+            .unwrap()
+            .capabilities
+            .push(LINUX_CAPABILITY.into());
+        offer_announced_linux(&mut manifest);
+        assert_eq!(choose(&manifest).unwrap(), live_tools());
+        validate_catalog(&manifest).unwrap();
+        let rule = manifest
+            .components
+            .iter()
+            .find(|component| component.id == "workflow.live_tools")
+            .unwrap()
+            .validation
+            .iter()
+            .find(|rule| rule.id == "live.bootstrap")
+            .unwrap();
+        assert_eq!(
+            rule.parameters["platform_pins"]["linux"]["expected_writes"][0],
+            "~/.local/share/hoi4-live-tools/**"
+        );
+
+        let (_, route) = route_with(&live_tools(), Platform::Linux, |_| {
+            Ok("/data/hoi4-live-tools/native/hoi4-live-native".into())
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(route["args"][0], "--connect");
+        assert_eq!(
+            route["args"][1].as_str().unwrap().replace('\\', "/"),
+            "/data/hoi4-live-tools/run/current"
+        );
     }
 
     #[test]
@@ -969,11 +1103,7 @@ mod selection_tests {
                 json!("other/HOI4-Live-Tools"),
             ),
             (0, "/route/source_revision", json!("latest")),
-            (
-                0,
-                "/supported_platforms",
-                json!(["windows", "macos", "linux"]),
-            ),
+            (0, "/supported_platforms", json!(["windows", "linux"])),
             (0, "/supported_platforms", json!(["macos"])),
             (1, "/route/source_repository", json!("other/manual")),
         ] {

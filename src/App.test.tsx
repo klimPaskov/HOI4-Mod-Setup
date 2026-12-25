@@ -4056,6 +4056,17 @@ describe("live testing selection", () => {
     // The accelerator stays hidden until a verified release is pinned.
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
+  it("offers HOI4 Live Tools on Linux when a package without a catalog has it for Linux", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const fixture = documentationFixture(initialState)!;
+    const package_ = (platforms: Array<"windows" | "macos" | "linux">) => ({ ...fixture, manifestPreview: { ...fixture.manifestPreview!, live_testing: undefined,
+      components: [...fixture.manifestPreview!.components.filter((item) => item.id !== "workflow.live_tools"), { ...fixture.manifestPreview!.components[0], id: "workflow.live_tools", platforms }] } });
+    const { rerender } = render(<LiveTestingSetup state={package_(["windows", "macos"])} update={vi.fn()} />);
+    expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
+    rerender(<LiveTestingSetup state={package_(["windows", "macos", "linux"])} update={vi.fn()} />);
+    expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeEnabled();
+  });
   it("hides the engine accelerator and every experimental label while no release is pinned", () => {
     for (const agent of ["Windows NT 10.0", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "Mozilla/5.0 (X11; Linux x86_64)"]) {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);

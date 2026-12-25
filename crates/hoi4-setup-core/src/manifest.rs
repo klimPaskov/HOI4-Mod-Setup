@@ -124,6 +124,7 @@ pub fn parse_manifest(bytes: &[u8], revision: Option<&str>) -> Result<RemoteMani
     // A source built for an earlier release can still list live testing
     // providers this release does not offer. They never reach a choice list.
     crate::live_testing::drop_unoffered_providers(&mut manifest);
+    crate::live_testing::offer_announced_linux(&mut manifest);
     // A source built for an earlier release can still list the retired
     // portrait provider and its skill copies. They are ignored.
     crate::portrait::drop_retired_components(&mut manifest);

@@ -4465,8 +4465,10 @@ export function LiveTestingSetup({ state, update }: { state: WizardState; update
   const selection = offeredLiveTesting(state.liveTesting);
   const platform = currentUiPlatform();
   const row = (id: string) => catalog?.providers.find((item) => item.id === id);
-  // The source says where HOI4 Live Tools runs. Without a catalog, Setup's own list applies.
-  const liveToolsSupported = row("hoi4_live_tools")?.supported_platforms.some((name) => name === "all" || name === platform) ?? (platform === "windows" || platform === "macos");
+  // The source says where HOI4 Live Tools runs: in its catalog, else in the component. Before the source is loaded, Setup's own list applies.
+  const component = state.manifestPreview?.components.find((candidate) => candidate.id === "workflow.live_tools");
+  const liveToolsSupported = row("hoi4_live_tools")?.supported_platforms.some((name) => name === "all" || name === platform)
+    ?? (component ? manifestComponentSupportsPlatform(component, platform) : platform === "windows" || platform === "macos");
   const choices = [
     { id: "none", title: row("none")?.display_name ?? "Off", description: row("none")?.description ?? "Test the game by hand. Setup registers no live testing server." },
     { id: "hoi4_live_tools", title: withoutExperimentalLabel(row("hoi4_live_tools")?.display_name ?? "HOI4 Live Tools"), description: withoutExperimentalLabel(row("hoi4_live_tools")?.description ?? "") || "Game interface, console, log and save tools for your coding clients." },

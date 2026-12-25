@@ -257,6 +257,10 @@ HTTPS digest identities. See the security model for these boundaries.
 Claude Code and Codex handoff opens a verified desktop terminal in the project
 folder with an explicit manual-start instruction. Other coding clients retain
 manual folder instructions. Terminal absence leaves readiness usable.
-Windows-only 3D and HOI4 Live Tools routes remain unavailable on Linux.
+A setup package offers HOI4 Live Tools on Linux with the capability `linux x64` on
+`mcp.hoi4_live.bootstrap`. It must not list Linux as a platform of that
+workflow, because Setup up to 1.0.4 would offer it there and then refuse the
+plan. The client route starts the native runtime with `--connect` and the folder of the game that
+`hoi4-live start` runs.
 The application never changes ptrace permissions, installs another operating
 system, or requests root access.

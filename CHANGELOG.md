@@ -2,6 +2,10 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## Unreleased
+
+- **HOI4 Live Tools on Linux** (x64, experimental). Setup installs it and connects your clients, as soon as the setup package has a version for Linux. Start the game with `hoi4-live start --test`, then your agent can test your mod in it.
+
 ## 1.0.4 - 2026-12-26
 
 - New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again.

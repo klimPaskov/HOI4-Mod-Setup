@@ -4192,7 +4192,7 @@ fn run_reviewed_live_tools_bootstrap(
     if !hoi4_setup_core::live_testing::live_tools_supported(platform) {
         return Ok(live_tools_outcome(
             "unsupported_platform",
-            "HOI4 Live Tools installs on Windows and macOS only",
+            "HOI4 Live Tools does not install on this system",
         ));
     }
     let actions = plan
@@ -4279,8 +4279,9 @@ fn run_reviewed_live_tools_bootstrap(
         }
         python
     } else {
-        // macOS: the verified lookup the Agent Tools bootstrap uses
-        // (python.org or Apple's command-line tools Python, 3.9 or newer).
+        // macOS and Linux: the verified lookup the Agent Tools bootstrap uses
+        // (python.org, Apple's command-line tools or the system's own Python,
+        // 3.9 or newer).
         match mcp_bootstrap_python() {
             Ok(python) => python,
             Err(_) => {
@@ -11029,7 +11030,7 @@ mod tests {
         .unwrap_err();
         assert!(error
             .to_string()
-            .contains("HOI4 Live Tools supports Windows and macOS"));
+            .contains("HOI4 Live Tools supports Windows, macOS and Linux"));
     }
 
     #[test]

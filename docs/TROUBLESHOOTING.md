@@ -264,7 +264,8 @@ On an Intel Mac, leave the component unselected; core setup remains usable.
 > Not available on this computer
 
 **Cause:** HOI4 Live Tools is an experimental, slower workflow. It installs on
-Windows and macOS only, so Linux shows it as unavailable.
+Windows, macOS and Linux x64. On Linux it needs a setup package with a Linux
+version, so an older one shows it as unavailable.
 
 **Fix:** Leave the route disabled on an unsupported computer. Core setup
 remains usable and no unsupported command is invented.

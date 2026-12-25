@@ -222,8 +222,9 @@ project files for a ChatGPT project.
   Without a mod in Setup, close the game and delete the extender's `winmm.dll`
   in the game folder.
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
-  experimental, slower and not fully tested, and installs on Windows and macOS
-  only. None disables live testing.
+  experimental, slower and not fully tested, and installs on Windows, macOS and
+  Linux x64. On Linux, start the game with `hoi4-live start --test`. None
+  disables live testing.
 
 HOI4 Agent Tools installs and registers its MCP server for your selected coding
 clients on Windows, Linux x64 and Apple silicon Macs, including `.mcp.json` for
