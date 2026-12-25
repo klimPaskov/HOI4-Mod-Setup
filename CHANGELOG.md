@@ -2,9 +2,10 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## Unreleased
+## 1.0.5 - 2026-12-26
 
-- **HOI4 Live Tools on Linux** (x64, experimental). Setup installs it and connects your clients, as soon as the setup package has a version for Linux. Start the game with `hoi4-live start --test`, then your agent can test your mod in it.
+- **HOI4 Live Tools on Linux** (x64, experimental) reads the running game, as soon as the setup package has a version for Linux.
+- After the last file the install screen says that it prepares the tools. Before, it still said "Installing selected files" for a minute or more.
 
 ## 1.0.4 - 2026-12-26
 

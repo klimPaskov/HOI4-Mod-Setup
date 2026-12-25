@@ -2937,7 +2937,10 @@ function footerNote(screen: ScreenId, state: WizardState): string {
   }
   if (screen === "install") {
     if (state.installProgress >= 100) return "Setup saved.";
-    const active = state.transaction?.stages.find((stage) => stage.status === "active");
+    const stages = state.transaction?.stages ?? [];
+    // The files are in place, the development tools and the optional parts follow.
+    if (stages.length && stages.every((stage) => stage.status === "complete")) return "The files are installed. Preparing the tools, this can take a few minutes…";
+    const active = stages.find((stage) => stage.status === "active");
     return active && INSTALL_CHECK_PROGRESS[active.id] ? `${installStageLabel(active.id)}…` : "Installing selected files…";
   }
   if (screen === "ready") return state.maintenanceResult || state.removalSummary ? "Changes saved." : "You can close Setup now. Your mod stays in its folder.";
