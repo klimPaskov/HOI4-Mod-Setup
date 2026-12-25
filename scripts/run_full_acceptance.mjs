@@ -1655,8 +1655,10 @@ async function scenarioGameParts() {
     await createNew({ name, project, launcher: join(mods, `game_part_${index + 1}_mod.mod`) });
     await next();
     await chooseEnvironments("Claude Code");
-    await chooseImage(false);
-    await chooseWorkflows([part.title]);
+    // The first mod of a player who wants everything: the extender with the picture tool and HOI4 Live Tools.
+    const withTools = part.name === "extender";
+    await chooseImage(withTools);
+    if (withTools) await chooseWorkflows([part.title, "HOI4 Live"], /^HOI4 Live Tools/); else await chooseWorkflows([part.title]);
     await chooseGit("skip");
     assert.equal(await waitForReview(false), undefined);
     assert.deepEqual(await inGame(), ["hoi4.exe"], "nothing reaches the game before the installation is confirmed");
@@ -1665,6 +1667,13 @@ async function scenarioGameParts() {
     const placed = await inGame();
     assert.ok(placed.includes(part.library), `${part.library} is missing: ${placed.join(", ")}`);
     step(`${part.title}: ticked in a new mod, its files are beside the game`, { placed });
+    if (withTools) {
+      const live = (await lockOf(project)).optional_workflows["workflow.live_tools"];
+      assert.equal(live.state, "ready", `Live Tools beside the extender: ${live.reason}`);
+      await assertMcpWorks(project);
+      for (const server of ["hoi4_agent_tools", "hoi4_imagegen", "hoi4-live"]) assert.ok(result.mcpServers[server], `${server} is missing in the new mod`);
+      step("a new mod with the extender, the picture tool and Live Tools: every server answers", { servers: Object.keys(result.mcpServers) });
+    }
     await stopApp(); await launch();
     await importExisting(project, { expectExisting: true });
     await parts();
