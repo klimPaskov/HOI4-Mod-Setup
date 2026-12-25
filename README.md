@@ -140,6 +140,25 @@ with your coding client.
 - **[Coding clients](docs/36_coding_environment_catalog.md)**: Claude Code, Codex, Cursor, and many
   more each get their own native package. You pick one primary client and any others.
 
+## More HOI4 Factory tools
+
+Newer tools of the same family. The 3D models workflow installs Blender Tools for you.
+
+<table>
+  <tr>
+    <td>
+      <b><a href="https://github.com/hoopsmc/hoi4-script-extender">HOI4 Script Extender</a></b><br>
+      Lets mods react to battles, close borders and change the ground with ordinary script. Windows, open beta 1.20.3.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <b><a href="https://github.com/hoopsmc/hoi4-blender-tools">HOI4 Blender Tools</a></b><br>
+      Open, edit, check and export the game's models and animations in Blender.
+    </td>
+  </tr>
+</table>
+
 ## Learn more
 
 - [Quick start with screenshots](docs/QUICKSTART.md) and the [full user guide](docs/USER_GUIDE.md)
