@@ -18431,11 +18431,15 @@ description: Example skill.
             journal.operations[0].quarantine_sha256.as_deref(),
             Some(sha256_bytes(b"old").as_str())
         );
-        // Rollback must not treat the edit as installed bytes and delete it.
-        let error = rollback_transaction(project.path(), &mut journal, &journal_path).unwrap_err();
-        assert!(error.to_string().contains("manual review"), "{error}");
+        // The undo finishes, keeps the edit and puts the earlier file beside it.
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(journal.state, "rolled_back");
         assert_eq!(fs::read(&destination).unwrap(), b"edit after placement");
-        assert_eq!(fs::read(&quarantined[0]).unwrap(), b"old");
+        assert_eq!(
+            fs::read(project.path().join("AGENTS.md.before-setup")).unwrap(),
+            b"old"
+        );
+        assert!(quarantine_files(project.path()).is_empty());
     }
 
     #[test]
