@@ -16,7 +16,7 @@
 .mods-text p, .mods-hero p { margin: 0; color: var(--muted-strong); font-size: var(--text-body); }
 .mods-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .mods-actions .button { min-height: 38px; }
-.mods-actions .mods-remove { margin-inline: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--text-caption); white-space: nowrap; }
+.mods-actions .mods-remove { margin-inline: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--text-body); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .mods-actions .mods-remove:hover { color: var(--link-hover); }
 
 .mods-hero { position: relative; min-height: 228px; display: flex; align-items: center; overflow: hidden; background: linear-gradient(105deg, #161c3a 45%, #1b2247); }
@@ -35,11 +35,12 @@
 
 .mods-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .mods-list > [hidden] { display: none; }
-.mods-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: 0 var(--space-3) 0 0; overflow: hidden; }
+/* The picture stands on its own, so it fills the card also when the buttons go below the name. */
+.mods-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); padding: 0 var(--space-3) 0 122px; min-height: 68px; overflow: hidden; }
 .mods-row .mods-text { flex-basis: 9rem; padding: var(--space-2) 0; }
 /* Buttons that do not fit beside the name go below it, inside the card's edges. */
 .mods-row .mods-actions { margin-left: auto; padding: var(--space-2) 0 var(--space-2) var(--space-3); }
-.mods-thumb { align-self: stretch; width: 106px; min-height: 66px; flex: 0 0 auto; position: relative; display: grid; place-items: center; background: linear-gradient(135deg, #1d2750, #241d49); }
+.mods-thumb { position: absolute; inset: 0 auto 0 0; width: 106px; display: grid; place-items: center; background: linear-gradient(135deg, #1d2750, #241d49); }
 .mods-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mods-thumb img.mods-thumb-mark { position: static; width: 30px; height: 30px; opacity: .4; }
 .mods-row.missing { border-style: dashed; }

@@ -199,7 +199,7 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
       <span className="mods-thumb" aria-hidden="true">{cover ? <img src={cover} alt="" /> : <img className="mods-thumb-mark" src={placeholder} alt="" />}</span>
       <div className="mods-text">
         <h2 title={project.shown_path}>{project.name}</h2>
-        {missing ? <p className="mods-missing"><Icon name="warning" />Folder not found: <span>{project.shown_path}</span></p> : unrecorded ? <p className="mods-missing"><Icon name="warning" />Its setup record is missing</p> : openedLine(project.last_used) && <p>{openedLine(project.last_used)}</p>}
+        {missing ? <p className="mods-missing"><Icon name="warning" />Folder not found: <span>{project.shown_path}</span></p> : unrecorded ? <p className="mods-missing"><Icon name="warning" />Setup has no record of this mod any more.</p> : openedLine(project.last_used) && <p>{openedLine(project.last_used)}</p>}
         {status(project)}
       </div>
       {missing
@@ -257,7 +257,7 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
         <div className="mods-hero-text">
           <h2 className={hero.name.length > 32 ? "long" : undefined} title={hero.shown_path}>{hero.name}</h2>
           {openedLine(hero.last_used) && <p>{openedLine(hero.last_used)}</p>}
-          {hero.state === "unrecorded" && <p className="mods-missing"><Icon name="warning" />Its setup record is missing</p>}
+          {hero.state === "unrecorded" && <p className="mods-missing"><Icon name="warning" />Setup has no record of this mod any more.</p>}
           {hero.state === "unrecorded"
             ? <div className="mods-actions"><button type="button" className="button primary" aria-label={`Set up ${hero.name} again`} onClick={() => onSetUpAgain(hero)}>Set up again</button>{removeButton(hero)}</div>
             : actions(hero, true)}

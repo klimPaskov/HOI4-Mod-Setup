@@ -2971,9 +2971,9 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     if (problem) return /address is required/i.test(problem) ? "Enter the server address to continue." : problem;
   }
   if (screen === "scan") return "Reading project setup files.";
-  if (screen === "workflows") return "Optional workflows can be changed from Update and repair.";
+  if (screen === "workflows") return "You can change these later: Manage on Home.";
   if (screen === "mesh") return "The key is never written into the project or lock file.";
-  if (screen === "mcp") return "You can change these later under Change parts.";
+  if (screen === "mcp") return "You can change these later: Manage on Home.";
   if (screen === "git") {
     if (state.gitMode !== "skip" && !state.gitBranch.trim()) return "Enter a branch name to continue.";
     if (state.gitMode !== "skip" && state.gitOnlineAction === "push_remote" && !(state.gitRemoteName.trim() && state.gitRemoteUrl.trim())) return "Enter the remote name and URL to continue, or keep the project local.";

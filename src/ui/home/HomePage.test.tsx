@@ -60,7 +60,7 @@ describe("desktop Home", () => {
   it("offers no Open for a folder that is gone or has lost its record, and sets the second up again", async () => {
     vi.mocked(knownProjects).mockResolvedValue({ value: [mod("Amber Coast", { state: "missing" }), mod("Pale Harbor", { state: "unrecorded" })] });
     render(<App />);
-    expect(await screen.findByText("Its setup record is missing")).toBeInTheDocument();
+    expect(await screen.findByText(/Setup has no record of this mod/)).toBeInTheDocument();
     expect(screen.getByText("Folder not found:")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Open in/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Set up Pale Harbor again" }));

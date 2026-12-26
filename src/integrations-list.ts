@@ -48,7 +48,7 @@ export function integrationRows(state: WizardState, { supports, mesh, extender, 
     else add("website", "tripo", "Tripo", "3D models through the Tripo website, with no server", "workflow.3d", { status: "Nothing to install", tone: "muted" });
     server("boxes", "meshy", "workflow.3d", state.meshKeyStatus === "present" || state.meshKeyStatus === "verified" ? undefined : { status: "Needs your key", tone: "review" });
     server("workflow", "blender_hoi4", "workflow.3d");
-    if (windows) server("zap", "blender_lab", "workflow.3d", { status: installed.has("workflow.3d") ? "Installed, switched off" : "Installs switched off", tone: "muted" });
+    if (windows) server("zap", "blender_lab", "workflow.3d", { status: installed.has("workflow.3d") ? "Installed, switched off" : "Comes switched off", tone: "muted" });
     add("motion", "blender_tools", "HOI4 Blender Tools", "Blender add-on for HOI4 models and animations", "workflow.3d");
   }
   const portraits = state.portraitPipeline;

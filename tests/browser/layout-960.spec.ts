@@ -261,7 +261,7 @@ test("Settings sections signed out say what they hold and show no fake controls"
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Image generation", exact: true }).click();
-  await expect(dialog.locator(".setting-help").first()).toContainText("picture service, portraits and 3d models");
+  await expect(dialog.locator(".setting-help").first()).toContainText("picture service, portraits and 3D models");
   await expect(dialog.locator("select, input")).toHaveCount(0);
   await dialog.getByRole("button", { name: "New mods", exact: true }).click();
   await expect(dialog.locator(".setting-help").first()).toContainText("git, components and workflows");
