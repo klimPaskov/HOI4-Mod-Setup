@@ -51,8 +51,9 @@ export function railPages<T extends string>(pages: Array<{ id: T; label: string 
  * with reason(index) as their tooltip and description: not reached yet,
  * changed since, or locked while something runs.
  */
-export function StepRail({ heading, label, items, active, footer, summary, reachable, reason, onSelect, pages = [], onPage }: { /** The pages of the active step, shown unfolded below it. */ pages?: RailPage[]; onPage?: (target: string) => void; heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
+export function StepRail({ home, heading, label, items, active, footer, summary, reachable, reason, onSelect, pages = [], onPage }: { /** The pages of the active step, shown unfolded below it. */ pages?: RailPage[]; onPage?: (target: string) => void; heading: string; label: string; items: RailItem[]; active: number; footer?: ReactNode; /** The desktop app's Home, above the steps. reason says why it is off right now. */ home?: { active: boolean; reason?: string; onOpen: () => void }; summary?: ReactNode; reachable?: (index: number) => boolean; reason?: (index: number) => string | undefined; onSelect?: (index: number) => void }) {
   return <nav className="phase-rail" aria-label={label}>
+    {home && <button type="button" className={`rail-home${home.active ? " active" : ""}`} aria-current={home.active ? "page" : undefined} disabled={Boolean(home.reason) && !home.active} title={home.reason} onClick={home.onOpen}><Icon name="home" size={24} /><span>Home</span></button>}
     {items.length > 0 && <div className="rail-label">{heading}</div>}
     {items.length > 0 && summary && <div className="rail-summary">{summary}</div>}
     {items.length > 0 && <ol className="phase-list">
@@ -136,9 +137,9 @@ export function CopyableCommand({ command, copyText = browserCopy }: { command: 
 }
 
 /** A small Copy button for a short command shown just before it. */
-export function CopyCommandButton({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
+export function CopyCommandButton({ command, label = "Copy", name = `Copy the command ${command}`, copyText = browserCopy }: { command: string; label?: string; name?: string; copyText?: (text: string) => Promise<void> }) {
   const { copy, live } = useCopy(copyText);
-  return <span className="copy-command"><button type="button" className="text-button copy-command-button" aria-label={`Copy the command ${command}`} onClick={() => void copy(command)}>Copy</button>{live}</span>;
+  return <span className="copy-command"><button type="button" className="text-button copy-command-button" aria-label={name} onClick={() => void copy(command)}>{label}</button>{live}</span>;
 }
 
 /** One example to type first; plain text, the agent reads the project instructions itself. */

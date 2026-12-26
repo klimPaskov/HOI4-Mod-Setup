@@ -146,7 +146,9 @@ jobs:
           - ubuntu-latest
           - windows-latest
           - macos-latest
-    runs-on: ${{ matrix.os }}
+    # The ruleset requires the name with macos-latest. The job runs on macos-15, also Apple silicon, because on
+    # 26 December 2026 GitHub gave up twice after 22 minutes without a macos-latest machine.
+    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-15' || matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Detect Rust source

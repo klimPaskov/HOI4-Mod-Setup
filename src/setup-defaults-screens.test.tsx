@@ -3,10 +3,11 @@
 // source's manifest is loaded, says so in one line, and stays changeable.
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import clientCatalog from "../crates/hoi4-setup-core/src/coding_environment.rs?raw";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentStart, CodingEnvironments, Components, ImageGenerationSetup, Workflows, initialState } from "./App";
-import { flowDefaultsPatch, COMPONENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, WORKFLOW_CHOICES, optionalComponentUniverse, workflowUniverse } from "./accounts/flowDefaults";
+import { flowDefaultsPatch, completeChoices, CODING_CLIENT_CHOICES, COMPONENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, WORKFLOW_CHOICES, optionalComponentUniverse, workflowUniverse } from "./accounts/flowDefaults";
 import { server } from "./accounts/sync-fixture";
 import { documentationFixture } from "./documentation-fixtures";
 import { commandPermissionsStatus, detectCodingEnvironments, previewSourceManifestResult, setCommandPermissions } from "./lib/tauri";
@@ -177,7 +178,21 @@ describe("the offered ids match the setup package", () => {
   it("lists the components and workflows its manifest offers for a new mod", () => {
     const parts = (repoManifest as unknown as { components: Parameters<typeof optionalComponentUniverse>[0] }).components;
     expect(optionalComponentUniverse(parts).filter((id) => !id.startsWith("imagegen.")).sort()).toEqual(COMPONENT_CHOICES.map((choice) => choice.id).sort());
-    expect(workflowUniverse(parts).sort()).toEqual(WORKFLOW_CHOICES.map((choice) => choice.id).sort());
+    // The stored copy of the package is older than the extender's part, so the app may know more, never less.
+    const known = WORKFLOW_CHOICES.map((choice) => choice.id);
+    expect(workflowUniverse(parts).filter((id) => !known.includes(id))).toEqual([]);
+  });
+
+  it("knows every client of the core's catalog, also before a package is loaded", () => {
+    const table = clientCatalog.slice(0, clientCatalog.indexOf("#[cfg(test)]"));
+    const constants = new Map(Array.from(table.matchAll(/const ([A-Z_]+): &str = "([a-z_]+)";/g), (match) => [match[1], match[2]]));
+    const ids = Array.from(table.matchAll(/^ {8}id: (?:"([a-z_]+)"|([A-Z_]+)),$/gm), (match) => match[1] ?? constants.get(match[2]));
+    expect(ids).toContain("antigravity");
+    expect(CODING_CLIENT_CHOICES.map((choice) => choice.id).sort()).toEqual([...ids].sort());
+  });
+
+  it("adds a part of the loaded package that the app does not name yet", () => {
+    expect(completeChoices(WORKFLOW_CHOICES, ["workflow.3d", "workflow.new"], [{ id: "workflow.new", display_name: "New workflow" }]).at(-1)).toEqual({ id: "workflow.new", label: "New workflow" });
   });
 
   it("names every backend the image-generation screen offers", () => {

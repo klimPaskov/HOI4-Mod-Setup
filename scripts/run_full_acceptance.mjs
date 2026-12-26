@@ -31,6 +31,7 @@ const SCENARIOS = {
   workflows: "Super Events, portraits, 3D and live testing selected together",
   "game-parts": "Windows: the parts beside the game itself, installed, switched, removed, and never over another tool's file",
   "live-tools": "Windows: a kit whose Live Tools install fails is reported on the last page, and Update everything installs them",
+  "home-keep": "Windows: a mod with Live Tools, Super Events and fal as its picture service, repaired and updated from Home, keeps all three",
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
   "update-last": "Make a mod with the last release, install the candidate over it, update the mod, and start its tools",
   upgrade: "Install the previous release, make a mod, install the candidate over it, update the same mod (B4 before publishing)",
@@ -199,7 +200,8 @@ async function launch() {
   await stopApp();
   session = await clock.measure("launch to first screen", async () => {
     const started = platform === "windows" ? await launchWindows() : await launchLinux();
-    await started.waitUntil(async () => (await started.heading()) === "Start a mod project", 90_000, "first screen");
+    // Home is the first screen since 1.0.5, and its list is read before anything on it is clicked.
+    await started.waitUntil(async () => ["Start a mod project", "Start your first mod", "Your mods"].includes(await started.heading()) && await started.run("return !document.querySelector('.mods-loading')"), 90_000, "first screen");
     return started;
   });
   await record("welcome");
@@ -267,7 +269,7 @@ async function approveSuggestions() {
 }
 async function createNew({ name, project, launcher }) {
   currentProject = project;
-  await session.click("button", /^Create new mod/);
+  await session.click("button", /^(Create new mod|New mod)/);
   await connectLocal();
   await at("Describe the mod");
   await session.fill("Mod name", name);
@@ -284,7 +286,7 @@ async function createNew({ name, project, launcher }) {
 }
 async function importExisting(project, { expectExisting = false } = {}) {
   currentProject = project;
-  await session.click("button", /^Import existing mod/);
+  await session.click("button", /^(Import existing mod|Import a mod)/);
   await connectLocal();
   await session.waitUntil(async () => ["Project identity", "Choose the mod folder"].includes(await heading()), 60_000, "mod folder screen");
   await session.fill("Project folder", project);
@@ -337,19 +339,16 @@ async function chooseImage(install = true) {
   await at("Choose what to install");
   await record("components"); await next();
 }
-async function chooseWorkflows(switches = [], live) {
+async function chooseWorkflows(switches = []) {
   await at("Optional workflows");
   for (const name of switches) await session.check("switch", new RegExp(`^${name}`));
   await record("workflows"); await next();
   for (let guard = 0; guard < 6; guard += 1) {
-    await session.waitUntil(async () => /^(Live testing|3D models? workflow|MCP and credentials|Choose Git setup)$/.test(await heading()), 60_000, "screen after workflows");
+    await session.waitUntil(async () => /^(3D models? workflow|Integrations|Choose Git setup)$/.test(await heading()), 60_000, "screen after workflows");
     const title = await heading();
     if (title === "Choose Git setup") return;
-    if (title === "Live testing") {
-      await session.check("radio", live ?? /^None /);
-      if (live && /Clausewitz/.test(String(live))) await session.check("checkbox", /^I confirm a compatible Linux game/);
-      await record("live-testing"); await next();
-    } else if (/^3D models? workflow$/.test(title)) { await record("mesh"); await session.click("button", "Configure later"); }
+    if (title === "Integrations") { await record("integrations"); await next(); }
+    else if (/^3D models? workflow$/.test(title)) { await record("mesh"); await session.click("button", "Configure later"); }
     else { await record("integrations"); await next(); }
   }
 }
@@ -575,6 +574,56 @@ function assertSameState(label, before, after) {
     if (removed.length === 0 && added.length === 0) { step(`${label}: the lock lists the same entries in another order`); return; }
     softAssert(false, `${label}: the lock changed apart from its time and transaction fields (${removed.length} lines removed, ${added.length} added; see lockDiffs)`);
   }
+}
+// Home opens a mod without an import scan. Before 1.0.5 was published, Update from there sent the defaults and took Live Tools out.
+async function scenarioHomeKeep() {
+  assert.equal(platform, "windows", "HOI4 Live Tools run on Windows");
+  const name = "Home Keep Mod";
+  const project = join(mods, "home_keep_mod");
+  planner = await startPlannerFixture({ projectName: name });
+  await launch();
+  await createNew({ name, project, launcher: join(mods, "home_keep_mod.mod") });
+  await next();
+  await chooseEnvironments("Claude Code", ["Codex"]);
+  await at("Image generation");
+  await session.check("checkbox", /Install hoi4-imagegen/, true, { timeout: 180_000 });
+  await session.check("checkbox", /^fal(\.ai)?(\s|$)/);
+  await session.click("button", /^Make fal(\.ai)? the first choice$/);
+  await next(); await at("Choose what to install"); await next();
+  await chooseWorkflows(["Super Events workflow", "HOI4 Live Tools"]);
+  await chooseGit("initialize");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  const kept = async (when) => {
+    const lock = await lockOf(project);
+    const ids = lock.components.map((component) => component.id);
+    for (const id of ["workflow.live_testing", "workflow.live_tools", "workflow.super_events"]) assert.ok(ids.includes(id), `${when}: ${id} is gone`);
+    assert.equal(lock.image_generation.route_settings.hoi4_imagegen.backend, "fal", `${when}: the picture service is another one`);
+    assert.ok((await readJson(join(project, ".mcp.json"))).mcpServers["hoi4-live"], `${when}: the Live Tools entry is gone`);
+    step(`${when}: Live Tools, Super Events and fal are there`, { components: ids.length });
+  };
+  await kept("after the install");
+  const fromHome = async () => { await stopApp(); await launch(); await record("home"); await session.click("button", `Manage ${name}`); await at("Update and repair"); };
+  await fromHome();
+  await session.click("button", /^Repair installation/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  await kept("after a repair from Home");
+  // The app starts with the free assistant again, so the local stand-in is chosen before Home opens the mod.
+  await stopApp(); await launch();
+  await session.click("button", /^New mod/);
+  await connectLocal();
+  await session.click("button", "Home"); await at("Your mods");
+  await session.click("button", `Manage ${name}`); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  // Home has scanned the mod already, so the review can run at once.
+  await session.click("button", "Run Local model reanalysis", { timeout: 180_000 });
+  await approveSuggestions();
+  await session.click("button", /^Review changes/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  await kept("after an update from Home");
+  await assertMcpWorks(project);
 }
 async function scenarioRepeat() {
   const project = join(mods, "repeat_acceptance_mod");
@@ -978,7 +1027,7 @@ async function scenarioKeyboard() {
   const launcher = join(mods, "keyboard_acceptance_mod.mod");
   planner = await startPlannerFixture({ projectName: "Keyboard Acceptance Mod" });
   await launch();
-  await keyTo("Create new mod", isButton("^Create new mod")); await session.pressKeys("Enter");
+  await keyTo("Create new mod", isButton("^(Create new mod|New mod)")); await session.pressKeys("Enter");
   await keyTo("the API key mode tile", `el.matches('button.setup-mode-tile') && el.textContent.includes('API key')`); await session.pressKeys("Enter");
   const select = await keyTo("AI provider", isName("select", "^AI provider$"));
   for (let i = 0; i < 20 && (await focusInfo()).value !== "local"; i += 1) await session.pressKeys("ArrowDown");
@@ -1091,7 +1140,7 @@ async function scenarioGitNew() {
 
   // Rerun: a new mod with the same project ID is refused, and importing the installed project finds the setup.
   await launch();
-  await session.click("button", /^Create new mod/);
+  await session.click("button", /^(Create new mod|New mod)/);
   await connectLocal();
   await at("Describe the mod");
   await session.fill("Mod name", "Git Acceptance Mod");
@@ -1450,7 +1499,7 @@ async function scenarioCleanPc() {
     if (platform === "windows") installedGit = join(profile, "data", "Programs", "Git", "cmd", "git.exe");
     const expected = platform === "windows" ? "Your mod's tools need Git, Python and Node.js. They are missing here, so Setup installs them for you." : "Your mod's tools need Git and Node.js. They are missing here, so Setup installs them for you.";
     await launch();
-    await session.click("button", /^Create new mod/);
+    await session.click("button", /^(Create new mod|New mod)/);
     await connectLocal();
     await at("Describe the mod");
     await session.waitUntil(async () => (await session.text()).includes(expected), 120_000, `the first steps say: ${expected}`);
@@ -1461,7 +1510,7 @@ async function scenarioCleanPc() {
     await next();
     await chooseEnvironments("Claude Code");
     await chooseImage(false);
-    await chooseWorkflows(platform === "windows" ? ["HOI4 Live"] : [], platform === "windows" ? /^HOI4 Live Tools/ : undefined);
+    await chooseWorkflows(platform === "windows" ? ["HOI4 Live"] : []);
     await chooseGit("initialize");
     assert.equal(await waitForReview(false), undefined);
     await session.waitUntil(async () => (await footerText()).includes(expected), 60_000, "the review says what Setup installs");
@@ -1491,7 +1540,7 @@ async function scenarioOffline() {
   appOverrides = { HTTPS_PROXY: dead, HTTP_PROXY: dead, ALL_PROXY: dead, https_proxy: dead, http_proxy: dead, all_proxy: dead, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   await launch();
   // Since 1.0 the planning step needs the setup source, so the no-network message appears on "Describe the mod".
-  await session.click("button", /^Create new mod/);
+  await session.click("button", /^(Create new mod|New mod)/);
   await connectLocal();
   await at("Describe the mod");
   await session.fill("Mod name", "Offline Acceptance Mod");
@@ -1598,6 +1647,8 @@ async function scenarioWorkflows() {
       websiteChecked: await session.isChecked("radio", /^Tripo website/),
       kitLacksNote: /only the website route/.test(await session.text()),
     };
+    // Since 1.0.5 the website is the default. The run takes the MCP route where the kit has it, so its entry is checked.
+    if (tripoChoice.mcpEnabled) await session.check("radio", /^Tripo MCP/);
   }
   await chooseWorkflows(switches, live);
   await chooseGit("skip");
@@ -1625,7 +1676,8 @@ async function scenarioWorkflows() {
     const tripoEntry = Boolean((await readJson(join(project, ".mcp.json"))).mcpServers?.tripo);
     step("the 3D workflow installed without a Meshy key, and the Tripo route matches what the installed kit can run", { ...tripoChoice, kitShipsMcp, tripoEntry });
     assert.equal(tripoEntry, kitShipsMcp, kitShipsMcp ? "the kit ships the Tripo MCP route, so .mcp.json has the tripo entry" : "the kit has only the website route, so .mcp.json has no tripo entry");
-    assert.equal(tripoChoice.mcpChecked, kitShipsMcp, "the default Tripo route matches the kit");
+    assert.equal(tripoChoice.websiteChecked, true, "the website is the default Tripo route");
+    assert.equal(tripoChoice.mcpEnabled, kitShipsMcp, "the MCP route can be chosen only when the kit ships it");
     assert.equal(tripoChoice.kitLacksNote, !kitShipsMcp, "the screen says when the kit has only the website route");
   }
   await assertMcpWorks(project);
@@ -2339,7 +2391,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, "game-parts": scenarioGameParts, repeat: scenarioRepeat, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
+        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, "game-parts": scenarioGameParts, repeat: scenarioRepeat, "home-keep": scenarioHomeKeep, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);

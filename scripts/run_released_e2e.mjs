@@ -123,7 +123,8 @@ async function launch(viewName) {
   page = await waitUntil(async () => browser.contexts().flatMap((context) => context.pages()).find((candidate) => /^https?:\/\/tauri\.localhost\/?/.test(candidate.url())), 30_000, "production Tauri page");
   page.setDefaultTimeout(30_000);
   page.on("pageerror", (error) => { result.pageErrors ??= []; if (result.pageErrors.length < 20) result.pageErrors.push(error.message.slice(0, 500)); });
-  await at("Start a mod project");
+  // Home since 1.0.5, the Project step before it.
+  await at(/^(Start a mod project|Start your first mod|Your mods)$/);
 }
 async function stop() {
   await stopOwnedSession(async () => {
@@ -209,7 +210,11 @@ async function commonSetup() {
     // older builds fold them under "Use another backend" or "Use another picture service".
     const backendDisclosure = page.locator("summary").filter({ hasText: /^Use another (backend|picture service)/ });
     if (await backendDisclosure.count()) await backendDisclosure.first().click();
-    await page.getByRole("radio", { name: /^fal(\.ai)?(\s|$)/ }).check();
+    // Since 1.0.5 several services can be ticked and one is the first choice. Before, one radio was chosen.
+    const fal = /^fal(\.ai)?(\s|$)/;
+    await page.getByRole("radio", { name: fal }).or(page.getByRole("checkbox", { name: fal })).check();
+    const falFirst = page.getByRole("button", { name: /^Make fal(\.ai)? the first choice$/ });
+    if (await falFirst.count()) await falFirst.click();
   }
   await record("image-provider"); await next();
   await at("Choose what to install");
@@ -224,12 +229,9 @@ async function commonSetup() {
   await at("Optional workflows");
   await expect(page.getByRole("switch", { name: /^HOI4 Live Tools/ })).toBeVisible();
   await next();
-  await expect(heading()).toHaveText(/^(Live testing|MCP and credentials|Choose Git setup)$/);
-  if (await heading().innerText() === "Live testing") { await page.getByRole("radio", { name: /^None / }).check(); await next(); }
-  // The integrations review appears only when a Meshy key or a Live Tools
-  // registration needs it; otherwise the wizard goes straight to Git.
-  await expect(heading()).toHaveText(/^(MCP and credentials|Choose Git setup)$/);
-  if (await heading().innerText() === "MCP and credentials") { await record("integrations"); await next(); }
+  // The integrations page appears as soon as a server or tool gets installed.
+  await expect(heading()).toHaveText(/^(Integrations|Choose Git setup)$/);
+  if (await heading().innerText() === "Integrations") { await record("integrations"); await next(); }
   await at("Choose Git setup");
   await page.getByRole("radio", { name: /^Skip Git setup/ }).check();
   await next();
@@ -557,7 +559,7 @@ try {
 
   planner = await startPlannerFixture({ malformedFirst: scenario === "new", projectName: fresh ? "Remote Acceptance Mod" : "Kaiserreich" });
   await launch("webview-initial"); await record("welcome");
-  await page.getByRole("button", { name: fresh ? /^Create new mod/ : /^Import existing mod/ }).click();
+  await page.getByRole("button", { name: fresh ? /^(Create new mod|New mod)/ : /^(Import existing mod|Import a mod)/ }).click();
   // Newer releases keep the free assistant's settings behind a closed disclosure.
   const apiKeyTile = page.getByRole("button", { name: "API key", exact: true });
   if (await apiKeyTile.count()) await apiKeyTile.click();
@@ -625,6 +627,8 @@ try {
     assert.ok(!existsSync(join(project, ".hoi4-mod-setup/install.lock.json")));
     await planner.close(); planner = undefined;
     await launch("webview-recovery");
+    // Since 1.0.5 the Project step, with this card, is behind Home's New mod.
+    await page.getByRole("button", { name: /^(Create new mod|New mod)/ }).click();
     await page.getByRole("button", { name: "Manage an existing project", exact: true }).click();
     await page.getByLabel("Project folder", { exact: true }).fill(project);
     await at("Installation was interrupted"); await record("recovery-without-provider");

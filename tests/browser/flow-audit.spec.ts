@@ -41,7 +41,7 @@ test("API keys stay hidden until Show is chosen, and the field says what to past
 
 test("the image backend key field offers Show beside Store", async ({ page }) => {
   await openScene(page, "image-generation");
-  await page.getByRole("radio", { name: /^OpenAI/ }).check();
+  await page.getByRole("checkbox", { name: /^OpenAI/ }).check();
   const key = page.getByLabel("OpenAI API key");
   await expect(key).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Show key" }).click();
@@ -131,13 +131,13 @@ test("Image generation: its own step, the picture services shown open with no me
   await expect(page.locator("#screen-title")).toHaveText("Image generation");
   await expect(page.locator("main details")).toHaveCount(0);
   await expect(page.locator(".image-backend-mark")).toHaveCount(0);
-  const services = page.getByRole("radiogroup", { name: "Picture service" }).getByRole("radio");
+  const services = page.getByRole("group", { name: "Picture services" }).getByRole("checkbox");
   await expect(services).toHaveCount(5);
   for (const service of await services.all()) await expect(service).toBeVisible();
   // The coding clients page no longer carries the picture choice.
   await openScene(page, "environments");
   await expect(page.getByRole("checkbox", { name: /Install hoi4-imagegen/ })).toHaveCount(0);
-  await expect(page.getByRole("radiogroup", { name: "Picture service" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Picture services" })).toHaveCount(0);
 });
 
 test("Shared disclosure arrow: one chevron on every fold-out that turns when open", async ({ page }) => {

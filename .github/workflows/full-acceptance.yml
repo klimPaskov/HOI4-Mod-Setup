@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "clean-pc", "offline", "locked", "workflows", "live-tools", "game-parts", "repeat", "customized-update", "customized-import", "upgrade", "update-last", "one-click", "gemini", "python", "stale-tools"]') }}
+        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "clean-pc", "offline", "locked", "workflows", "live-tools", "game-parts", "home-keep", "repeat", "customized-update", "customized-import", "upgrade", "update-last", "one-click", "gemini", "python", "stale-tools"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -150,6 +150,7 @@ jobs:
           - scenario: locked
           - scenario: live-tools
           - scenario: game-parts
+          - scenario: home-keep
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

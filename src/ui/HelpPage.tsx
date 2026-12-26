@@ -13,6 +13,7 @@ import { keepFocusInside } from "./focus";
 import type { ApiError } from "../accounts/client";
 import "./help-page.css";
 import { Icon } from "./Icon";
+import { PageHead } from "./PageHead";
 
 export const HELP_LINKS = {
   discord: DISCORD_INVITE,
@@ -93,12 +94,8 @@ export function HelpPage({ onBack, diagnostics }: { onBack: () => void; diagnost
     return () => window.removeEventListener("keydown", onKey);
   }, [onBack]);
   return <div ref={page} className="help-overlay" role="dialog" aria-modal="true" aria-label="Help" tabIndex={-1} onKeyDown={keepFocusInside}>
-    <div className="help-top">
-      <button type="button" className="button secondary help-back" onClick={onBack}><Icon name="back" />Back</button>
-      <span className="help-top-label">Help</span>
-    </div>
+    <PageHead title="Help" onBack={onBack} />
     <div className="help-sheet">
-      <h1 id="help-page-title" className="help-title">HOI4 Agentic Setup Help</h1>
       <section className="help-hero" aria-labelledby="help-hero-title">
         <span className="help-hero-icon"><HelpGlyph id="chat" /></span>
         <div className="help-hero-body">

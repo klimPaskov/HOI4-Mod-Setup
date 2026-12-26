@@ -1,6 +1,5 @@
 import type { ScanFinding, WizardState } from "../../src/types";
 import type { DocumentationScenario } from "../../src/documentation-scenarios";
-import { RETIRED_LIVE_PROVIDER } from "../../src/retired-live-testing";
 
 // Scenes for the maintenance, recovery, import, 3D and error states. Each scene
 // starts from a documented fixture scenario, merges a patch over its state
@@ -99,14 +98,9 @@ export const scenes: Scene[] = [
   { id: "mesh-key-present", group: "mesh", scenario: "mcp", patch: { screen: "mesh", meshSelected: true, meshKeyStatus: "present" } },
   { id: "mesh-key-verified", group: "mesh", scenario: "mcp", patch: { screen: "mesh", meshSelected: true, meshKeyStatus: "verified" } },
   { id: "mesh-key-error", group: "errors", scenario: "mcp", patch: { screen: "mesh", meshSelected: true, meshKeyStatus: "missing", transactionError: "The Meshy key could not be stored. Nothing in the project was changed." } },
-  // MCP and credentials
+  // Integrations
   { id: "mcp-meshy-stored", group: "mcp", scenario: "mcp" },
   { id: "mcp-nothing", group: "mcp", scenario: "mcp", patch: { meshSelected: false, meshKeyStatus: "missing", selectedComponents: ["core.claude.instructions"], primaryCodingEnvironment: "" as never, additionalCodingEnvironments: [] } },
-  // Live testing
-  { id: "live-default", group: "live", scenario: "live-testing" },
-  { id: "live-recorded-retired", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: RETIRED_LIVE_PROVIDER } } },
-  { id: "live-tools", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: "hoi4_live_tools" } } },
-  { id: "live-none", group: "live", scenario: "live-testing", patch: { liveTesting: { provider: "none" } } },
   // Online Git
   { id: "git-public", group: "git", scenario: "git" },
   { id: "git-local", group: "git", scenario: "git", patch: { gitOnlineAction: "none" } },

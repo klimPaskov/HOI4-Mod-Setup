@@ -12,6 +12,7 @@
 
 import { readChoice, readList, readSetupDefault } from "./setupDefaults";
 import type { SetupDefaultKey } from "./setupDefaults";
+import { KNOWN_CLIENTS } from "../ui/clients";
 import type { PortraitPipelineState, PortraitProviderId } from "../types";
 
 export interface Choice { id: string; label: string }
@@ -33,14 +34,8 @@ const HOME_KEYS: readonly string[] = ["git_mode", "models_3d_route", "coding_cli
 const CLIENT_ID = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 const clientId = (value: unknown): value is string => typeof value === "string" && CLIENT_ID.test(value);
 
-/** The clients known without a manifest, for the Settings window before one is loaded. */
-export const CODING_CLIENT_CHOICES: Choice[] = [
-  { id: "claude_code", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-  { id: "cursor", label: "Cursor" },
-  { id: "qoder", label: "Qoder" },
-  { id: "opencode", label: "OpenCode" },
-];
+/** Every client Setup knows, for screens that open before a manifest is loaded, such as Settings from Home. */
+export const CODING_CLIENT_CHOICES: Choice[] = KNOWN_CLIENTS;
 export const PERMISSION_CHOICES: Choice[] = [
   { id: "ask_each_time", label: "Ask each time" },
   { id: "run_without_asking", label: "Run without asking" },
@@ -62,8 +57,9 @@ export const COMPONENT_CHOICES: Choice[] = [
   { id: "docs.source", label: "Source workflow documentation" },
 ];
 export const WORKFLOW_CHOICES: Choice[] = [
-  { id: "workflow.3d", label: "3D models" },
+  { id: "workflow.3d", label: "3D models with HOI4 Blender Tools" },
   { id: "workflow.live_tools", label: "HOI4 Live Tools" },
+  { id: "workflow.script_extender", label: "HOI4 Script Extender" },
   { id: "workflow.super_events", label: "Super Events" },
 ];
 export const IMAGEGEN_PROVIDER_ID = "hoi4_imagegen";
@@ -128,7 +124,7 @@ export function flowDefaultsPatch(preferences: Record<string, unknown>, state: F
   else if (had("git_mode") && state.gitMode !== "initialize") patch.gitMode = "initialize";
 
   const route = single("models_3d_route") as FlowDefaultsState["tripoRoute"] | null;
-  if (route) { applied.push("models_3d_route"); if (route !== (state.tripoRoute ?? "mcp")) patch.tripoRoute = route; }
+  if (route) { applied.push("models_3d_route"); if (route !== (state.tripoRoute ?? "website")) patch.tripoRoute = route; }
   else if (had("models_3d_route") && state.tripoRoute !== undefined) patch.tripoRoute = undefined;
 
   // The coding clients: the main one and the others. Choosing them marks the choice as made, so detection leaves it.
@@ -217,6 +213,12 @@ export function workflowUniverse(components: readonly ManifestPart[]): string[] 
   return workflows
     .filter((component) => !component.id.startsWith("workflow.portraits") && (!helpers.has(component.id) || component.id === "workflow.3d" || component.id === "workflow.super_events"))
     .map((component) => component.id);
+}
+
+/** The built-in names, and after them whatever else the loaded setup package offers, so a new part is never missing from a list. */
+export function completeChoices(known: Choice[], offered: readonly string[], parts: readonly { id: string; display_name?: string }[]): Choice[] {
+  return [...known, ...offered.filter((id) => !known.some((choice) => choice.id === id))
+    .map((id) => ({ id, label: parts.find((part) => part.id === id)?.display_name ?? id }))];
 }
 
 /**

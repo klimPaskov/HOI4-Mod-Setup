@@ -118,7 +118,7 @@ export function DefaultsGroup({ title, keys, fields, onSignIn, labels }: { title
 function SignedInDefaults({ title, fields, onSignIn, labels }: { title?: string; fields: SetupDefaultField[]; onSignIn: () => void; labels?: Partial<Record<SetupDefaultKey, string>> }) {
   const auth = useAuthState();
   if (auth.status !== "signed-in") {
-    const names = fields.map((field) => (labels?.[field.key] ?? ACCOUNT_COPY.account.defaults[field.key].label).toLowerCase());
+    const names = fields.map((field) => (labels?.[field.key] ?? ACCOUNT_COPY.account.defaults[field.key].label).replace(/^[A-Z](?=[a-z ])/, (first) => first.toLowerCase()));
     return <SettingsGroup title={title}>
       <SettingRow label="Sign in to choose defaults" help={`Defaults are kept in your account. Sign in to choose a default ${listWords(names)} that every new mod starts from, on every computer. Each setup screen still lets you change them.`}
         control={<button type="button" className="button secondary" onClick={onSignIn}>Sign in</button>} />
@@ -206,7 +206,7 @@ export function ClientsOnComputerGroup({ options, found, detect }: ClientsOnComp
   // The first visit looks once when no step has looked yet.
   useEffect(() => { if (found === undefined && detect) void check(); }, []);
   return <SettingsGroup title="On this computer">
-    {options.map((option) => <SettingRow key={option.id} label={option.label}
+    {[...options].sort((left, right) => Number(found?.includes(right.id) ?? false) - Number(found?.includes(left.id) ?? false)).map((option) => <SettingRow key={option.id} label={option.label}
       control={found === undefined ? <SettingsStatus label={detect ? (checking ? "Checking…" : "Not checked yet") : "Not checked yet"} tone="muted" /> : found.includes(option.id) ? <SettingsStatus label="Found" tone="pass" /> : <SettingsStatus label="Not found" tone="muted" />} />)}
     <SettingRow label="Check again" help={detect ? "Installed a client just now? Setup looks again without restarting. A portable copy or a client in another folder may not be found." : "The desktop app checks which clients this computer has."}
       control={<button type="button" className="button secondary" disabled={!detect || checking} aria-busy={checking || undefined} onClick={() => void check()}>{checking ? "Checking…" : "Check again"}</button>} />
@@ -306,7 +306,7 @@ export function PrivacySettings({ usage, onUsageChange, faults, onFaultsChange, 
       {message && <p className="settings-message" role="status">{message}</p>}
     </SettingsGroup>
     <SettingsGroup title="Tool faults">
-      <SwitchRow label={REPORT_TOOL_FAULTS_TITLE} help={<>{REPORT_TOOL_FAULTS_SENTENCE.replace("Untick to be asked first.", "Turn off to be asked first.")} {faultsProjectRoot ? "This is for the mod open in Manage; it is saved in the mod with the next change you apply." : "This is for the mod you set up next, and saved in that mod's settings."}</>}
+      <SwitchRow label={REPORT_TOOL_FAULTS_TITLE} help={<>{REPORT_TOOL_FAULTS_SENTENCE} {faultsProjectRoot ? "This is for the mod open in Manage; it is saved in the mod with the next change you apply." : "This is for the mod you set up next, and saved in that mod's settings."}</>}
         checked={faultsOn} onChange={onFaultsChange} note={faultsChanged ? <p className="settings-message" role="status">Saved in this mod when you apply this change.</p> : undefined} />
     </SettingsGroup>
   </>;

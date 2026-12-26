@@ -186,6 +186,10 @@ def main() -> None:
         raise SystemExit("Linux updater signing must be protected, read-only, and bounded")
     if "sign-linux" not in release_jobs["curate"].get("needs", []):
         raise SystemExit("curation must consume the signed Linux packages")
+    if release_jobs["validate"].get("needs") != "gate" or "validate" not in release_jobs["curate"].get("needs", []):
+        raise SystemExit("curation must wait for the release tests of the bound tag")
+    if "environment" in release_jobs["validate"] or permission(release_jobs["validate"], "id-token"):
+        raise SystemExit("release tests must not receive a protected environment or OIDC")
     if release_jobs["publish-release"].get("needs") != "curate":
         raise SystemExit("stable publication must consume the curated artifact")
     publish_script = "\n".join(

@@ -2,6 +2,23 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
+## 1.0.5 - 2026-12-26
+
+- New **Home** page: every mod this app set up, also with older versions, with its own picture. A setup that stopped is on top and goes on with one click. Open a mod in the coding app you chose for it, update it or manage it from there.
+- Home also has the video guides and the versions of all tools. The app remembers your mods across restarts and updates.
+- Help and Settings have one quiet way back beside the page title, and title and content share one edge.
+- **On this computer** lists every coding app Setup knows, Antigravity among them. Before, it showed five.
+- The lists for new mods are complete: HOI4 Script Extender and HOI4 Blender Tools were missing.
+- You can choose several picture services and mark one as the first choice.
+- 3D models: the Tripo website is the way Setup suggests. The connection inside your agent stands below it, with one button for each coding app.
+- The links to sign up for Tripo and RunPod are referral links and say so.
+- Setup no longer asks for something you already chose or installed, such as Live testing.
+- **Integrations** lists every server and tool that Setup installs, with its state.
+- Portraits on RunPod: one button copies the whole install command. Before, the copied one did not work on a fresh server.
+- A stored Meshy key stays known when you open another mod.
+- Many texts say in plain words what they mean, error messages too.
+- The **Engine Accelerator** is shown again. It cannot be installed yet, because its last tests in the game are still open.
+
 ## 1.0.4 - 2026-12-26
 
 - New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again.

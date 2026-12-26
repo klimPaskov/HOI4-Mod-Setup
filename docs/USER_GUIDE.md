@@ -108,10 +108,12 @@ screen links their setup guide; Aider has no MCP support.
 Image generation is its own step after the coding clients. One checkbox,
 **Install hoi4-imagegen**, sets it up. It is ticked by default and uses your
 ChatGPT sign-in: after setup, the Ready screen opens the sign-in in your
-browser by itself. Untick it to make the art yourself. To use something else,
-pick another **Picture service** in the list under it, for example an OpenAI,
-Gemini or fal key or a local ComfyUI server; the list comes from the setup
-package. The app stores API keys in the operating-system credential
+browser by itself. Untick it to make the art yourself. Under **Picture
+services** you can tick several, for example your ChatGPT sign-in, an OpenAI,
+Gemini or fal key and a local ComfyUI server; the list comes from the setup
+package. Each ticked service shows its own key or address field. One is the
+**first choice**, which hoi4-imagegen uses unless the agent names another of
+them for a picture. The app stores API keys in the operating-system credential
 store. A project that already uses an older image provider keeps it, and
 **Update and repair** offers to move it to hoi4-imagegen.
 
@@ -147,36 +149,33 @@ project files for a ChatGPT project.
     humanoid animations, about 6 MB. Source versions without this feature skip
     it. Update and Repair keep your choice.
   - **Tripo** is recommended because it gives better, more reliable results and
-    is tested more. The sign-up link in the app is the maintainer's invite
-    link. Choose how the agent reaches Tripo:
-    - **Tripo MCP** (the default): the agent makes the model, rig and
-      animations by direct tool calls. Setup adds one `tripo` entry with the
-      address `https://msapi.tripo3d.ai/mcp` to the project MCP file of each
-      selected client that supports it (Claude Code, Codex, Cursor,
-      Antigravity, Gemini CLI, Kiro, Qwen Code, OpenCode, Kilo Code and Grok
-      Build). Every other entry in the file stays. Setup stores no key: each
-      client signs in to Tripo once and keeps its own sign-in. The step shows
-      one line per client that says what to do next, for example `claude mcp
-      login tripo` in a terminal in the mod folder. Your browser opens, you
-      approve, then you press **Check**. On a new install you sign in on the
-      last screen, which shows the same lines with Check once the entry
-      exists. In Update and repair you can sign in and check on the 3D step
-      itself. **Details** under each line
-      holds the technical notes. Only personal Tripo accounts work, not team
-      accounts. In Claude Code a project server reads Pending approval until
-      you approve it in an interactive session, and `claude -p` cannot sign
-      in. Codex reads project servers only in a trusted project. Gemini CLI
-      needs a browser on this computer to sign in, so it does not work over
-      SSH.
-    - **Tripo website**: cheaper for animated units, because preset
-      animations, free trials and free retries are free only on the website.
-      Measured on 5 December 2026, the Tripo MCP charged about two thirds of
-      Tripo's listed prices, but each preset clip is a paid retarget there. It is slower and needs
-      Chrome. The agent drives your browser (Claude in Chrome) or guides
-      you. Claude in Chrome is the Chrome extension that lets the agent use
-      your browser. Setup writes no `tripo` entry, and the agent uses the
-      website. Before your first 3D task, sign in to tripo3d.ai in Chrome.
+    is tested more. Sign up with the
+    [Tripo referral link](https://studio.tripo3d.ai/?utm_source=creator_invite&utm_medium=linkcopy&utm_campaign=referral_landing_page&invite_code=WZ7AIS&uid=2251799817726814),
+    the one the app uses. Choose how the agent reaches Tripo:
+    - **Tripo website** (the default): the agent works on the Tripo website in
+      your browser through Claude in Chrome, the Chrome extension that lets the
+      agent use your browser, or guides you. Preset animations, free trials and
+      free retries are free only there. It is slower. Setup writes no `tripo`
+      entry. Press **Open Tripo** and sign in before your first 3D task.
       Nothing else needs setting up.
+    - **Tripo MCP**: the agent makes the model, rig and animations by direct
+      tool calls, without the browser. Measured on 5 December 2026, it charged
+      about two thirds of Tripo's listed prices, but each preset clip is a paid
+      retarget. Setup adds one `tripo` entry with the address
+      `https://msapi.tripo3d.ai/mcp` to the project MCP file of each selected
+      client that supports it (Claude Code, Codex, Cursor, Antigravity, Gemini
+      CLI, Kiro, Qwen Code, OpenCode, Kilo Code and Grok Build). Every other
+      entry in the file stays. Setup stores no key: each client signs in to
+      Tripo once and keeps its own sign-in. The last screen of a new install,
+      and Update and repair, show one line per client. **Copy sign-in command**
+      copies what Claude Code, Codex, Gemini CLI, Qwen Code or OpenCode needs,
+      and clients without a command say where to click. Then press **Check**.
+      **Details** holds the command and the technical notes. Only personal
+      Tripo accounts work, not team accounts. In Claude Code a project server
+      reads Pending approval until you approve it in an interactive session,
+      and `claude -p` cannot sign in. Codex reads project servers only in a
+      trusted project. Gemini CLI needs a browser on this computer to sign in,
+      so it does not work over SSH.
 
     **Check** first asks Tripo's server from this computer, without signing
     in. Then, for Claude Code, Codex and Gemini CLI, it runs the client's own
@@ -196,7 +195,8 @@ project files for a ChatGPT project.
     says why. For a client you set up by hand you can add the address as a
     Streamable HTTP server with OAuth on and no client id.
 
-    Update and repair shows the route that is installed (MCP when a client's
+    A project set up with the MCP keeps it. Update and repair shows the route
+    that is installed (MCP when a client's
     file holds a `tripo` entry) and can switch it. Switching applies to a
     file that only changes by the `tripo` entry. A file you edited since
     Setup wrote it is listed for review instead. Changing the project folder
@@ -210,6 +210,7 @@ project files for a ChatGPT project.
 - **Super Events workflow** adds the popup, templates, example, assets, and
   guidance for building Super Events with your mod's script prefix.
 - **ComfyUI portrait production** supports Local ComfyUI or RunPod.
+  No RunPod account yet? Use the maintainer's [RunPod referral link](https://runpod.io/?ref=9t44ghaf).
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
 - **HOI4 Script Extender** (experimental, Windows) lets a mod do what the

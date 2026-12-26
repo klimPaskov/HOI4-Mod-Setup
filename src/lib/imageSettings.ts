@@ -2,10 +2,12 @@
 // .hoi4-imagegen/config.toml, matching the core's check so a page never offers
 // a value the core will refuse.
 
-/** A short label for a backend setting, from the last part of its TOML key. */
-export function imageSettingLabel(key: string): string {
+const SETTING_WORDS: Record<string, string> = { endpoint: "address", base_url: "address", workflow: "workflow file" };
+
+/** A field's label: the service and what to enter, from the last part of its TOML key. */
+export function imageSettingLabel(key: string, service: string): string {
   const name = key.split(".").pop() ?? key;
-  return name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");
+  return `${service} ${SETTING_WORDS[name] ?? name.replace(/_/g, " ")}`;
 }
 
 /** An address on this computer, without credentials. */
@@ -42,18 +44,36 @@ export function imageSettingProblem(kind: string, value: string): string | null 
 
 interface BackendLike {
   id: string;
+  display_name: string;
   default?: boolean;
   settings: Array<{ key: string; kind: string; required: boolean; default?: string | null }>;
 }
 
-/** The first problem in the chosen backend's settings: a refused value, or a required one left empty. */
+/** The services chosen besides the first one, comma-separated in the route settings. Mirrors ALSO_SETTING in image_backends.rs. */
+const ALSO_SETTING = "also";
+
+/** The chosen backends, the first choice first. A project from before several could be chosen has just that one. */
+export function chosenBackends<T extends BackendLike>(backends: T[], values: Record<string, string> | undefined): T[] {
+  const first = backends.find((option) => option.id === values?.backend) ?? backends.find((option) => option.default) ?? backends[0];
+  const also = new Set((values?.[ALSO_SETTING] ?? "").split(","));
+  return first ? [first, ...backends.filter((option) => option !== first && also.has(option.id))] : [];
+}
+
+/** The route settings for these services, the first choice first. A setting of a service no longer chosen goes. */
+export function chooseBackends(backends: BackendLike[], values: Record<string, string> | undefined, ids: string[]): Record<string, string> {
+  const [first, ...also] = ids;
+  const keep = new Set(backends.filter((option) => ids.includes(option.id)).flatMap((option) => option.settings.map((setting) => setting.key)));
+  const settings = Object.fromEntries(Object.entries(values ?? {}).filter(([key]) => keep.has(key)));
+  return { ...settings, backend: first, ...(also.length ? { [ALSO_SETTING]: also.join(",") } : {}) };
+}
+
+/** The first problem in the chosen backends' settings: a refused value, or a required one left empty. */
 export function backendSettingsProblem(backends: BackendLike[], values: Record<string, string> | undefined): string | null {
-  const backend = backends.find((option) => option.id === values?.backend) ?? backends.find((option) => option.default) ?? backends[0];
-  for (const setting of backend?.settings ?? []) {
+  for (const [backend, setting] of chosenBackends(backends, values).flatMap((backend) => backend.settings.map((setting) => [backend, setting] as const))) {
     const value = values?.[setting.key] ?? "";
-    if (!value && setting.required && !setting.default) return `${imageSettingLabel(setting.key)} is required.`;
+    if (!value && setting.required && !setting.default) return `${imageSettingLabel(setting.key, backend.display_name)} is required.`;
     const problem = imageSettingProblem(setting.kind, value);
-    if (problem) return `${imageSettingLabel(setting.key)}: ${problem}`;
+    if (problem) return `${imageSettingLabel(setting.key, backend.display_name)}: ${problem}`;
   }
   return null;
 }

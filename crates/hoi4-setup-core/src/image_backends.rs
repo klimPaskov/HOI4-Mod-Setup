@@ -21,6 +21,10 @@ pub const DEFAULT_BACKEND_ID: &str = "chatgpt_login";
 /// The `route_settings` key that records the chosen backend.
 pub const BACKEND_SETTING: &str = "backend";
 
+/// The `route_settings` key that records the backends chosen besides the first
+/// one, comma-separated. Mirrored in `src/lib/imageSettings.ts`.
+pub const ALSO_SETTING: &str = "also";
+
 const MAX_BACKENDS: usize = 32;
 const MAX_SETTINGS: usize = 8;
 
@@ -216,7 +220,8 @@ pub fn project_config_content(
         _ => toml::Table::new(),
     };
     set_toml_path(&mut table, "defaults.provider", &backend.id);
-    for setting in &backend.settings {
+    let chosen = chosen_backends(&offered, settings);
+    for setting in chosen.iter().flat_map(|backend| &backend.settings) {
         let value = settings
             .and_then(|settings| settings.get(&setting.key))
             .map(String::as_str)
@@ -238,11 +243,26 @@ pub fn project_config_content(
             set_toml_path(&mut table, &setting.key, value);
         }
     }
-    toml::to_string_pretty(&table).map(Some).map_err(|error| {
+    let written = toml::to_string_pretty(&table).map_err(|error| {
         crate::AppError::Source(format!(
             "{PROJECT_CONFIG_PATH} could not be written: {error}"
         ))
-    })
+    })?;
+    // hoi4-imagegen refuses unknown keys and uses any provider that has a key
+    // when a plan names it, so the other choices are told in a comment.
+    let others = chosen
+        .iter()
+        .skip(1)
+        .map(|backend| backend.id.as_str())
+        .collect::<Vec<_>>();
+    Ok(Some(if others.is_empty() {
+        written
+    } else {
+        format!(
+            "# Also set up: {}. Name one as `provider` in an image plan to use it.\n{written}",
+            others.join(", ")
+        )
+    }))
 }
 
 fn derived_backend(field_id: &str, display_name: &str) -> Option<Backend> {
@@ -361,6 +381,28 @@ pub fn chosen_backend<'a>(
         .and_then(|settings| settings.get(BACKEND_SETTING))
         .and_then(|id| backends.iter().find(|backend| &backend.id == id))
         .or_else(|| backends.first())
+}
+
+/// Every chosen backend, the first choice first. An id that is no longer
+/// offered in the other choices is left out.
+pub fn chosen_backends<'a>(
+    backends: &'a [Backend],
+    settings: Option<&BTreeMap<String, String>>,
+) -> Vec<&'a Backend> {
+    let Some(first) = chosen_backend(backends, settings) else {
+        return Vec::new();
+    };
+    let also = settings
+        .and_then(|settings| settings.get(ALSO_SETTING))
+        .map(String::as_str)
+        .unwrap_or_default();
+    let mut chosen = vec![first];
+    chosen.extend(
+        backends
+            .iter()
+            .filter(|backend| backend.id != first.id && also.split(',').any(|id| id == backend.id)),
+    );
+    chosen
 }
 
 /// How `legacy` maps onto a backend of the catalog's hoi4-imagegen row, if it
@@ -575,6 +617,25 @@ mod tests {
         assert_eq!(
             back.parse::<toml::Table>().unwrap()["defaults"]["provider"].as_str(),
             Some("chatgpt_login")
+        );
+    }
+
+    #[test]
+    fn several_backends_keep_one_first_choice_and_tell_the_others() {
+        let written = project_config_content(
+            &comfy_row(),
+            Some(&chosen("openai", &[("also", "comfyui,retired")])),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(written.starts_with("# Also set up: comfyui. "), "{written}");
+        let table = written.parse::<toml::Table>().unwrap();
+        assert_eq!(table["defaults"]["provider"].as_str(), Some("openai"));
+        // The other chosen backend is ready too: its required setting is written.
+        assert_eq!(
+            table["providers"]["comfyui"]["endpoint"].as_str(),
+            Some("http://127.0.0.1:8188")
         );
     }
 

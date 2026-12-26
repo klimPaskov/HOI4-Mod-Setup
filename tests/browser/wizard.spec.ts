@@ -15,7 +15,6 @@ const screenshotNames: Record<string, string> = {
   provider: "10-provider-selection.png", existing: "11-existing-project.png", maintenance: "12-maintenance.png",
   recovery: "14-recovery.png", environments: "15-coding-environments.png",
   "image-generation": "16-image-generation.png",
-  "live-testing": "17-live-testing.png",
 };
 
 // Browser coverage uses synthetic, development-only state. Native commands,
@@ -51,6 +50,7 @@ test("every setup uses an AI provider; there is no manual setup choice", async (
 
 test("existing-project management remains available while signed out", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "New mod", exact: true }).click();
   await page.getByRole("button", { name: "Manage an existing project", exact: true }).click();
   await expect(page.getByLabel("Project folder", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Browse project folder", exact: true })).toBeEnabled();
@@ -118,17 +118,17 @@ test("image-generation is its own step: one checkbox, with every picture service
   await expect(page.getByRole("heading", { name: "Image generation" })).toBeVisible();
   const install = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
   await expect(install).toBeChecked();
-  const backends = page.getByRole("radio", { name: /ChatGPT sign-in|^OpenAI|^Gemini|^fal\.ai|^ComfyUI/ });
+  const backends = page.getByRole("checkbox", { name: /ChatGPT sign-in|^OpenAI|^Gemini|^fal\.ai|^ComfyUI/ });
   // The picture service is this step's own choice: shown, with nothing to open first.
   await expect(page.locator("main details")).toHaveCount(0);
-  await expect(page.getByRole("radiogroup", { name: "Picture service" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Picture services" })).toBeVisible();
   await expect(backends).toHaveCount(5);
   for (const backend of await backends.all()) await expect(backend).toBeVisible();
   await expect(backends.first()).toBeChecked();
   await expect(page.getByText("Transparent images")).toBeVisible();
-  await page.getByRole("radio", { name: /^OpenAI/ }).check();
+  await page.getByRole("checkbox", { name: /^OpenAI/ }).check();
   await expect(page.getByLabel("OpenAI API key")).toBeVisible();
-  await expect(backends.first()).not.toBeChecked();
+  await expect(backends.first()).toBeChecked();
   await install.uncheck();
   await expect(backends).toHaveCount(0);
 });
@@ -148,7 +148,7 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
   });
   await page.goto("/?screenshot=maintenance");
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
-  const openAi = page.getByRole("radio", { name: /^OpenAI/ });
+  const openAi = page.getByRole("checkbox", { name: /^OpenAI/ });
   await openAi.check();
   await expect(openAi).toBeChecked();
 
@@ -166,7 +166,7 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
   expect(call?.args.imageGeneration).toMatchObject({
     primary_provider: "hoi4_imagegen",
     additional_providers: [],
-    route_settings: { hoi4_imagegen: { backend: "openai" } },
+    route_settings: { hoi4_imagegen: { backend: "chatgpt_login", also: "openai" } },
   });
 });
 
@@ -185,20 +185,15 @@ test("pre-apply recovery presents details and safe choices", async ({ page }) =>
 });
 
 
-test("live testing follows workflows and disabling it advances past it", async ({ page }) => {
-  await page.goto("/?screenshot=workflows");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.locator("#screen-title")).toHaveText("Live testing");
-  await page.getByRole("radio", { name: /^None/ }).check();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.locator("#screen-title")).not.toHaveText("Live testing");
-});
-
-test("the integrations review is skipped in both directions when nothing needs input", async ({ page }) => {
+test("the integrations page lists what gets installed, in both directions", async ({ page }) => {
   await page.goto("/?screenshot=git");
   await expect(page.locator("#screen-title")).toHaveText("Choose Git setup");
   await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator("#screen-title")).toHaveText("Integrations");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.locator("#screen-title")).toHaveText("Optional workflows");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.locator("#screen-title")).toHaveText("Integrations");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.locator("#screen-title")).toHaveText("Choose Git setup");
 });
@@ -213,13 +208,13 @@ test(`maintenance sends the changed live testing provider on ${platform}`, async
   });
   await page.goto("/?screenshot=maintenance");
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
-  const liveProviders = page.getByRole("radiogroup", { name: "Live testing provider" });
-  await expect(liveProviders.getByRole("radio")).toHaveCount(2);
+  const liveTools = page.getByRole("switch", { name: /Live testing/ });
   if (platform === "windows") {
-    await liveProviders.getByRole("radio", { name: /HOI4 Live Tools/ }).check();
+    await liveTools.click();
+    await expect(liveTools).toBeChecked();
   } else {
     // The source lists HOI4 Live Tools for Windows only.
-    await expect(liveProviders.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
+    await expect(liveTools).toBeDisabled();
   }
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByRole("alert")).toContainText("captured live testing request");
@@ -227,37 +222,6 @@ test(`maintenance sends the changed live testing provider on ${platform}`, async
   expect(call?.args.liveTesting).toEqual({ provider: platform === "windows" ? "hoi4_live_tools" : "none" });
 });
 }
-
-test("the live testing step offers HOI4 Live Tools and Off only", async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (X11; Linux x86_64)" }));
-  await page.goto("/?screenshot=live-testing");
-  await expect(page.getByRole("radio")).toHaveCount(2);
-  await expect(page.getByRole("radio", { name: /^None/ })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
-  await page.screenshot({ path: "artifacts/linux-live-testing.png" });
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
-});
-
-test("Windows can choose HOI4 Live Tools with the keyboard", async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" }));
-  await page.goto("/?screenshot=live-testing");
-  const liveTools = page.getByRole("radio", { name: /HOI4 Live Tools/ });
-  await expect(liveTools).toBeEnabled();
-  await expect(page.getByRole("radio", { name: /^None/ })).toBeChecked();
-  await liveTools.focus();
-  await page.keyboard.press("Space");
-  await expect(liveTools).toBeChecked();
-  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
-});
-
-test("macOS disables HOI4 Live Tools when the source lists it for Windows only", async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)" }));
-  await page.goto("/?screenshot=live-testing");
-  await expect(page.getByRole("radio", { name: /HOI4 Live Tools/ })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
-});
 
 test("the change review shows only the counts that apply", async ({ page }) => {
   await page.goto("/?screenshot=dry-run");

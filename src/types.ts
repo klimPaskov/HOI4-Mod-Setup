@@ -1,4 +1,5 @@
 export type ScreenId =
+  | "home"
   | "welcome"
   | "description"
   | "identity"
@@ -6,7 +7,6 @@ export type ScreenId =
   | "findings"
   | "environments"
   | "image-generation"
-  | "live-testing"
   | "components"
   | "workflows"
   | "mesh"
@@ -490,7 +490,7 @@ export interface AgentStartResult extends OpenInCodexResult {
   folder?: string;
 }
 
-/** How the agent reaches Tripo: its MCP server (default) or the website. */
+/** How the agent reaches Tripo: its website (default) or its MCP server. */
 export type TripoRoute = "mcp" | "website";
 
 export interface TripoMcpClientCheck {
@@ -896,7 +896,6 @@ export interface WizardState {
   additionalCodingEnvironments: CodingEnvironmentId[];
   imageGeneration: ImageGenerationSelection;
   liveTesting: LiveTestingSelection;
-  liveTestingVisited?: boolean;
   /** The experimental HOI4 Engine Accelerator is chosen. Off by default. */
   acceleratorSelected?: boolean;
   /** What happened when the accelerator was installed or removed. */
@@ -916,7 +915,7 @@ export interface WizardState {
   selectedComponents: string[];
   components: ComponentRow[];
   meshSelected: boolean;
-  /** The Tripo route under the 3D toggle. Unset means the MCP route, the default. */
+  /** The Tripo route under the 3D toggle. Unset means the website route, the default. */
   tripoRoute?: TripoRoute;
   /** Setup defaults that came from the signed-in account (see src/accounts/flowDefaults.ts), so their screens can say so and a revisit does not apply them again. */
   accountDefaultKeys?: string[];

@@ -62,13 +62,13 @@ When a key is not saved, the account page and the Settings screen show the app's
 | Key | Label | Values | Help line | Status |
 |---|---|---|---|---|
 | `assistant` | Setup assistant | An `AiProviderId`: `free`, `claude_account`, `codex`, `gemini_account`, `grok_account`, `claude`, `gemini`, `grok`, `kimi`, `glm`, `deepseek`, `openrouter`, `local`, `custom`. The web edition offers `free`, `openrouter`, `claude`, `gemini`, `grok`, `deepseek`, `glm`, `local` | The AI that reads your mod and suggests the setup. | built (applied on Home when nothing typed would be lost) |
-| `coding_client` | Main coding client | A client id from the setup package, for example `claude_code`, `codex`, `gemini_cli`, `cursor`, `qoder`, `opencode`. The Settings window lists the loaded manifest's clients (the known five before one is loaded), and the flow ignores an id its manifest does not offer | The client your agent runs in. | built, desktop and web: the Coding clients screen pre-selects it and detection leaves it (`src/setup-defaults.test.tsx`) |
+| `coding_client` | Main coding client | A client id from the setup package, for example `claude_code`, `codex`, `gemini_cli`, `cursor`, `qoder`, `opencode`. The Settings window lists the loaded manifest's clients (all clients Setup knows before one is loaded), and the flow ignores an id its manifest does not offer | The client your agent runs in. | built, desktop and web: the Coding clients screen pre-selects it and detection leaves it (`src/setup-defaults.test.tsx`) |
 | `extra_clients` | Other coding clients | A list of client ids from the setup package. The main client is dropped from it | Setup also writes their files, so you can switch later. | built, desktop and web (`src/setup-defaults.test.tsx`) |
 | `agent_permissions` | Command permissions | `ask_each_time`, `run_without_asking` (the flow keeps a true or false switch per mod: true is `run_without_asking`) | Whether the agent asks before it runs commands in a mod. | built on desktop only, the web edition has no such switch. Applied once, when the last screen of a new mod reads its setting, and shown under Agent settings |
 | `components` | Components | A list of optional component ids the Components screen offers, today `docs.source` | The parts ticked when you start a new mod. | built, desktop and web. Applied when the source manifest is loaded, for the ids it offers on this computer |
-| `workflows` | Workflows | A list of `workflow.*` ids: `workflow.3d`, `workflow.live_tools`, `workflow.super_events`. The web edition offers only the ones it can build (`workflow.super_events`) | The workflows ticked when you start a new mod. | built, desktop and web, applied with `components` |
+| `workflows` | Workflows | A list of `workflow.*` ids: `workflow.3d`, `workflow.live_tools`, `workflow.script_extender`, `workflow.super_events`, and any other the setup package offers. The web edition offers only the ones it can build (`workflow.super_events`) | The workflows ticked when you start a new mod. | built, desktop and web, applied with `components` |
 | `git_mode` | Git | `initialize`, `preserve`, `skip` (the flow's own ids. `preserve` keeps an existing repository and its remote) | How Setup prepares Git in a new mod. | built on desktop: the flow on another device pre-selects `initialize` or `skip` for a new mod (`src/setup-defaults.test.tsx`) |
-| `imagegen_route` | Image generation | A hoi4-imagegen backend id from the setup package: `chatgpt_login`, `openai`, `gemini`, `fal`, `comfyui`. A backend the loaded package does not list is ignored | Where hoi4-imagegen makes pictures. | built, desktop and web (earlier proposal `chatgpt`, `runpod`, `own_comfyui` did not match the package) |
+| `imagegen_route` | Image generation | A hoi4-imagegen backend id from the setup package: `chatgpt_login`, `openai`, `gemini`, `fal`, `comfyui`. A backend the loaded package does not list is ignored. A setup can use several services, the account keeps the first choice only | Where hoi4-imagegen makes pictures. | built, desktop and web (earlier proposal `chatgpt`, `runpod`, `own_comfyui` did not match the package) |
 | `portraits_route` | Portraits | `disabled`, `local`, `runpod` (the flow's `PortraitProviderId`) | Off, ComfyUI on this computer, or RunPod. | built, desktop and web |
 | `models_3d_route` | 3D models | `mcp`, `website` (the flow's `TripoRoute`), `meshy` | Tripo inside your agent, the Tripo website, or Meshy. | built on desktop for `mcp` and `website` (`src/setup-defaults.test.tsx`), `meshy` is a proposed value |
 
@@ -120,8 +120,9 @@ The site shows the same label as the Settings window for every stored id. A sing
 | | `local` | ComfyUI on this computer |
 | | `runpod` | RunPod |
 | `components` (list) | `docs.source` | Source workflow documentation |
-| `workflows` (list) | `workflow.3d` | 3D models |
+| `workflows` (list) | `workflow.3d` | 3D models with HOI4 Blender Tools |
 | | `workflow.live_tools` | HOI4 Live Tools |
+| | `workflow.script_extender` | HOI4 Script Extender |
 | | `workflow.super_events` | Super Events |
 
 `assistant` labels come from the edition's provider list, and the web edition offers only the ids named above for it. `models_3d_route` shows the flow's own route name without its "(recommended)" suffix.

@@ -455,7 +455,10 @@ input.text-input { line-height: 1.5; }
 .workflow-provider-panel .radio-option small { line-height: 1.45; }
 .workflow-provider-fields, .workflow-provider-summary { min-width: 0; display: grid; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .workflow-provider-summary { line-height: 1.5; }
-.workflow-provider-panel .tripo-route .radio-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+.workflow-provider-panel .tripo-route .radio-row { grid-template-columns: minmax(0, 1fr); padding: 0; }
+.referral-line { margin: 0; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
+.tripo-website-way { display: grid; justify-items: start; gap: 10px; }
+.tripo-route > details > small { display: block; padding-top: 4px; color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
 .tripo-route .workflow-resource-note { padding: 0; }
 .tripo-route > .workflow-provider-summary { padding: 10px 0 0; }
 .tripo-route ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
@@ -723,6 +726,7 @@ input.text-input { line-height: 1.5; }
 .image-backend-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .image-backend-name { color: var(--text); font-size: var(--text-body); font-weight: 700; cursor: pointer; }
 .image-backend-name::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.image-backend-copy .image-backend-first { position: relative; z-index: 1; justify-self: start; padding: 0; font-size: var(--text-caption); }
 .image-backend-copy small { color: var(--muted); font-size: var(--text-caption); line-height: 1.4; }
 .image-backend-pill { padding: 1px 8px; border-radius: 999px; color: var(--on-accent); background: #5865f2; font-size: var(--text-caption); font-weight: 700; }
 .image-capabilities { display: grid; border: 1px solid var(--line); border-radius: 12px; }
@@ -1412,13 +1416,9 @@ a.button { line-height: 1.25; }
 /* ---- fix/mockup-pages: Help page and Setup assistant card ---- */
 
 /* Help page */
-.help-overlay { position: fixed; inset: 0; z-index: 60; overflow-y: auto; padding: 18px clamp(16px, 4vw, 44px) 48px; background: var(--canvas, #080c16); }
+.help-overlay { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: var(--canvas, #080c16); }
 .help-overlay:focus { outline: none; }
-.help-top { display: flex; align-items: center; gap: 16px; width: 100%; max-width: 1320px; margin: 0 auto; }
-.help-top-label { color: var(--text-strong); font-size: var(--text-heading); font-weight: 700; }
-.help-back { min-height: 40px; padding: 8px 20px; border-radius: 10px; }
-.help-sheet { display: grid; gap: 20px; width: min(1060px, 100%); margin: 4px auto 0; }
-.help-title { margin: 6px 0 2px; color: var(--text-strong); font-size: var(--text-page); line-height: 1.15; letter-spacing: -.02em; text-align: center; }
+.help-sheet { display: grid; gap: 20px; padding: 28px max(clamp(16px, 4vw, 44px), calc((100% - var(--page-max)) / 2)) 96px; }
 .help-hero { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; padding: 26px 28px; border: 1px solid #33456f; border-radius: 16px; background: radial-gradient(circle at 18% 12%, rgba(125, 94, 255, .32), transparent 46%), linear-gradient(135deg, rgba(25, 38, 66, .96), rgba(15, 23, 40, .96)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 18px 40px rgba(3, 7, 16, .35); }
 .help-hero-icon { width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, #7d5cff, #9b6bff); color: #fff; box-shadow: 0 10px 24px rgba(123, 92, 255, .35); }
 .help-hero-icon .help-glyph { width: 44px; height: 44px; border-radius: 0; background: none; box-shadow: none; }
@@ -1454,7 +1454,6 @@ a.button { line-height: 1.25; }
 }
 @media (max-width: 560px) {
   .help-sheet { gap: 16px; }
-  .help-title { font-size: var(--text-display); }
   .help-hero-actions { width: 100%; }
   .help-hero-actions > * { flex: 1 1 100%; }
 }
@@ -1582,8 +1581,9 @@ a.button { line-height: 1.25; }
 .workflow-provider-panel .radio-option:has(input:disabled) small { color: var(--muted); }
 
 /* MCP Integrations: the selected server is a compact one-line row. */
-.mcp-review .server-row { min-height: 0; padding-block: 12px; flex-wrap: nowrap; align-items: center; }
-.mcp-review .server-row > span:nth-child(2) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; flex: 1 1 auto; }
+/* Every integration row alike: icon, name over its description, the state on one line. */
+.server-row { flex-wrap: nowrap; min-height: 72px; }
+.server-row > .status { flex: none; white-space: nowrap; }
 
 /* The way on carries one arrow, in the app and in the web edition. */
 [data-wizard-primary]:not(.danger)::after { content: ""; display: inline-block; width: 20px; height: 20px; margin-left: 10px; vertical-align: -4px; background: currentColor; -webkit-mask: var(--arrow-right) center / 20px no-repeat; mask: var(--arrow-right) center / 20px no-repeat; }
@@ -1708,7 +1708,6 @@ button.phase-page-link:focus-visible { color: #fff; outline: 2px solid var(--foc
 @media (max-width: 640px) {
   .toggle-row { gap: 14px; padding-inline: 16px; }
   .toggle-row + .workflow-provider-panel { margin-inline: 16px; }
-  .workflow-provider-panel .tripo-route .radio-row { grid-template-columns: 1fr; }
 }
 .consent-row { gap: 20px; padding: 18px 24px; }
 .consent-row > .row-icon { flex: none; align-self: flex-start; color: #fff; }
@@ -1899,10 +1898,9 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 /* The links under the steps stand on the same two lines as the steps: icons under icons, words under words. */
 .rail-footer .rail-link { gap: 16px; padding-inline: 15px 4px; }
 @media (min-width: 901px) and (max-width: 1100px) { .rail-footer .rail-link { gap: 15px; padding-inline: 14px 0; } }
-.help-title { text-align: left; }
 .ready-follow-ups .tripo-ready-group ~ .imagegen-sign-in { border-top: 1px solid var(--line); }
-.tripo-sign-in .copy-command { margin-left: 0; }
-.tripo-sign-in .copy-command-button { min-height: 34px; padding: 4px 14px; border: 1px solid #56648f; border-radius: 9px; color: var(--text-strong); font-size: var(--text-body); font-weight: 600; }
+.tripo-sign-in .copy-command, .runpod-install .copy-command { margin-left: 0; }
+.tripo-sign-in .copy-command-button, .runpod-install .copy-command-button { min-height: 34px; padding: 4px 14px; border: 1px solid #56648f; border-radius: 9px; color: var(--text-strong); font-size: var(--text-body); font-weight: 600; }
 .ready-follow-ups .tripo-sign-in .copy-command-button { padding-inline: 14px; }
 /* One column in the smallest window: each version only as tall as its text. */
 @media (max-width: 1000px) { .diff-pane, .diff-code { min-height: 0; } }
@@ -1911,7 +1909,6 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .setup-assistant .text-button, .coding-clients-check > .button { font-size: var(--text-body); }
 .identity-summary-facts > div { grid-template-columns: 240px minmax(0, 1fr); gap: 4px 12px; }
 @media (max-width: 1000px) { .identity-summary-facts > div { grid-template-columns: minmax(0, 1fr); } }
-.help-title { margin-top: 14px; }
 /* A plan row keeps its state at the right, also in the smallest window. */
 @media (min-width: 641px) { .change-row:has(> .status) { flex-wrap: nowrap; } .change-row:has(> .status) > span:nth-child(2) { flex: 1 1 0; } .change-row > .status { flex: none; } }
 /* The links are quieter than the steps, and end where the steps end, in a wide system font too. */
@@ -1952,3 +1949,4 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
   .install-panel .timeline-copy { gap: 2px; }
   .install-panel .install-note { margin-top: 2px; padding-bottom: 6px; line-height: 1.4; }
 }
+.runpod-install { margin-bottom: 8px; }

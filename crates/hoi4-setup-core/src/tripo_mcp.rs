@@ -1,8 +1,9 @@
-//! Tripo's own remote MCP server, the default Tripo route of the 3D workflow.
+//! Tripo's own remote MCP server, the other Tripo route of the 3D workflow
+//! beside its website, which is the default.
 //!
 //! Setup writes one `tripo` entry into the project MCP file of each selected
 //! client that can sign in to a remote MCP server with OAuth, and removes it
-//! when the user picks the Tripo website route instead. The entry holds only
+//! on the Tripo website route. The entry holds only
 //! the server address: no client id, header, key or callback port. The client
 //! signs in and keeps its own token; Setup never reads it.
 //!

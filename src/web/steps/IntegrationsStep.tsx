@@ -3,6 +3,9 @@
 
 import type { ImageChoice, ImageProvider, LiveTestingProvider, PortraitChoice } from "../protocol";
 import { DesktopAppLink, DesktopOnlyNote } from "../parts/DesktopOnly";
+import { RunPodSignup } from "../../ui/community";
+import { ImageBackendPicker } from "../../ui/ImageBackendPicker";
+import { chosenBackends } from "../../lib/imageSettings";
 import { imageSettingLabel, NO_IMAGE_PROVIDER, RETIRED_CLOUD_PORTRAIT_NOTICE } from "../integrations";
 
 interface Props {
@@ -18,8 +21,7 @@ interface Props {
 export default function IntegrationsStep({ providers, image, onImage, portraitsAvailable, portrait, onPortrait, liveProviders }: Props) {
   const imagegen = providers.find((provider) => provider.route_kind === "release_binary");
   const backends = imagegen?.backends ?? [];
-  const recorded = imagegen ? image.route_settings[imagegen.id]?.backend : undefined;
-  const backend = backends.find((option) => option.id === recorded) ?? backends.find((option) => option.default) ?? backends[0];
+  const chosen = imagegen ? chosenBackends(backends, image.route_settings[imagegen.id]) : [];
   const selected = [image.primary_provider, ...image.additional_providers].filter((id) => id !== NO_IMAGE_PROVIDER);
   const legacy = selected.map((id) => providers.find((provider) => provider.id === id)).filter((provider): provider is ImageProvider => Boolean(provider) && provider!.id !== imagegen?.id);
   const usingImagegen = Boolean(imagegen) && image.primary_provider === imagegen!.id;
@@ -28,14 +30,6 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
     if (value) current[key] = value;
     else delete current[key];
     onImage({ ...image, route_settings: { ...image.route_settings, [id]: current } });
-  };
-  const chooseBackend = (id: string) => {
-    if (!imagegen) return;
-    const current: Record<string, string> = { ...(image.route_settings[imagegen.id] ?? {}), backend: id };
-    // A setting belongs to the backend that declared it.
-    const keep = new Set(backends.find((option) => option.id === id)?.settings.map((setting) => setting.key));
-    for (const key of Object.keys(current)) if (key !== "backend" && !keep.has(key)) delete current[key];
-    onImage({ ...image, route_settings: { ...image.route_settings, [imagegen.id]: current } });
   };
   const moveToImagegen = (legacyId: string, backendId: string) => {
     if (!imagegen) return;
@@ -67,25 +61,17 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
             <div className="web-additional">
               <div className="web-provider-detail">
                 <span className="field-label" id="web-image-backend-label">Generate with</span>
-                {/* The same tiles as the desktop app: name and pill on one line, one short line under it. */}
-                <div className="image-backend-grid" role="radiogroup" aria-labelledby="web-image-backend-label">
-                  {backends.map((option) => (
-                    <div className="image-backend-option" key={option.id}>
-                      <input id={`web-image-backend-${option.id}`} type="radio" name="web-image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} aria-describedby={`web-image-backend-hint-${option.id}`} />
-                      <span className="image-backend-copy">
-                        <span className="image-backend-title"><label className="image-backend-name" htmlFor={`web-image-backend-${option.id}`}>{option.display_name}</label>{option.default && <span className="image-backend-pill">Default</span>}</span>
-                        <small id={`web-image-backend-hint-${option.id}`}>{option.default ? "Signs in with your ChatGPT account." : option.live_verified === false ? "Not yet tested with the real service." : "Uses your own key or server."}</small>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                {backend && backend.credential_field && <DesktopOnlyNote className="web-needs">Its key is kept in the computer's credential store, which a browser cannot reach. Add the key later with the desktop app.</DesktopOnlyNote>}
-                {backend?.settings.map((setting) => (
+                {/* The same tiles as the desktop app. */}
+                <ImageBackendPicker idPrefix="web-image-backend" labelledBy="web-image-backend-label" backends={backends} settings={image.route_settings[imagegen.id]}
+                  onChange={(settings) => onImage({ ...image, route_settings: { ...image.route_settings, [imagegen.id]: settings } })}
+                  hint={(option) => option.default ? "Signs in with your ChatGPT account." : option.live_verified === false ? "Not yet tested with the real service." : "Uses your own key or server."} />
+                {chosen.some((option) => option.credential_field) && <DesktopOnlyNote className="web-needs">Keys are kept in the computer's credential store, which a browser cannot reach. Add them later with the desktop app.</DesktopOnlyNote>}
+                {chosen.flatMap((option) => option.settings.map((setting) => (
                   <label className="field" key={setting.key}>
-                    <span className="field-label">{imageSettingLabel(setting.key)}{setting.required ? "" : " (optional)"}</span>
+                    <span className="field-label">{imageSettingLabel(setting.key, option.display_name)}{setting.required ? "" : " (optional)"}</span>
                     <input className="text-input mono" value={image.route_settings[imagegen.id]?.[setting.key] ?? ""} placeholder={setting.default ?? undefined} onChange={(event) => setSetting(imagegen.id, setting.key, event.target.value.trim())} />
                   </label>
-                ))}
+                )))}
               </div>
             </div>
           )}
@@ -133,6 +119,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
               </label>
             </div>
           )}
+          {portrait.provider === "runpod" && <RunPodSignup />}
           {portrait.provider === "runpod" && (
             <div className="form-grid">
               <label className="field">

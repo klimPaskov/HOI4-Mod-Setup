@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { checkForAppUpdate, findInterruptedTransaction, readAiAccount, readAiModels, readCodexAccount } from "./lib/tauri";
+import { openProjectStep } from "./test-home";
 
 // The relay address is set, as it is once the free assistant is deployed.
 vi.mock("./free-assistant.json", () => ({
@@ -31,6 +32,7 @@ describe("free setup assistant once the relay is deployed", () => {
   it("is the default and needs no sign-in or key", async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     render(<App />);
+    openProjectStep();
 
     const freeTile = screen.getByRole("button", { name: /Free model/i });
     expect(freeTile).toHaveAttribute("aria-pressed", "true");
@@ -45,6 +47,7 @@ describe("free setup assistant once the relay is deployed", () => {
   it("names no fixed model and stays quiet in the default path", async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     const { container } = render(<App />);
+    openProjectStep();
 
     expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
     expect(screen.getByText("Best free model, chosen for you")).toBeInTheDocument();

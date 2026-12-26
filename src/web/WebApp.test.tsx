@@ -638,10 +638,10 @@ describe("web edition", () => {
     expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
     // One checkbox installs hoi4-imagegen; the ChatGPT sign-in is the default backend; older providers are not listed.
     expect(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /ChatGPT sign-in/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /ChatGPT sign-in/ })).toBeChecked();
     expect(screen.queryByText("Codex image generation")).toBeNull();
     expect(screen.queryByText(/More image providers/)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "OpenAI" }));
     expect(screen.getByText(/credential store, which a browser cannot reach/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /Get the desktop app/ }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("radio", { name: "ComfyUI on this computer" }));
@@ -652,7 +652,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download and review" }));
     await screen.findByRole("heading", { name: "Review changes" });
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
-    expect(select.request.imageGeneration).toEqual({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "openai" } } });
+    expect(select.request.imageGeneration).toEqual({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "chatgpt_login", also: "openai" } } });
     expect(select.request.portrait).toMatchObject({ provider: "local" });
     expect(select.request.liveTesting).toEqual({ provider: "none" });
   });
@@ -681,8 +681,8 @@ describe("web edition", () => {
     await screen.findByRole("heading", { name: "Choose what to install" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Choose integrations" });
-    fireEvent.click(screen.getByRole("radio", { name: "ComfyUI" }));
-    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "http://192.168.1.4:8188" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "ComfyUI" }));
+    fireEvent.change(screen.getByLabelText("ComfyUI address"), { target: { value: "http://192.168.1.4:8188" } });
     expect(screen.getByRole("button", { name: "Download and review" })).toBeDisabled();
     expect(calls.some((call) => call.op === "select")).toBe(false);
   });
@@ -1263,12 +1263,15 @@ describe("web edition: Setup defaults from the account", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Super Events workflow/ }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Choose integrations" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "OpenAI" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "OpenAI" })).toBeChecked();
     expect(screen.getByRole("radio", { name: /RunPod/ })).toBeChecked();
     expect(screen.getAllByText(/^Default from your account settings/)).toHaveLength(1);
-    fireEvent.click(screen.getByRole("radio", { name: /ChatGPT sign-in/ }));
+    // A second service leaves the account's first choice; making it first does not.
+    fireEvent.click(screen.getByRole("checkbox", { name: /ChatGPT sign-in/ }));
+    expect(screen.getByText(/^Default from your account settings/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Make ChatGPT sign-in the first choice" }));
     expect(screen.queryByText(/Default from your account settings/)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make OpenAI the first choice" }));
     expect(screen.getByText(/^Default from your account settings/)).toBeInTheDocument();
     const portraits = screen.getByRole("radiogroup", { name: "Portrait provider" });
     fireEvent.click(within(portraits).getByRole("radio", { name: "Off" }));
@@ -1279,7 +1282,7 @@ describe("web edition: Setup defaults from the account", () => {
     await screen.findByRole("heading", { name: "Review changes" });
     const select = calls.find((call) => call.op === "select")!.args as CoreOperations["select"]["args"];
     expect(select.request).toMatchObject({ primaryCodingEnvironment: "codex", additionalCodingEnvironments: ["claude_code"], portrait: { provider: "runpod" } });
-    expect(select.request.imageGeneration?.route_settings).toEqual({ hoi4_imagegen: { backend: "openai" } });
+    expect(select.request.imageGeneration?.route_settings).toEqual({ hoi4_imagegen: { backend: "openai", also: "chatgpt_login" } });
   });
 
   it("signed out, the same flow starts from its own defaults and shows no line", async () => {

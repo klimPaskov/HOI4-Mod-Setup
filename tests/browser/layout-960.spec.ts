@@ -233,7 +233,7 @@ test("Workflows: a kit without the Tripo MCP route disables the MCP choice and s
   await context.close();
 });
 
-test("MCP Integrations shows the selected server as one compact line", async ({ browser }) => {
+test("Integrations shows name over description and the state on one line", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: BASE_URL });
   const page = await context.newPage();
   await openScene(page, "mcp");
@@ -243,10 +243,11 @@ test("MCP Integrations shows the selected server as one compact line", async ({ 
     const strong = element.querySelector("strong")!.getBoundingClientRect();
     const small = element.querySelector("small")!.getBoundingClientRect();
     const box = element.getBoundingClientRect();
-    return { height: box.height, strongCenter: strong.top + strong.height / 2, smallCenter: small.top + small.height / 2 };
+    return { height: box.height, strongBottom: strong.bottom, smallTop: small.top, stateLines: element.querySelector(".status")!.getClientRects().length };
   });
-  expect(metrics.height).toBeLessThan(70);
-  expect(Math.abs(metrics.strongCenter - metrics.smallCenter)).toBeLessThanOrEqual(3);
+  expect(metrics.height).toBeLessThan(90);
+  expect(metrics.smallTop).toBeGreaterThanOrEqual(metrics.strongBottom - 1);
+  expect(metrics.stateLines).toBe(1);
   await context.close();
 });
 
@@ -260,7 +261,7 @@ test("Settings sections signed out say what they hold and show no fake controls"
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Image generation", exact: true }).click();
-  await expect(dialog.locator(".setting-help").first()).toContainText("picture service, portraits and 3d models");
+  await expect(dialog.locator(".setting-help").first()).toContainText("picture service, portraits and 3D models");
   await expect(dialog.locator("select, input")).toHaveCount(0);
   await dialog.getByRole("button", { name: "New mods", exact: true }).click();
   await expect(dialog.locator(".setting-help").first()).toContainText("git, components and workflows");

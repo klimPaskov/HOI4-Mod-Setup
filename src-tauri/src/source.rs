@@ -313,7 +313,7 @@ impl HttpSourceClient {
             let revision = request
                 .requested_ref
                 .as_deref()
-                .ok_or_else(|| AppError::Source("pinned commit requires a requested_ref".into()))?;
+                .ok_or_else(|| AppError::Source("enter the commit ID".into()))?;
             validate_commit(revision)?;
             // GitHub's commit page rejects non-commit object IDs, including trees.
             self.get_bytes_limited(
@@ -349,9 +349,7 @@ impl HttpSourceClient {
                     .filter(|tag| {
                         !tag.is_empty() && tag.len() <= 256 && !tag.chars().any(char::is_control)
                     })
-                    .ok_or_else(|| {
-                        AppError::Source("pinned release requires a release tag".into())
-                    })?;
+                    .ok_or_else(|| AppError::Source("enter the release tag".into()))?;
                 // An advertised tag alone does not establish that a release exists.
                 self.get_bytes_limited(
                     &format!(
@@ -404,9 +402,10 @@ impl HttpSourceClient {
                 Ok((commit.to_ascii_lowercase(), Some(branch), None))
             }
             SourceMode::PinnedCommit => {
-                let requested = request.requested_ref.as_deref().ok_or_else(|| {
-                    AppError::Source("pinned commit requires a requested_ref".into())
-                })?;
+                let requested = request
+                    .requested_ref
+                    .as_deref()
+                    .ok_or_else(|| AppError::Source("enter the commit ID".into()))?;
                 validate_commit(requested)?;
                 self.verify_commit_object(requested)?;
                 Ok((requested.to_ascii_lowercase(), None, None))
@@ -416,9 +415,7 @@ impl HttpSourceClient {
                     .release
                     .as_deref()
                     .or(request.requested_ref.as_deref())
-                    .ok_or_else(|| {
-                        AppError::Source("pinned release requires a release tag".into())
-                    })?;
+                    .ok_or_else(|| AppError::Source("enter the release tag".into()))?;
                 if release.trim().is_empty() {
                     return Err(AppError::Source("invalid release tag".into()));
                 }
@@ -1431,12 +1428,12 @@ fn finish_source_resolution(
         }
         SourceMode::PinnedCommit if !manifest.update_policy.pinned.allow_commit => {
             return Err(AppError::Source(
-                "the remote manifest does not allow pinned commit installs".into(),
+                "this source does not allow installing a chosen commit".into(),
             ));
         }
         SourceMode::PinnedRelease if !manifest.update_policy.pinned.allow_release => {
             return Err(AppError::Source(
-                "the remote manifest does not allow pinned release installs".into(),
+                "this source does not allow installing a chosen release".into(),
             ));
         }
         _ => {}

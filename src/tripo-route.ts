@@ -1,7 +1,7 @@
-// The Tripo route sub-step under the 3D toggle. The MCP route is the
-// default: Setup writes one `tripo` entry into each supported client's
-// project MCP file. The website route writes nothing, and the kit's agent
-// then uses the Tripo website. Mirrors crates/hoi4-setup-core/src/tripo_mcp.rs.
+// The Tripo route sub-step under the 3D toggle. The website route is the
+// default and writes nothing: the kit's agent uses the Tripo website. On the
+// MCP route Setup writes one `tripo` entry into each supported client's
+// project MCP file. Mirrors crates/hoi4-setup-core/src/tripo_mcp.rs.
 
 import type { SourceManifestPreview, TripoRoute, WizardState } from "./types";
 
@@ -26,32 +26,26 @@ export function kitShipsTripoMcp(manifest?: Pick<SourceManifestPreview, "compone
 
 export const TRIPO_ROUTE_OPTIONS: Array<{ id: TripoRoute; label: string; detail: string }> = [
   {
-    id: "mcp",
-    label: "Tripo MCP (recommended)",
-    detail: "The agent makes the model, rig and animations by direct tool calls. Uses Tripo credits for steps the website gives free.",
+    id: "website",
+    label: "Tripo website (recommended)",
+    detail: "The agent works on Tripo's website in your browser, or guides you. Preset animations and retries are free there. Slower.",
   },
   {
-    id: "website",
-    label: "Tripo website",
-    detail: "Cheaper. Free preset animations and free retries. The agent drives your browser (Claude in Chrome) or guides you. Slower, and needs Chrome.",
+    id: "mcp",
+    label: "Tripo MCP",
+    detail: "The agent calls Tripo directly, without the browser. Each preset animation costs Tripo credits.",
   },
 ];
-
-/** The honest cost note shown under the choice: the tripo-mcp lane's
- * measurement of 5 December 2026, merged with the website's free steps. */
-/** How the two routes compare on cost, without a dated measurement (that lives in the docs). */
-export const TRIPO_COST_NOTE = "The website is cheaper for animated units: preset clips, free trials and free retries are free only there, while the MCP charges for each preset clip.";
 
 /** Shown in every client's Details. */
 export const TRIPO_ACCOUNT_NOTE = "Personal Tripo accounts only. Team accounts are not supported yet.";
 
 /** What to do for each client Setup writes a `tripo` entry for. `how` is the
- * plain step, finished by `tripoSignInLine` with when to do it. `command`,
- * when there is one, is shown in mono. The technical notes sit behind a
- * Details disclosure. */
+ * plain step. `command`, when there is one, is copied by the client's button
+ * and shown under Details with the technical notes. */
 export const TRIPO_SIGN_IN: Record<string, { how: string; command?: string; details: string[]; cliCheck: boolean }> = {
   claude_code: {
-    how: "open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve",
+    how: "Copy the command, run it in a terminal in the mod folder and approve in your browser",
     command: "claude mcp login tripo",
     details: [
       "Or type /mcp in a Claude Code session, pick tripo and press Authenticate.",
@@ -62,64 +56,56 @@ export const TRIPO_SIGN_IN: Record<string, { how: string; command?: string; deta
     cliCheck: true,
   },
   codex: {
-    how: "run codex mcp login tripo in the mod folder. Your browser opens. Approve",
+    how: "Copy the command, run it in a terminal in the mod folder and approve in your browser",
     command: "codex mcp login tripo",
     details: ["Start a new Codex chat after signing in, so Codex loads the Tripo tools.", "Codex reads project servers only in a trusted project, so trust the mod folder when Codex asks."],
     cliCheck: true,
   },
   cursor: {
-    how: "open Cursor Settings, go to MCPs and click Authenticate next to tripo. Approve in your browser",
+    how: "Open Cursor Settings, go to MCPs and click Authenticate next to tripo. Approve in your browser",
     details: ["The MCPs page is under Customize in Cursor Settings."],
     cliCheck: false,
   },
   antigravity: {
-    how: "open MCP Servers in Antigravity and click Authenticate next to tripo. Approve in your browser",
+    how: "Open MCP Servers in Antigravity and click Authenticate next to tripo. Approve in your browser",
     details: ["MCP Servers is under Customizations, Installed. Paste the code Antigravity shows if it asks for one."],
     cliCheck: false,
   },
   gemini_cli: {
-    how: "start Gemini CLI in the mod folder and type /mcp auth tripo. Your browser opens. Approve",
+    how: "Copy the command, paste it into Gemini CLI in the mod folder and approve in your browser",
     command: "/mcp auth tripo",
     details: ["Gemini CLI also opens the sign-in page the first time it uses tripo.", "Sign-in needs a browser on this computer, not over SSH."],
     cliCheck: true,
   },
   kiro: {
-    how: "open the mod folder in Kiro. Your browser opens when it connects. Approve",
+    how: "Open the mod folder in Kiro and approve in the browser window it opens",
     details: ["Its MCP Servers panel then shows tripo as Connected."],
     cliCheck: false,
   },
-  qwen_code: { how: "in Qwen Code type /mcp and sign in to tripo. Approve in your browser", command: "/mcp", details: [], cliCheck: false },
-  opencode: { how: "run opencode mcp auth tripo in the mod folder. Your browser opens. Approve", command: "opencode mcp auth tripo", details: [], cliCheck: false },
+  qwen_code: { how: "Copy the command, paste it into Qwen Code, sign in to tripo and approve in your browser", command: "/mcp", details: [], cliCheck: false },
+  opencode: { how: "Copy the command, run it in a terminal in the mod folder and approve in your browser", command: "opencode mcp auth tripo", details: [], cliCheck: false },
   kilo_code: {
-    how: "open the mod folder in Kilo Code and sign in when it asks. Approve in your browser",
+    how: "Open the mod folder in Kilo Code, sign in when it asks and approve in your browser",
     details: ["If a needs_auth notice shows, click it to sign in."],
     cliCheck: false,
   },
   grok_build: {
-    how: "start Grok Build in the mod folder. Your browser opens. Approve",
+    how: "Start Grok Build in the mod folder and approve in the browser window it opens",
     details: ["To sign in again, type /mcps in a session and press i."],
     cliCheck: false,
   },
 };
 
-/** When the sign-in happens: `now` where the entry exists (the Ready screen
- * and Update and repair), `after` on a new install's Workflows step. */
-export type TripoSignInWhen = "now" | "after";
-
-/** A client's full sign-in line. */
-export function tripoSignInLine(clientId: string, when: TripoSignInWhen, terminalButton = false): string {
+/** A client's sign-in line, where its `tripo` entry exists (the Ready screen
+ * and Update and repair). */
+export function tripoSignInLine(clientId: string, terminalButton = false): string {
   const how = TRIPO_SIGN_IN[clientId]?.how ?? "";
   // The Ready screen's own "Open project terminal" button opens a terminal
   // in the mod folder, so the terminal clients point at it.
-  const command = TRIPO_SIGN_IN[clientId]?.command;
-  if (when === "now" && terminalButton && command && TERMINAL_CLIENTS.includes(clientId)) {
-    return `Press Open project terminal at the top of this screen, then paste: ${command}. Your browser opens. Approve, then press Check.`;
+  if (terminalButton && TERMINAL_CLIENTS.includes(clientId)) {
+    return "Copy the command, press Open project terminal at the top of this screen, paste it and approve in your browser. Then press Check.";
   }
-  // Where the entry exists the section title already says "Sign in to
-  // Tripo", so the line starts with the verb.
-  return when === "now"
-    ? `${how.charAt(0).toUpperCase()}${how.slice(1)}, then press Check.`
-    : `After the install, sign in to Tripo: ${how}, then press Check on the last screen.`;
+  return `${how}. Then press Check.`;
 }
 
 /** The plain reason a selected client gets the website route instead. */
@@ -140,17 +126,14 @@ export function tripoUnsupportedDetail(clientId: string): string | undefined {
     : undefined;
 }
 
-/** When to sign in, said above the lines. */
-export const TRIPO_SIGN_IN_WHEN: Record<TripoSignInWhen, string> = {
-  now: "Sign in once per client below, and the agent checks the connection at its first 3D task.",
-  after: "After the install you sign in once per client, and the agent checks the connection at its first 3D task.",
-};
+/** Said on the MCP route: on a new install the sign-in waits for the last screen. */
+export const TRIPO_MCP_NOTE_LATER = "After the install you sign in once per client, on the last screen. Setup stores no key.";
+export const TRIPO_MCP_NOTE_NOW = "Sign in once per client below. Setup stores no key.";
 
 const TERMINAL_CLIENTS = ["claude_code", "codex"];
 
-/** The website route's summary: what the user still does, and what Claude
- * in Chrome is. */
-export const TRIPO_WEBSITE_NOTE = "Setup writes no Tripo MCP entry. The agent uses the Tripo website through Claude in Chrome, the Chrome extension that lets the agent use your browser. Before your first 3D task, sign in to tripo3d.ai in Chrome. Nothing else to set up here.";
+/** The website route in one line. */
+export const TRIPO_WEBSITE_NOTE = "Sign in on Tripo's website before your first 3D task. Nothing else to set up.";
 
 /** Shown under Check until a client is connected. */
 export const TRIPO_REACHABLE_NOTE = "Tripo's server can be reached. This does not mean you are signed in yet.";
@@ -197,12 +180,12 @@ export function tripoClients(state: Pick<WizardState, "primaryCodingEnvironment"
   return { supported: ids.filter(tripoMcpSupported), unsupported: ids.filter((id) => !tripoMcpSupported(id)) };
 }
 
-/** The route the plan uses: the user's choice, the MCP default, or the
- * website when no selected client can use the MCP. */
+/** The route the plan uses: the user's choice, else the website. A kit or a
+ * selection of clients without the MCP always gets the website. */
 export function effectiveTripoRoute(state: Pick<WizardState, "tripoRoute" | "primaryCodingEnvironment" | "additionalCodingEnvironments" | "manifestPreview">): TripoRoute {
   if (tripoClients(state).supported.length === 0) return "website";
   if (!kitShipsTripoMcp(state.manifestPreview)) return "website";
-  return state.tripoRoute ?? "mcp";
+  return state.tripoRoute ?? "website";
 }
 
 /** The state after the project folder changes: a route chosen for, or read

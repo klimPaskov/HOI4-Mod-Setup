@@ -15,4 +15,4 @@ export const USAGE_WEB_NOTE = "This page sends no usage reports and keeps no set
 
 export const REPORT_TOOL_FAULTS_TITLE = "Report tool faults";
 /** D-395. The kit's .tools/report_fault.py reads the choice from the mod's .hoi4-agent/settings.json. */
-export const REPORT_TOOL_FAULTS_SENTENCE = "When a tool fails at something that should work, your agent files an issue on that tool's GitHub page from your account, with no mod content, and tells you what it filed. Untick to be asked first.";
+export const REPORT_TOOL_FAULTS_SENTENCE = "When a tool fails at something that should work, your agent files an issue on that tool's GitHub page from your account, with no mod content, and tells you what it filed. Turn it off to be asked first.";

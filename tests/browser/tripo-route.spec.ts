@@ -60,34 +60,20 @@ const clients = `primaryCodingEnvironment: "claude_code", additionalCodingEnviro
 // The fixture is the published kit manifest. These tests are about the MCP route, so they use a kit that ships it.
 const kitWithRoute = `manifestPreview: f.manifestPreview && { ...f.manifestPreview, components: f.manifestPreview.components.map((c) => c.id === "workflow.3d" ? { ...c, expected_files: [...c.expected_files, { path: ".tools/3d_pipeline/tripo/mcp_fetch.py" }] } : c) }`;
 
-test("the Tripo MCP route is the default and says to sign in after the install", async ({ page }) => {
+test("the Tripo website is the default, with one button and no command", async ({ page }) => {
   await openScene(page, "workflows", `(f) => ({ meshSelected: true, ${clients}, tripoRoute: undefined, ${kitWithRoute} })`);
   const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
-  await expect(group).toBeVisible();
-  await expect(group.getByRole("radio", { name: /Tripo MCP \(recommended\)/ })).toBeChecked();
-  await expect(group.getByRole("radio", { name: /Tripo website/ })).not.toBeChecked();
-  await expect(group.getByText("https://msapi.tripo3d.ai/mcp", { exact: true })).toBeVisible();
-  const signIn = group.getByRole("list", { name: "Sign in to Tripo" });
-  await expect(signIn.locator("li[data-client]")).toHaveCount(3);
-  await expect(signIn.locator('li[data-client="claude_code"] .tripo-sign-in-line')).toHaveText("After the install, sign in to Tripo: open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check on the last screen.");
-  await expect(signIn.locator('li[data-client="codex"] code')).toHaveText("codex mcp login tripo");
-  await expect(signIn).not.toContainText("Now sign in");
-  // No Check before the install: there is no entry to sign in to yet.
-  await expect(group.getByRole("button", { name: "Check" })).toHaveCount(0);
-  // The technical notes stay folded until the user opens Details.
-  const claudeDetails = signIn.locator('li[data-client="claude_code"] details');
-  await expect(claudeDetails.getByText("Personal Tripo accounts only. Team accounts are not supported yet.")).toBeHidden();
-  await capture(page, "new-workflows-full.png");
-  await claudeDetails.locator("summary").click();
-  await expect(claudeDetails.getByText("Personal Tripo accounts only. Team accounts are not supported yet.")).toBeVisible();
-  await expect(claudeDetails).toContainText("Pending approval");
-
-  await group.getByRole("radio", { name: /Tripo website/ }).check();
-  await expect(group.getByRole("radio", { name: /Tripo website/ })).toBeChecked();
-  await expect(group).toContainText("Setup writes no Tripo MCP entry");
-  await expect(group).toContainText("Claude in Chrome, the Chrome extension that lets the agent use your browser. Before your first 3D task, sign in to tripo3d.ai in Chrome. Nothing else to set up here.");
+  await expect(group.getByRole("radio", { name: /Tripo website \(recommended\)/ })).toBeChecked();
+  await expect(group.getByRole("link", { name: "Open Tripo (referral link)" })).toBeVisible();
   await expect(group.getByRole("list", { name: "Sign in to Tripo" })).toHaveCount(0);
+  await expect(group).not.toContainText("mcp login");
   await capture(page, "new-workflows-website.png");
+
+  await group.getByRole("radio", { name: /Tripo MCP/ }).check();
+  await expect(group).toContainText("After the install you sign in once per client, on the last screen.");
+  await expect(group.getByText("https://msapi.tripo3d.ai/mcp", { exact: true })).toBeHidden();
+  await expect(group.getByRole("button", { name: "Check" })).toHaveCount(0);
+  await capture(page, "new-workflows-mcp.png");
 });
 
 test("a client that cannot use the Tripo MCP falls to the website route with the reason", async ({ page }) => {
@@ -101,7 +87,7 @@ test("a client that cannot use the Tripo MCP falls to the website route with the
 test("the Ready screen signs in now: Check says not signed in yet, then Connected", async ({ page }) => {
   await fakeBridge(page, [beforeSignIn, afterSignIn]);
   // The 3D workflow is installed, so its readiness row passes.
-  await openScene(page, "ready", `(f) => ({ meshSelected: true, selectedComponents: [...f.selectedComponents, "workflow.3d"], ${clients}, ${kitWithRoute}, readiness: { ...f.readiness, checks: f.readiness.checks.map((check) => check.id === "workflow.3d" ? { ...check, status: "pass", message: "Ready" } : check) } })`);
+  await openScene(page, "ready", `(f) => ({ meshSelected: true, tripoRoute: "mcp", selectedComponents: [...f.selectedComponents, "workflow.3d"], ${clients}, ${kitWithRoute}, readiness: { ...f.readiness, checks: f.readiness.checks.map((check) => check.id === "workflow.3d" ? { ...check, status: "pass", message: "Ready" } : check) } })`);
   // Tripo has its own readiness row, apart from the image sign-in.
   const block = page.getByRole("group", { name: "Tripo sign-in" });
   await expect(block).toBeVisible();
@@ -111,12 +97,8 @@ test("the Ready screen signs in now: Check says not signed in yet, then Connecte
   // Each line starts with the verb, and no line repeats a title.
   await expect(block.getByText(/sign in to Tripo:/i)).toHaveCount(0);
   const claude = block.locator('li[data-client="claude_code"]');
-  // The Linux fixture shows the Open project terminal button, so the
-  // terminal clients point at it.
-  const terminalButton = await page.getByRole("button", { name: /Open project terminal/ }).count();
-  await expect(claude.locator(".tripo-sign-in-line")).toHaveText(terminalButton
-    ? "Press Open project terminal at the top of this screen, then paste: claude mcp login tripo. Your browser opens. Approve, then press Check."
-    : "Open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
+  await expect(claude.locator(".tripo-sign-in-line")).toHaveText("Copy the command, run it in a terminal in the mod folder and approve in your browser. Then press Check.");
+  await expect(claude.getByRole("button", { name: "Copy sign-in command for Claude Code" })).toBeVisible();
   await expect(block.locator('li[data-client="cursor"] .tripo-sign-in-line')).toHaveText(/^Open Cursor Settings/);
   // Only the client Setup cannot ask has a checkbox, and it has its own badge.
   await expect(block.getByRole("checkbox")).toHaveCount(1);
@@ -147,12 +129,12 @@ test("the Ready screen signs in now: Check says not signed in yet, then Connecte
 
 test("Update and repair shows the installed route and lets the user switch it", async ({ page }) => {
   await fakeBridge(page, [beforeSignIn]);
-  await openScene(page, "maintenance", `(f) => ({ installedWorkflow3dState: "ready", meshSelected: true, ${clients}, ${kitWithRoute} })`);
+  await openScene(page, "maintenance", `(f) => ({ installedWorkflow3dState: "ready", meshSelected: true, tripoRoute: "mcp", ${clients}, ${kitWithRoute} })`);
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
   const group = page.getByRole("group", { name: "How the agent reaches Tripo" });
   await expect(group).toBeVisible();
-  await expect(group.getByRole("radio", { name: /Tripo MCP \(recommended\)/ })).toBeChecked();
-  await expect(group.locator('li[data-client="claude_code"] .tripo-sign-in-line')).toHaveText(/^Open a terminal in the mod folder/);
+  await expect(group.getByRole("radio", { name: /Tripo MCP/ })).toBeChecked();
+  await expect(group.locator('li[data-client="claude_code"] .tripo-sign-in-line')).toHaveText(/^Copy the command, run it in a terminal/);
   // Only the ticked clients are listed.
   await expect(group.locator("li[data-client]")).toHaveCount(3);
   await expect(group.locator('li[data-client="cursor"] .tripo-client-head')).toContainText("You confirm this one");
@@ -163,7 +145,7 @@ test("Update and repair shows the installed route and lets the user switch it", 
   await capture(page, "new-update-3d.png");
   await group.getByRole("radio", { name: /Tripo website/ }).check();
   await expect(group).toContainText("Update removes the tripo entry Setup added.");
-  await expect(group).toContainText("Before your first 3D task, sign in to tripo3d.ai in Chrome. Nothing else to set up here.");
+  await expect(group).toContainText("Sign in on Tripo's website before your first 3D task.");
 });
 
 test("a kit without the Tripo MCP route gets the website route with a note", async ({ page }) => {

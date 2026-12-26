@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App, { forwardReach, forwardSignature, initialState, railPagesOf, railTargets, setupPath } from "./App";
 import { applyInstallationResult, approveInstallation, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, findInterruptedTransaction, installAppUpdate, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { AiProviderId, ScreenId, WizardState } from "./types";
+import { chooseOnHome, openProjectStep } from "./test-home";
 
 // Forward navigation: after Back, the steps already visited reopen from the
 // step rail and from Return to, with what was entered kept, until an input
@@ -73,6 +74,7 @@ beforeEach(() => {
 async function renderSignedIn() {
   vi.mocked(readCodexAccount).mockResolvedValue({ available: true, authenticated: true, auth_mode: "chatgpt", usage_limited: false });
   render(<App />);
+  openProjectStep();
   fireEvent.change(screen.getByLabelText("AI provider"), { target: { value: "codex" } });
   await waitFor(() => expect(screen.getByRole("button", { name: /continue/i })).toBeEnabled());
 }
@@ -95,7 +97,7 @@ function nameTheMod() {
 /** Home to the Git step of a new mod, with a description of its own. */
 async function reachGit() {
   await renderSignedIn();
-  fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+  chooseOnHome("new");
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await heading("Describe the mod");
   nameTheMod();
@@ -110,7 +112,7 @@ async function reachGit() {
   await heading("Choose what to install");
   next();
   await heading("Optional workflows");
-  // Live testing, when ticked, and the integration check have screens of their own before Git.
+  // The integration check has a screen of its own before Git.
   for (let step = 0; step < 4 && !screen.queryByRole("heading", { level: 1, name: "Choose Git setup" }); step += 1) {
     const before = screen.getByRole("heading", { level: 1 }).textContent;
     next();
@@ -185,11 +187,11 @@ describe("desktop setup: forward navigation after Back", () => {
     fireEvent.click(railStep("Project")!);
     await heading("Describe the mod");
     back();
-    await screen.findByRole("button", { name: /import existing mod/i });
+    await heading("Start a mod project");
     expect(railStep("Git")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    chooseOnHome("existing");
     expect(railStep("Git")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     expect(railStep("Components")).toBeNull();
     expect(railStep("Git")).toBeNull();
   });
@@ -204,7 +206,7 @@ describe("desktop import: the scan is kept on the way back and forward", () => {
   it("does not scan again when the user comes back forward, and does when the folder changes", async () => {
     vi.mocked(scanProject).mockImplementation(async (root) => snapshot(root, `scan-${vi.mocked(scanProject).mock.calls.length}`));
     await renderSignedIn();
-    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    chooseOnHome("existing");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\atlantis" } });
     next();
@@ -333,7 +335,7 @@ describe("desktop setup: keyboard shortcuts and focus", () => {
   it("continues with Enter outside a text area, and never installs with it", async () => {
     vi.mocked(buildInstallationPlanResult).mockResolvedValue({ value: { plan_id: "plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [] } as never });
     await renderSignedIn();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.keyDown(document.body, { key: "Enter" });
     await heading("Describe the mod");
     nameTheMod();
@@ -367,7 +369,7 @@ describe("desktop setup: keyboard shortcuts and focus", () => {
     Object.defineProperty(HTMLElement.prototype, "scrollTo", { value: scrollTo, configurable: true, writable: true });
     try {
       await renderSignedIn();
-      fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+      chooseOnHome("new");
       scrollTo.mockClear();
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       const title = await heading("Describe the mod");

@@ -1208,6 +1208,11 @@ pub fn run() {
             rollback_installation,
             read_transaction_journal,
             find_interrupted_transaction,
+            known_projects,
+            known_project_cover,
+            remember_project_use,
+            forget_project,
+            home_tool_versions,
             resume_installation,
             discard_installation_staging,
             open_in_codex,
@@ -2126,7 +2131,6 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://www.together.ai/models/flux-2-pro",
         "https://openrouter.ai/docs/guides/features/images",
         "https://docs.comfy.org/",
-        "https://runpod.io/?ref=9t44ghaf",
         "https://console.runpod.io/user/credentials",
         "https://console.runpod.io/user/billing",
         "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API",
@@ -2142,7 +2146,6 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://hoopsmc.github.io/Agentic-HOI4-Modding/",
     ];
     ALLOWED_URLS.contains(&url)
-        || url == tripo_signup_url()
         || community_link_urls().iter().any(|link| link == url)
         || coding_environment::NATIVE_CLIENTS
             .iter()
@@ -2178,17 +2181,6 @@ fn community_link_urls() -> &'static [String] {
                     .map(str::to_owned)
                     .collect()
             })
-            .unwrap_or_default()
-    })
-}
-
-/// The one copy of the Tripo invite link, shared with the renderer.
-fn tripo_signup_url() -> &'static str {
-    static URL: OnceLock<String> = OnceLock::new();
-    URL.get_or_init(|| {
-        serde_json::from_str::<Value>(include_str!("../../src/tripo-signup.json"))
-            .ok()
-            .and_then(|value| value["url"].as_str().map(str::to_owned))
             .unwrap_or_default()
     })
 }
@@ -2301,7 +2293,7 @@ impl UpdateSourceSelection {
         match self.mode {
             SourceMode::Latest if !selected.is_empty() => {
                 return Err(AppError::InvalidInput(
-                    "Latest cannot include a pinned reference".into(),
+                    "the latest version takes no commit or release".into(),
                 ));
             }
             SourceMode::PinnedCommit => crate::source::validate_commit(selected)?,
@@ -2352,8 +2344,7 @@ fn validate_update_release_identity(
                 .or(lock.source.requested_ref.as_ref());
     if same_release && resolved.resolved_revision != lock.source.revision {
         return Err(AppError::InvalidInput(
-            "the pinned release resolved to a different commit; choose a new release explicitly"
-                .into(),
+            "this release now has different files; choose the release again".into(),
         ));
     }
     Ok(())
@@ -8996,6 +8987,38 @@ fn find_interrupted_transaction(
     crate::transaction::find_incomplete_transaction(&app_root, &root).map_err(command_error)
 }
 
+/// The mods this computer's app set up, for Home. Without the game there is no
+/// mod folder, and the install journals still answer.
+#[tauri::command(async)]
+fn known_projects() -> Result<Vec<crate::known_projects::KnownProject>, String> {
+    let app_root = application_data_root().map_err(command_error)?;
+    let mods = hoi4_user_mod_directory().ok();
+    Ok(crate::known_projects::list(&app_root, mods.as_deref()))
+}
+
+#[tauri::command(async)]
+fn known_project_cover(project_root: String) -> Option<String> {
+    crate::known_projects::cover(Path::new(&project_root))
+}
+
+#[tauri::command(async)]
+fn remember_project_use(project_root: String) -> Result<(), String> {
+    let app_root = application_data_root().map_err(command_error)?;
+    crate::known_projects::remember(&app_root, Path::new(&project_root)).map_err(command_error)
+}
+
+#[tauri::command(async)]
+fn forget_project(project_root: String) -> Result<(), String> {
+    let app_root = application_data_root().map_err(command_error)?;
+    crate::known_projects::forget(&app_root, Path::new(&project_root)).map_err(command_error)
+}
+
+/// The tools Home names whose version the setup package does not state.
+#[tauri::command(async)]
+fn home_tool_versions() -> Vec<crate::known_projects::ToolVersion> {
+    crate::known_projects::tool_versions()
+}
+
 #[tauri::command(async)]
 fn resume_installation(
     project_root: String,
@@ -11927,7 +11950,7 @@ mod tests {
             }
         }))
         .unwrap_err();
-        assert!(error.to_string().contains("loopback"));
+        assert!(error.to_string().contains("on this computer"));
 
         let error = portrait_pipeline_from_state(&serde_json::json!({
             "portraitPipeline": {
@@ -12716,8 +12739,7 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
 
     #[test]
     fn the_tripo_invite_link_is_an_allowed_external_link() {
-        assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
-        assert!(is_allowed_external_url(tripo_signup_url()));
+        assert!(is_allowed_external_url("https://studio.tripo3d.ai/?utm_source=creator_invite&utm_medium=linkcopy&utm_campaign=referral_landing_page&invite_code=WZ7AIS&uid=2251799817726814"));
         assert!(!is_allowed_external_url("https://studio.tripo3d.ai/"));
         for url in [
             "https://discord.gg/rAXesGcT2t",

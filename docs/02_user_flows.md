@@ -138,12 +138,11 @@ route. Restore the selected provider after import or reopening an installed
 project. The expanded portrait workflow row also shows the minimum
 recommendation: 16 GB VRAM and 25 GB storage.
 
-### MCP, credentials, and Git
+### Integrations, credentials, and Git
 
-The MCP and credentials review appears only when it holds something to check: a
-selected 3D workflow's Meshy credential or a Live Tools per-user registration.
-Otherwise the wizard goes from the optional workflows straight to Git, and Back
-skips it the same way. Git covers mode, ignore rules, branch, optional commit,
+The Integrations page lists every MCP server and tool the setup installs or has
+installed, with its state. It is part of the setup as soon as there is one.
+Git covers mode, ignore rules, branch, optional commit,
 and optional remote.
 The MCP package and app-owned health check remain available for every setup
 assistant. Codex registration through `codex.config`, opening the selected

@@ -7,7 +7,6 @@ export const DOCUMENTATION_SCENARIOS = [
   "components",
   "environments",
   "image-generation",
-  "live-testing",
   "workflows",
   "mcp",
   "git",

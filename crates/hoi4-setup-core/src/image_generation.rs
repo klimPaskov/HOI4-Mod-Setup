@@ -964,16 +964,20 @@ pub fn validate_image_generation_selection(
                             ));
                         }
                     }
-                    let backend = crate::image_backends::chosen_backend(&offered, Some(settings));
-                    let mut keys = vec![crate::image_backends::BACKEND_SETTING.to_owned()];
+                    let chosen = crate::image_backends::chosen_backends(&offered, Some(settings));
+                    let mut keys = vec![
+                        crate::image_backends::BACKEND_SETTING.to_owned(),
+                        crate::image_backends::ALSO_SETTING.to_owned(),
+                    ];
                     keys.extend(
-                        backend
-                            .into_iter()
+                        chosen
+                            .iter()
                             .flat_map(|backend| backend.settings.iter().map(|s| s.key.clone())),
                     );
                     for (key, value) in settings {
-                        if let Some(setting) = backend
-                            .and_then(|backend| crate::image_backends::setting_for(backend, key))
+                        if let Some(setting) = chosen
+                            .iter()
+                            .find_map(|backend| crate::image_backends::setting_for(backend, key))
                         {
                             if let Some(problem) =
                                 crate::image_backends::setting_value_problem(&setting.kind, value)
@@ -1013,7 +1017,7 @@ pub fn validate_image_generation_selection(
             if let Some(server_url) = settings.get("server_url") {
                 if !is_loopback_http_url(server_url) {
                     return Err(AppError::InvalidInput(
-                        "local image servers must use a loopback address on this computer".into(),
+                        "a local image server must have an address on this computer".into(),
                     ));
                 }
             }

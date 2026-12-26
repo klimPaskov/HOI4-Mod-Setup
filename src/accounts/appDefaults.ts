@@ -17,7 +17,7 @@ const FREE_ASSISTANT = freeAssistantConfig as { endpoint: string | null; model: 
  *   git_mode           App.tsx initialState gitMode (initialize)
  *   imagegen_route     the setup package manifest's default imagegen backend (chatgpt_login)
  *   portraits_route    App.tsx DEFAULT_PORTRAIT_PIPELINE provider (disabled)
- *   models_3d_route    src/tripo-route.ts effectiveTripoRoute (mcp)
+ *   models_3d_route    src/tripo-route.ts effectiveTripoRoute (website)
  * The list keys (extra_clients, components, workflows) default to none.
  */
 export const APP_SETUP_DEFAULTS: Readonly<Partial<Record<SetupDefaultKey, string>>> = {

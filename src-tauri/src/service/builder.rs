@@ -946,18 +946,17 @@ fn motion_library_from_state(state: &Value) -> bool {
         .unwrap_or(true)
 }
 
-/// The Tripo route sub-step under the 3D toggle: `Some(true)` writes the
-/// `tripo` MCP entry (the default), `Some(false)` is the website route and
-/// removes it, and `None` (3D not chosen) leaves client files as they are.
-/// A kit that does not ship the MCP route gets the website route.
+/// The Tripo route of a new plan: `Some(true)` for the user's choice of the
+/// MCP (one `tripo` entry per client), `Some(false)` for the website route,
+/// which is the default, and `None` (3D not chosen) leaves client files as
+/// they are. A kit that does not ship the MCP route gets the website route.
 pub(crate) fn tripo_route_from_state(
     state: &Value,
     three_d_selected: bool,
     kit_ships_mcp: bool,
 ) -> Option<bool> {
-    three_d_selected.then(|| {
-        kit_ships_mcp && state.get("tripoRoute").and_then(Value::as_str) != Some("website")
-    })
+    three_d_selected
+        .then(|| kit_ships_mcp && state.get("tripoRoute").and_then(Value::as_str) == Some("mcp"))
 }
 
 const NEEDS_DESKTOP_3D: &str =
@@ -1098,10 +1097,10 @@ mod motion_library_tests {
     }
 
     #[test]
-    fn the_tripo_mcp_route_is_the_default_and_applies_only_with_3d() {
+    fn the_tripo_website_is_the_default_and_the_route_applies_only_with_3d() {
         assert_eq!(
             tripo_route_from_state(&serde_json::json!({}), true, true),
-            Some(true)
+            Some(false)
         );
         assert_eq!(
             tripo_route_from_state(&serde_json::json!({"tripoRoute": "mcp"}), true, true),

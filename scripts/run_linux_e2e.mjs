@@ -181,7 +181,7 @@ try {
     result.executableSha256 = await fileHash(executable);
     session = await clock.measure("launch to first screen", async () => {
       const started = await WebDriverSession.start({ binary: executable, env: appEnvironment(), cwd: workRoot });
-      await started.waitUntil(async () => (await started.heading()) === "Start a mod project", 90_000, "first screen");
+      await started.waitUntil(async () => (await started.heading()) === "Start your first mod", 90_000, "first screen");
       return started;
     });
     await record("welcome");
@@ -241,10 +241,8 @@ try {
     await at("Optional workflows");
     await session.element("switch", /^HOI4 Live Tools/);
     await next();
-    await session.waitUntil(async () => /^(Live testing|MCP and credentials|Choose Git setup)$/.test(await heading() ?? ""), 60_000, "post-workflow screen");
-    if (await heading() === "Live testing") { await session.check("radio", /^None /); await next(); }
-    await session.waitUntil(async () => /^(MCP and credentials|Choose Git setup)$/.test(await heading() ?? ""), 60_000, "integrations or Git screen");
-    if (await heading() === "MCP and credentials") { await record("integrations"); await next(); }
+    await session.waitUntil(async () => /^(Integrations|Choose Git setup)$/.test(await heading() ?? ""), 60_000, "integrations or Git screen");
+    if (await heading() === "Integrations") { await record("integrations"); await next(); }
     await at("Choose Git setup");
     await session.check("radio", /^Skip Git setup/);
     await next();
