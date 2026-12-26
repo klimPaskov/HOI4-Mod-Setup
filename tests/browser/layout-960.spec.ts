@@ -233,7 +233,7 @@ test("Workflows: a kit without the Tripo MCP route disables the MCP choice and s
   await context.close();
 });
 
-test("MCP Integrations shows the selected server as one compact line", async ({ browser }) => {
+test("Integrations shows name over description and the state on one line", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, reducedMotion: "reduce", userAgent: windowsAgent, baseURL: BASE_URL });
   const page = await context.newPage();
   await openScene(page, "mcp");
@@ -243,10 +243,11 @@ test("MCP Integrations shows the selected server as one compact line", async ({ 
     const strong = element.querySelector("strong")!.getBoundingClientRect();
     const small = element.querySelector("small")!.getBoundingClientRect();
     const box = element.getBoundingClientRect();
-    return { height: box.height, strongCenter: strong.top + strong.height / 2, smallCenter: small.top + small.height / 2 };
+    return { height: box.height, strongBottom: strong.bottom, smallTop: small.top, stateLines: element.querySelector(".status")!.getClientRects().length };
   });
-  expect(metrics.height).toBeLessThan(70);
-  expect(Math.abs(metrics.strongCenter - metrics.smallCenter)).toBeLessThanOrEqual(3);
+  expect(metrics.height).toBeLessThan(90);
+  expect(metrics.smallTop).toBeGreaterThanOrEqual(metrics.strongBottom - 1);
+  expect(metrics.stateLines).toBe(1);
   await context.close();
 });
 

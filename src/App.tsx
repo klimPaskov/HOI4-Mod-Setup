@@ -2970,7 +2970,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
   if (screen === "scan") return "Reading project setup files.";
   if (screen === "workflows") return "Optional workflows can be changed from Update and repair.";
   if (screen === "mesh") return "The key is never written into the project or lock file.";
-  if (screen === "mcp") return "Only variable names appear in configuration.";
+  if (screen === "mcp") return "You can change these later under Change parts.";
   if (screen === "git") {
     if (state.gitMode !== "skip" && !state.gitBranch.trim()) return "Enter a branch name to continue.";
     if (state.gitMode !== "skip" && state.gitOnlineAction === "push_remote" && !(state.gitRemoteName.trim() && state.gitRemoteUrl.trim())) return "Enter the remote name and URL to continue, or keep the project local.";
@@ -5481,7 +5481,7 @@ function IntegrationsPanel({ state, titled }: { state: WizardState; titled?: boo
     ["Health checks", tools?.required_tools?.flatMap((tool) => tool.health_checks).join(", ")],
     ["Setup checks", tools?.validation?.map((rule) => `${rule.id} · ${rule.severity}`).join(", ")],
   ] as Array<[string, string | undefined]>).filter(([, value]) => value);
-  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="server-row" key={row.id}><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{row.name}</strong><small>{row.detail}</small></span><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
+  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="server-row" key={row.id}><span className="server-icon"><Icon name={row.icon} size={24} /></span><span><strong>{row.name}</strong><small>{row.detail}</small></span><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
 }
 
 export function Mcp({ state }: { state: WizardState }) {
