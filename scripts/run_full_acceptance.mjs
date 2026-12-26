@@ -102,7 +102,7 @@ async function next(name = "Next") {
 const READY_TITLE = /^(Setup complete|Project ready)$/;
 const READY_HERO = /^Start building .+$| is ready$/;
 async function at(title, timeout = 180_000) { await session.waitUntil(async () => title instanceof RegExp ? title.test(await heading() ?? "") : (await heading()) === title, timeout, `screen "${title}" (now "${await heading()}")`); }
-async function errorsShown() { return (await session.alerts()).filter((text) => /could not|unavailable|failed|error|stopped|already has|go back to/i.test(text)); }
+async function errorsShown() { return (await session.alerts()).filter((text) => /could not|unavailable|failed|error|stopped|already has|go back to|was refused/i.test(text)); }
 async function footerText() { return session.run("return document.querySelector('.footer-note, footer')?.innerText ?? '';"); }
 
 // ---------------------------------------------------------------- app install and launch
