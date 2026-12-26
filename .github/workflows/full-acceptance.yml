@@ -11,6 +11,10 @@ on:
         description: 'JSON list of scenarios for both platforms, to rerun only the affected ones. Empty runs all.'
         required: false
         default: ''
+      kit_ref:
+        description: 'Kit branch or full commit ID to pin test: live-tools and update-last see it as the kit''s main, on the published 1.0.4. Runs only that test.'
+        required: false
+        default: ''
   push:
     branches:
       - "release/**"
@@ -21,13 +25,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: full-acceptance-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: full-acceptance-${{ github.event_name == 'pull_request' && github.ref || github.sha }}-${{ inputs.kit_ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build candidate (${{ matrix.platform }})
-    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-acceptance') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: inputs.kit_ref == '' && (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-acceptance') && github.event.pull_request.head.repo.full_name == github.repository))
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -214,7 +218,7 @@ jobs:
   # It needs no candidate build, so it starts at once.
   updater:
     name: Updater (${{ matrix.os }})
-    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-acceptance') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: inputs.kit_ref == '' && (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-acceptance') && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -257,3 +261,88 @@ jobs:
           path: test-results/updater-*/result.json
           if-no-files-found: warn
           retention-days: 14
+
+  # The pin test of the modding kit (input kit_ref). Windows drives the published 1.0.4 installer.
+  kit-pin-windows:
+    name: Kit pin Windows (${{ matrix.scenario }})
+    if: inputs.kit_ref != ''
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [live-tools, update-last]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install test dependencies
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+      - name: Download the published 1.0.4 installer and compare it with the release digest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=HOI4-Mod-Setup-windows-x64-setup.exe
+          gh release download v1.0.4 --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir dist/published
+          digest=$(gh release view v1.0.4 --repo "$GITHUB_REPOSITORY" --json assets -q ".assets[] | select(.name == \"$name\") | .digest")
+          echo "sha256:$(sha256sum "dist/published/$name" | cut -d' ' -f1)  release says $digest"
+          test "sha256:$(sha256sum "dist/published/$name" | cut -d' ' -f1)" = "$digest"
+          echo "HOI4_E2E_PUBLISHED_SHA256=${digest#sha256:}" >> "$GITHUB_ENV"
+      - name: Run the scenario on the published installer
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOI4_E2E_CANDIDATE_DIR: ${{ github.workspace }}/dist/published
+          HOI4_E2E_KIT_REF: ${{ inputs.kit_ref }}
+          E2E_SCENARIO: ${{ matrix.scenario }}
+        run: node scripts/run_full_acceptance.mjs $env:E2E_SCENARIO
+      - name: Keep screenshots and the sanitized result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kit-pin-windows-${{ matrix.scenario }}
+          path: |
+            test-results/full-windows-${{ matrix.scenario }}/*.png
+            test-results/full-windows-${{ matrix.scenario }}/result.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The released app has no WebDriver on macOS, so here the v1.0.4 code itself runs the same two ways:
+  # the planning, approval and apply commands of the UI, in a build of this branch (the tag plus tests).
+  kit-pin-macos:
+    name: Kit pin macOS (Apple silicon)
+    if: inputs.kit_ref != ''
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: The app code is the released v1.0.4
+        run: git diff --exit-code v1.0.4 HEAD -- src src-tauri crates Cargo.toml Cargo.lock ':!src-tauri/src/commands_lifecycle_tests.rs'
+      - name: Configure Rust
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - name: Clone the kit with the commit under test as its main
+        env:
+          KIT_REF: ${{ inputs.kit_ref }}
+        run: node scripts/kit_pin.mjs clone "$RUNNER_TEMP/kit" "$KIT_REF"
+      - name: A new mod and Update everything
+        run: |
+          KIT_PIN_REDIRECT="$RUNNER_TEMP/kit" KIT_PIN_OUT="$RUNNER_TEMP/kit-pin" \
+            cargo test -p hoi4-mod-setup --all-features --lib kit_pin_ -- --ignored --nocapture --test-threads=1
+      - name: Installed version, initialize and tools/list
+        run: node scripts/kit_pin.mjs check "$RUNNER_TEMP/kit" "$RUNNER_TEMP/kit-pin"

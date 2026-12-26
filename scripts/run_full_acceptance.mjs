@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { assertAgentToolsProfiles, assertOriginals, assertProjectMcpServersWork, cleanAppEnvironment, createPhaseClock, fileHash, inside, inventoryDigest,
   requireDisposableLinux, requireHostedWindows, reviewedApplyLabel, sanitizeReport, snapshot, startPlannerFixture, stopOwnedSession, timingSummary, verifiedCandidate } from "./released_e2e_support.mjs";
 import { WebDriverSession, freePort } from "./linux_webdriver.mjs";
+import { cloneKit, pinOf } from "./kit_pin.mjs";
 
 // The full 1.0.0 acceptance: scenarios beyond the per-push candidate acceptance, on a disposable GitHub-hosted
 // Windows or Ubuntu runner. Each run installs the same-workflow candidate (NSIS on Windows, the .deb with apt on
@@ -47,6 +48,9 @@ assert.ok(Object.hasOwn(SCENARIOS, scenario), `Unknown scenario. Use one of: ${O
 assert.ok(!(scenario === "locked" && platform !== "windows"), "The locked-file scenario uses Windows sharing modes.");
 const repository = resolve(import.meta.dirname, "..");
 const candidateDirectory = process.env.HOI4_E2E_CANDIDATE_DIR;
+// The kit's pin test: live-tools and update-last see this commit as the kit's main, on the published installer.
+const KIT_REF = process.env.HOI4_E2E_KIT_REF ?? "";
+const publishedSha256 = process.env.HOI4_E2E_PUBLISHED_SHA256 ?? "";
 assert.ok(candidateDirectory, "Set HOI4_E2E_CANDIDATE_DIR to the same-workflow candidate build.");
 inside(repository, candidateDirectory);
 const version = JSON.parse(await readFile(join(repository, "package.json"), "utf8")).version;
@@ -208,7 +212,8 @@ async function launch() {
 async function withInstalledApp(body) {
   if (platform === "windows") {
     const { assertWindowsInstallerRegistryIsClean, cleanupWindowsInstallerRegistry, uninstallKey, windowsRegistry } = await import("./windows_installer_registry.mjs");
-    const candidate = await verifiedCandidate(candidateDirectory, version, revision);
+    const published = join(candidateDirectory, "HOI4-Mod-Setup-windows-x64-setup.exe");
+    const candidate = publishedSha256 ? { installer: published, sha256: publishedSha256, size: statSync(published).size } : await verifiedCandidate(candidateDirectory, version, revision);
     const installer = join(workRoot, "installer.exe");
     await copyFile(candidate.installer, installer);
     assert.equal(await fileHash(installer), candidate.sha256);
@@ -722,6 +727,68 @@ async function launchWithoutUpdate() {
     await write(original);
   }
 }
+// ---------------------------------------------------------------- the kit's pin test
+// What a user has after an install or an update: the pinned version, a server that answers and no blocking fault.
+async function assertLiveTools(project, pin) {
+  const live = (await lockOf(project)).optional_workflows["workflow.live_tools"];
+  assert.equal(live.state, "ready", `Live Tools: ${live.reason}`);
+  const installed = (await readJson(join(profile, "data", "hoi4-live-tools", "install.json"))).version;
+  assert.equal(installed, pin, "the installed Live Tools is not the version the kit commit pins");
+  const blocking = result.readinessChecks.filter((check) => check.blocking && check.status !== "pass");
+  assert.deepEqual(blocking, [], "Readiness has a blocking fault");
+  await assertMcpWorks(project);
+  assert.ok(result.mcpServers["hoi4-live"]?.tools > 0, "HOI4 Live Tools is not registered in the mod");
+  return installed;
+}
+async function makeLiveMod(name, project, launcher) {
+  planner = await startPlannerFixture({ projectName: name });
+  await launchWithoutUpdate();
+  await createNew({ name, project, launcher });
+  await next();
+  await chooseEnvironments("Claude Code", ["Codex"]);
+  await chooseImage(false);
+  await chooseWorkflows(["HOI4 Live"], /^HOI4 Live Tools/);
+  await chooseGit("skip");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+}
+async function updateEverything(project) {
+  await stopApp(); await launchWithoutUpdate();
+  await importExisting(project, { expectExisting: true });
+  await session.click("button", "Repair or add workflows"); await at("Update and repair");
+  await maintenanceTask("Update everything");
+  await reanalyse();
+  await session.click("button", /^Review changes/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+}
+async function kitUnderTest() {
+  const kit = await mkdtemp(join(dirname(workRoot), "k-"));
+  const commit = await cloneKit(kit, KIT_REF);
+  const pin = await pinOf(kit);
+  result.kit = { ref: KIT_REF, commit, liveTools: pin, todaysMain: await pinOf(kit, "origin/main") };
+  step("the kit commit under test", result.kit);
+  return { kit, commit, pin };
+}
+async function scenarioPinNewMod() {
+  const { kit, commit, pin } = await kitUnderTest();
+  const project = join(mods, "pin_new_mod");
+  appOverrides = { HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
+  await makeLiveMod("Pin New Mod", project, join(mods, "pin_new_mod.mod"));
+  assert.equal((await lockOf(project)).source.revision, commit, "the mod is not from the kit commit under test");
+  step("a new mod with Live Tools ticked has the pinned version", { liveTools: await assertLiveTools(project, pin) });
+}
+async function scenarioPinUpdate() {
+  const { kit, commit, pin } = await kitUnderTest();
+  const project = join(mods, "pin_update_mod");
+  await makeLiveMod("Pin Update Mod", project, join(mods, "pin_update_mod.mod"));
+  step("a mod from today's kit main has its version", { liveTools: await assertLiveTools(project, result.kit.todaysMain) });
+  appOverrides = { HOI4_MOD_SETUP_SOURCE_REPOSITORY: kit };
+  await updateEverything(project);
+  assert.equal((await lockOf(project)).source.revision, commit, "Update everything did not reach the kit commit under test");
+  step("Update everything brought the pinned version", { liveTools: await assertLiveTools(project, pin) });
+}
+
 // A user of the last release: a mod with every client file, the candidate over it, Update everything, and the tools start.
 async function scenarioUpdateLast() {
   const project = join(mods, "last_release_mod");
@@ -2339,7 +2406,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, "game-parts": scenarioGameParts, repeat: scenarioRepeat, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
+        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": KIT_REF ? scenarioPinNewMod : scenarioLiveTools, "game-parts": scenarioGameParts, repeat: scenarioRepeat, upgrade: scenarioUpgrade, "update-last": KIT_REF ? scenarioPinUpdate : scenarioUpdateLast, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);

@@ -1240,4 +1240,168 @@ mod offline_lifecycle {
         }
         assert!(!root.join("CLAUDE.md").exists());
     }
+
+    // Branch probe/kit-pin only: the pin test on macOS, where the released app cannot be
+    // driven (WKWebView has no WebDriver). The same planning, approval and apply commands the
+    // UI calls, built from the release tag. scripts/check_kit_pin.mjs reads what they leave.
+    fn kit_pin_state(root: &Path) -> Value {
+        let mut selection = state(root, "new");
+        selection["aiProvider"] = json!("local");
+        selection["aiModel"] = json!("e2e-planner");
+        selection["aiReasoningEffort"] = json!("high");
+        selection["aiEndpoint"] = json!("http://127.0.0.1:9/v1");
+        selection["additionalCodingEnvironments"] = json!(["codex"]);
+        selection["selectedComponents"] = json!(["workflow.live_tools"]);
+        selection["liveTesting"] = json!({"provider":"hoi4_live_tools"});
+        selection["meshSelected"] = json!(false);
+        selection["superEventsSelected"] = json!(false);
+        selection["portraitPipeline"] = json!({"enabled":false,"provider":"disabled"});
+        selection["imageGeneration"] = json!({"primary_provider":"none","additional_providers":[]});
+        selection
+    }
+
+    // As confirm(), for the local model route and either analysis purpose.
+    fn kit_pin_confirm(state: &mut Value, purpose: Option<&str>) {
+        confirm(state);
+        let mut record: CodexAnalysisRecord =
+            serde_json::from_value(state["codexAnalysisRecord"].clone()).unwrap();
+        let mut analyses = codex_analyses().lock().unwrap();
+        let pending = analyses.get_mut(&record.analysis_id).unwrap();
+        record.engine = "provider_api".into();
+        record.auth_mode = "local_endpoint".into();
+        record.provider = Some("local".into());
+        record.model = Some("e2e-planner".into());
+        record.reasoning_effort = Some("high".into());
+        record.optimization_profile = Some(ai_optimization_profile("local"));
+        if let Some(purpose) = purpose {
+            record.analysis_purpose = Some(purpose.into());
+        }
+        pending.record = record.clone();
+        pending.confirmed = Some(record.clone());
+        pending.endpoint_fingerprint = Some(sha256_bytes(b"http://127.0.0.1:9/v1"));
+        state["codexAnalysisRecord"] = serde_json::to_value(record).unwrap();
+    }
+
+    fn kit_pin_apply(plan: InstallationPlan, root: &Path) -> InstallationLock {
+        assert!(plan.conflicts.is_empty(), "conflicts: {:?}", plan.conflicts.len());
+        let id = plan.plan_id.to_string();
+        approve_installation(id.clone()).unwrap();
+        let journal = apply_installation(id, root.display().to_string()).unwrap();
+        assert_eq!(journal.state, "completed");
+        let report = crate::paths::transaction_root(
+            &crate::paths::application_data_root().unwrap(),
+            plan.plan_id,
+        )
+        .transaction
+        .join("readiness-report.json");
+        let report: Value = serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap();
+        let faults = report["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|check| check["blocking"] == true && check["status"] != "pass")
+            .collect::<Vec<_>>();
+        assert!(faults.is_empty(), "blocking Readiness faults: {faults:?}");
+        assert_eq!(report["core_ready"], true);
+        let lock = read_project_lock(root).unwrap();
+        let live = &lock.optional_workflows["workflow.live_tools"];
+        assert_eq!(live.state, "ready", "Live Tools: {:?}", live.reason);
+        lock
+    }
+
+    fn kit_pin_create(root: &Path) -> InstallationLock {
+        let mut selection = kit_pin_state(root);
+        kit_pin_confirm(&mut selection, None);
+        let (plan, prepared) = build_plan(&selection).unwrap();
+        let plan =
+            store_prepared_plan(plan, prepared, HashMap::new(), project_root_from_state(&selection).unwrap())
+                .unwrap();
+        kit_pin_apply(plan, root)
+    }
+
+    fn kit_pin_installed() -> String {
+        let record = PathBuf::from(std::env::var_os("HOME").unwrap())
+            .join("Library/Application Support/hoi4-live-tools/install.json");
+        let record: Value = serde_json::from_slice(&std::fs::read(record).unwrap()).unwrap();
+        record["version"].as_str().unwrap().to_string()
+    }
+
+    fn kit_pin_case(name: &str) -> (PathBuf, IsolatedProfile) {
+        let out = PathBuf::from(std::env::var_os("KIT_PIN_OUT").expect("set KIT_PIN_OUT"));
+        let case = out.join(name);
+        std::fs::create_dir_all(&case).unwrap();
+        // The profile is kept: the mod's MCP files name launchers inside it.
+        let profile = IsolatedProfile::new_in(Some(&case.join("profile")));
+        (case, profile)
+    }
+
+    fn kit_pin_report(case: &Path, root: &Path, lock: &InstallationLock, before: Option<String>) {
+        let report = json!({
+            "project": root,
+            "home": std::env::var("HOME").unwrap(),
+            "kitRevision": lock.source.revision,
+            "versionBefore": before,
+            "installedVersion": kit_pin_installed(),
+        });
+        std::fs::write(case.join("result.json"), report.to_string()).unwrap();
+        eprintln!("kit pin: {report}");
+    }
+
+    fn kit_pin_redirect() -> std::ffi::OsString {
+        std::env::var_os("KIT_PIN_REDIRECT").expect("set KIT_PIN_REDIRECT")
+    }
+
+    #[test]
+    #[ignore = "kit pin test, runs in the full-acceptance workflow"]
+    fn kit_pin_new_mod() {
+        let _guard = test_state_guard();
+        std::env::set_var(crate::local_source::SOURCE_REPOSITORY_ENV, kit_pin_redirect());
+        let (case, _profile) = kit_pin_case("new-mod");
+        let root = case.join("kit_pin_mod");
+        let lock = kit_pin_create(&root);
+        kit_pin_report(&case, &root, &lock, None);
+    }
+
+    #[test]
+    #[ignore = "kit pin test, runs in the full-acceptance workflow"]
+    fn kit_pin_update_everything() {
+        let _guard = test_state_guard();
+        std::env::set_var(crate::local_source::SOURCE_REPOSITORY_ENV, kit_pin_redirect());
+        let (case, _profile) = kit_pin_case("update");
+        // The mod is made from the kit's real main.
+        std::env::remove_var(crate::local_source::SOURCE_REPOSITORY_ENV);
+        let root = case.join("kit_pin_mod");
+        let first = kit_pin_create(&root);
+        let before = kit_pin_installed();
+        std::env::set_var(crate::local_source::SOURCE_REPOSITORY_ENV, kit_pin_redirect());
+        let mut selection = kit_pin_state(&root);
+        selection["mode"] = json!("existing");
+        kit_pin_confirm(&mut selection, Some("maintenance_reanalysis"));
+        let record: CodexAnalysisRecord =
+            serde_json::from_value(selection["codexAnalysisRecord"].clone()).unwrap();
+        let values = confirmation_values_from_state(&selection).unwrap();
+        let plan = build_maintenance_plan_blocking(
+            "update".into(),
+            root.display().to_string(),
+            Some(record),
+            None,
+            None,
+            None,
+            None,
+            Some(values),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let lock = kit_pin_apply(plan, &root);
+        eprintln!(
+            "kit pin: kit {} -> {}",
+            first.source.revision, lock.source.revision
+        );
+        kit_pin_report(&case, &root, &lock, Some(before));
+    }
 }
