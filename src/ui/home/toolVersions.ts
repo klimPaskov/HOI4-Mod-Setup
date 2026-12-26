@@ -1,12 +1,11 @@
-// "New in the tools" on Home: the versions the loaded setup package declares,
-// kept for the next start so a computer without a network still shows them.
+// "New in the tools" on Home: the versions the loaded setup package declares.
+// Without a network only the tools built into the app are named.
 
 import type { SourceManifestPreview } from "../../types";
 
 export interface ToolVersion { name: string; version: string; line?: string }
 export interface PackageInfo { commit: string; tools: ToolVersion[] }
 
-const STORE = "hoi4-setup.home-package";
 const PLAIN = /^v?(\d+\.\d+\.\d+)$/;
 
 function plain(value: string | null | undefined): string | undefined {
@@ -28,21 +27,4 @@ export function packageInfoOf(manifest: SourceManifestPreview, built: readonly T
     if (route.kind === "release_binary") add(provider.id === "hoi4_imagegen" ? "HOI4 Imagegen" : provider.display_name, plain(route.package_version));
   }
   return { commit: manifest.source.resolved_revision, tools };
-}
-
-export function readStoredPackage(): PackageInfo | undefined {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(STORE) ?? "null") as PackageInfo | null;
-    return value && typeof value.commit === "string" && Array.isArray(value.tools) ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function storePackage(value: PackageInfo): void {
-  try {
-    window.localStorage.setItem(STORE, JSON.stringify(value));
-  } catch {
-    // Only the offline copy is lost.
-  }
 }

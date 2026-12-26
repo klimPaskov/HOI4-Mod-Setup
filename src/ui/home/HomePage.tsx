@@ -11,7 +11,7 @@ import { Icon } from "../Icon";
 import { CopyableCommand, ExpandableList } from "../layout";
 import { clientName, mainClient, openedLine, stoppedLine } from "./format";
 import { FIXTURE_PACKAGE, fixtureCover, fixtureProjects, type FixtureState } from "./fixtures";
-import { packageInfoOf, readStoredPackage, storePackage, type PackageInfo } from "./toolVersions";
+import { packageInfoOf, type PackageInfo } from "./toolVersions";
 
 type Projects = { kind: "loading" } | { kind: "error"; message: string } | { kind: "list"; projects: KnownProject[] };
 
@@ -101,18 +101,22 @@ function useCovers(projects: KnownProject[]) {
   return (root: string) => fixture ? fixtureCover(root) : coverCache.get(root) ?? null;
 }
 
-/** The newest package: the wizard's, this run's, or the last one seen. */
+/** The newest package: the wizard's, else this run's. Until one is loaded, the tools built into the app. */
 function usePackage(manifest?: SourceManifestPreview): PackageInfo | undefined {
   const fixture = fixtureState();
-  const [info, setInfo] = useState<PackageInfo | undefined>(() => fixture ? FIXTURE_PACKAGE : loadedPackage ?? readStoredPackage());
+  const [info, setInfo] = useState<PackageInfo | undefined>(() => fixture ? FIXTURE_PACKAGE : loadedPackage);
   useEffect(() => {
     if (fixture || !isTauriRuntime()) return;
-    const keep = (value: PackageInfo) => { loadedPackage = value; storePackage(value); setInfo(value); };
+    const keep = (value: PackageInfo) => { loadedPackage = value; setInfo(value); };
     const wizard = manifest?.source.mode === "latest" ? manifest : undefined;
     if (!wizard && loadedPackage) return;
     let active = true;
-    void Promise.all([wizard ?? previewSourceManifestResult("latest", "").then((result) => result.value), homeToolVersions()])
-      .then(([value, built]) => { if (active && value) keep(packageInfoOf(value, built)); });
+    void (async () => {
+      const built = await homeToolVersions();
+      if (active && !loadedPackage) setInfo({ commit: "", tools: built });
+      const value = wizard ?? (await previewSourceManifestResult("latest", "")).value;
+      if (active && value) keep(packageInfoOf(value, built));
+    })();
     return () => { active = false; };
   }, [manifest, fixture]);
   return info;
