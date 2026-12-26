@@ -13,6 +13,7 @@ pub mod client_detection;
 pub mod codex;
 pub mod extender;
 pub mod game_files;
+pub mod known_projects;
 pub use hoi4_setup_core::coding_environment;
 pub mod context;
 pub mod credentials;

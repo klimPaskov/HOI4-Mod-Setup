@@ -5,6 +5,28 @@ import type { CodingEnvironmentId, McpSupport, SourceManifestPreview } from "../
 
 export interface CodingEnvironmentOption { id: CodingEnvironmentId; label: string; detail: string; defaultPrimary?: boolean; mcpSupport?: McpSupport; documentationUrl?: string }
 
+/** Every client Setup can set up, in the order of the setup package. A test holds this list against the catalog in
+ * crates/hoi4-setup-core/src/coding_environment.rs. */
+export const KNOWN_CLIENTS: { id: CodingEnvironmentId; label: string }[] = [
+  { id: "claude_code", label: "Claude Code" },
+  { id: "codex", label: "Codex" },
+  { id: "cursor", label: "Cursor" },
+  { id: "qoder", label: "Qoder" },
+  { id: "opencode", label: "OpenCode" },
+  { id: "github_copilot", label: "GitHub Copilot (VS Code)" },
+  { id: "gemini_cli", label: "Gemini CLI" },
+  { id: "antigravity", label: "Antigravity" },
+  { id: "grok_build", label: "Grok Build" },
+  { id: "kilo_code", label: "Kilo Code" },
+  { id: "kiro", label: "Kiro" },
+  { id: "qwen_code", label: "Qwen Code" },
+  { id: "cline", label: "Cline" },
+  { id: "devin_desktop", label: "Devin Desktop" },
+  { id: "augment", label: "Augment (Auggie CLI)" },
+  { id: "continue", label: "Continue" },
+  { id: "aider", label: "Aider" },
+];
+
 /** Used until the source manifest is loaded, and for manifests that predate
  * environment declarations. */
 export const CODING_ENVIRONMENTS: CodingEnvironmentOption[] = [

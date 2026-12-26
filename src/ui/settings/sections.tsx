@@ -206,7 +206,7 @@ export function ClientsOnComputerGroup({ options, found, detect }: ClientsOnComp
   // The first visit looks once when no step has looked yet.
   useEffect(() => { if (found === undefined && detect) void check(); }, []);
   return <SettingsGroup title="On this computer">
-    {options.map((option) => <SettingRow key={option.id} label={option.label}
+    {[...options].sort((left, right) => Number(found?.includes(right.id) ?? false) - Number(found?.includes(left.id) ?? false)).map((option) => <SettingRow key={option.id} label={option.label}
       control={found === undefined ? <SettingsStatus label={detect ? (checking ? "Checking…" : "Not checked yet") : "Not checked yet"} tone="muted" /> : found.includes(option.id) ? <SettingsStatus label="Found" tone="pass" /> : <SettingsStatus label="Not found" tone="muted" />} />)}
     <SettingRow label="Check again" help={detect ? "Installed a client just now? Setup looks again without restarting. A portable copy or a client in another folder may not be found." : "The desktop app checks which clients this computer has."}
       control={<button type="button" className="button secondary" disabled={!detect || checking} aria-busy={checking || undefined} onClick={() => void check()}>{checking ? "Checking…" : "Check again"}</button>} />

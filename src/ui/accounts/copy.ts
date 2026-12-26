@@ -153,7 +153,7 @@ export const ACCOUNT_COPY = {
       extra_clients: { label: "Other coding clients", help: "Setup also writes their files, so you can switch later.", note: "Setup adds the other clients it finds on your computer." },
       agent_permissions: { label: "Command permissions", help: "Whether the agent asks before it runs commands in a mod." },
       components: { label: "Components", help: "The parts ticked when you start a new mod." },
-      workflows: { label: "Workflows", help: "The workflows ticked when you start a new mod." },
+      workflows: { label: "Workflows", help: "The workflows ticked when you start a new mod. HOI4 Agent Tools is always included, pictures and portraits have their own rows." },
       git_mode: { label: "Git", help: "How Setup prepares Git in a new mod." },
       imagegen_route: { label: "Image generation", help: "Where hoi4-imagegen makes pictures." },
       portraits_route: { label: "Portraits", help: "Off, ComfyUI on this computer, or RunPod." },

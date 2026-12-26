@@ -65,6 +65,7 @@ export const DESKTOP_ONLY_COMMANDS: Record<string, string[]> = {
   "Keeps keys in the system's credential vault.": ["account_secret_store", "account_secret_read", "account_secret_clear", "store_image_generation_credential", "image_generation_credential_status", "move_image_generation_credential", "remove_image_generation_credential", "store_meshy_credential", "meshy_credential_status", "remove_meshy_credential"],
   "Installs or starts programs and servers on the computer.": ["install_missing_tools", "accelerator_status", "accelerator_install", "accelerator_switch", "accelerator_remove", "extender_status", "extender_install", "extender_remove", "imagegen_sign_in_status", "imagegen_status", "imagegen_end_fallback", "imagegen_comfy_status", "imagegen_comfy_use", "imagegen_comfy_setup", "imagegen_comfy_test", "imagegen_comfy_stop", "imagegen_allow_setup_keychain", "imagegen_sign_in", "imagegen_login_risk_note", "imagegen_doctor", "run_3d_health_check", "inspect_local_portrait_provider", "install_local_portrait_workflows", "run_mcp_health_check", "check_installation_requirements", "check_tools_before_start", "run_agent_setup", "open_in_codex", "open_in_coding_environment", "detect_coding_environments", "command_permissions_status", "set_command_permissions", "agent_features"],
   "Changes the project folder in place, or recovers that change.": ["suggest_project_paths", "check_project_location", "apply_installation", "rollback_installation", "read_transaction_journal", "find_interrupted_transaction", "resume_installation", "discard_installation_staging"],
+  "Lists the mods this computer's app set up, with their pictures. A web page keeps no mods on the computer.": ["known_projects", "known_project_cover", "remember_project_use", "forget_project"],
   "Runs Git on the computer.": ["git_online_prepare", "git_online_action"],
   "Saves a file through the system save dialog. The web edition downloads it instead.": ["account_export_save"],
   "Reads the mod folder's client MCP files and runs each client's own MCP list command for the 3D workflow's Tripo route.": ["tripo_mcp_status", "tripo_mcp_check"],
@@ -84,4 +85,5 @@ export const DESKTOP_ONLY_SURFACES: Record<string, string> = {
 export const DESKTOP_ONLY_COMPONENTS: Record<string, string> = {
   "workflow.3d": "needs the desktop app, which installs the programs it uses",
   "workflow.live_tools": "needs the desktop app, which installs a program that tests the running game",
+  "workflow.script_extender": "needs the desktop app, which installs the extender beside the game",
 };

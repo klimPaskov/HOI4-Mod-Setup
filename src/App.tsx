@@ -34,8 +34,8 @@ import { EARLY_SETUP_ID, earlySetupDraft, recordError } from "./accounts/support
 import type { SupportError } from "./accounts/supportState";
 import { osFamily, stepFailed, supportStateFromWizard } from "./accounts/supportFromWizard";
 import { assistantPreferences, assistantToApply } from "./accounts/preferences";
-import { COMPONENT_CHOICES, CODING_CLIENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PERMISSION_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, flowDefaultsPatch, optionalComponentUniverse, portraitComponentIdsFor, tickedWithAccountList, workflowUniverse } from "./accounts/flowDefaults";
-import { readChoice } from "./accounts/setupDefaults";
+import { COMPONENT_CHOICES, CODING_CLIENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PERMISSION_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, completeChoices, type Choice, flowDefaultsPatch, optionalComponentUniverse, portraitComponentIdsFor, tickedWithAccountList, workflowUniverse } from "./accounts/flowDefaults";
+import { readChoice, type SetupDefaultKey } from "./accounts/setupDefaults";
 import { componentName } from "./accounts/componentNames";
 import { sameContent } from "./accounts/sync";
 import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/accounts/FromAccount";
@@ -5484,9 +5484,16 @@ export function Mcp({ state }: { state: WizardState }) {
 
 /** The Setup defaults the desktop flow reads (src/accounts/flowDefaults.ts), with the names its screens use. */
 function desktopSetupDefaults(manifest: SourceManifestPreview | null | undefined) {
-  // The clients the loaded setup package offers, or the known five before one is loaded.
-  const clients = manifest ? codingEnvironmentOptions(manifest).map((option) => ({ id: option.id as string, label: option.label })) : CODING_CLIENT_CHOICES;
-  return DESKTOP_SETUP_DEFAULTS.map((field) => field.key === "coding_client" || field.key === "extra_clients" ? { ...field, options: clients } : field);
+  if (!manifest) return DESKTOP_SETUP_DEFAULTS;
+  const parts = manifest.components ?? [];
+  const clients = manifest.coding_environments?.length ? codingEnvironmentOptions(manifest).map((option) => ({ id: option.id as string, label: option.label })) : CODING_CLIENT_CHOICES;
+  const options: Partial<Record<SetupDefaultKey, Choice[]>> = {
+    coding_client: clients,
+    extra_clients: clients,
+    components: completeChoices(COMPONENT_CHOICES, optionalComponentUniverse(parts, ["imagegen.", "mcp."]), parts),
+    workflows: completeChoices(WORKFLOW_CHOICES, workflowUniverse(parts), parts),
+  };
+  return DESKTOP_SETUP_DEFAULTS.map((field) => ({ ...field, options: options[field.key] ?? field.options }));
 }
 const DESKTOP_SETUP_DEFAULTS = [
   { key: "git_mode" as const, options: [{ id: "initialize", label: "Initialize a Git repository" }, { id: "skip", label: "Skip Git setup" }] },

@@ -156,7 +156,7 @@ function readDataUrl(file: File): Promise<string> {
 
 /** The Setup defaults this page's flow reads (src/accounts/flowDefaults.ts). Parts that only the desktop app can build are left out. */
 function webSetupDefaults(preview: SourcePreview | null) {
-  // The clients the loaded setup package offers, or the known five before one is loaded.
+  // The clients the loaded setup package offers, or every client Setup knows before one is loaded.
   const clients = preview ? preview.coding_environments.map((environment) => ({ id: environment.id, label: environment.display_name })) : CODING_CLIENT_CHOICES;
   return WEB_SETUP_DEFAULTS.map((field) => field.key === "coding_client" || field.key === "extra_clients" ? { ...field, options: clients } : field);
 }

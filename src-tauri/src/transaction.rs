@@ -1154,6 +1154,28 @@ fn roots_match_for_transaction(bound: &str, requested: &Path) -> bool {
     same_root_path(&bound_root, &requested_root)
 }
 
+/// Every journal that can be read, for lists that only show. One that cannot
+/// is left out here and still blocks its own project in
+/// `find_incomplete_transaction`.
+pub(crate) fn readable_journals(app_root: &Path) -> Vec<TransactionJournal> {
+    let transactions_root = app_root.join(TRANSACTIONS_AREA);
+    if path_has_link_component(&transactions_root) || !transactions_root.is_dir() {
+        return Vec::new();
+    }
+    let Ok(transactions) = RootedDir::open_read(&transactions_root) else {
+        return Vec::new();
+    };
+    transactions
+        .read_dir_names()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|name| {
+            let directory = transactions.open_dir(name.to_str()?).ok()?;
+            load_journal_in(&directory, JOURNAL_FILE).ok()
+        })
+        .collect()
+}
+
 /// Find a non-terminal journal bound to a project before starting a new
 /// mutation. Startup discovery is useful for the UI, but this core-owned
 /// check is the final exclusivity boundary and also protects callers that do
