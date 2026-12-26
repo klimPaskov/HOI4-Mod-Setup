@@ -270,7 +270,7 @@ await writeFile(resolve(outputRoot, "RELEASE_NOTES.md"), [
   "## Changes", ...releaseChanges, "",
   "Setup installs hoi4-imagegen with one checkbox and offers its ChatGPT sign-in. Your coding client is your own choice and is separate from the setup assistant. You can change image and live-testing providers later in **Update and repair**.",
   "",
-  "Live testing is optional. HOI4 Live Tools is experimental, slower and not fully tested, and installs on Windows and macOS. Registering it does not prove that gameplay works.",
+  "Live testing is optional. HOI4 Live Tools is experimental, slower and not fully tested, and installs on Windows, macOS and Linux x64. On Linux it only reads the running game. Registering it does not prove that gameplay works.",
   "",
   "See the [README](https://github.com/hoopsmc/HOI4-Mod-Setup#readme) and [Quickstart](https://github.com/hoopsmc/HOI4-Mod-Setup/blob/main/docs/QUICKSTART.md) for provider choices and setup steps.",
   "",

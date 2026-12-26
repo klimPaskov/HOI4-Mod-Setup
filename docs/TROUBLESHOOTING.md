@@ -265,7 +265,8 @@ On an Intel Mac, leave the component unselected; core setup remains usable.
 
 **Cause:** HOI4 Live Tools is an experimental, slower workflow. It installs on
 Windows, macOS and Linux x64. On Linux it needs a setup package with a Linux
-version, so an older one shows it as unavailable.
+version, so an older one shows it as unavailable. On Linux it only reads the
+running game.
 
 **Fix:** Leave the route disabled on an unsupported computer. Core setup
 remains usable and no unsupported command is invented.

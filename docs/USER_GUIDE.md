@@ -223,8 +223,9 @@ project files for a ChatGPT project.
   in the game folder.
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
   experimental, slower and not fully tested, and installs on Windows, macOS and
-  Linux x64. On Linux, start the game with `hoi4-live start --test`. None
-  disables live testing.
+  Linux x64. On Linux it only reads the running game: start the game with
+  `hoi4-live start --test`. It does not play, press keys or test the mod by
+  itself. None disables live testing.
 
 HOI4 Agent Tools installs and registers its MCP server for your selected coding
 clients on Windows, Linux x64 and Apple silicon Macs, including `.mcp.json` for

@@ -4066,6 +4066,7 @@ describe("live testing selection", () => {
     expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
     rerender(<LiveTestingSetup state={package_(["windows", "macos", "linux"])} update={vi.fn()} />);
     expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toHaveAccessibleName(/Reads the running game/);
   });
   it("hides the engine accelerator and every experimental label while no release is pinned", () => {
     for (const agent of ["Windows NT 10.0", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "Mozilla/5.0 (X11; Linux x86_64)"]) {

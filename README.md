@@ -87,7 +87,7 @@ What each system gets:
 | Instructions, skills, subagents, offline wiki | Yes | Yes | Yes |
 | hoi4-imagegen | Yes | Yes | Yes |
 | HOI4 Agent Tools | Yes | Apple silicon | Yes |
-| HOI4 Live Tools (experimental) | Yes | Yes | No |
+| HOI4 Live Tools (experimental) | Yes | Yes | Reads the game only |
 | 3D models workflow | Yes | Apple silicon | Yes |
 
 An item this computer cannot run says why ("Not available on this computer", or on an Intel Mac "Needs a Mac
@@ -128,7 +128,7 @@ with your coding client.
   and edits graphical assets, then processes, validates, and exports them as DDS. Setup installs it
   with one checkbox and offers the ChatGPT sign-in. Sign-in, providers, and troubleshooting are in its README.
 - **[HOI4 Live Tools](https://github.com/hoopsmc/HOI4-Live-Tools)** is an experimental MCP server
-  that lets your AI client test the mod and play the game. Windows, macOS and Linux x64; slower and not fully tested.
+  that lets your AI client test the mod and play the game on Windows and macOS. On Linux x64 it only reads the running game. It is slower and not fully tested.
 - **[ComfyUI portraits](https://github.com/hoopsmc/comfyui-hoi4-portraits)** are
   identity-preserving leader portrait workflows, run on your own ComfyUI or RunPod.
 - **[3D models workflow](docs/USER_GUIDE.md#add-optional-workflows)** prepares

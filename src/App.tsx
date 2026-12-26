@@ -2553,7 +2553,9 @@ export default function App() {
             ? { title: "Update your setup", supporting: "Get the newest workflow files. Your own changes are reviewed first." }
             : state.screen === "update" && maintenanceTaskOf(state) === "parts"
               ? { title: "Change parts", supporting: "Choose the coding clients and workflows this mod should have." }
-              : screenCopy[state.screen];
+              : state.screen === "live-testing" && currentUiPlatform() === "linux"
+                ? { title: "Live testing", supporting: "Choose whether your coding clients can read the running game." }
+                : screenCopy[state.screen];
   // Installing restarts the app, so it waits while a step that writes files runs.
   const appWorkRunning = installationPending || maintenancePending || recoveryPending || planPreparationPending || semanticAnalysisPending;
   const appUpdateMessage = appUpdateState === "error"
@@ -4474,7 +4476,7 @@ export function LiveTestingSetup({ state, update }: { state: WizardState; update
     ?? (component ? manifestComponentSupportsPlatform(component, platform) : platform === "windows" || platform === "macos");
   const choices = [
     { id: "none", title: row("none")?.display_name ?? "Off", description: row("none")?.description ?? "Test the game by hand. Setup registers no live testing server." },
-    { id: "hoi4_live_tools", title: withoutExperimentalLabel(row("hoi4_live_tools")?.display_name ?? "HOI4 Live Tools"), description: withoutExperimentalLabel(row("hoi4_live_tools")?.description ?? "") || "Game interface, console, log and save tools for your coding clients." },
+    { id: "hoi4_live_tools", title: withoutExperimentalLabel(row("hoi4_live_tools")?.display_name ?? "HOI4 Live Tools"), description: platform === "linux" ? "Reads the running game for your coding clients. It does not play it, press keys or test the mod by itself." : withoutExperimentalLabel(row("hoi4_live_tools")?.description ?? "") || "Game interface, console, log and save tools for your coding clients." },
   ];
   const provider = row(selection.provider);
   const save = (next: LiveTestingSelection) => {

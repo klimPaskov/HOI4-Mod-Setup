@@ -136,20 +136,34 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # A matrix whose scenarios are all excluded still starts one empty job, which fails. So the Linux list is made
+  # here without the Windows-only scenarios, and the Linux job is skipped when nothing is left.
+  plan:
+    name: Plan the Linux scenarios
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.linux.outputs.scenarios }}
+    steps:
+      - id: linux
+        env:
+          SCENARIOS: ${{ inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "clean-pc", "offline", "workflows", "repeat", "customized-update", "customized-import", "upgrade", "update-last", "one-click", "gemini", "python", "stale-tools"]' }}
+        run: |
+          # A locked file, Live Tools and the game parts are Windows behaviour.
+          list=$(printf '%s' "$SCENARIOS" | jq -c '. - ["locked", "live-tools", "game-parts"]')
+          echo "scenarios=$list" >> "$GITHUB_OUTPUT"
+
   linux:
     name: Linux (${{ matrix.scenario }})
-    needs: build
+    needs: [build, plan]
+    if: needs.plan.outputs.linux != '[]'
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        scenario: ${{ fromJSON(inputs.scenarios != '' && inputs.scenarios || '["git-new", "git-existing", "paths", "node", "no-git", "clean-pc", "offline", "locked", "workflows", "live-tools", "repeat", "customized-update", "customized-import", "upgrade", "update-last", "one-click", "gemini", "python", "stale-tools"]') }}
-        # A locked file is a Windows behaviour.
-        exclude:
-          - scenario: locked
-          - scenario: live-tools
-          - scenario: game-parts
+        scenario: ${{ fromJSON(needs.plan.outputs.linux) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
