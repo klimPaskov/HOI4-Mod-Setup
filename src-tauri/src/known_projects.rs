@@ -343,6 +343,10 @@ pub fn cover(root: &Path) -> Option<String> {
         } else {
             continue;
         };
+        // The black square Setup writes until the author makes a picture. Home has a better stand-in.
+        if crate::descriptors::placeholder_thumbnail_png().is_ok_and(|blank| blank == bytes) {
+            continue;
+        }
         let text = base64::engine::general_purpose::STANDARD.encode(bytes);
         return Some(format!("data:image/{kind};base64,{text}"));
     }
@@ -526,6 +530,9 @@ mod tests {
         set_up_mod(&root, "Covered", "2026-10-01T10:00:00Z");
         assert_eq!(cover(&root), None);
         std::fs::write(root.join("thumbnail.png"), b"not a picture").unwrap();
+        assert_eq!(cover(&root), None);
+        let blank = crate::descriptors::placeholder_thumbnail_png().unwrap();
+        std::fs::write(root.join("thumbnail.png"), blank).unwrap();
         assert_eq!(cover(&root), None);
         std::fs::write(root.join("thumbnail.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
         assert!(cover(&root).unwrap().starts_with("data:image/png;base64,"));
