@@ -347,3 +347,14 @@ jobs:
             cargo test -p hoi4-mod-setup --all-features --lib kit_pin_ -- --ignored --nocapture --test-threads=1
       - name: Installed version, initialize and tools/list
         run: node scripts/kit_pin.mjs check "$RUNNER_TEMP/kit" "$RUNNER_TEMP/kit-pin"
+      # Setup keeps only the start of pip's output, so a failed install is repeated here for its error.
+      - name: Why the Python packages did not install
+        if: failure()
+        run: |
+          ls /Library/Frameworks/Python.framework/Versions
+          python=$(ls -d /Library/Frameworks/Python.framework/Versions/3.*/bin/python3 | sort -V | tail -1)
+          "$python" --version
+          requirements=$(find "$RUNNER_TEMP/kit-pin" -name requirements.txt -path '*hoi4-live-tools/app/*' | head -1)
+          [ -n "$requirements" ] || exit 0
+          "$python" -m venv "$RUNNER_TEMP/why"
+          "$RUNNER_TEMP/why/bin/pip" install -r "$requirements" 2>&1 | grep -v '^ *Downloading' | tail -40 || true
