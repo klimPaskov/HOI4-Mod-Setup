@@ -136,9 +136,9 @@ export function CopyableCommand({ command, copyText = browserCopy }: { command: 
 }
 
 /** A small Copy button for a short command shown just before it. */
-export function CopyCommandButton({ command, copyText = browserCopy }: { command: string; copyText?: (text: string) => Promise<void> }) {
+export function CopyCommandButton({ command, label = "Copy", name = `Copy the command ${command}`, copyText = browserCopy }: { command: string; label?: string; name?: string; copyText?: (text: string) => Promise<void> }) {
   const { copy, live } = useCopy(copyText);
-  return <span className="copy-command"><button type="button" className="text-button copy-command-button" aria-label={`Copy the command ${command}`} onClick={() => void copy(command)}>Copy</button>{live}</span>;
+  return <span className="copy-command"><button type="button" className="text-button copy-command-button" aria-label={name} onClick={() => void copy(command)}>{label}</button>{live}</span>;
 }
 
 /** One example to type first; plain text, the agent reads the project instructions itself. */

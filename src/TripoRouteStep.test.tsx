@@ -25,15 +25,15 @@ function stateFor(primary: string, additional: string[] = [], patch: Partial<Wiz
 }
 
 describe("Tripo route sub-step", () => {
-  it("picks the MCP route by default with the spec's wording for both options", () => {
-    render(<TripoRouteStep state={stateFor("claude_code")} update={vi.fn()} />);
-    const mcp = screen.getByRole("radio", { name: /Tripo MCP \(recommended\)/ });
-    const website = screen.getByRole("radio", { name: /Tripo website/ });
-    expect(mcp).toBeChecked();
-    expect(website).not.toBeChecked();
-    expect(screen.getByText("The agent makes the model, rig and animations by direct tool calls. Uses Tripo credits for steps the website gives free.")).toBeInTheDocument();
-    expect(screen.getByText(/^Cheaper\. Free preset animations and free retries\. The agent drives your browser \(Claude in Chrome\) or guides you\./)).toBeInTheDocument();
-    expect(screen.getByText(/Slower, and needs Chrome/)).toBeInTheDocument();
+  it("picks the website by default, with one line and one referral button", () => {
+    render(<TripoRouteStep state={stateFor("claude_code", ["codex"])} update={vi.fn()} />);
+    expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("value"))).toEqual(["website", "mcp"]);
+    expect(screen.getByRole("radio", { name: /Tripo website \(recommended\)/ })).toBeChecked();
+    expect(screen.getByRole("link", { name: "Open Tripo (referral link)" })).toHaveAttribute("href", expect.stringContaining("invite_code=WZ7AIS"));
+    expect(screen.getByText("Sign in on Tripo's website before your first 3D task. Nothing else to set up.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Sign in to Tripo" })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/mcp login/)).toBeNull();
   });
 
   it("offers only the website route when the kit has no MCP route", () => {
@@ -45,7 +45,7 @@ describe("Tripo route sub-step", () => {
     expect(screen.getByText(/This version of the kit has only the website route/)).toBeInTheDocument();
     expect(effectiveTripoRoute({ ...without, tripoRoute: "mcp" })).toBe("website");
     const withRoute = stateFor("claude_code", [], { manifestPreview: kit([KIT_MCP_ROUTE_FILE]) } as unknown as Partial<WizardState>);
-    expect(effectiveTripoRoute(withRoute)).toBe("mcp");
+    expect(effectiveTripoRoute({ ...withRoute, tripoRoute: "mcp" })).toBe("mcp");
     expect(kitShipsTripoMcp(undefined)).toBe(true);
   });
 
@@ -54,45 +54,37 @@ describe("Tripo route sub-step", () => {
     expect(screen.queryByText(/Measured on/)).not.toBeInTheDocument();
   });
 
-  it("shows the address, the sign-in line and the Claude Code notes on the MCP route", () => {
-    render(<TripoRouteStep state={stateFor("claude_code", ["codex"])} update={vi.fn()} />);
-    expect(screen.getByText("https://msapi.tripo3d.ai/mcp")).toBeInTheDocument();
-    const list = screen.getByRole("list", { name: "Sign in to Tripo" });
-    expect(within(list).getByText(/claude mcp login tripo/)).toBeInTheDocument();
-    expect(within(list).getByText(/needs "type": "http" in the entry/)).toBeInTheDocument();
-    expect(within(list).getByText(/reads Pending approval until you approve it in an interactive session/)).toBeInTheDocument();
-    expect(within(list).getByText(/claude -p cannot sign in/)).toBeInTheDocument();
-    expect(within(list).getByText(/codex mcp login tripo/)).toBeInTheDocument();
-    expect(within(list).getByText(/only in a trusted project/)).toBeInTheDocument();
-    expect(screen.getByText(/and stores no key\./)).toBeInTheDocument();
-  });
-
-  it("on a new install says to sign in after the install, with no Check yet", () => {
-    render(<TripoRouteStep state={stateFor("claude_code", ["codex", "cursor"])} update={vi.fn()} />);
-    const list = screen.getByRole("list", { name: "Sign in to Tripo" });
-    for (const item of Array.from(list.querySelectorAll("li[data-client]"))) {
-      expect(item.querySelector(".tripo-sign-in-line")).toHaveTextContent(/^After the install, sign in to Tripo: .*, then press Check on the last screen\.$/);
-    }
-    expect(list).not.toHaveTextContent(/Now sign in/);
-    expect(screen.getByText(/After the install you sign in once per client/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Check" })).toBeNull();
-    // The command is set in mono.
-    expect(list.querySelector('li[data-client="codex"] code')).toHaveTextContent("codex mcp login tripo");
+  it("on a new install says to sign in on the last screen, with no command and no Check", () => {
+    render(<TripoRouteStep state={stateFor("claude_code", ["codex"], { tripoRoute: "mcp" })} update={vi.fn()} />);
+    expect(screen.getByText(/After the install you sign in once per client, on the last screen\. Setup stores no key\./)).toBeInTheDocument();
+    // The server address stays behind Details.
+    expect(screen.getByText("https://msapi.tripo3d.ai/mcp").closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByRole("link", { name: "Sign up (referral link)" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Sign in to Tripo" })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/mcp login/)).toBeNull();
   });
 
   it("gives each client one plain line and keeps the technical notes behind Details", () => {
-    render(<TripoRouteStep state={stateFor("claude_code", ["gemini_cli"], { existingInstallationDetected: true })} update={vi.fn()} />);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<TripoRouteStep state={stateFor("claude_code", ["gemini_cli"], { existingInstallationDetected: true, tripoRoute: "mcp" })} update={vi.fn()} />);
     const list = screen.getByRole("list", { name: "Sign in to Tripo" });
     const claude = list.querySelector('li[data-client="claude_code"]') as HTMLElement;
     const gemini = list.querySelector('li[data-client="gemini_cli"]') as HTMLElement;
-    expect(claude.querySelector(".tripo-sign-in-line")).toHaveTextContent("Open a terminal in the mod folder and run claude mcp login tripo. Your browser opens. Approve, then press Check.");
+    expect(claude.querySelector(".tripo-sign-in-line")).toHaveTextContent("Copy the command, run it in a terminal in the mod folder and approve in your browser. Then press Check.");
+    // The command stands only under Details; the button copies it.
+    expect(claude.querySelector(".tripo-sign-in-line")).not.toHaveTextContent("claude mcp login tripo");
+    expect(claude.querySelector("details code")).toHaveTextContent("claude mcp login tripo");
+    fireEvent.click(within(claude).getByRole("button", { name: "Copy sign-in command for Claude Code" }));
+    expect(writeText).toHaveBeenCalledWith("claude mcp login tripo");
     // Where the entry exists, every line starts with the verb and ends with
     // Check, without repeating the "Sign in to Tripo" title.
     for (const item of Array.from(list.querySelectorAll("li[data-client]"))) {
-      expect(item.querySelector(".tripo-sign-in-line")).toHaveTextContent(/^[A-Z][^:]*, then press Check\.$/);
+      expect(item.querySelector(".tripo-sign-in-line")).toHaveTextContent(/^[A-Z][^:]*\. Then press Check\.$/);
       expect(item).not.toHaveTextContent(/sign in to Tripo:/i);
     }
-    expect(screen.getByText(/Sign in once per client below/)).toBeInTheDocument();
+    expect(screen.getByText(/Sign in once per client below\. Setup stores no key\./)).toBeInTheDocument();
     const claudeDetails = claude.querySelector("details") as HTMLElement;
     expect(within(claudeDetails).getByText("Details")).toBeInTheDocument();
     expect(claudeDetails).not.toHaveAttribute("open");
@@ -110,12 +102,10 @@ describe("Tripo route sub-step", () => {
   it("records the website route, which writes nothing and hides the sign-in lines", () => {
     const update = vi.fn();
     const { rerender } = render(<TripoRouteStep state={stateFor("claude_code")} update={update} />);
-    fireEvent.click(screen.getByRole("radio", { name: /Tripo website/ }));
-    expect(update).toHaveBeenCalledWith({ tripoRoute: "website" });
+    fireEvent.click(screen.getByRole("radio", { name: /Tripo MCP/ }));
+    expect(update).toHaveBeenCalledWith({ tripoRoute: "mcp" });
     rerender(<TripoRouteStep state={stateFor("claude_code", [], { tripoRoute: "website" })} update={update} />);
     expect(screen.getByRole("radio", { name: /Tripo website/ })).toBeChecked();
-    expect(screen.getByText(/Setup writes no Tripo MCP entry/)).toBeInTheDocument();
-    expect(screen.getByText(/Claude in Chrome, the Chrome extension that lets the agent use your browser\. Before your first 3D task, sign in to tripo3d\.ai in Chrome\. Nothing else to set up here\./)).toBeInTheDocument();
     expect(screen.queryByText(/Update removes the tripo entry/)).toBeNull();
     expect(screen.queryByRole("list", { name: "Sign in to Tripo" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Check" })).toBeNull();
@@ -139,16 +129,15 @@ describe("Tripo route sub-step", () => {
   });
 
   it("keeps the MCP route for supported clients when an unsupported one is also ticked", () => {
-    render(<TripoRouteStep state={stateFor("cursor", ["github_copilot"])} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("cursor", ["github_copilot"], { tripoRoute: "mcp" })} update={vi.fn()} />);
     expect(screen.getByRole("radio", { name: /Tripo MCP/ })).toBeChecked();
-    expect(screen.getByText(/click Authenticate next to tripo/)).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Clients on the website route" })).getByText(/has no tested Tripo MCP setup yet/)).toBeInTheDocument();
   });
 
   it("runs the two-level check and shows each state, with a confirmation for clients without a command", async () => {
     let resolve: (value: Awaited<ReturnType<typeof tripoMcpCheck>>) => void = () => {};
     vi.mocked(tripoMcpCheck).mockImplementation(() => new Promise((done) => { resolve = done; }));
-    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"], { existingInstallationDetected: true })} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"], { existingInstallationDetected: true, tripoRoute: "mcp" })} update={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     expect(tripoMcpCheck).toHaveBeenCalledWith("C:/mods/example", ["claude_code", "cursor"]);
     const busy = screen.getByRole("button", { name: "Checking Tripo…" });
@@ -183,7 +172,7 @@ describe("Tripo route sub-step", () => {
     // The tick lasts for this session: the step shows it again after it
     // is left and reopened, and only for this project folder.
     cleanup();
-    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"], { existingInstallationDetected: true })} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("claude_code", ["cursor"], { existingInstallationDetected: true, tripoRoute: "mcp" })} update={vi.fn()} />);
     expect(screen.getByRole("checkbox", { name: /I signed in/ })).toBeChecked();
     expect(screen.getByText("Confirmed")).toBeInTheDocument();
     expect(tripoSignInConfirmed("C:/mods/other", "cursor")).toBe(false);
@@ -192,13 +181,13 @@ describe("Tripo route sub-step", () => {
   });
 
   it("says not signed in yet before the sign-in, and Connected right after it, without repeating the line", async () => {
-    const claudeLine = tripoSignInLine("claude_code", "now");
+    const claudeLine = tripoSignInLine("claude_code");
     const lines = (item: HTMLElement) => Array.from(item.querySelectorAll(".tripo-sign-in-line")).map((line) => line.textContent);
     const reachable = { reachable: true, detail: "Tripo's server answered and asks for sign-in, as expected." };
     vi.mocked(tripoMcpCheck)
       .mockResolvedValueOnce({ value: { reachability: reachable, clients: [{ clientId: "claude_code", state: "needs_authentication", detail: "Not signed in to Tripo yet. Do this, then press Check again:" }] } })
       .mockResolvedValueOnce({ value: { reachability: reachable, clients: [{ clientId: "claude_code", state: "connected", detail: "Connected." }] } });
-    render(<TripoRouteStep state={stateFor("claude_code", [], { existingInstallationDetected: true })} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("claude_code", [], { existingInstallationDetected: true, tripoRoute: "mcp" })} update={vi.fn()} />);
     const item = screen.getByRole("list", { name: "Sign in to Tripo" }).querySelector('li[data-client="claude_code"]') as HTMLElement;
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(within(item).getByText("Not signed in yet")).toBeInTheDocument());
@@ -222,7 +211,7 @@ describe("Tripo route sub-step", () => {
 
   it("reports an unreachable server and a failed check", async () => {
     vi.mocked(tripoMcpCheck).mockResolvedValueOnce({ value: { reachability: { reachable: false, detail: "Tripo's server could not be reached from this computer." }, clients: [{ clientId: "codex", state: "connected", detail: "Connected." }] } });
-    render(<TripoRouteStep state={stateFor("codex", [], { existingInstallationDetected: true })} update={vi.fn()} />);
+    render(<TripoRouteStep state={stateFor("codex", [], { existingInstallationDetected: true, tripoRoute: "mcp" })} update={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(screen.getByText("Tripo server not reachable")).toBeInTheDocument());
     expect(screen.getByText("Connected")).toBeInTheDocument();
@@ -239,11 +228,11 @@ describe("Tripo route helpers", () => {
   });
 
   it("points the terminal clients at the Ready screen's terminal button only when it is there", () => {
-    expect(tripoSignInLine("claude_code", "now", true)).toBe("Press Open project terminal at the top of this screen, then paste: claude mcp login tripo. Your browser opens. Approve, then press Check.");
-    expect(tripoSignInLine("codex", "now", true)).toBe("Press Open project terminal at the top of this screen, then paste: codex mcp login tripo. Your browser opens. Approve, then press Check.");
-    expect(tripoSignInLine("claude_code", "now")).toMatch(/^Open a terminal in the mod folder/);
-    expect(tripoSignInLine("cursor", "now", true)).toMatch(/^Open Cursor Settings/);
-    expect(tripoSignInLine("claude_code", "after", true)).toMatch(/^After the install/);
+    const terminal = "Copy the command, press Open project terminal at the top of this screen, paste it and approve in your browser. Then press Check.";
+    expect(tripoSignInLine("claude_code", true)).toBe(terminal);
+    expect(tripoSignInLine("codex", true)).toBe(terminal);
+    expect(tripoSignInLine("claude_code")).toMatch(/^Copy the command, run it in a terminal/);
+    expect(tripoSignInLine("cursor", true)).toMatch(/^Open Cursor Settings/);
   });
 
   it("labels and colours each check state", () => {
@@ -263,7 +252,7 @@ describe("Tripo route helpers", () => {
     expect(cleared.tripoRoute).toBeUndefined();
     expect(cleared.tripoRouteReadFor).toBeUndefined();
     expect(cleared.primaryCodingEnvironment).toBe("claude_code");
-    expect(effectiveTripoRoute(cleared)).toBe("mcp");
+    expect(effectiveTripoRoute(cleared)).toBe("website");
     const untouched = stateFor("claude_code");
     expect(withoutTripoRoute(untouched)).toBe(untouched);
   });
