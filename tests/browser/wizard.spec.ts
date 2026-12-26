@@ -50,6 +50,7 @@ test("every setup uses an AI provider; there is no manual setup choice", async (
 
 test("existing-project management remains available while signed out", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "New mod", exact: true }).click();
   await page.getByRole("button", { name: "Manage an existing project", exact: true }).click();
   await expect(page.getByLabel("Project folder", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Browse project folder", exact: true })).toBeEnabled();

@@ -41,7 +41,7 @@ test("API keys stay hidden until Show is chosen, and the field says what to past
 
 test("the image backend key field offers Show beside Store", async ({ page }) => {
   await openScene(page, "image-generation");
-  await page.getByRole("radio", { name: /^OpenAI/ }).check();
+  await page.getByRole("checkbox", { name: /^OpenAI/ }).check();
   const key = page.getByLabel("OpenAI API key");
   await expect(key).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Show key" }).click();
