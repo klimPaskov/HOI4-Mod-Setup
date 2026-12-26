@@ -169,7 +169,7 @@ async function windows() {
     step("the app restarted on its first screen and offers no further update", { heading, titlebar: chip });
     if (profileBefore) step("the app's own data survived the update", assertProfileKept(profileBefore, await profileInventory(), "after the update"));
     else step("the app's own data was not recorded before the update (the page was never ready)");
-    assert.equal(heading, "Start a mod project");
+    assert.ok(["Start a mod project", "Start your first mod", "Your mods"].includes(heading), heading);
     assert.ok(!/available|Installing/.test(chip), `still offers an update: ${chip}`);
   } else {
     step("the installer did not restart the app with the debugging port; the updated app was started by the test instead");

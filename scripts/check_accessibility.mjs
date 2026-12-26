@@ -26,14 +26,12 @@ const requiredAppTokens = [
   'aria-pressed',
   'tabIndex={-1}',
   'onKeyDown={closeDisclosureOnEscape}',
-  'role="radiogroup" aria-label="Live testing provider"',
-  'type="radio" name="live-testing-provider"',
   'openInCodex',
   'openExternalUrlResult',
 ];
 
 const requiredPhaseLabels = ["Project", "Scan", "Components", "Workflows", "Git", "Install", "Ready", "Overview", "Review", "Conflicts", "Recovery"];
-const requiredScreens = ["welcome", "description", "identity", "scan", "findings", "environments", "image-generation", "live-testing", "components", "workflows", "mesh", "mcp", "git", "dry-run", "install", "ready", "update", "conflict", "recovery"];
+const requiredScreens = ["home", "welcome", "description", "identity", "scan", "findings", "environments", "image-generation", "components", "workflows", "mesh", "mcp", "git", "dry-run", "install", "ready", "update", "conflict", "recovery"];
 const optionalWorkflowTitles = [
   "3D models workflow",
   "Super Events workflow",

@@ -199,7 +199,8 @@ async function launch() {
   await stopApp();
   session = await clock.measure("launch to first screen", async () => {
     const started = platform === "windows" ? await launchWindows() : await launchLinux();
-    await started.waitUntil(async () => (await started.heading()) === "Start a mod project", 90_000, "first screen");
+    // Home is the first screen since 1.0.5, and its list is read before anything on it is clicked.
+    await started.waitUntil(async () => ["Start a mod project", "Start your first mod", "Your mods"].includes(await started.heading()) && await started.run("return !document.querySelector('.mods-loading')"), 90_000, "first screen");
     return started;
   });
   await record("welcome");
@@ -267,7 +268,7 @@ async function approveSuggestions() {
 }
 async function createNew({ name, project, launcher }) {
   currentProject = project;
-  await session.click("button", /^Create new mod/);
+  await session.click("button", /^(Create new mod|New mod)/);
   await connectLocal();
   await at("Describe the mod");
   await session.fill("Mod name", name);
@@ -284,7 +285,7 @@ async function createNew({ name, project, launcher }) {
 }
 async function importExisting(project, { expectExisting = false } = {}) {
   currentProject = project;
-  await session.click("button", /^Import existing mod/);
+  await session.click("button", /^(Import existing mod|Import a mod)/);
   await connectLocal();
   await session.waitUntil(async () => ["Project identity", "Choose the mod folder"].includes(await heading()), 60_000, "mod folder screen");
   await session.fill("Project folder", project);
@@ -975,7 +976,7 @@ async function scenarioKeyboard() {
   const launcher = join(mods, "keyboard_acceptance_mod.mod");
   planner = await startPlannerFixture({ projectName: "Keyboard Acceptance Mod" });
   await launch();
-  await keyTo("Create new mod", isButton("^Create new mod")); await session.pressKeys("Enter");
+  await keyTo("Create new mod", isButton("^(Create new mod|New mod)")); await session.pressKeys("Enter");
   await keyTo("the API key mode tile", `el.matches('button.setup-mode-tile') && el.textContent.includes('API key')`); await session.pressKeys("Enter");
   const select = await keyTo("AI provider", isName("select", "^AI provider$"));
   for (let i = 0; i < 20 && (await focusInfo()).value !== "local"; i += 1) await session.pressKeys("ArrowDown");
@@ -1088,7 +1089,7 @@ async function scenarioGitNew() {
 
   // Rerun: a new mod with the same project ID is refused, and importing the installed project finds the setup.
   await launch();
-  await session.click("button", /^Create new mod/);
+  await session.click("button", /^(Create new mod|New mod)/);
   await connectLocal();
   await at("Describe the mod");
   await session.fill("Mod name", "Git Acceptance Mod");
@@ -1447,7 +1448,7 @@ async function scenarioCleanPc() {
     if (platform === "windows") installedGit = join(profile, "data", "Programs", "Git", "cmd", "git.exe");
     const expected = platform === "windows" ? "Your mod's tools need Git, Python and Node.js. They are missing here, so Setup installs them for you." : "Your mod's tools need Git and Node.js. They are missing here, so Setup installs them for you.";
     await launch();
-    await session.click("button", /^Create new mod/);
+    await session.click("button", /^(Create new mod|New mod)/);
     await connectLocal();
     await at("Describe the mod");
     await session.waitUntil(async () => (await session.text()).includes(expected), 120_000, `the first steps say: ${expected}`);
@@ -1488,7 +1489,7 @@ async function scenarioOffline() {
   appOverrides = { HTTPS_PROXY: dead, HTTP_PROXY: dead, ALL_PROXY: dead, https_proxy: dead, http_proxy: dead, all_proxy: dead, NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
   await launch();
   // Since 1.0 the planning step needs the setup source, so the no-network message appears on "Describe the mod".
-  await session.click("button", /^Create new mod/);
+  await session.click("button", /^(Create new mod|New mod)/);
   await connectLocal();
   await at("Describe the mod");
   await session.fill("Mod name", "Offline Acceptance Mod");

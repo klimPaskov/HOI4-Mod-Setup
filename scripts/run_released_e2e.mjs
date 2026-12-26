@@ -123,7 +123,8 @@ async function launch(viewName) {
   page = await waitUntil(async () => browser.contexts().flatMap((context) => context.pages()).find((candidate) => /^https?:\/\/tauri\.localhost\/?/.test(candidate.url())), 30_000, "production Tauri page");
   page.setDefaultTimeout(30_000);
   page.on("pageerror", (error) => { result.pageErrors ??= []; if (result.pageErrors.length < 20) result.pageErrors.push(error.message.slice(0, 500)); });
-  await at("Start a mod project");
+  // Home since 1.0.5, the Project step before it.
+  await at(/^(Start a mod project|Start your first mod|Your mods)$/);
 }
 async function stop() {
   await stopOwnedSession(async () => {
@@ -554,7 +555,7 @@ try {
 
   planner = await startPlannerFixture({ malformedFirst: scenario === "new", projectName: fresh ? "Remote Acceptance Mod" : "Kaiserreich" });
   await launch("webview-initial"); await record("welcome");
-  await page.getByRole("button", { name: fresh ? /^Create new mod/ : /^Import existing mod/ }).click();
+  await page.getByRole("button", { name: fresh ? /^(Create new mod|New mod)/ : /^(Import existing mod|Import a mod)/ }).click();
   // Newer releases keep the free assistant's settings behind a closed disclosure.
   const apiKeyTile = page.getByRole("button", { name: "API key", exact: true });
   if (await apiKeyTile.count()) await apiKeyTile.click();
@@ -622,6 +623,8 @@ try {
     assert.ok(!existsSync(join(project, ".hoi4-mod-setup/install.lock.json")));
     await planner.close(); planner = undefined;
     await launch("webview-recovery");
+    // Since 1.0.5 the Project step, with this card, is behind Home's New mod.
+    await page.getByRole("button", { name: /^(Create new mod|New mod)/ }).click();
     await page.getByRole("button", { name: "Manage an existing project", exact: true }).click();
     await page.getByLabel("Project folder", { exact: true }).fill(project);
     await at("Installation was interrupted"); await record("recovery-without-provider");
