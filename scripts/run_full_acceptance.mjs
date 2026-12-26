@@ -31,6 +31,7 @@ const SCENARIOS = {
   workflows: "Super Events, portraits, 3D and live testing selected together",
   "game-parts": "Windows: the parts beside the game itself, installed, switched, removed, and never over another tool's file",
   "live-tools": "Windows: a kit whose Live Tools install fails is reported on the last page, and Update everything installs them",
+  "home-keep": "Windows: a mod with Live Tools, Super Events and fal as its picture service, repaired and updated from Home, keeps all three",
   keyboard: "The main path of a new mod with the keyboard only, with the focus state of every Tab stop recorded (D3)",
   "update-last": "Make a mod with the last release, install the candidate over it, update the mod, and start its tools",
   upgrade: "Install the previous release, make a mod, install the candidate over it, update the same mod (B4 before publishing)",
@@ -573,6 +574,49 @@ function assertSameState(label, before, after) {
     if (removed.length === 0 && added.length === 0) { step(`${label}: the lock lists the same entries in another order`); return; }
     softAssert(false, `${label}: the lock changed apart from its time and transaction fields (${removed.length} lines removed, ${added.length} added; see lockDiffs)`);
   }
+}
+// Home opens a mod without an import scan. Before 1.0.5 was published, Update from there sent the defaults and took Live Tools out.
+async function scenarioHomeKeep() {
+  assert.equal(platform, "windows", "HOI4 Live Tools run on Windows");
+  const name = "Home Keep Mod";
+  const project = join(mods, "home_keep_mod");
+  planner = await startPlannerFixture({ projectName: name });
+  await launch();
+  await createNew({ name, project, launcher: join(mods, "home_keep_mod.mod") });
+  await next();
+  await chooseEnvironments("Claude Code", ["Codex"]);
+  await at("Image generation");
+  await session.check("checkbox", /Install hoi4-imagegen/, true, { timeout: 180_000 });
+  await session.check("checkbox", /^fal(\.ai)?(\s|$)/);
+  await session.click("button", /^Make fal(\.ai)? the first choice$/);
+  await next(); await at("Choose what to install"); await next();
+  await chooseWorkflows(["Super Events workflow", "HOI4 Live Tools"]);
+  await chooseGit("initialize");
+  assert.equal(await waitForReview(false), undefined);
+  await applyAndReady();
+  const kept = async (when) => {
+    const lock = await lockOf(project);
+    const ids = lock.components.map((component) => component.id);
+    for (const id of ["workflow.live_testing", "workflow.live_tools", "workflow.super_events"]) assert.ok(ids.includes(id), `${when}: ${id} is gone`);
+    assert.equal(lock.image_generation.route_settings.hoi4_imagegen.backend, "fal", `${when}: the picture service is another one`);
+    assert.ok((await readJson(join(project, ".mcp.json"))).mcpServers["hoi4-live"], `${when}: the Live Tools entry is gone`);
+    step(`${when}: Live Tools, Super Events and fal are there`, { components: ids.length });
+  };
+  await kept("after the install");
+  const fromHome = async () => { await stopApp(); await launch(); await record("home"); await session.click("button", `Manage ${name}`); await at("Update and repair"); };
+  await fromHome();
+  await session.click("button", /^Repair installation/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  await kept("after a repair from Home");
+  await fromHome();
+  await maintenanceTask("Update everything");
+  await reanalyse();
+  await session.click("button", /^Review changes/);
+  assert.equal(await waitForReview(true), undefined);
+  await applyAndReady(true);
+  await kept("after an update from Home");
+  await assertMcpWorks(project);
 }
 async function scenarioRepeat() {
   const project = join(mods, "repeat_acceptance_mod");
@@ -2340,7 +2384,7 @@ try {
   await withInstalledApp(async () => {
     try {
       await { "git-new": scenarioGitNew, "git-existing": scenarioGitExisting, paths: scenarioPaths, node: scenarioNode, "no-git": scenarioNoGit,
-        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, "game-parts": scenarioGameParts, repeat: scenarioRepeat, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
+        "clean-pc": scenarioCleanPc, offline: scenarioOffline, locked: scenarioLocked, workflows: scenarioWorkflows, "live-tools": scenarioLiveTools, "game-parts": scenarioGameParts, repeat: scenarioRepeat, "home-keep": scenarioHomeKeep, upgrade: scenarioUpgrade, "update-last": scenarioUpdateLast, keyboard: scenarioKeyboard,
         "customized-update": scenarioCustomizedUpdate, "customized-import": scenarioCustomizedUpdate,
         "one-click": scenarioOneClick, gemini: scenarioGemini, python: scenarioPython, "stale-tools": scenarioStaleTools }[scenario]();
       assert.ok(!result.pageErrors?.length, `The renderer reported an uncaught error: ${result.pageErrors?.[0]}`);
