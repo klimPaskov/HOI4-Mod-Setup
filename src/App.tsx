@@ -5448,7 +5448,7 @@ function IntegrationsPanel({ state, titled }: { state: WizardState; titled?: boo
     ["Health checks", tools?.required_tools?.flatMap((tool) => tool.health_checks).join(", ")],
     ["Setup checks", tools?.validation?.map((rule) => `${rule.id} · ${rule.severity}`).join(", ")],
   ] as Array<[string, string | undefined]>).filter(([, value]) => value);
-  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="list-row" key={row.id}><div><strong>{row.name}</strong><span>{row.detail}</span></div><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
+  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="server-row" key={row.id}><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{row.name}</strong><small>{row.detail}</small></span><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
 }
 
 export function Mcp({ state }: { state: WizardState }) {
