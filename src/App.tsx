@@ -1801,6 +1801,14 @@ export default function App() {
     const assistant = installedAssistantPatch(scanned.findings, from);
     update({
       ...assistant,
+      installedSuperEventsState: managed.superEvents,
+      // Opened from Home, nothing was read from this mod yet. Without its own choices here, an update would send the
+      // defaults and take installed parts away. A later scan keeps what the person changed on this screen.
+      ...(from !== state ? {
+        imageGeneration: managed.imageGeneration ?? from.imageGeneration,
+        liveTesting: managed.liveTesting ?? from.liveTesting,
+        superEventsSelected: managed.superEvents !== "not_selected" && managed.superEvents !== "unsupported_platform",
+      } : {}),
       existingInstallationDetected: managed.present && managed.valid,
       installedComponentIds: managed.componentIds,
       primaryCodingEnvironment: managed.primaryCodingEnvironment,
