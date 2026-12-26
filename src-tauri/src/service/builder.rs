@@ -955,9 +955,8 @@ pub(crate) fn tripo_route_from_state(
     three_d_selected: bool,
     kit_ships_mcp: bool,
 ) -> Option<bool> {
-    three_d_selected.then(|| {
-        kit_ships_mcp && state.get("tripoRoute").and_then(Value::as_str) == Some("mcp")
-    })
+    three_d_selected
+        .then(|| kit_ships_mcp && state.get("tripoRoute").and_then(Value::as_str) == Some("mcp"))
 }
 
 const NEEDS_DESKTOP_3D: &str =

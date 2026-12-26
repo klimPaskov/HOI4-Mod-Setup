@@ -309,10 +309,9 @@ pub fn cover(root: &Path) -> Option<String> {
     if !root.join(LOCK_FILE).is_file() {
         return None;
     }
-    let named = descriptor(&root).remove("picture")
-        .filter(|name| {
-            Path::new(name).file_name().and_then(|name| name.to_str()) == Some(name.as_str())
-        });
+    let named = descriptor(&root).remove("picture").filter(|name| {
+        Path::new(name).file_name().and_then(|name| name.to_str()) == Some(name.as_str())
+    });
     for name in named.iter().map(String::as_str).chain(["thumbnail.png"]) {
         let Some(bytes) = read_bounded(&root.join(name), MAX_COVER_BYTES) else {
             continue;
@@ -454,7 +453,10 @@ mod tests {
             ]
         );
         let stopped = projects[0].interrupted.as_ref().unwrap();
-        assert_eq!((&stopped.transaction_id, stopped.action.as_str()), (&id, "resume"));
+        assert_eq!(
+            (&stopped.transaction_id, stopped.action.as_str()),
+            (&id, "resume")
+        );
         assert_eq!(projects[2].interrupted.as_ref().unwrap().action, "rollback");
     }
 

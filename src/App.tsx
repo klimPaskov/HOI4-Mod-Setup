@@ -36,6 +36,7 @@ import { osFamily, stepFailed, supportStateFromWizard } from "./accounts/support
 import { assistantPreferences, assistantToApply } from "./accounts/preferences";
 import { COMPONENT_CHOICES, CODING_CLIENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PERMISSION_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, completeChoices, type Choice, flowDefaultsPatch, optionalComponentUniverse, portraitComponentIdsFor, tickedWithAccountList, workflowUniverse } from "./accounts/flowDefaults";
 import { readChoice, type SetupDefaultKey } from "./accounts/setupDefaults";
+import { integrationRows, type IntegrationRow } from "./integrations-list";
 import { componentName } from "./accounts/componentNames";
 import { sameContent } from "./accounts/sync";
 import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/accounts/FromAccount";
@@ -479,7 +480,7 @@ export const screenCopy: Record<ScreenId, { title: string; supporting?: string; 
   components: { ...SCREEN_COPY.components },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
   mesh: { title: "3D models workflow", supporting: "A Meshy key is optional. Tripo models need none.", status: { label: "Key optional", tone: "info" } },
-  mcp: { title: "MCP and credentials", supporting: "MCP servers are tools your coding client can call, such as HOI4 Agent Tools. Check the ones Setup registers." },
+  mcp: { title: "Integrations", supporting: "The tools and MCP servers this setup gives your coding clients." },
   git: { title: "Choose Git setup", supporting: "Keep your project local or connect it online." },
   "dry-run": { ...SCREEN_COPY.dryRun, supporting: "Review the files and folders to install." },
   install: { title: "Installing components", supporting: "Installing the reviewed changes." },
@@ -679,11 +680,20 @@ function meshKeyStored(state: Pick<WizardState, "meshKeyStatus">): boolean {
   return state.meshKeyStatus === "present" || state.meshKeyStatus === "verified";
 }
 
-/** The integrations review holds something to check only when a selected
- * workflow needs a credential (Meshy) or a per-user registration (Live Tools);
- * otherwise the wizard goes straight to Git. */
+/** Every MCP server and tool this setup installs or has installed. */
+function integrationsOf(state: WizardState): IntegrationRow[] {
+  const installed3d = (state.installedComponentIds ?? []).includes("workflow.3d");
+  return integrationRows(state, {
+    supports: manifestComponentSupportsPlatform,
+    mesh: installed3d || (state.meshSelected && meshWorkflowAvailable(state)),
+    extender: extenderWanted(state) && currentUiPlatform() === "windows",
+    windows: currentUiPlatform() === "windows",
+  });
+}
+
+/** The integrations page is part of the setup as soon as it has a row to show. */
 export function integrationReviewNeeded(state: WizardState): boolean {
-  return meshScreenShown(state) || state.selectedComponents.includes("workflow.live_tools");
+  return integrationsOf(state).length > 0;
 }
 
 function afterOptionalWorkflows(state: WizardState): ScreenId {
@@ -872,7 +882,7 @@ export function railStepStates(state: WizardState, reach: ScreenId[], lock?: str
 const PAGE_LABEL: Partial<Record<ScreenId, string>> = {
   description: "Description", identity: "Mod details", scan: "Folder check", findings: "Findings",
   environments: "Coding clients", "image-generation": "Image generation", components: "Parts",
-  workflows: "Choose workflows", mesh: "3D models", mcp: "Connections",
+  workflows: "Choose workflows", mesh: "3D models", mcp: "Integrations",
   "dry-run": "Review", install: "Installing",
 };
 
@@ -5451,31 +5461,22 @@ export function Mesh({ state, update }: { state: WizardState; update: (patch: Pa
   return <div className="stack narrow"><section className="panel form-panel"><label className="field-label" htmlFor="meshy-key">Meshy API key</label><p className="muted">A Meshy key is optional. Meshy is fully supported for every kind of model. Tripo is recommended because it gives better, more reliable results and is tested more, and it needs no key here. Meshy.ai may charge for provider usage: review its current pricing and account limits before using a key.</p><input id="meshy-key" className="text-input focused" type="password" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} autoComplete="off" /><div className="button-row mesh-actions"><button type="button" className="button primary" onClick={save} disabled={!state.meshKeyDraft.trim()}>Store</button><button type="button" className="button secondary" onClick={() => update({ meshKeyDraft: "", meshKeyStatus: state.meshCredentialReference ? "present" : "missing", screen: "mcp" })}>Configure later</button>{state.meshCredentialReference && <button type="button" className="text-button" onClick={() => void remove()}>Delete stored key</button>}</div></section><section className="panel"><div className="list-row"><div><strong>Key storage</strong><span>Kept in your computer's credential vault and passed to the 3D tools only while they run</span></div><Status label={credentialLabel} tone={state.meshKeyStatus === "verified" ? "pass" : state.meshKeyStatus === "present" ? "info" : "muted"} /></div><WorkflowDeclaration state={state} /></section></div>;
 }
 
-export function Mcp({ state }: { state: WizardState }) {
-  const selectedEnvironmentIds = new Set([state.primaryCodingEnvironment, ...(state.additionalCodingEnvironments ?? [])]);
-  const component = state.manifestPreview?.components.find((candidate) => {
-    const selected = state.selectedComponents.includes(candidate.id)
-      || (candidate.id === "mcp.hoi4_agent_tools" && selectedEnvironmentIds.size > 0);
-    return selected
-      && (candidate.category === "mcp" || candidate.id === "mcp.hoi4_agent_tools")
-      && manifestComponentSupportsPlatform(candidate);
-  });
-  const toolText = component?.required_tools.map((tool) => `${tool.id}${tool.version ? ` ${tool.version}` : ""}`).join(", ") || "None declared";
-  const environmentText = component?.environment.map((environment) => `${environment.name}${environment.secret ? " · secret" : ""}`).join(", ") || "None declared";
-  const capabilityText = component?.capabilities.join(", ") || "None declared";
-  const healthText = component?.required_tools.flatMap((tool) => tool.health_checks).join(", ") || "No health checks declared";
-  // Technical details list only what the component declares: a list of "None declared" rows tells the user nothing.
+function IntegrationsPanel({ state, titled }: { state: WizardState; titled?: boolean }) {
+  const rows = integrationsOf(state);
+  // Technical details list only what the Agent Tools component declares.
+  const tools = rows.some((row) => row.id === "hoi4_agent_tools") ? state.manifestPreview?.components.find((item) => item.id === "mcp.hoi4_agent_tools") : undefined;
   const technicalFacts = ([
-    ["Tools", component?.required_tools.length ? toolText : ""],
-    ["Environment names", component?.environment.length ? environmentText : ""],
-    ["Capabilities", component?.capabilities.length ? capabilityText : ""],
-    ["Health checks", component?.required_tools.some((tool) => tool.health_checks.length) ? healthText : ""],
-    ["Setup checks", component?.validation.map((rule) => `${rule.id} · ${rule.severity}`).join(", ") ?? ""],
-  ] as Array<[string, string]>).filter(([, value]) => value);
-  const liveTools = state.selectedComponents.includes("workflow.live_tools")
-    ? state.manifestPreview?.components.find((candidate) => candidate.id === "workflow.live_tools" && manifestComponentSupportsPlatform(candidate))
-    : undefined;
-  return <div className="stack narrow mcp-review"><section className="panel"><PanelTitle title="Integrations" />{liveTools && <div className="server-row"><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{liveTools.display_name}</strong><small>Optional live-game MCP server. Register it once for your user with the command in the installed setup guide.</small></span><Status label="Per-user setup" tone="info" /></div>}{component ? <div className="server-row"><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{component.display_name}</strong><small>{manifestComponentDescription(component) ?? "Selected integration"}</small></span></div> : <p className="muted">No integration is selected.</p>}{component && technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section><section className="panel"><PanelTitle title="Credentials" />{state.meshSelected && <div className="list-row"><div><strong>Meshy API key</strong><span>Stored securely by this computer</span></div><Status label={state.meshKeyStatus === "present" || state.meshKeyStatus === "verified" ? "Stored" : "Not stored yet"} tone={state.meshKeyStatus === "present" || state.meshKeyStatus === "verified" ? "pass" : "muted"} /></div>}<div className="list-row"><div><strong>Project secrets</strong><span>Secret values are never added to the project.</span></div><Status label="Protected" tone="info" /></div></section></div>;
+    ["Tools", tools?.required_tools?.map((tool) => `${tool.id}${tool.version ? ` ${tool.version}` : ""}`).join(", ")],
+    ["Environment names", tools?.environment?.map((item) => `${item.name}${item.secret ? " · secret" : ""}`).join(", ")],
+    ["Capabilities", tools?.capabilities?.join(", ")],
+    ["Health checks", tools?.required_tools?.flatMap((tool) => tool.health_checks).join(", ")],
+    ["Setup checks", tools?.validation?.map((rule) => `${rule.id} · ${rule.severity}`).join(", ")],
+  ] as Array<[string, string | undefined]>).filter(([, value]) => value);
+  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="server-row" key={row.id}><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{row.name}</strong><small>{row.detail}</small></span><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
+}
+
+export function Mcp({ state }: { state: WizardState }) {
+  return <div className="stack narrow mcp-review"><IntegrationsPanel state={state} /><section className="panel"><PanelTitle title="Credentials" />{state.meshSelected && <div className="list-row"><div><strong>Meshy API key</strong><span>Stored securely by this computer</span></div><Status label={meshKeyStored(state) ? "Stored" : "Not stored yet"} tone={meshKeyStored(state) ? "pass" : "muted"} /></div>}<div className="list-row"><div><strong>Project secrets</strong><span>Secret values are never added to the project.</span></div><Status label="Protected" tone="info" /></div></section></div>;
 }
 
 /** The Setup defaults the desktop flow reads (src/accounts/flowDefaults.ts), with the names its screens use. */
@@ -6609,7 +6610,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail={liveToolsSupported(state) ? "HOI4 Live Tools, for testing the running game" : "HOI4 Live Tools is not available on this system"} disabled={!liveToolsSupported(state)} checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}</fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><IntegrationsPanel state={state} titled /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail={liveToolsSupported(state) ? "HOI4 Live Tools, for testing the running game" : "HOI4 Live Tools is not available on this system"} disabled={!liveToolsSupported(state)} checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}</fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => prepare("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail={preparing === "repair" ? "Preparing…" : "Restore missing or damaged setup files."} onClick={() => prepare("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => prepare("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">{preparing === "remove" ? "Preparing…" : "Remove components"}</button></div></fieldset>;
 }

@@ -184,11 +184,15 @@ test("pre-apply recovery presents details and safe choices", async ({ page }) =>
 });
 
 
-test("the integrations review is skipped in both directions when nothing needs input", async ({ page }) => {
+test("the integrations page lists what gets installed, in both directions", async ({ page }) => {
   await page.goto("/?screenshot=git");
   await expect(page.locator("#screen-title")).toHaveText("Choose Git setup");
   await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.locator("#screen-title")).toHaveText("Integrations");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.locator("#screen-title")).toHaveText("Optional workflows");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.locator("#screen-title")).toHaveText("Integrations");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.locator("#screen-title")).toHaveText("Choose Git setup");
 });
