@@ -10,6 +10,7 @@ import appSource from "../../App.tsx?raw";
 import { SETTINGS_SECTIONS } from "./SettingsScreen";
 import { AccountSettings, DefaultsGroup, RESETTABLE_DEFAULT_KEYS, AdvancedSettings } from "./sections";
 import type { WizardState } from "../../types";
+import { openProjectStep } from "../../test-home";
 
 vi.mock("../../free-assistant.json", () => ({ default: { endpoint: null, model: "nvidia/nemotron-3-super-120b-a12b:free" } }));
 
@@ -152,6 +153,7 @@ describe("the Settings screen", () => {
 
   it("shows the Home card's assistant picker itself, open, and changes the same choice", () => {
     render(<App />);
+    openProjectStep();
     const dialog = openSettings();
     goTo(dialog, "Setup assistant");
     const picker = within(dialog).getByRole("combobox", { name: "AI provider" });

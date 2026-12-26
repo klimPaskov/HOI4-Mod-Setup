@@ -7,6 +7,7 @@ import type { WizardState } from "../types";
 import { Banner } from "./Banner";
 import { COMMUNITY_LINKS, CommunityRow, homeVideos, tutorialVideoUrl } from "./community";
 import { describeStateMessage } from "../state-messages";
+import { openProjectStep } from "../test-home";
 
 afterEach(() => cleanup());
 
@@ -59,21 +60,26 @@ describe("Home videos", () => {
 });
 
 describe("Home screen", () => {
-  it("shows the brand, the value statement, the two start cards and the videos, with every control named", () => {
+  it("shows the brand, the two ways to start and the videos, with every control named", () => {
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/Prepare a Hearts of Iron IV mod/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /import existing mod/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Videos" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Your mods" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New mod" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import a mod" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Learn" })).toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Help" })).toBeInTheDocument();
     expect(screen.getByText(/^Version \d/)).toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: "Setup phases" });
     expect(within(rail).getByRole("link", { name: /Join the Discord/ })).toHaveAttribute("href", COMMUNITY_LINKS.discord);
-    for (const control of [...screen.queryAllByRole("link"), ...screen.queryAllByRole("button")]) {
-      expect(control.textContent?.trim() || control.getAttribute("aria-label")).toBeTruthy();
-    }
+    const named = () => {
+      for (const control of [...screen.queryAllByRole("link"), ...screen.queryAllByRole("button")]) {
+        expect(control.textContent?.trim() || control.getAttribute("aria-label")).toBeTruthy();
+      }
+    };
+    named();
+    openProjectStep();
+    expect(screen.getByText(/Prepare a Hearts of Iron IV mod/)).toBeInTheDocument();
+    named();
   });
 });
 
