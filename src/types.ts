@@ -1,4 +1,5 @@
 export type ScreenId =
+  | "home"
   | "welcome"
   | "description"
   | "identity"
