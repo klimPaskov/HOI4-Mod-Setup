@@ -162,7 +162,7 @@ pub fn portrait_config(
     };
     if provider == "local" && !crate::image_generation::is_loopback_http_url(&local_server_url) {
         return Err(AppError::InvalidInput(
-            "a local ComfyUI server must use a loopback address on this computer".into(),
+            "a local ComfyUI server must have an address on this computer".into(),
         ));
     }
     let runpod_url = bounded(choice.runpod_url.as_deref(), "The RunPod address")?;
