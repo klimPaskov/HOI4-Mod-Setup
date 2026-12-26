@@ -16,6 +16,8 @@
 .mods-text p, .mods-hero p { margin: 0; color: var(--muted-strong); font-size: var(--text-body); }
 .mods-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .mods-actions .button { min-height: 38px; }
+.mods-actions .mods-remove { margin-right: var(--space-2); color: var(--muted); font-size: var(--text-caption); white-space: nowrap; }
+.mods-actions .mods-remove:hover { color: var(--link-hover); }
 
 .mods-hero { position: relative; min-height: 228px; display: flex; align-items: center; overflow: hidden; background: linear-gradient(105deg, #161c3a 45%, #1b2247); }
 .mods-hero-art { position: absolute; top: 0; bottom: 0; right: 0; width: 62%; display: flex; justify-content: flex-end; align-items: center; }

@@ -44,7 +44,12 @@ export interface HomePageProps {
   onContinue: (project: KnownProject) => Promise<string | undefined>;
   /** Opens Manage for this mod, on its task list or straight on Update. */
   onManage: (project: KnownProject, task: "pick" | "update") => Promise<string | undefined>;
+  /** Import with this mod's folder already chosen, for a mod whose setup record is gone. */
+  onSetUpAgain: (project: KnownProject) => void;
 }
+
+/** What the journal of a stopped setup still allows, as the button that opens its recovery. */
+const RECOVERY_LABEL: Record<string, string> = { resume: "Continue setup", rollback: "Undo changes", discard_staging: "Start again" };
 
 function useProjects() {
   const fixture = fixtureState();
@@ -115,7 +120,7 @@ function usePackage(manifest?: SourceManifestPreview): PackageInfo | undefined {
 
 interface RowState { busy?: "open" | "go"; message?: string; result?: AgentStartResult }
 
-export function HomePage({ headingRef, manifest, choices, placeholder, onStart, onContinue, onManage }: HomePageProps) {
+export function HomePage({ headingRef, manifest, choices, placeholder, onStart, onContinue, onManage, onSetUpAgain }: HomePageProps) {
   const { state, retry, drop } = useProjects();
   const projects = state.kind === "list" ? state.projects : [];
   const coverOf = useCovers(projects);
@@ -168,6 +173,7 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
       {result?.install_url && <button type="button" className="text-button" onClick={() => void openExternalUrlResult(result.install_url!)}>Get {clientName(mainClient(project) ?? "", manifest)}</button>}
     </div>;
   };
+  const removeButton = (project: KnownProject) => <button type="button" className="text-button mods-remove" aria-label={`Remove ${project.name} from the list`} onClick={() => void forget(project)}>Remove from list</button>;
   const actions = (project: KnownProject, primary: boolean) => {
     const client = mainClient(project);
     const busy = rows[project.project_root]?.busy;
@@ -181,17 +187,20 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
 
   const row = (project: KnownProject): ReactNode => {
     const missing = project.state === "missing";
+    const unrecorded = project.state === "unrecorded";
     const cover = missing ? null : coverOf(project.project_root);
     return <article className={`mods-row${missing ? " missing" : ""}`} aria-label={project.name}>
       <span className="mods-thumb" aria-hidden="true">{cover ? <img src={cover} alt="" /> : <img className="mods-thumb-mark" src={placeholder} alt="" />}</span>
       <div className="mods-text">
         <h2 title={project.shown_path}>{project.name}</h2>
-        {missing ? <p className="mods-missing"><Icon name="warning" />Folder not found: <span>{project.shown_path}</span></p> : openedLine(project.last_used) && <p>{openedLine(project.last_used)}</p>}
+        {missing ? <p className="mods-missing"><Icon name="warning" />Folder not found: <span>{project.shown_path}</span></p> : unrecorded ? <p className="mods-missing"><Icon name="warning" />Its setup record is missing</p> : openedLine(project.last_used) && <p>{openedLine(project.last_used)}</p>}
         {status(project)}
       </div>
       {missing
         ? <div className="mods-actions"><button type="button" className="button secondary" aria-label={`Remove ${project.name} from the list`} onClick={() => void forget(project)}>Remove from list</button></div>
-        : actions(project, false)}
+        : unrecorded
+          ? <div className="mods-actions">{removeButton(project)}<button type="button" className="button secondary" aria-label={`Set up ${project.name} again`} onClick={() => onSetUpAgain(project)}>Set up again</button></div>
+          : actions(project, false)}
     </article>;
   };
 
@@ -222,14 +231,20 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
         <StartCards choices={choices} onChoose={onStart} />
       </div>}
 
-      {interrupted.map((project) => <article key={project.project_root} className="mods-interrupted" aria-label={project.name}>
-        <div className="mods-text">
-          <h2 title={project.shown_path}>{project.name}</h2>
-          <p>{stoppedLine(project.interrupted?.state ?? "")}</p>
-          {status(project)}
-        </div>
-        <div className="mods-actions"><button type="button" className="button primary" disabled={Boolean(rows[project.project_root]?.busy)} aria-label={`Continue setup of ${project.name}`} onClick={() => void go(project, () => onContinue(project))}>Continue setup</button></div>
-      </article>)}
+      {interrupted.map((project) => {
+        const label = RECOVERY_LABEL[project.interrupted?.action ?? ""];
+        return <article key={project.project_root} className="mods-interrupted" aria-label={project.name}>
+          <div className="mods-text">
+            <h2 title={project.shown_path}>{project.name}</h2>
+            <p>{stoppedLine(project.interrupted?.state ?? "")}</p>
+            {status(project)}
+          </div>
+          <div className="mods-actions">
+            {removeButton(project)}
+            <button type="button" className="button primary" disabled={Boolean(rows[project.project_root]?.busy)} aria-label={label ? `${label}: ${project.name}` : `Manage ${project.name}`} onClick={() => void go(project, () => label ? onContinue(project) : onManage(project, "pick"))}>{label ?? "Manage"}</button>
+          </div>
+        </article>;
+      })}
 
       {hero && <article className="mods-hero" aria-label={hero.name}>
         <span className="mods-hero-art" aria-hidden="true">{heroCover ? <img src={heroCover} alt="" /> : <img className="mods-hero-mark" src={placeholder} alt="" />}</span>
