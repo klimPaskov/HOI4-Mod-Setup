@@ -397,9 +397,11 @@ pub fn chosen_backends<'a>(
         .map(String::as_str)
         .unwrap_or_default();
     let mut chosen = vec![first];
-    chosen.extend(backends.iter().filter(|backend| {
-        backend.id != first.id && also.split(',').any(|id| id == backend.id)
-    }));
+    chosen.extend(
+        backends
+            .iter()
+            .filter(|backend| backend.id != first.id && also.split(',').any(|id| id == backend.id)),
+    );
     chosen
 }
 

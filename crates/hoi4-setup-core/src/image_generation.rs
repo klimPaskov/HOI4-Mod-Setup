@@ -964,8 +964,7 @@ pub fn validate_image_generation_selection(
                             ));
                         }
                     }
-                    let chosen =
-                        crate::image_backends::chosen_backends(&offered, Some(settings));
+                    let chosen = crate::image_backends::chosen_backends(&offered, Some(settings));
                     let mut keys = vec![
                         crate::image_backends::BACKEND_SETTING.to_owned(),
                         crate::image_backends::ALSO_SETTING.to_owned(),
