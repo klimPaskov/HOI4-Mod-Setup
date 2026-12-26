@@ -4,7 +4,8 @@ HOI4 Agentic Setup follows semantic versioning.
 
 ## 1.0.4 - 2026-12-26
 
-- New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again. In multiplayer every player needs the same version of the extender and the same mods. This is new and not tested yet, and in 0.1.0 the effects pause in shared games.
+- New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again.
+- The extender in multiplayer: every player needs the same version of it and the same mods. This is new and not tested yet, and in 0.1.0 the effects pause in shared games.
 - It is off until you choose it. Version 0.1.0 works only with one build of the game, 1.20.3.0.ffbb (02c5) of the open beta. In the newer open beta 1.20.3.0.bb4c (9926) and in the normal version 1.20.2.1 it does nothing. After a game update it stays off until a new version is out, and Setup says why.
 - Setup never replaces a file of the game or of another tool, and removing the extender takes its file out again. What a mod changed in a save with it stays in that save, so back up your saves first.
 - New mods get HOI4 Agent Tools 4.25.0, an existing mod with **Update everything**: a new island gets a soft coast, the sea around it stays as it was, and map work needs less memory. The tools now also know the script extender and report lines that the game loads and then reads differently from what you meant.
@@ -14,7 +15,8 @@ HOI4 Agentic Setup follows semantic versioning.
 - When GitHub refuses to send the setup source over one route, for example on a shared connection, Setup takes a second one. If both fail, **Copy diagnostics** has the exact cause.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
 - **Undo changes never deletes a file your mod already had**, also when the stopped update had taken it for new. Before, an undo could remove hundreds of them.
-- Undo changes always finishes. A file that changed since the setup stopped stays as you have it, and Setup names it. Your earlier version of such a file is put beside it with the ending `.before-setup`. Before, one such file, or a Git repository that Setup had just made, blocked every undo and every new setup. A repository with commits of yours is never removed. A mod that is stuck this way from 1.0.3 can be undone with this version.
+- Undo changes always finishes. A file that changed since the setup stopped stays as you have it, and Setup names it. Your earlier version of such a file is put beside it with the ending `.before-setup`.
+- A mod that is stuck in 1.0.3 can be undone with this version. Before, one changed file, or a Git repository that Setup had just made, blocked every undo and every new setup. A repository with commits of yours is never removed.
 - Repair and **Update everything** put a missing CLAUDE.md or AGENTS.md back. Before, they left it out and then stopped at the last check.
 - When your own CLAUDE.md or AGENTS.md cannot be used, for example because it is empty, Setup says so before it changes anything.
 - **Copy diagnostics** contains the checks that block Readiness, each with its reason. Before, it was empty.

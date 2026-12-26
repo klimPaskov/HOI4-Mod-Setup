@@ -157,6 +157,14 @@ for (const [label, changelog, expectedError] of [
   });
 }
 
+// The real changelog, so a line that the release run would refuse fails in the pull request, not after the tag.
+test("the newest changelog section fits the limits of the release page", async () => {
+  const source = await readFile(join(root, "scripts/prepare_release_assets.mjs"), "utf8");
+  const limit = Number(/MAX_CHANGE_LENGTH = (\d+);/.exec(source)[1]);
+  const newest = (await readFile(join(root, "CHANGELOG.md"), "utf8")).split(/^## /m)[1].split(/\r?\n/);
+  assert.deepEqual(newest.filter((line) => line.startsWith("- ") && line.length > limit).map((line) => `${line.length} characters: ${line.slice(0, 60)}`), []);
+});
+
 test("preview curation retains platform dependency unions outside public installers", async () => {
   const temporary = await mkdtemp(join(tmpdir(), "hoi4-mod-setup-preview-test-"));
   try {
