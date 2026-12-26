@@ -1,4 +1,5 @@
 name: Full acceptance
+run-name: ${{ inputs.kit_ref && format('Kit pin {0}', inputs.kit_ref) || '' }}
 
 # The release acceptance beyond the per-push candidate acceptance: Git modes, rerun and removal, unusual paths,
 # missing or unsupported Node.js and Git, no network, a locked file, and every optional workflow, each on the real
