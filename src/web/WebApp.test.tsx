@@ -522,8 +522,8 @@ describe("web edition", () => {
       ],
     });
     // Only the thumbnail the user chose needs a decision.
-    expect(countItem("1 need a decision")).toBeInTheDocument();
-    expect(countItem("2 of your own files kept")).toBeInTheDocument();
+    expect(countItem("Conflicts: 1 file differs from the setup's version. Choose for each one.")).toBeInTheDocument();
+    expect(countItem("Skip: 2 files already in your mod stay as they are.")).toBeInTheDocument();
     expect(screen.getByText("Your own files, kept as they are (2)")).toBeInTheDocument();
     expect(screen.getByText(/The setup's version is a new descriptor/)).toBeInTheDocument();
     // Every file defaults to keeping the user's version.
@@ -539,8 +539,8 @@ describe("web edition", () => {
       scan: () => ({ findings: [], detected: [{ key: "primary_namespace", value: "demo", reason: "events" }], descriptor: null, stats: null, issues: [] }),
       export: () => [entry("descriptor.mod", "project.descriptor", "conflict")],
     });
-    expect(countItem("1 need a decision")).toBeInTheDocument();
-    expect(screen.queryByText(/of your own files kept/)).toBeNull();
+    expect(countItem("Conflicts: 1 file differs from the setup's version. Choose for each one.")).toBeInTheDocument();
+    expect(screen.queryByText(/already in your mod stay/)).toBeNull();
     expect((calls.find((call) => call.op === "export")!.args as CoreOperations["export"]["args"]).request.identity).not.toHaveProperty("version");
   });
 

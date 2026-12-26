@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, ReactNode, SetStateAction } from "react";
-import { saveAccountExport, acceleratorInstall, acceleratorRemove, acceleratorStatus, acceleratorSwitch, applyInstallationResult, approveInstallation, checkInstallationRequirements, checkToolsBeforeStart, installMissingTools, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
+import { saveAccountExport, acceleratorInstall, acceleratorRemove, acceleratorStatus, acceleratorSwitch, extenderInstall, extenderRemove, extenderStatus, applyInstallationResult, approveInstallation, checkInstallationRequirements, checkToolsBeforeStart, installMissingTools, runAgentSetupResult, readDiagnostics, approveScanEvidence, buildInstallationPlan, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, cancelOpenRouterSignIn, cancelScan, checkForAppUpdate, confirmCodexAnalysis, discardInstallationStaging, draftModDescription, evaluateReadiness, findInterruptedTransaction, forgetContextAttachment, imagegenLoginRiskNote, imagegenAllowSetupKeychain, imagegenComfySetup, imagegenComfyStatus, imagegenComfyStop, imagegenComfyTest, imagegenComfyUse, imagegenEndFallback, imagegenSignIn, imagegenSignInStatus, imagegenStatus, installAppUpdate, moveImageGenerationCredential, installLocalPortraitWorkflows, inspectLocalPortraitProvider, isTauriRuntime, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodex, openPreviewGalleryResult, previewGalleryPageResult, openInCodingEnvironment, openRouterSignIn, pickContextDocuments, pickContextImages, pickLauncherFolder, pickProjectFolder, prepareGitOnlineAction, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readAiProviderProfiles, readCodexAccount, readImageGenerationCredential, readMeshyCredential, readTransactionJournal, removeAiProviderCredential, removeImageGenerationCredential, removeMeshyCredential, resolveInstallationConflict, resumeInstallation, rollbackInstallationResult, runAiAnalysisResult, runCodexAnalysisResult, runGitOnlineAction, runMcpHealthCheck, scanProject, startClaudeLogin, startCodexLogin, storeAiProviderCredential, storeImageGenerationCredential, storeMeshyCredential, suggestProjectPaths, detectCodingEnvironments, tripoMcpCheck, tripoMcpStatus, waitForClaudeLoginResult, waitForCodexLoginResult, checkProjectLocation, openThirdPartyLicensesResult, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
@@ -97,6 +97,11 @@ export function normalizeCodingEnvironmentSelection(
   return { primary: resolvedPrimary, additional: resolvedAdditional };
 }
 
+/** What a script prefix, a namespace or a project ID may contain. The setup record of a mod allows nothing else. */
+function asIdentifier(value: string): string {
+  return value.toLowerCase().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, "").replace(/^[0-9]+/, "");
+}
+
 /** The names that follow from the mod's name. Without a name there are none yet, so nothing is made up. */
 function generatedIdentityFor(name: string, description: string) {
   const generated = deriveGeneratedIdentity(name, description);
@@ -111,7 +116,7 @@ const DEFAULT_IDENTITY: ProjectIdentity = {
   projectId: DEFAULT_GENERATED_IDENTITY.projectId,
   author: "",
   version: "0.1.0",
-  supportedGameVersion: "1.19.*",
+  supportedGameVersion: "1.20.*",
   projectRoot: "",
   defaultBranch: "main",
   scriptPrefix: DEFAULT_GENERATED_IDENTITY.scriptPrefix,
@@ -220,10 +225,10 @@ function countLabel(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-/** Forget every attachment and return the patch that clears context state. */
+/** Another mod starts: forget every attachment and what was ticked for the game folder. */
 function clearedContext(state: WizardState): Partial<WizardState> {
   for (const attachment of [...(state.contextDocuments ?? []), ...(state.contextImages ?? [])]) void forgetContextAttachment(attachment.id);
-  return { contextDocuments: [], contextImages: [], contextThumbnail: undefined, contextAnalysisDocumentIds: undefined };
+  return { extenderSelected: undefined, extenderMessage: undefined, acceleratorSelected: undefined, acceleratorMessage: undefined, contextDocuments: [], contextImages: [], contextThumbnail: undefined, contextAnalysisDocumentIds: undefined };
 }
 
 // Scan findings that carry machine-local routes. They restore settings in the
@@ -554,6 +559,16 @@ export function maintenanceChangeSentence(result: MaintenanceResult): string {
   if (!parts.length) return "Nothing needed to change. Your setup already matched.";
   const sentence = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   return `Setup ${sentence}.${result.kept ? ` ${files(result.kept)} stayed as ${result.kept === 1 ? "it was" : "they were"}.` : ""}`;
+}
+
+/** What an undo left behind. It keeps files the mod already had and files that changed since, and names them. */
+export function undoneSentence(journal: TransactionJournal): string {
+  const kept = (journal.operations ?? []).filter((operation) => operation.resolution === "kept_by_undo").map((operation) => operation.destination);
+  if (!kept.length) return "The partial setup was undone and your mod is as it was.";
+  const named = kept.length <= 2 ? kept.join(" and ") : `${kept.slice(0, 2).join(", ")} and ${(kept.length - 2).toLocaleString("en-US")} more`;
+  const earlier = (journal.operations ?? []).filter((operation) => operation.resolution === "kept_by_undo" && operation.before_sha256);
+  const beside = earlier.length ? ` Your earlier version of ${earlier.length === 1 ? `${earlier[0].destination} is beside it, with the ending` : "a changed file is beside it, with the ending"} .before-setup.` : "";
+  return `The partial setup was undone. ${named} stayed, because your mod already had ${kept.length === 1 ? "this file" : "these files"} or ${kept.length === 1 ? "it" : "they"} changed since.${beside}`;
 }
 
 /** The title of the Manage result screen. The change counts are said once, in the hero line under the title. */
@@ -1217,6 +1232,8 @@ export default function App() {
             ...current.identity,
             projectRoot: paths.project_root,
             launcherDescriptorPath: paths.launcher_descriptor_path,
+            // The launcher marks a mod made for another version as outdated. A version the user typed stays.
+            ...(paths.game_version && !current.identityOverrides?.includes("supportedGameVersion") ? { supportedGameVersion: paths.game_version } : {}),
           },
           projectPathStatus: collision ? "collision" : "ready",
           projectPathMessage: collision
@@ -1499,6 +1516,10 @@ export default function App() {
   const updateIdentity = (patch: Partial<ProjectIdentity>) => setState((current) => {
     const oldProjectId = current.identity.projectId;
     const identity = { ...current.identity, ...patch };
+    for (const field of ["projectId", "scriptPrefix", "primaryNamespace"] as const) {
+      const typed = patch[field];
+      if (typeof typed === "string") identity[field] = asIdentifier(typed);
+    }
     let gitHubRepository = current.gitHubRepository;
     const overrides = new Set(current.identityOverrides ?? []);
     const semanticOverrides = new Set(current.semanticProposalOverrides ?? []);
@@ -1512,6 +1533,7 @@ export default function App() {
     for (const field of GENERATED_IDENTITY_FIELDS) {
       if (field !== "folderProfile" && Object.prototype.hasOwnProperty.call(patch, field)) overrides.add(field);
     }
+    if (patch.supportedGameVersion !== undefined) overrides.add("supportedGameVersion");
     for (const [field, key] of Object.entries(semanticKeyByIdentityField) as Array<[keyof ProjectIdentity, SemanticProposalKey]>) {
       if (current.codexAnalysis && Object.prototype.hasOwnProperty.call(patch, field)) semanticOverrides.add(key);
     }
@@ -1997,8 +2019,14 @@ export default function App() {
       let acceleratorMessage: string | undefined;
       if (state.acceleratorSelected && !state.maintenanceMode) {
         update({ installStage: "Installing the engine accelerator" });
-        const accelerator = await acceleratorInstall();
-        acceleratorMessage = accelerator.value ? `HOI4 Engine Accelerator ${accelerator.value} is in your game folder. Switch it off under Update and repair, Add or remove parts, before you play with others.` : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
+        const accelerator = await placed(acceleratorStatus, acceleratorInstall);
+        acceleratorMessage = accelerator.value ? await placedMessage(`HOI4 Engine Accelerator ${accelerator.value}`, acceleratorStatus, " Switch it off under Update and repair, Add or remove parts, before you play with others.") : `The accelerator was not installed: ${accelerator.error ?? "unknown error"}. The rest of the setup is done.`;
+      }
+      let extenderMessage: string | undefined;
+      if (extenderWanted(state) && currentUiPlatform() === "windows" && state.maintenanceMode !== "remove") {
+        update({ installStage: "Installing the script extender" });
+        const extender = await placed(extenderStatus, extenderInstall);
+        extenderMessage = extender.value ? await placedMessage(`HOI4 Script Extender ${extender.value}`, extenderStatus, " You can remove it under Update and repair, Add or remove parts.") : `The script extender was not installed: ${extender.error ?? "unknown error"}. The rest of the setup is done.`;
       }
       const maintenance = state.maintenanceMode !== undefined;
       recordSetupRun(state.maintenanceMode, "worked", state.primaryCodingEnvironment, runStartedAt);
@@ -2020,6 +2048,9 @@ export default function App() {
         transaction: journal,
         transactionError: undefined,
         acceleratorMessage,
+        extenderMessage,
+        acceleratorSelected: undefined,
+        extenderSelected: undefined,
         readiness: maintenance ? null : state.readiness,
         installProgress: 100,
         installStage: journal.last_checkpoint,
@@ -2220,13 +2251,13 @@ export default function App() {
       update(state.plan ? {
         transaction: result.value,
         plan: undefined,
-        transactionError: undefined,
+        transactionError: (result.value.operations ?? []).some((operation) => operation.resolution === "kept_by_undo") ? undoneSentence(result.value) : undefined,
         readiness: null,
         installProgress: 0,
         screen: "dry-run",
       } : {
         transaction: result.value,
-        transactionError: `The partial setup was undone and your mod is as it was. ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false, undefined, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
+        transactionError: `${undoneSentence(result.value)} ${transaction.error?.message ? recoveryNextStep(transaction.error.message, false, undefined, false).replace(/^Choose an option below, then /, "To continue, ") : "You can start again."}`,
         readiness: null,
         recoveryEntry: false,
         screen: "welcome",
@@ -3742,7 +3773,7 @@ export function ContextAttachments({ state, update, resetAnalysisOnChange = fals
     <summary>Add context (optional){summary && <span className="context-summary"> · {summary}</span>}</summary>
     <div className="context-body">
       <p className="muted context-intro">Documents help the setup assistant understand the mod. Images can become the thumbnail or visual references.</p>
-      {contextChangedSinceAnalysis && <div className="callout review context-note"><span>Context changed — run the review again to use it.</span><button type="button" className="text-button" onClick={reviewAgain}>Review again</button></div>}
+      {contextChangedSinceAnalysis && <div className="callout review context-note"><span>The context changed. Run the review again to use it.</span><button type="button" className="text-button" onClick={reviewAgain}>Review again</button></div>}
       <section className="context-section" aria-labelledby={`${uid}-documents`}>
         <div className="context-section-heading"><h3 id={`${uid}-documents`}>Documents</h3><button ref={addDocumentsButton} type="button" className="button" aria-busy={picking === "documents" || undefined} onClick={() => void addDocuments()}>{picking === "documents" ? "Adding documents…" : "Add documents…"}</button></div>
         {documents.length > 0 && <ul className="context-list">{documents.map((document) => {
@@ -3838,8 +3869,9 @@ function CodexReview({ state, update, updateIdentity, updateDescription, onConfi
   const confirmedFields = new Set(state.codexAnalysisRecord?.confirmed_fields ?? []);
   const confirmed = analysisConfirmed(state);
   const providerLabel = assistantLabel(state.aiProvider, state.aiProfiles);
-  const setProposalValue = (proposal: { key: string; value: unknown }, value: string | string[]) => {
+  const setProposalValue = (proposal: { key: string; value: unknown }, typed: string | string[]) => {
     const key = proposal.key as SemanticProposalKey;
+    const value = typeof typed === "string" && ["project_id", "script_prefix", "primary_namespace"].includes(key) ? asIdentifier(typed) : typed;
     setDraftValues((current) => ({ ...current, [key]: value }));
     const markEdited = () => update?.({ semanticProposalOverrides: semanticProposalOverrideSet(state, key), codexAnalysisRecord: unconfirmedRecord(state.codexAnalysisRecord), transactionError: undefined });
     switch (key) {
@@ -4495,14 +4527,35 @@ const ACCELERATOR: GamePart = {
   name: "accelerator",
   icon: "zap",
   title: "HOI4 Engine Accelerator (experimental)",
-  detail: "Meant to make long test runs of the game faster. How much it helps on your computer is not measured yet. Off by default.",
-  note: <>For test runs in single player. Setup puts its files into the game folder and changes no file of the game. Switch it off before you play with others. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  detail: "Meant to make the game run faster in single player. How much it helps on your computer is not measured yet. Off by default.",
+  note: <>An early version for single player. Switch it off before you play with others or in Ironman mode, and back up your saves first. Setup puts its files into the game folder and changes no file of the game. After a game update it stays off until a new version is out. It is not tested together with the script extender, so only one of the two can be in the game. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
 };
 
+/** Why the part stays off in the installed game, or nothing when it fits. Each release works with one exact game file. */
+export function gamePartOffReason(status: AcceleratorStatus | null | undefined): string {
+  const game = status?.game;
+  if (!game || game.fit === "fits") return "";
+  const update = status.installed_version && status.version && status.version !== status.installed_version ? "Update it here." : "An update comes with a new version of Setup.";
+  const madeFor = `${game.open_beta ? "the open beta of " : ""}${game.made_for}`;
+  if (game.fit === "newer") return `your game version (${game.installed}) is newer than ${game.made_for}. ${update}`;
+  if (game.fit === "older") return `your game version (${game.installed}) is older. This part works only with ${madeFor} and does nothing in your game.`;
+  return game.installed === game.made_for ? `your game is another build of version ${game.made_for}. ${update}` : `Setup does not know your game version. This part works only with ${madeFor}.`;
+}
+/** Already there in this version: nothing to download, and a running game does not matter. */
+async function placed<T extends { value: string | null; error?: string }>(statusOf: GamePart["status"], install: () => Promise<T>): Promise<{ value: string | null; error?: string }> {
+  const now = (await statusOf()).value;
+  return now?.in_game && !now.needs_repair && now.installed_version && now.installed_version === now.version ? { value: now.installed_version } : install();
+}
+/** After an installation: where the part is, and whether it works with this game. */
+async function placedMessage(label: string, statusOf: GamePart["status"], rest = ""): Promise<string> {
+  const reason = gamePartOffReason((await statusOf()).value);
+  return `${label} is in your game folder${reason ? `, but not active: ${reason}` : "."}${rest}`;
+}
+
 /** Hidden until a verified release is pinned for this system. An installed copy can always be switched off or removed.
  *  In a new setup it is a tick that the installation carries out. Under Update and repair (`direct`) it is a button. */
-function GamePartEntry({ part, checked, onCheck, direct = false, message, onMessage, statusOverride }: { part: GamePart; checked: boolean; onCheck: (checked: boolean) => void; direct?: boolean; message?: string; onMessage: (message: string) => void; statusOverride?: AcceleratorStatus }) {
+function GamePartEntry({ part, checked, onCheck, direct = false, message, onMessage, onInstalled, statusOverride }: { part: GamePart; checked: boolean; onCheck: (checked: boolean) => void; direct?: boolean; message?: string; onMessage: (message: string) => void; onInstalled?: (installed: boolean) => void; statusOverride?: AcceleratorStatus }) {
   const [loaded, setLoaded] = useState<AcceleratorStatus | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -4520,12 +4573,15 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
     const result = await action();
     setLoaded((await part.status()).value ?? status);
     setBusy(false);
+    if (result.value && (action === part.install || action === part.remove)) onInstalled?.(action === part.install);
     onMessage(result.error ?? (result.value === null ? `That did not work. The ${part.name} is as it was before.` : done));
   };
   const button = (label: string, action: () => GamePartResult, done: string) => <button type="button" className="button secondary" disabled={busy} onClick={() => void run(action, done)}>{label}</button>;
   const on = status?.in_game === true;
   const newer = available && installed !== null && status?.version !== installed;
+  const off = gamePartOffReason(status);
   const say = !installed ? "" : status?.needs_repair ? `Version ${installed} was installed, but a file in the game folder is missing or changed.`
+    : on && off ? `Version ${installed} is installed, but not active: ${off}`
     : part.switchTo ? `Version ${installed} is switched ${on ? "on" : "off"}.` : `Version ${installed} is installed.`;
   return <section className="panel game-part" aria-label={part.title}>
     {available && !direct
@@ -4533,6 +4589,7 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
       : <div className="toggle-row"><Icon name={part.icon} size={32} className="row-icon" /><span className="toggle-copy"><strong>{part.title}</strong><small>{part.detail}</small></span></div>}
     <div className="game-part-body"><p className="muted">{part.note}</p>
       {say && <p>{say}</p>}
+      {off && !on && <p>Does not work with your game now: {off}</p>}
       {(installed || direct) && <div className="button-row">
         {direct && available && !installed && button(`Install the ${part.name}`, part.install, `The ${part.name} is in your game folder.`)}
         {newer && button(`Update the ${part.name} to ${status?.version}`, part.install, `The ${part.name} is up to date.`)}
@@ -4546,8 +4603,38 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
 
 export function AcceleratorEntry({ state, update, direct, statusOverride }: { state: WizardState; update: (patch: Partial<WizardState>) => void; direct?: boolean; statusOverride?: AcceleratorStatus }) {
   return <GamePartEntry part={ACCELERATOR} direct={direct} statusOverride={statusOverride}
-    checked={state.acceleratorSelected === true} onCheck={(checked) => update({ acceleratorSelected: checked, plan: undefined })}
+    checked={state.acceleratorSelected === true} onCheck={(checked) => update({ ...(checked ? extenderChoice(state, false) : {}), acceleratorSelected: checked, plan: undefined })}
     message={state.acceleratorMessage} onMessage={(acceleratorMessage) => update({ acceleratorMessage })} />;
+}
+
+/** The kit's part for the extender (its skill and the lines in the instructions), once the chosen source has one. */
+export const EXTENDER_COMPONENT = "workflow.script_extender";
+/** Ticked by hand here, or already part of this mod. */
+export function extenderWanted(state: Pick<WizardState, "extenderSelected" | "selectedComponents">): boolean {
+  return state.extenderSelected ?? state.selectedComponents.includes(EXTENDER_COMPONENT);
+}
+/** One tick for the file in the game folder and the kit's part. */
+export function extenderChoice(state: WizardState, checked: boolean): Partial<WizardState> {
+  const offered = state.manifestPreview?.components.some((component) => component.id === EXTENDER_COMPONENT && manifestComponentSupportsPlatform(component)) === true;
+  const change = (ids: string[]) => { const rest = ids.filter((id) => id !== EXTENDER_COMPONENT); return checked && offered ? [...rest, EXTENDER_COMPONENT] : rest; };
+  return { extenderSelected: checked, ...(checked ? { acceleratorSelected: false } : {}), plan: undefined, selectedComponents: change(state.selectedComponents), maintenanceOptionalSelections: change(state.maintenanceOptionalSelections ?? []) };
+}
+const EXTENDER_SOURCE = "https://github.com/hoopsmc/hoi4-script-extender";
+const EXTENDER: GamePart = {
+  name: "extender",
+  icon: "code",
+  title: "HOI4 Script Extender (experimental)",
+  detail: "Lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Off by default.",
+  note: <>An early version. In multiplayer every player needs the same version and the same mods. This is not tested yet, and the effects of this version pause in shared games. What a mod changed in a save with it stays there, so back up your saves first. Setup puts one file, winmm.dll, into the game folder and changes no file of the game. After a game update it stays off until a new version is out. <ExternalLink href={EXTENDER_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${EXTENDER_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
+  status: extenderStatus, install: extenderInstall, remove: extenderRemove,
+};
+
+/** Under Update and repair its buttons act at once. The kit's part of this mod follows with Review changes. */
+export function ExtenderEntry({ state, update, direct, statusOverride }: { state: WizardState; update: (patch: Partial<WizardState>) => void; direct?: boolean; statusOverride?: AcceleratorStatus }) {
+  return <GamePartEntry part={EXTENDER} direct={direct} statusOverride={statusOverride}
+    checked={extenderWanted(state)} onCheck={(checked) => update(extenderChoice(state, checked))}
+    onInstalled={(installed) => update({ ...extenderChoice(state, installed), extenderSelected: undefined })}
+    message={state.extenderMessage} onMessage={(extenderMessage) => update({ extenderMessage })} />;
 }
 
 /** What a freshly read setup source changes: the source itself, and an image service it does not offer. */
@@ -4585,7 +4672,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   }, [catalog, state.sourceMode, state.pinnedRef]);
 
   const fallbackManual: ImageGenerationProviderDefinition = {
-    id: "none", display_name: "None — I will make art myself", description: "Use artwork you create or source yourself.", availability: "supported", requirements: ["No account or install."], good_for: ["Your own artwork"], cost_summary: "No provider charge.", models: [], supported_coding_environments: ["claude_code", "codex", "cursor", "qoder", "opencode"], route: { kind: "manual", auth_method: "none" }, capabilities: { reference_images: { supported: false, notes: "Add your own files to the project." }, image_edits: false, transparent_background: { native: false, notes: "Check the alpha in the files you add." }, size_limits: { notes: "Use the required asset dimensions." }, one_image_per_call: true, fallback_if_no_alpha: "Edit the image yourself and check its alpha.", fallback_if_no_edits: "Edit the image yourself." },
+    id: "none", display_name: "None. I make the art myself", description: "Use artwork you create or source yourself.", availability: "supported", requirements: ["No account or install."], good_for: ["Your own artwork"], cost_summary: "No provider charge.", models: [], supported_coding_environments: ["claude_code", "codex", "cursor", "qoder", "opencode"], route: { kind: "manual", auth_method: "none" }, capabilities: { reference_images: { supported: false, notes: "Add your own files to the project." }, image_edits: false, transparent_background: { native: false, notes: "Check the alpha in the files you add." }, size_limits: { notes: "Use the required asset dimensions." }, one_image_per_call: true, fallback_if_no_alpha: "Edit the image yourself and check its alpha.", fallback_if_no_edits: "Edit the image yourself." },
   };
   // The retired GPTImage route can still be listed by an older setup package. It is never offered.
   const providers = (catalog?.providers ?? [fallbackManual]).filter((provider) => !isRetiredImageProvider(provider));
@@ -4966,6 +5053,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
     && !dependencyOnlyWorkflowIds.has(component.id)
     && component.id !== "workflow.3d"
     && component.id !== "workflow.super_events"
+    && component.id !== EXTENDER_COMPONENT
     && !component.id.startsWith("workflow.portraits")
   );
   const setWorkflow = (id: string, checked: boolean, patch: Partial<WizardState>) => {
@@ -5057,7 +5145,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
     <FaultReportsBox checked={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />
     <UsageConsentBox checked={state.shareUsageData} onChange={(checked) => update({ shareUsageData: checked })} />
   </section>;
-  return <PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} after={<><AcceleratorEntry state={state} update={update} />{reports}</>} />;
+  return <PortraitProviderSetup state={state} portrait={portrait} portraitAvailable={portraitAvailable} portraitPlatformUnavailable={portraitPlatformUnavailable} update={update} localDiscovery={localDiscovery} localDiscoveryPending={localDiscoveryPending} localInstallPending={localInstallPending} localInstallMessage={localInstallMessage} inspectLocal={inspectLocal} installLocal={installLocal} choosePortraitProvider={choosePortraitProvider} meshUnavailable={Boolean(meshUnavailable)} superEventsUnavailable={superEventsUnavailable} genericWorkflowComponents={genericWorkflowComponents} setWorkflow={setWorkflow} after={<><ExtenderEntry state={state} update={update} /><AcceleratorEntry state={state} update={update} />{reports}</>} />;
 }
 
 export const PREVIEW_GALLERY_HINT = "Ask the agent for a preview or a prototype";
@@ -5285,7 +5373,7 @@ function PortraitProviderSetup({
   return <div className="stack narrow workflows-step">
     <section className="panel">
       <FromAccount settingKey="workflows" value={state.selectedComponents.filter((id) => workflowsOffered.includes(id))} offered={workflowsOffered} also={[{ settingKey: "portraits_route", value: portrait.provider }]} />
-      <ToggleRow icon="box" label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender and the HOI4 mesh tools for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
+      <ToggleRow icon="box" label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender with the HOI4 mesh tools and HOI4 Blender Tools, for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
       {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow icon="star" label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
       <ToggleRow icon="portrait" label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
@@ -5491,7 +5579,7 @@ export function DryRun({ state, update }: { state: WizardState; update: (patch: 
   const setupCheckLabel = (componentId: string) => componentId === "mcp.hoi4_agent_tools"
     ? "Check the installed AI tools"
     : componentId === "workflow.3d"
-      ? "Check the 3D workflow"
+      ? "Set up Blender and its HOI4 add-ons"
       : componentId === "runtime.agent_sync"
         ? "Prepare the development tools"
         : "Check an installed integration";
@@ -5853,6 +5941,7 @@ export function ReadinessCheckList({ checks, title, titleId }: { checks: Readine
 
 /** The chosen parts that Setup downloads and installs itself, so they can fail while the setup around them works. */
 const INSTALLED_PARTS: Record<string, { name: string; guide?: string }> = {
+  "workflow.3d": { name: "3D models workflow" },
   "workflow.live_testing": { name: "Live testing", guide: LIVE_TOOLS_INSTALL_PAGE },
   "imagegen.hoi4_imagegen": { name: "Image generation" },
 };
@@ -5960,6 +6049,7 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance<Icon name="external" /></ExternalLink></div>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
+          {state.extenderMessage && <p className="ready-panel-note muted">{state.extenderMessage}</p>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && !missingParts.some((part) => part.name === "Live testing") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide<Icon name="external" /></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
       </div>}
       </>}
@@ -6512,7 +6602,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => prepare("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail={preparing === "repair" ? "Preparing…" : "Restore missing or damaged setup files."} onClick={() => prepare("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => prepare("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">{preparing === "remove" ? "Preparing…" : "Remove components"}</button></div></fieldset>;
 }

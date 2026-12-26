@@ -125,6 +125,8 @@ struct SuggestedProjectPaths {
     launcher_descriptor_path: String,
     project_exists: bool,
     launcher_descriptor_exists: bool,
+    /// The installed game's version for the descriptor, such as "1.20.*".
+    game_version: Option<String>,
 }
 
 /// What is already at the folder a user typed for a new mod, so the identity
@@ -371,11 +373,14 @@ fn normalized_three_d_state(
             return state.to_string();
         }
     }
-    // Ready is session-health evidence, not a durable assertion about a
-    // credential that may have been deleted or changed while the app was not
-    // running. Without a matching cache entry the optional workflow must be
-    // checked again and remains non-blocking but incomplete.
-    "incomplete".into()
+    // Without a newer check the lock tells how the last setup run ended. The
+    // Meshy key is optional, so a deleted key does not undo a finished setup.
+    if lock_state == "ready" {
+        "ready"
+    } else {
+        "incomplete"
+    }
+    .into()
 }
 
 fn cached_three_d_state(project_root: &Path, lock: &InstallationLock) -> String {
@@ -602,7 +607,9 @@ fn provider_analysis_user_error(error: AppError) -> String {
             "The response contained an unsafe project value. Review the proposal and try again."
                 .into()
         }
-        AppError::Source(_) => {
+        AppError::Source(cause) => {
+            // The sentence hides the cause, so "Copy diagnostics" must have it.
+            crate::paths::record_diagnostic("load the setup source", &cause);
             "The verified setup source could not be loaded. Check the connection and try again."
                 .into()
         }
@@ -1177,6 +1184,9 @@ pub fn run() {
             accelerator_install,
             accelerator_switch,
             accelerator_remove,
+            extender_status,
+            extender_install,
+            extender_remove,
             inspect_local_portrait_provider,
             install_local_portrait_workflows,
             run_mcp_health_check,
@@ -2845,6 +2855,9 @@ fn suggest_project_paths(project_id: String) -> Result<SuggestedProjectPaths, St
         mod_directory: crate::paths::user_facing_path(&mod_directory),
         project_exists: project_root.exists(),
         launcher_descriptor_exists: launcher_descriptor_path.exists(),
+        game_version: crate::game_files::descriptor_version(Path::new(
+            &crate::paths::game_install().game_dir,
+        )),
         project_root: crate::paths::user_facing_path(&project_root),
         launcher_descriptor_path: crate::paths::user_facing_path(&launcher_descriptor_path),
     })
@@ -3361,7 +3374,7 @@ fn run_reviewed_post_install_actions(
             return Ok(PostInstallActionOutcome {
                 component_id: "workflow.3d".into(),
                 state: "incomplete".into(),
-                evidence: "the source-declared 3D bootstrap could not be started".into(),
+                evidence: "Its script could not be started. Restart Setup, then try again.".into(),
             });
         }
     };
@@ -3373,25 +3386,64 @@ fn run_reviewed_post_install_actions(
     Ok(PostInstallActionOutcome {
         component_id: "workflow.3d".into(),
         state: state.into(),
-        evidence: format!(
-            "bootstrap exit={} timed_out={}",
-            result
-                .status_code
-                .map_or_else(|| "none".into(), |code| code.to_string()),
-            result.timed_out
-        ),
+        evidence: if state == "ready" {
+            "bootstrap exit=0".into()
+        } else {
+            three_d_problem(&result)
+        },
     })
 }
+
+/// Why the 3D setup did not finish, in the words of the kit's own script. The
+/// last page shows it, so a computer without a fitting Blender is told so.
+fn three_d_problem(result: &crate::process::ProcessResult) -> String {
+    if result.timed_out {
+        return "It took longer than 30 minutes and was stopped. Try again.".into();
+    }
+    let said = result
+        .stderr
+        .split_once("3D workflow setup blocked: ")
+        .map(|(_, reason)| reason)
+        .and_then(|reason| reason.lines().map(str::trim).find(|line| !line.is_empty()));
+    match (said, result.status_code) {
+        (Some(reason), _) => reason.chars().take(600).collect(),
+        (None, Some(code)) => format!("Its script stopped with code {code}."),
+        (None, None) => "Its script was stopped.".into(),
+    }
+}
+
+const THREE_D_PYTHON_MISSING: &str =
+    "The 3D models workflow needs Python 3.11, 3.12 or 3.13. Install Python 3.13 from python.org, then try again.";
 
 /// The interpreter the 3D bootstrap and health check run with. Windows keeps the
 /// publisher check. macOS and Linux take the first Python 3.11 to 3.13 found.
 fn three_d_python() -> Result<PathBuf, &'static str> {
     if Platform::current() == Platform::Windows {
-        let python = crate::process::find_path_executable(&["python.exe", "python"])
-            .map_err(|_| "Python is unavailable for the source-declared 3D bootstrap")?;
-        crate::process::validate_executable_publisher(&python, "Python Software Foundation")
-            .map_err(|_| "Python publisher validation did not pass")?;
-        return Ok(python);
+        // A newer Python may come first on PATH while a fitting one is installed too.
+        let mut from_python_org = false;
+        for python in crate::python_lookup::search(
+            &crate::python_lookup::Roots::from_environment(),
+            Platform::Windows,
+        )
+        .candidates
+        .into_iter()
+        .take(8)
+        {
+            if crate::process::validate_executable_publisher(&python, "Python Software Foundation")
+                .is_err()
+            {
+                continue;
+            }
+            from_python_org = true;
+            if python_in_three_d_range(&python) {
+                return Ok(python);
+            }
+        }
+        return Err(if from_python_org {
+            THREE_D_PYTHON_MISSING
+        } else {
+            "No Python from python.org was found on this computer. Install Python 3.13 from python.org, then try again."
+        });
     }
     crate::python_lookup::posix_three_d_candidates(
         &crate::python_lookup::Roots::from_environment(),
@@ -3399,7 +3451,7 @@ fn three_d_python() -> Result<PathBuf, &'static str> {
     )
     .into_iter()
     .find(|candidate| python_in_three_d_range(candidate))
-    .ok_or("Python 3.11, 3.12 or 3.13 was not found for the 3D bootstrap")
+    .ok_or(THREE_D_PYTHON_MISSING)
 }
 
 fn python_in_three_d_range(python: &Path) -> bool {
@@ -4691,6 +4743,23 @@ async fn accelerator_status() -> Result<crate::accelerator::AcceleratorStatus, S
     .await
 }
 
+/// The script extender and the engine accelerator both change the running game,
+/// and nobody has tested the two together.
+fn only_one_in_game(other_is_in: bool) -> Result<(), String> {
+    if other_is_in {
+        return Err("The script extender and the engine accelerator are not tested together yet. Take the other one out of the game first.".into());
+    }
+    Ok(())
+}
+
+/// A download with a size limit of its own.
+struct Bounded(crate::release_install::HttpReleaseDownloader);
+impl crate::release_install::ReleaseDownloader for Bounded {
+    fn download(&self, url: &str, limit: u64) -> Result<Vec<u8>, AppError> {
+        self.0.download_up_to(url, limit)
+    }
+}
+
 /// Download, verify and install the pinned accelerator release for this user,
 /// and switch it on in the game.
 #[tauri::command(async)]
@@ -4705,14 +4774,10 @@ async fn accelerator_install() -> Result<String, String> {
         )
         .ok_or_else(|| "The accelerator is not available on this system yet.".to_string())?;
         let http = crate::release_install::HttpReleaseDownloader::new().map_err(command_error)?;
-        struct Bounded(crate::release_install::HttpReleaseDownloader);
-        impl crate::release_install::ReleaseDownloader for Bounded {
-            fn download(&self, url: &str, limit: u64) -> Result<Vec<u8>, AppError> {
-                self.0.download_up_to(url, limit)
-            }
-        }
         // Known before the download, so that a computer without the game gets no files.
         let game = crate::game_files::game_folder().map_err(command_error)?;
+        only_one_in_game(crate::extender::is_in(&base, &game))?;
+        crate::accelerator::refuse_another_copy(&base, &game).map_err(command_error)?;
         let version =
             crate::accelerator::install(&base, &pin, &Bounded(http)).map_err(command_error)?;
         crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
@@ -4729,9 +4794,11 @@ async fn accelerator_switch(on: bool) -> Result<bool, String> {
             .ok_or_else(|| "The accelerator is not available on this system.".to_string())?;
         if on {
             let game = crate::game_files::game_folder().map_err(command_error)?;
+            only_one_in_game(crate::extender::is_in(&base, &game))?;
             crate::accelerator::switch_on(&base, &game).map_err(command_error)?;
         } else {
-            crate::accelerator::switch_off(&base).map_err(command_error)?;
+            let game = crate::game_files::game_folder().ok();
+            crate::accelerator::switch_off(&base, game.as_deref()).map_err(command_error)?;
         }
         Ok(on)
     })
@@ -4745,9 +4812,52 @@ async fn accelerator_remove() -> Result<bool, String> {
         let Some(base) = crate::accelerator::local_app_data() else {
             return Ok(false);
         };
-        crate::accelerator::remove(&base)
+        let game = crate::game_files::game_folder().ok();
+        crate::accelerator::remove(&base, game.as_deref())
             .map(|outcome| outcome == crate::accelerator::RemoveOutcome::Removed)
             .map_err(command_error)
+    })
+    .await
+}
+
+/// The experimental HOI4 Script Extender entry: whether it can be chosen here,
+/// the installed version, and whether its file in the game folder is still there.
+#[tauri::command(async)]
+async fn extender_status() -> Result<crate::accelerator::AcceleratorStatus, String> {
+    run_blocking_command("extender-status", move || {
+        Ok(crate::extender::status(
+            crate::accelerator::local_app_data().as_deref(),
+            crate::extender::PINS,
+        ))
+    })
+    .await
+}
+
+/// Download and verify the pinned extender release and put it beside the game.
+/// Also repairs it.
+#[tauri::command(async)]
+async fn extender_install() -> Result<String, String> {
+    run_blocking_command("extender-install", move || {
+        let not_here = || "The script extender is not available on this system yet.".to_string();
+        let base = crate::accelerator::local_app_data().ok_or_else(not_here)?;
+        let pin = crate::extender::shipped_pin().ok_or_else(not_here)?;
+        let game = crate::game_files::game_folder().map_err(command_error)?;
+        only_one_in_game(crate::accelerator::is_in(&base, &game))?;
+        let http = crate::release_install::HttpReleaseDownloader::new().map_err(command_error)?;
+        crate::extender::install(&base, &game, &pin, &Bounded(http)).map_err(command_error)
+    })
+    .await
+}
+
+/// Take the extender out of the game folder and remove its record and log.
+#[tauri::command(async)]
+async fn extender_remove() -> Result<bool, String> {
+    run_blocking_command("extender-remove", move || {
+        let Some(base) = crate::accelerator::local_app_data() else {
+            return Ok(false);
+        };
+        let game = crate::game_files::game_folder().ok();
+        crate::extender::remove(&base, game.as_deref()).map_err(command_error)
     })
     .await
 }
@@ -4870,7 +4980,54 @@ fn evaluate_installed_readiness(
     detected.notes.extend(notes);
     let mut report = crate::readiness::evaluate(&detected);
     name_failed_mcp_health(&mut report, || mcp_bootstrap_python().is_err());
+    let lock = read_project_lock(project_root).ok();
+    if let Some(lock) = lock.as_ref() {
+        crate::readiness::name_blocking_files(
+            &mut report,
+            project_root,
+            std::iter::once(lock.primary_coding_environment.as_str()).chain(
+                lock.additional_coding_environments
+                    .iter()
+                    .map(String::as_str),
+            ),
+        );
+        if let Some(check) = report
+            .checks
+            .iter_mut()
+            .find(|check| check.id == "conflicts.resolved" && check.status == "warn")
+        {
+            check.message = Some(format!(
+                "You keep your own version of {}. An update asks before it changes that.",
+                crate::readiness::name_files(
+                    &lock
+                        .local_modifications
+                        .iter()
+                        .map(|modification| modification.path.clone())
+                        .collect::<Vec<_>>()
+                )
+            ));
+        }
+    }
+    record_readiness_diagnostic(crate::readiness::readiness_diagnostic(
+        &report,
+        lock.as_ref(),
+    ));
     Ok(report)
+}
+
+/// Keep what blocks Readiness in the diagnostics log, once per change: the
+/// check runs often, and "Copy diagnostics" must not be empty while it fails.
+fn record_readiness_diagnostic(line: Option<String>) {
+    static LAST: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    let Ok(mut last) = LAST.get_or_init(|| Mutex::new(None)).lock() else {
+        return;
+    };
+    if *last != line {
+        if let Some(line) = line.as_deref() {
+            crate::paths::record_diagnostic("readiness", line);
+        }
+        *last = line;
+    }
 }
 
 /// What Readiness details says when the tools could not be installed
@@ -6104,11 +6261,16 @@ fn append_additional_component_operations(
             .map(|file| file.installed_sha256.as_str())
             .unwrap_or(expected_sha256);
         let (action, local_state, resolution) = match local_sha256.as_deref() {
-            None if current_locked_file.is_some_and(|file| file.preserved_local) => (
-                OperationAction::Skip,
-                LocalState::Unknown,
-                Some("review_required".into()),
-            ),
+            None if current_locked_file.is_some_and(|file| {
+                file.preserved_local && !crate::transaction::missing_file_comes_back(file)
+            }) =>
+            {
+                (
+                    OperationAction::Skip,
+                    LocalState::Unknown,
+                    Some("review_required".into()),
+                )
+            }
             None => (OperationAction::Create, LocalState::Absent, None),
             Some(hash)
                 if hash == unmodified_sha256
@@ -14399,21 +14561,15 @@ developer_instructions = "Work on the named files."
                     let operation = &operations[0];
                     let expected = match state {
                         "healthy" => OperationAction::Replace,
-                        "missing" => OperationAction::Create,
+                        // Missing project instructions always come back.
+                        "missing" | "preserved_missing" => OperationAction::Create,
                         _ => OperationAction::Skip,
                     };
                     assert_eq!(operation.action, expected, "{mode} {path} {state}");
                     assert_eq!(operation.source_sha256, selection.expected_sha256);
                     assert_eq!(operation.ownership, Some(selection.ownership));
-                    if matches!(state, "modified" | "preserved" | "preserved_missing") {
-                        assert_eq!(
-                            operation.local_state,
-                            if state == "preserved_missing" {
-                                LocalState::Unknown
-                            } else {
-                                LocalState::Modified
-                            }
-                        );
+                    if matches!(state, "modified" | "preserved") {
+                        assert_eq!(operation.local_state, LocalState::Modified);
                         assert_eq!(operation.resolution.as_deref(), Some("review_required"));
                         assert_eq!(
                             maintenance_conflicts(&operations, &[], &HashMap::new()).len(),
@@ -14445,12 +14601,6 @@ developer_instructions = "Work on the named files."
                     plan.approvals.dry_run_reviewed = true;
                     plan.approvals.external_actions_reviewed = true;
                     crate::transaction::validate_plan(&plan).unwrap();
-                    if state == "preserved_missing" {
-                        plan.operations[0].action = OperationAction::Replace;
-                        plan.operations[0].resolution = Some("replace".into());
-                        crate::transaction::validate_plan(&plan).unwrap();
-                        assert_eq!(plan.operations[0].rollback, RollbackAction::RemoveCreated);
-                    }
                     let mut duplicate = plan.operations[0].clone();
                     duplicate.id.push_str("-duplicate");
                     plan.operations.push(duplicate);
@@ -15331,11 +15481,40 @@ developer_instructions = "Work on the named files."
             normalized_three_d_state("selected_pending", None, false),
             "incomplete"
         );
-        assert_eq!(normalized_three_d_state("ready", None, false), "incomplete");
+        assert_eq!(normalized_three_d_state("ready", None, false), "ready");
+        assert_eq!(
+            normalized_three_d_state("ready", Some("incomplete"), true),
+            "incomplete"
+        );
         assert_eq!(
             normalized_three_d_state("not_selected", Some("ready"), true),
             "not_selected"
         );
+    }
+
+    #[test]
+    fn a_failed_three_d_setup_says_what_the_script_said() {
+        let result = |stderr: &str, status_code, timed_out| crate::process::ProcessResult {
+            status_code,
+            stdout: String::new(),
+            stderr: stderr.into(),
+            timed_out,
+            stdout_truncated: false,
+            stderr_truncated: false,
+        };
+        assert_eq!(
+            three_d_problem(&result(
+                "Downloading ...\n3D workflow setup blocked: The kit has no pinned blender build for this machine.\nmore",
+                Some(2),
+                false
+            )),
+            "The kit has no pinned blender build for this machine."
+        );
+        assert_eq!(
+            three_d_problem(&result("Traceback", Some(1), false)),
+            "Its script stopped with code 1."
+        );
+        assert!(three_d_problem(&result("", None, true)).contains("30 minutes"));
     }
 
     #[test]

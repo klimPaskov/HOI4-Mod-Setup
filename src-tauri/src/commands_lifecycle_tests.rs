@@ -964,6 +964,13 @@ mod offline_lifecycle {
         );
         std::fs::write(root.join(&skill.path), &modified_skill).unwrap();
         std::fs::remove_file(root.join(&damaged.path)).unwrap();
+        // The user moved the merged instruction file away (issue 329).
+        let instructions = ["CLAUDE.md", "AGENTS.md"]
+            .into_iter()
+            .find(|name| lock.files.iter().any(|file| file.path == *name))
+            .unwrap();
+        let moved = root.join(format!("{instructions}.mine"));
+        std::fs::rename(root.join(instructions), &moved).unwrap();
         let operations = crate::transaction::repair_operations(&lock, &root).unwrap();
         assert_eq!(
             operations
@@ -986,6 +993,8 @@ mod offline_lifecycle {
         eprintln!("offline: repairing missing documentation, preserving modified skill");
         let (_, repaired) = apply(&root, &mut repair, &repair_bytes, app.path());
         assert!(root.join(&damaged.path).is_file());
+        assert!(root.join(instructions).is_file());
+        std::fs::remove_file(moved).unwrap();
         let operations = crate::transaction::managed_removal_operations(&repaired, &root).unwrap();
         let (mut removal, removal_bytes) = maintenance_plan(
             &repair,

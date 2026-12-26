@@ -1432,6 +1432,35 @@ fn prune_empty_wiki_directories(project_root: &Path, plan: &InstallationPlan) {
     }
 }
 
+/// The final checks need usable project instructions. When the reviewed plan
+/// keeps the user's own file and that file cannot pass, say so before anything
+/// changes, instead of writing every file first and then asking for an undo.
+fn refuse_unusable_kept_instructions(
+    plan: &InstallationPlan,
+    project_root: &Path,
+) -> Result<(), AppError> {
+    if plan.maintenance_mode.as_deref() == Some("remove") {
+        return Ok(());
+    }
+    for name in ["CLAUDE.md", "AGENTS.md"] {
+        let kept = plan.operations.iter().any(|operation| {
+            !operation.external
+                && operation.destination == name
+                && operation.action == OperationAction::Skip
+                && (operation.local_sha256.is_some() || name == "AGENTS.md")
+        });
+        if !kept {
+            continue;
+        }
+        if let Some(problem) = crate::readiness::instruction_file_problem(project_root, name) {
+            return Err(AppError::Transaction(format!(
+                "nothing was changed: you keep your own {name}, and it cannot be used yet. {problem}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn run_transaction_inner(
     project_root: &Path,
     plan: &InstallationPlan,
@@ -1444,6 +1473,7 @@ fn run_transaction_inner(
     validate_plan_project_root_identity(plan, &project_root)?;
     validate_plan_external_parent_identities(plan)?;
     validate_flatten_transaction_inputs(plan, prepared_files, &project_root)?;
+    refuse_unusable_kept_instructions(plan, &project_root)?;
     let mut effective_plan = plan.clone();
     let mut project_directory = if plan.transaction.project_root_mode == ProjectRootMode::Existing {
         Some(open_plan_bound_project_root(plan, &project_root)?)
@@ -1709,7 +1739,14 @@ fn run_transaction_inner(
         )?;
         if let Some(setup) = &plan.git_setup {
             journal.git_initialized = setup.mode == crate::git::GitMode::Initialize;
-            if setup.mode == crate::git::GitMode::Preserve && setup.remote_url.is_some() {
+            // A remote that is there already belongs to the user's repository.
+            let adds_remote = setup.mode == crate::git::GitMode::Preserve
+                && setup.remote_url.is_some()
+                && !setup
+                    .remote_name
+                    .as_deref()
+                    .is_some_and(|name| crate::git::has_remote(&project_root, name));
+            if adds_remote {
                 // Record the expected remote identity before invoking Git.
                 // If the process stops after Git changes the repository but
                 // before the result checkpoint, rollback can still compare
@@ -1774,9 +1811,9 @@ fn run_transaction_inner(
                 ));
             }
             journal.git_initialized = git_result.initialized;
-            if git_result.remote_configured && setup.mode == crate::git::GitMode::Preserve {
-                journal.git_remote_added_name = setup.remote_name.clone();
-                journal.git_remote_added_url = setup.remote_url.clone();
+            if !(git_result.remote_configured && adds_remote) {
+                journal.git_remote_added_name = None;
+                journal.git_remote_added_url = None;
             }
             journal.last_checkpoint = "git-verified".into();
             persist_journal(&store, &mut journal)?;
@@ -6020,6 +6057,7 @@ fn build_transaction_readiness(
             .get("workflow.live_tools")
             .cloned()
             .unwrap_or_default(),
+        workflow_3d_reason: install_failure_reason(journal, "workflow.3d").unwrap_or_default(),
         live_testing_runtime_reason: install_failure_reason(journal, "workflow.live_tools")
             .unwrap_or_default(),
         imagegen_state: plan
@@ -6080,6 +6118,15 @@ fn build_transaction_readiness(
             });
         }
     }
+    crate::readiness::name_blocking_files(
+        &mut report,
+        project_root,
+        std::iter::once(plan.primary_coding_environment.as_str()).chain(
+            plan.additional_coding_environments
+                .iter()
+                .map(String::as_str),
+        ),
+    );
     Ok(report)
 }
 
@@ -6535,7 +6582,9 @@ fn build_lock(
                 } else if state == "incomplete"
                     && matches!(
                         id.as_str(),
-                        "workflow.live_tools" | hoi4_setup_core::release_binary::COMPONENT_ID
+                        "workflow.3d"
+                            | "workflow.live_tools"
+                            | hoi4_setup_core::release_binary::COMPONENT_ID
                     )
                 {
                     // The last page names it, also after the app was closed.
@@ -6731,6 +6780,9 @@ fn rollback_destination_is_restored(
     journal: &TransactionJournal,
     backups: &JournalBackups,
 ) -> Result<bool, AppError> {
+    if operation.resolution.as_deref() == Some(KEPT_BY_UNDO) {
+        return Ok(true);
+    }
     let current = rollback_live_hash(operation, project_directory)?;
     match operation.rollback {
         Some(RollbackAction::None) | None => Ok(true),
@@ -6841,6 +6893,176 @@ fn rollback_live_executable(
             Ok(None)
         }
     }
+}
+
+/// The run met no file here, so an undo has no earlier bytes to restore.
+fn recorded_as_created(operation: &JournalOperation) -> bool {
+    operation.rollback == Some(RollbackAction::RemoveCreated)
+        && operation.before_sha256.is_none()
+        && operation.backup_path.is_none()
+}
+
+/// Marks an operation whose live file an undo left in place.
+pub const KEPT_BY_UNDO: &str = "kept_by_undo";
+
+/// What is known about files that belonged to the mod before a run. A run can
+/// meet such a file as absent and write it as new (a file that was moved away,
+/// or a run that failed while the user went on working), so an undo never
+/// deletes one of them.
+#[derive(Default)]
+struct KnownFiles {
+    paths: BTreeSet<String>,
+    /// A repository is there and cannot be read. Then nothing proves that a
+    /// created file is Setup's alone, and all of them stay.
+    unreadable_repository: bool,
+}
+
+impl KnownFiles {
+    /// On Linux `bop_fin.png` and `bop_FIN.png` are two files, so one says
+    /// nothing about the other.
+    fn key(path: &str) -> Result<String, AppError> {
+        if cfg!(target_os = "linux") {
+            normalize_relative_path(path)
+        } else {
+            canonical_relative_key(path)
+        }
+    }
+
+    fn contain(&self, operation: &JournalOperation) -> bool {
+        recorded_as_created(operation)
+            && !operation.external
+            && (self.unreadable_repository
+                || Self::key(&operation.destination).is_ok_and(|key| self.paths.contains(&key)))
+    }
+}
+
+/// Everything the previous setup record lists, and everything the repository
+/// around the mod tracks. Call it after the repository a run created itself is
+/// gone, because that one tracks what the run wrote.
+fn files_known_before_run(
+    project_root: &Path,
+    journal: &TransactionJournal,
+    backups: &JournalBackups,
+) -> KnownFiles {
+    let mut known = KnownFiles::default();
+    if journal.transaction_kind == "rollback" || !journal.operations.iter().any(recorded_as_created)
+    {
+        return known;
+    }
+    let previous_lock = journal
+        .previous_lock_backup_path
+        .as_deref()
+        .and_then(|path| backups.resolve(path, "install.lock.json.bak").ok())
+        .and_then(|(directory, leaf)| directory.read_file(leaf).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|value| crate::migrations::migrate_lock(value).ok());
+    if let Some(lock) = previous_lock {
+        known.paths.extend(
+            lock.files
+                .iter()
+                .filter(|file| !file.external)
+                .filter_map(|file| KnownFiles::key(&file.path).ok()),
+        );
+    }
+    match crate::git_index::tracked_files(project_root) {
+        Ok(paths) => known
+            .paths
+            .extend(paths.iter().filter_map(|path| KnownFiles::key(path).ok())),
+        Err(_) => known.unreadable_repository = true,
+    }
+    known
+}
+
+/// Whether an undo leaves the live file alone: it belonged to the mod before
+/// the run, or someone changed it after the run wrote it. Those bytes are
+/// newer than everything the undo could put there, so they stay and the undo
+/// goes on with the other files. Refusing here would lock the mod between two
+/// states for good.
+fn undo_keeps_live_file(
+    operation: &JournalOperation,
+    current: Option<&str>,
+    known: &KnownFiles,
+) -> bool {
+    let Some(current) = current else {
+        return false;
+    };
+    if known.contain(operation) {
+        return true;
+    }
+    match (operation.after_sha256.as_deref(), operation.after_exists) {
+        (Some(after), _) => after != current,
+        (None, Some(false)) => true,
+        (None, _) => {
+            operation.before_sha256.as_deref() != Some(current)
+                && operation.expected_sha256.as_deref() != Some(current)
+        }
+    }
+}
+
+/// Record on both journals that an undo is done with a file it left in place.
+fn keep_live_file(
+    journal: &mut TransactionJournal,
+    store: &TransactionStore,
+    index: usize,
+    rollback_journal: &mut TransactionJournal,
+    rollback_store: &TransactionStore,
+    child_index: usize,
+    current: Option<String>,
+) -> Result<(), AppError> {
+    let checkpoint = format!("rollback-kept-{}", journal.operations[index].id);
+    let operation = &mut journal.operations[index];
+    operation.status = "rolled_back".into();
+    if current != operation.before_sha256 {
+        operation.resolution = Some(KEPT_BY_UNDO.into());
+    }
+    journal.last_checkpoint = checkpoint.clone();
+    persist_operation_checkpoint_batch(store, journal, &[index])?;
+    persist_rollback_result(
+        rollback_journal,
+        rollback_store,
+        child_index,
+        current,
+        &checkpoint,
+    )
+}
+
+/// Where the user's earlier version of a kept file goes: beside it, under a
+/// name neither the game nor a coding client reads.
+fn earlier_version_name(relative: &str, attempt: usize) -> String {
+    match attempt {
+        0 => format!("{relative}.before-setup"),
+        _ => format!("{relative}.before-setup-{}", attempt + 1),
+    }
+}
+
+/// Put the bytes a run replaced beside the live file that stays. Without this
+/// a finished undo would leave the user's earlier version only in the app's
+/// own backup folder, where nobody looks for it.
+fn place_earlier_version(
+    source: &RootedDir,
+    source_relative: &str,
+    target: &LiveTarget<'_>,
+) -> Result<(), AppError> {
+    let bytes = source.hash_file(source_relative)?;
+    for attempt in 0..100 {
+        let name = earlier_version_name(&target.relative, attempt);
+        if target.dir().exists(&name)? {
+            if target.dir().is_regular_file(&name)? && target.dir().hash_file(&name)? == bytes {
+                return Ok(());
+            }
+            continue;
+        }
+        if source
+            .copy_file_atomic_noreplace_hashed_to(source_relative, target.dir(), &name)?
+            .is_some()
+        {
+            return Ok(());
+        }
+    }
+    Err(AppError::Transaction(format!(
+        "no free name beside {} for its earlier version",
+        target.relative
+    )))
 }
 
 fn rollback_operation_is_actionable(
@@ -7268,6 +7490,21 @@ fn prepare_rollback_transaction(
             }
             _ => None,
         };
+        let capture = |target: &LiveTarget<'_>| -> Result<String, AppError> {
+            target
+                .dir()
+                .copy_file_atomic_noreplace_hashed_to(
+                    &target.relative,
+                    &backup_directory,
+                    &backup_leaf,
+                )?
+                .ok_or_else(|| {
+                    AppError::Transaction(format!(
+                        "rollback backup name was taken during backup; refusing to replace it: {}",
+                        operation.destination
+                    ))
+                })
+        };
         if let Some(target) = live_state {
             let captured_hash = if backup_directory.exists(&backup_leaf)? {
                 if !backup_directory.is_regular_file(&backup_leaf)? {
@@ -7276,27 +7513,20 @@ fn prepare_rollback_transaction(
                     ));
                 }
                 let existing = backup_directory.hash_file(&backup_leaf)?;
-                if existing != target.dir().hash_file(&target.relative)? {
-                    return Err(AppError::Transaction(format!(
-                        "rollback backup changed before apply: {}",
-                        operation.destination
-                    )));
+                if existing == target.dir().hash_file(&target.relative)? {
+                    existing
+                } else {
+                    // The file changed between two attempts of this undo. The
+                    // earlier copy is set aside under its own hash, never
+                    // overwritten, and the newest bytes are captured.
+                    let aside = format!("{backup_leaf}.{}", &existing[..16]);
+                    if !backup_directory.rename_file_noreplace(&backup_leaf, &aside)? {
+                        backup_directory.remove_file(&backup_leaf)?;
+                    }
+                    capture(target)?
                 }
-                existing
             } else {
-                target
-                    .dir()
-                    .copy_file_atomic_noreplace_hashed_to(
-                        &target.relative,
-                        &backup_directory,
-                        &backup_leaf,
-                    )?
-                    .ok_or_else(|| {
-                        AppError::Transaction(format!(
-                            "rollback backup name was taken during backup; refusing to replace it: {}",
-                            operation.destination
-                        ))
-                    })?
+                capture(target)?
             };
             if backup_directory.hash_file(&backup_leaf)? != captured_hash {
                 return Err(AppError::Transaction(format!(
@@ -7629,6 +7859,8 @@ pub fn rollback_transaction(
             &journal.project_root_lifecycle,
         )?);
     }
+    // A rollback of a rollback puts back exactly what it recorded or stops.
+    let undoing_a_run = journal.transaction_kind != "rollback";
     let result = (|| -> Result<(), AppError> {
         // Remove transaction-created Git metadata before restoring files. The
         // newly initialized index would otherwise record the transaction's
@@ -7662,6 +7894,7 @@ pub fn rollback_transaction(
             rollback_journal.last_checkpoint = "rollback-git-cleanup".into();
             persist_journal(&rollback_store, &mut rollback_journal)?;
         }
+        let known_before = files_known_before_run(&project_root, journal, &backups);
         let operation_count = journal.operations.len();
         for index in (0..operation_count).rev() {
             let processed = operation_count - 1 - index;
@@ -7839,6 +8072,30 @@ pub fn rollback_transaction(
                             && (current == operation.expected_sha256
                                 || (operation.after_sha256.is_some()
                                     && current == operation.after_sha256));
+                        if undoing_a_run && current.is_some() && !installed {
+                            // Someone wrote a new file while the earlier one
+                            // was set aside. Both stay: the new one in place,
+                            // the earlier one beside it under a plain name.
+                            place_earlier_version(target.dir(), &forward_quarantine, &target)?;
+                            target.dir().remove_file(&forward_quarantine)?;
+                            keep_live_file(
+                                journal,
+                                store,
+                                index,
+                                &mut rollback_journal,
+                                &rollback_store,
+                                child_index,
+                                current,
+                            )?;
+                            if batch_complete {
+                                compact_operation_checkpoints(store, journal)?;
+                                compact_operation_checkpoints(
+                                    &rollback_store,
+                                    &mut rollback_journal,
+                                )?;
+                            }
+                            continue;
+                        }
                         if current.is_some() && !installed {
                             return Err(AppError::Transaction(format!(
                                 "{} differs from the installed bytes while its earlier bytes are quarantined at {forward_quarantine}; both files were kept for manual review",
@@ -7934,7 +8191,49 @@ pub fn rollback_transaction(
                 Some(target) => target.hash()?,
                 None => None,
             };
-            if let Some(after) = &operation.after_sha256 {
+            if undoing_a_run && undo_keeps_live_file(&operation, current.as_deref(), &known_before)
+            {
+                let restored = current.is_some() && current == operation.before_sha256;
+                if let (Some(backup), Some(target), false) = (
+                    operation.backup_path.as_deref(),
+                    step_target.as_ref(),
+                    restored,
+                ) {
+                    let backup_leaf = format!("{}.bak", operation.id);
+                    let (directory, leaf) = backups.resolve(backup, &backup_leaf)?;
+                    if operation.before_sha256.as_deref()
+                        != Some(directory.hash_file(leaf)?.as_str())
+                    {
+                        return Err(AppError::Transaction(format!(
+                            "backup checksum mismatch for {}",
+                            operation.destination
+                        )));
+                    }
+                    place_earlier_version(directory, leaf, target)?;
+                }
+                keep_live_file(
+                    journal,
+                    store,
+                    index,
+                    &mut rollback_journal,
+                    &rollback_store,
+                    child_index,
+                    current,
+                )?;
+                if batch_complete {
+                    compact_operation_checkpoints(store, journal)?;
+                    compact_operation_checkpoints(&rollback_store, &mut rollback_journal)?;
+                }
+                continue;
+            }
+            // A file that is gone since the run needs no removal, and a
+            // replaced one comes back from its verified backup below.
+            let gone_after_run = undoing_a_run
+                && current.is_none()
+                && (operation.before_sha256.is_none() || operation.backup_path.is_some());
+            if gone_after_run {
+                // Continue to the restore below.
+            } else if let Some(after) = &operation.after_sha256 {
                 if current.as_deref() != Some(after.as_str())
                     || operation.after_exists != Some(true)
                 {
@@ -8052,7 +8351,7 @@ pub fn rollback_transaction(
                         operation.destination
                     )));
                 }
-            } else if let Some(target) = step_target.as_ref() {
+            } else if let Some(target) = step_target.as_ref().filter(|_| !gone_after_run) {
                 let held = mutate_live_leaf(
                     target.dir(),
                     &target.relative,
@@ -9090,6 +9389,21 @@ pub fn recovery_action(journal: &TransactionJournal) -> String {
     }
 }
 
+/// Whether maintenance puts a missing file back. A file the user moved away or
+/// deleted has nothing left to merge or to review, so the setup's own file
+/// returns, also where Setup had merged into the user's file. A file of the
+/// user's own that Setup only recorded stays theirs to restore, except the
+/// project instructions, without which no coding client starts.
+pub(crate) fn missing_file_comes_back(file: &LockedFile) -> bool {
+    let has_content = !file.source_path.starts_with("generated:")
+        || file.generated_content.is_some()
+        || file.generated_bytes.is_some();
+    has_content
+        && file.ownership != Ownership::External
+        && (!file.preserved_local
+            || (!file.external && matches!(file.path.as_str(), "CLAUDE.md" | "AGENTS.md")))
+}
+
 /// Build a repair view from the lock without mutating the project. Missing or
 /// unmodified managed files may be restored; modified files become explicit
 /// review entries and are never silently replaced.
@@ -9105,7 +9419,10 @@ pub fn repair_operations(
         } else {
             None
         };
-        let (action, local_state) = if file.preserved_local {
+        let comes_back = current.is_none() && missing_file_comes_back(file);
+        let (action, local_state) = if comes_back {
+            (OperationAction::Create, LocalState::Absent)
+        } else if file.preserved_local {
             (
                 OperationAction::Skip,
                 match current.as_deref() {
@@ -9174,7 +9491,9 @@ pub fn repair_operations(
             base_sha256: file.base_sha256.clone(),
             local_sha256: current,
             local_state,
-            resolution: if file.preserved_local {
+            resolution: if comes_back {
+                None
+            } else if file.preserved_local {
                 Some("preserved_local_review".into())
             } else if file.ownership == Ownership::External {
                 Some("user_owned_review".into())
@@ -9691,8 +10010,10 @@ pub fn reinstall_operations(
                 Some(hash) if hash == file.installed_sha256 => LocalState::Unmodified,
                 Some(_) => LocalState::Modified,
             };
-            let merged = file.ownership == Ownership::Merged;
-            let user_owned = file.ownership == Ownership::External || file.preserved_local;
+            let comes_back = local_sha256.is_none() && missing_file_comes_back(file);
+            let merged = file.ownership == Ownership::Merged && !comes_back;
+            let user_owned =
+                (file.ownership == Ownership::External || file.preserved_local) && !comes_back;
             Ok(PlanOperation {
                 id: format!("reinstall-{index:05}"),
                 component_id: file.component_id.clone(),
@@ -9800,8 +10121,10 @@ pub fn update_operations(
                 && local_state == LocalState::Modified
                 && !previous_file.is_some_and(|current| current.preserved_local)
                 && previous.is_some_and(|previous| previous == file.installed_sha256.as_str());
+            // A missing file has nothing to merge with: the new one is created.
             let merged_base_required = !already_current
                 && !user_edit_only
+                && local_state != LocalState::Absent
                 && previous_file.is_some_and(|current| {
                     current.ownership == Ownership::Merged || current.preserved_local
                 });
@@ -17002,9 +17325,14 @@ description: Example skill.
         assert!(quarantine_files(project.path()).is_empty());
         let journal_path = transaction_journal_path(app.path(), plan.plan_id);
         let mut journal = read_journal(&journal_path).unwrap();
-        // The unreviewed file is not removed by rollback either.
-        let error = rollback_transaction(project.path(), &mut journal, &journal_path).unwrap_err();
-        assert!(error.to_string().contains("uncertain live state"));
+        // The unreviewed file is not removed by rollback either, and it does
+        // not lock the mod between two states.
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(journal.state, "rolled_back");
+        assert_eq!(
+            journal.operations[0].resolution.as_deref(),
+            Some(KEPT_BY_UNDO)
+        );
         assert_eq!(
             fs::read(project.path().join("AGENTS.md")).unwrap(),
             b"user created"
@@ -17042,13 +17370,18 @@ description: Example skill.
             journal.operations[0].quarantine_sha256.as_deref(),
             Some(sha256_bytes(b"old").as_str())
         );
-        let error = rollback_transaction(project.path(), &mut journal, &journal_path).unwrap_err();
-        assert!(error.to_string().contains("manual review"));
+        // The undo finishes, with the earlier file beside the new one.
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(journal.state, "rolled_back");
         assert_eq!(
             fs::read(project.path().join("AGENTS.md")).unwrap(),
             b"user created"
         );
-        assert_eq!(fs::read(&quarantined[0]).unwrap(), b"old");
+        assert_eq!(
+            fs::read(project.path().join("AGENTS.md.before-setup")).unwrap(),
+            b"old"
+        );
+        assert!(quarantine_files(project.path()).is_empty());
     }
 
     #[test]
@@ -17281,6 +17614,312 @@ description: Example skill.
         (second_plan, second_prepared, predecessor)
     }
 
+    /// The user reports behind the undo rules: a run that ended at the final
+    /// checks left a mod between two states, and its undo deleted files the mod
+    /// already had, or refused for good because one file had changed since.
+    #[test]
+    fn undo_never_deletes_a_file_the_mod_already_had() {
+        // The setup record lists the file. The run found it missing, wrote it
+        // as new, and stopped.
+        let project = tempdir().unwrap();
+        let app = tempdir().unwrap();
+        let (mut plan, _, _) = maintenance_fixture(project.path(), app.path());
+        let lock_path = project.path().join(".hoi4-mod-setup/install.lock.json");
+        let lock: InstallationLock =
+            serde_json::from_slice(&fs::read(&lock_path).unwrap()).unwrap();
+        fs::remove_file(project.path().join("AGENTS.md")).unwrap();
+        plan.maintenance_mode = Some("repair".into());
+        plan.operations = repair_operations(&lock, project.path()).unwrap();
+        assert_eq!(plan.operations[0].action, OperationAction::Create);
+        let prepared = vec![PreparedFile {
+            operation_id: plan.operations[0].id.clone(),
+            destination: "AGENTS.md".into(),
+            bytes: b"old".to_vec(),
+            expected_sha256: sha256_bytes(b"old"),
+        }];
+        let stopped =
+            |prepared: &[PreparedFile], plan: &InstallationPlan, root: &Path, app: &Path| {
+                run_test_transaction(
+                    root,
+                    plan,
+                    prepared,
+                    &TransactionOptions {
+                        app_data_root: Some(app.into()),
+                        fail_after_operation: Some(0),
+                        ..Default::default()
+                    },
+                )
+                .unwrap_err();
+                let journal_path = transaction_journal_path(app, plan.plan_id);
+                (read_journal(&journal_path).unwrap(), journal_path)
+            };
+        let (mut journal, journal_path) = stopped(&prepared, &plan, project.path(), app.path());
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(journal.state, "rolled_back");
+        assert_eq!(
+            fs::read(project.path().join("AGENTS.md")).unwrap(),
+            b"old",
+            "a file the setup record lists is not deleted"
+        );
+
+        // The mod's own repository tracks the file: the user went on working
+        // after the stopped run and committed what it had written.
+        let project = tempdir().unwrap();
+        let app = tempdir().unwrap();
+        let plan = ready_plan(project.path());
+        let prepared = vec![PreparedFile {
+            operation_id: "op-1".into(),
+            destination: "AGENTS.md".into(),
+            bytes: b"safe".to_vec(),
+            expected_sha256: sha256_bytes(b"safe"),
+        }];
+        let git = |arguments: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .args(arguments)
+                .current_dir(project.path())
+                .output()
+                .unwrap()
+                .status
+                .success());
+        };
+        git(&["init", "-q"]);
+        let (mut journal, journal_path) = stopped(&prepared, &plan, project.path(), app.path());
+        git(&["add", "AGENTS.md"]);
+        // On Linux a name with other upper and lower case is another file.
+        let other_case = KnownFiles {
+            paths: [KnownFiles::key("agents.md").unwrap()].into(),
+            unreadable_repository: false,
+        };
+        assert_eq!(
+            other_case.contain(&journal.operations[0]),
+            !cfg!(target_os = "linux")
+        );
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(fs::read(project.path().join("AGENTS.md")).unwrap(), b"safe");
+    }
+
+    #[test]
+    fn undo_finishes_when_a_file_changed_after_a_run_that_failed_its_checks() {
+        let project = tempdir().unwrap();
+        let app = tempdir().unwrap();
+        let (mut plan, mut prepared) = existing_file_fixture(project.path());
+        // The coding client's own agents rewrite this file, and its package is
+        // incomplete, so the run fails at the final checks.
+        const MAP: &str = ".claude/agent-map.md";
+        let mut map = plan.operations[0].clone();
+        map.id = "op-0".into();
+        map.destination = MAP.into();
+        map.action = OperationAction::Create;
+        map.source_sha256 = Some(sha256_bytes(b"map"));
+        map.result_sha256 = Some(sha256_bytes(b"map"));
+        map.source_size = Some(3);
+        map.local_sha256 = None;
+        map.local_state = LocalState::Absent;
+        map.rollback = RollbackAction::RemoveCreated;
+        plan.operations.insert(0, map);
+        prepared.push(PreparedFile {
+            operation_id: "op-0".into(),
+            destination: MAP.into(),
+            bytes: b"map".to_vec(),
+            expected_sha256: sha256_bytes(b"map"),
+        });
+        let error = run_test_transaction(
+            project.path(),
+            &plan,
+            &prepared,
+            &TransactionOptions {
+                app_data_root: Some(app.path().into()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("readiness is blocked"),
+            "{error}"
+        );
+        let journal_path = transaction_journal_path(app.path(), plan.plan_id);
+        let mut journal = read_journal(&journal_path).unwrap();
+
+        // A first undo stops for another reason, here a backup that is away.
+        let backup = PathBuf::from(
+            journal
+                .operations
+                .iter()
+                .find(|operation| operation.destination == "AGENTS.md")
+                .and_then(|operation| operation.backup_path.clone())
+                .unwrap(),
+        );
+        let away = backup.with_extension("away");
+        fs::rename(&backup, &away).unwrap();
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap_err();
+        fs::rename(&away, &backup).unwrap();
+
+        // The file changes before the user tries again.
+        fs::write(project.path().join(MAP), b"map of the user's agents").unwrap();
+        let mut journal = find_incomplete_transaction(app.path(), project.path())
+            .unwrap()
+            .expect("the stopped undo is offered again");
+        assert!(journal.recovery.rollback_allowed);
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(journal.state, "rolled_back");
+        assert_eq!(
+            fs::read(project.path().join(MAP)).unwrap(),
+            b"map of the user's agents"
+        );
+        assert_eq!(fs::read(project.path().join("AGENTS.md")).unwrap(), b"old");
+        assert!(find_incomplete_transaction(app.path(), project.path())
+            .unwrap()
+            .is_none());
+        assert!(quarantine_files(project.path()).is_empty());
+    }
+
+    /// The default choice "Initialize Git": the repository of the stopped run is
+    /// dirty in every mod that has files of its own, which refused every undo.
+    #[test]
+    fn undo_handles_the_repository_the_run_created() {
+        for committed in [false, true] {
+            let project = tempdir().unwrap();
+            let app = tempdir().unwrap();
+            let (mut plan, prepared) = existing_file_fixture(project.path());
+            fs::write(project.path().join("events.txt"), b"mine").unwrap();
+            plan.git_setup = Some(crate::git::GitSetup {
+                mode: crate::git::GitMode::Initialize,
+                branch: "main".into(),
+                initial_commit: false,
+                remote_name: None,
+                remote_url: None,
+                push_approved: false,
+            });
+            run_test_transaction(
+                project.path(),
+                &plan,
+                &prepared,
+                &TransactionOptions {
+                    app_data_root: Some(app.path().into()),
+                    fail_after_git: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap_err();
+            fs::write(project.path().join("AGENTS.md"), b"edited after").unwrap();
+            if committed {
+                for arguments in [&["add", "."][..], &["commit", "-q", "-m", "My work"]] {
+                    assert!(std::process::Command::new("git")
+                        .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+                        .args(arguments)
+                        .current_dir(project.path())
+                        .output()
+                        .unwrap()
+                        .status
+                        .success());
+                }
+            }
+            let journal_path = transaction_journal_path(app.path(), plan.plan_id);
+            let mut journal = read_journal(&journal_path).unwrap();
+            assert!(journal.git_initialized);
+            rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+            assert_eq!(journal.state, "rolled_back");
+            assert_eq!(
+                project.path().join(".git").exists(),
+                committed,
+                "the repository goes only while it holds no commit of the user"
+            );
+            assert_eq!(
+                fs::read(project.path().join("events.txt")).unwrap(),
+                b"mine"
+            );
+            // The edited file stays, and the version from before the run is
+            // beside it instead of only in the app's backup folder.
+            assert_eq!(
+                fs::read(project.path().join("AGENTS.md")).unwrap(),
+                b"edited after"
+            );
+            assert_eq!(
+                fs::read(project.path().join("AGENTS.md.before-setup")).unwrap(),
+                b"old"
+            );
+        }
+    }
+
+    /// Reported as a Readiness that no Repair could clear: the user had moved
+    /// CLAUDE.md or AGENTS.md away. Setup had merged into that file, so every
+    /// run left it missing and then failed its own final check.
+    #[test]
+    fn maintenance_puts_a_missing_merged_file_back_without_a_question() {
+        for mode in ["repair", "reinstall", "update"] {
+            let project = tempdir().unwrap();
+            let app = tempdir().unwrap();
+            let (mut plan, _, _) = maintenance_fixture(project.path(), app.path());
+            let lock_path = project.path().join(".hoi4-mod-setup/install.lock.json");
+            let mut lock: InstallationLock =
+                serde_json::from_slice(&fs::read(&lock_path).unwrap()).unwrap();
+            lock.files[0].ownership = Ownership::Merged;
+            fs::write(&lock_path, serde_json::to_vec(&lock).unwrap()).unwrap();
+            fs::rename(
+                project.path().join("AGENTS.md"),
+                project.path().join("AGENTS.md.mine"),
+            )
+            .unwrap();
+            plan.maintenance_mode = Some(mode.into());
+            plan.operations = match mode {
+                "repair" => repair_operations(&lock, project.path()),
+                "reinstall" => reinstall_operations(&lock, project.path()),
+                _ => update_operations(&lock, &lock.files, project.path()),
+            }
+            .unwrap();
+            assert_eq!(plan.operations[0].action, OperationAction::Create, "{mode}");
+            let prepared = vec![PreparedFile {
+                operation_id: plan.operations[0].id.clone(),
+                destination: "AGENTS.md".into(),
+                bytes: b"old".to_vec(),
+                expected_sha256: sha256_bytes(b"old"),
+            }];
+            let (journal, _) = run_test_transaction(
+                project.path(),
+                &plan,
+                &prepared,
+                &TransactionOptions {
+                    app_data_root: Some(app.path().into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap_or_else(|error| panic!("{mode}: {error}"));
+            assert_eq!(journal.state, "completed", "{mode}");
+            assert!(project.path().join("AGENTS.md").is_file(), "{mode}");
+            assert!(project.path().join("AGENTS.md.mine").is_file(), "{mode}");
+        }
+    }
+
+    #[test]
+    fn a_kept_instruction_file_that_cannot_pass_is_refused_before_anything_changes() {
+        let project = tempdir().unwrap();
+        let app = tempdir().unwrap();
+        let mut plan = ready_plan(project.path());
+        let own = b"Rules for [MOD_NAME]";
+        fs::write(project.path().join("AGENTS.md"), own).unwrap();
+        plan.operations[0].action = OperationAction::Skip;
+        plan.operations[0].local_state = LocalState::Modified;
+        plan.operations[0].local_sha256 = Some(sha256_bytes(own));
+        plan.operations[0].resolution = Some("keep".into());
+        plan.operations[0].rollback = RollbackAction::RestoreBackup;
+        let error = run_test_transaction(
+            project.path(),
+            &plan,
+            &[],
+            &TransactionOptions {
+                app_data_root: Some(app.path().into()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("nothing was changed"), "{error}");
+        assert!(error.contains("placeholder [MOD_NAME]"), "{error}");
+        assert!(find_incomplete_transaction(app.path(), project.path())
+            .unwrap()
+            .is_none());
+    }
+
     #[test]
     fn missing_maintenance_files_rollback_across_unicode_paths_and_apply_faults() {
         for folder in [
@@ -17360,8 +17999,11 @@ description: Example skill.
                     let mut journal = read_journal(&journal_path).unwrap();
                     rollback_transaction(&project, &mut journal, &journal_path)
                         .unwrap_or_else(|error| panic!("{mode} {folder} {fault}: {error}"));
-                    assert!(
-                        !project.join("AGENTS.md").exists(),
+                    // The record lists the file, so once it is back the undo
+                    // leaves it. A run that stopped earlier never wrote it.
+                    assert_eq!(
+                        project.join("AGENTS.md").exists(),
+                        fault != "before",
                         "{mode} {folder} {fault}"
                     );
                     assert_eq!(fs::read(&lock_path).unwrap(), predecessor_bytes);
@@ -17805,11 +18447,15 @@ description: Example skill.
             journal.operations[0].quarantine_sha256.as_deref(),
             Some(sha256_bytes(b"old").as_str())
         );
-        // Rollback must not treat the edit as installed bytes and delete it.
-        let error = rollback_transaction(project.path(), &mut journal, &journal_path).unwrap_err();
-        assert!(error.to_string().contains("manual review"), "{error}");
+        // The undo finishes, keeps the edit and puts the earlier file beside it.
+        rollback_transaction(project.path(), &mut journal, &journal_path).unwrap();
+        assert_eq!(journal.state, "rolled_back");
         assert_eq!(fs::read(&destination).unwrap(), b"edit after placement");
-        assert_eq!(fs::read(&quarantined[0]).unwrap(), b"old");
+        assert_eq!(
+            fs::read(project.path().join("AGENTS.md.before-setup")).unwrap(),
+            b"old"
+        );
+        assert!(quarantine_files(project.path()).is_empty());
     }
 
     #[test]

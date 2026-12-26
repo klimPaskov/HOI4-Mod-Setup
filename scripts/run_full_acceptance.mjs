@@ -56,7 +56,7 @@ const profile = join(workRoot, "profile");
 const modsName = scenario === "paths" ? "Mods Ünï тест" : "mods";
 const mods = join(workRoot, modsName);
 const output = resolve(repository, "test-results", `full-${platform}-${scenario}`);
-for (const path of [output, mods, ...["home", "config", "data", "cache", "state", "temp"].map((part) => join(profile, part))]) await mkdir(path, { recursive: true });
+for (const path of [output, mods, ...["home", "config", "data", "cache", "state", "temp", "blender"].map((part) => join(profile, part))]) await mkdir(path, { recursive: true });
 const result = { scenario, description: SCENARIOS[scenario], platform, applicationVersion: version, sourceRevision: revision,
   ai: "deterministic loopback HTTP fixture; real provider authentication and semantic quality are not tested",
   nativeIpc: "unmodified candidate installed with its own installer; no IPC mocks or application test hooks", stages: [], steps: [], screenshots: [], success: false };
@@ -428,8 +428,9 @@ async function applyAndReady(maintenance = false, { needsReview = false, title =
   assert.equal(journal.stages.length, 12);
   assert.ok(journal.stages.every((stage) => stage.status === "complete"));
   // Since 1.0.1 Setup goes on by itself after the install. An earlier release still waits for Continue.
+  // Before that the kit's own command prepares its Python packages, which took 75 seconds on a slow Windows machine.
   if (!maintenance) {
-    await session.waitUntil(async () => (await heading()) !== "Installing components" || await session.isEnabled("button", "Continue").catch(() => false), 60_000, "the install screen to finish");
+    await session.waitUntil(async () => (await heading()) !== "Installing components" || await session.isEnabled("button", "Continue").catch(() => false), 300_000, "the install screen to finish");
     if ((await heading()) === "Installing components") await next("Continue");
   }
   // A first run ends on "Setup complete"; a Manage run ends on its result ("Updated to X", "Repair complete").
@@ -1601,7 +1602,14 @@ async function scenarioWorkflows() {
   await chooseWorkflows(switches, live);
   await chooseGit("skip");
   assert.equal(await waitForReview(false), undefined);
-  const { readiness } = await applyAndReady();
+  // Ubuntu 22.04 has only Python 3.10. The 3D part needs 3.11 to 3.13, and since 1.0.4 the last page says so.
+  const { readiness } = await applyAndReady(false, { title: platform === "linux" ? /^(Setup complete|Setup finished, but one part is missing)$/ : READY_TITLE });
+  if (/one part is missing/.test(await heading())) {
+    // The reason is in the closed "Show details".
+    await session.run("document.querySelectorAll('main details').forEach((item) => { item.open = true; }); return true;");
+    assert.match(await session.text(), /3D models workflow needs Python 3\.11, 3\.12 or 3\.13/, "the last page says why the 3D part is missing");
+    step("the last page names the missing 3D part and the Python it needs");
+  }
   const lock = await lockOf(project);
   const optional = readiness.checks.filter((check) => !/^core|^project|^launcher/.test(check.id)).map((check) => ({ id: check.id, status: check.status, blocking: check.blocking, message: String(check.message ?? "").slice(0, 300) }));
   step("core readiness passes with every optional workflow selected, and each optional state is reported", { components: lock.components.map((component) => `${component.id}:${component.state}`), optional });
@@ -1627,19 +1635,23 @@ async function scenarioWorkflows() {
 // Kit 7277a2f4 refused the Live Tools 1.5.0 archive (436 files, limit 400), so every setup made between 21 and
 // 22 December 2026 has no Live Tools. The last page must say so, and Update everything must repair it.
 const KIT_WITHOUT_LIVE_TOOLS = "7277a2f4";
-// Parts beside the game itself, with their real published releases. The game is a stand-in: a folder with a file named hoi4.exe.
+// Parts beside the game itself, with their real published releases. A part without a pinned release is not offered and not tested. The game is a stand-in: a folder with a file named hoi4.exe.
 const GAME_PARTS = [
+  { title: "HOI4 Script Extender", name: "extender", library: "winmm.dll", folder: "hoi4-script-extender", switches: false },
   { title: "HOI4 Engine Accelerator", name: "accelerator", library: "version.dll", folder: "hoi4-engine-accelerator", switches: true },
-];
+].filter((part) => /^ {4}zip_sha256: "[0-9a-f]{64}",\r?$/m.test(readFileSync(new URL(`../src-tauri/src/${part.name}.rs`, import.meta.url), "utf8")));
 async function scenarioGameParts() {
   assert.equal(platform, "windows", "this scenario runs on Windows");
+  assert.ok(GAME_PARTS.length > 0, "no part has a pinned release");
   const steam = join(workRoot, "GameStandIn");
   const game = join(steam, "Steam", "steamapps", "common", "Hearts of Iron IV");
   await mkdir(game, { recursive: true });
   await writeFile(join(game, "hoi4.exe"), "stand-in");
+  // As after a Steam update: a game that is newer than the one every part is made for.
+  await writeFile(join(game, "launcher-settings.json"), JSON.stringify({ rawVersion: "9.99.1.0" }));
   // The app sees this folder as Steam's. Its data folder is the one of the test profile.
   appOverrides = { "ProgramFiles(x86)": steam };
-  const inGame = async () => (await readdir(game)).sort();
+  const inGame = async () => (await readdir(game)).filter((name) => name !== "launcher-settings.json").sort();
   const parts = async () => { await session.click("button", "Repair or add workflows"); await at("Update and repair"); await maintenanceTask("Add or remove parts"); };
   const click = async (label, done) => { await session.click("button", label, { timeout: 180_000 }); await session.waitUntil(async () => (await session.text()).includes(done), 180_000, done); };
   for (const [index, part] of GAME_PARTS.entries()) {
@@ -1651,8 +1663,10 @@ async function scenarioGameParts() {
     await createNew({ name, project, launcher: join(mods, `game_part_${index + 1}_mod.mod`) });
     await next();
     await chooseEnvironments("Claude Code");
-    await chooseImage(false);
-    await chooseWorkflows([part.title]);
+    // The first mod of a player who wants everything: the extender with the picture tool and HOI4 Live Tools.
+    const withTools = part.name === "extender";
+    await chooseImage(withTools);
+    if (withTools) await chooseWorkflows([part.title, "HOI4 Live"], /^HOI4 Live Tools/); else await chooseWorkflows([part.title]);
     await chooseGit("skip");
     assert.equal(await waitForReview(false), undefined);
     assert.deepEqual(await inGame(), ["hoi4.exe"], "nothing reaches the game before the installation is confirmed");
@@ -1661,9 +1675,17 @@ async function scenarioGameParts() {
     const placed = await inGame();
     assert.ok(placed.includes(part.library), `${part.library} is missing: ${placed.join(", ")}`);
     step(`${part.title}: ticked in a new mod, its files are beside the game`, { placed });
+    if (withTools) {
+      const live = (await lockOf(project)).optional_workflows["workflow.live_tools"];
+      assert.equal(live.state, "ready", `Live Tools beside the extender: ${live.reason}`);
+      await assertMcpWorks(project);
+      for (const server of ["hoi4_agent_tools", "hoi4_imagegen", "hoi4-live"]) assert.ok(result.mcpServers[server], `${server} is missing in the new mod`);
+      step("a new mod with the extender, the picture tool and Live Tools: every server answers", { servers: Object.keys(result.mcpServers) });
+    }
     await stopApp(); await launch();
     await importExisting(project, { expectExisting: true });
     await parts();
+    await session.waitUntil(async () => (await session.text()).includes("is installed, but not active: your game version (9.99.1) is newer"), 60_000, "Setup says that the part is not active in this game");
     if (part.switches) {
       await click("Switch it off", `The ${part.name} is switched off.`);
       assert.deepEqual(await inGame(), ["hoi4.exe"]);
@@ -1679,8 +1701,9 @@ async function scenarioGameParts() {
     await session.waitUntil(async () => (await session.text()).includes(`already has ${part.library} from another tool`), 180_000, "Setup names the other tool's file");
     assert.equal(await readFile(join(game, part.library), "utf8"), "another tool");
     await rm(join(game, part.library));
-    await click(`Remove the ${part.name}`, `The ${part.name} was removed from this computer.`);
-    assert.ok(!existsSync(kept), `the removal left ${kept}`);
+    // A part that can be switched off keeps its download after such a refusal. The other one leaves nothing.
+    if (part.switches) await click(`Remove the ${part.name}`, `The ${part.name} was removed from this computer.`);
+    assert.ok(!existsSync(kept), `the refused installation or the removal left ${kept}`);
     step(`${part.title}: removed without a rest, and a file of another tool stays`);
     await record(`game-part-${part.name}`);
     await stopApp();
@@ -2327,7 +2350,9 @@ try {
       try { result.failureClass = await classifyFailure(error); error.message = `${result.failureClass}: ${error.message}`; result.error = String(error.message).slice(0, 2000); } catch { /* best effort */ }
       if (session) {
         try { await record("failure"); } catch { /* keep the primary failure */ }
-        try { result.failureText = (await session.text()).slice(0, 2000); } catch { /* best effort */ }
+        // The reason of a missing part stands under Show details.
+        try { await session.run("document.querySelectorAll('main details').forEach((d) => { d.open = true; });"); } catch { /* best effort */ }
+        try { result.failureText = (await session.text()).slice(0, 6000); } catch { /* best effort */ }
         try { result.failureControls = await session.controls(); } catch { /* best effort */ }
         try { result.failureFooter = await footerText(); } catch { /* best effort */ }
       }

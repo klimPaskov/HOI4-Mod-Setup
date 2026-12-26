@@ -666,6 +666,8 @@ export interface SuggestedProjectPaths {
   launcher_descriptor_path: string;
   project_exists: boolean;
   launcher_descriptor_exists: boolean;
+  /** The installed game's version for the descriptor, such as "1.20.*". */
+  game_version?: string | null;
 }
 
 export interface ProjectLocationCheck {
@@ -858,7 +860,7 @@ export interface TransactionJournal {
   last_checkpoint: string;
   plan_sha256?: string | null;
   stages: Array<{ id: string; status: string; started_at?: string | null; completed_at?: string | null; evidence?: string[] }>;
-  operations: Array<{ id: string; status: string; destination: string; action?: InstallationAction; external?: boolean; backup_path?: string | null; rollback_source_path?: string | null; before_sha256?: string | null; expected_sha256?: string | null; after_sha256?: string | null; after_exists?: boolean | null }>;
+  operations: Array<{ id: string; status: string; destination: string; action?: InstallationAction; external?: boolean; backup_path?: string | null; rollback_source_path?: string | null; before_sha256?: string | null; expected_sha256?: string | null; after_sha256?: string | null; after_exists?: boolean | null; resolution?: string | null }>;
   recovery: { resume_allowed: boolean; rollback_allowed: boolean; discard_staging_allowed: boolean; project_apply_started: boolean; recommended_action: string };
   error?: { code: string; message: string; stage: string } | null;
 }
@@ -872,7 +874,7 @@ export interface WizardState {
   recoveryFromOverview?: boolean;
   identity: ProjectIdentity;
   /** Fields the user explicitly changed; generated conventions stay live elsewhere. */
-  identityOverrides?: IdentityGeneratedField[];
+  identityOverrides?: (IdentityGeneratedField | "supportedGameVersion")[];
   projectPathsOverridden?: boolean;
   projectPathStatus?: "resolving" | "ready" | "collision" | "unavailable" | "manual";
   projectPathMessage?: string;
@@ -899,6 +901,10 @@ export interface WizardState {
   acceleratorSelected?: boolean;
   /** What happened when the accelerator was installed or removed. */
   acceleratorMessage?: string;
+  /** The experimental HOI4 Script Extender is chosen. Off by default. */
+  extenderSelected?: boolean;
+  /** What happened when the extender was installed, repaired or removed. */
+  extenderMessage?: string;
   imageGenerationCredentialDrafts: Record<string, string>;
   installedCodingEnvironments?: CodingEnvironmentId[];
   /** Coding clients found on this computer's PATH, once checked. */
@@ -1001,6 +1007,8 @@ export interface AcceleratorStatus {
   in_game: boolean;
   /** Switched on, but a file in the game folder is gone or changed. */
   needs_repair: boolean;
+  /** The installed game against what this release is made for. In a game that does not fit the part stays off. */
+  game: { fit: "fits" | "newer" | "older" | "other_build"; installed: string | null; made_for: string; open_beta: boolean } | null;
 }
 
 /** The outcome of an applied Update, Repair, Reinstall or Remove, shown in the Manage flow. */

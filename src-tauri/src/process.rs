@@ -669,6 +669,9 @@ fn add_safe_environment(command: &mut Command) {
         "LOCALAPPDATA",
         "LANG",
         "LC_ALL",
+        // Where the user keeps Blender and its add-ons, when not in the usual place.
+        "BLENDER_EXE",
+        "BLENDER_USER_RESOURCES",
     ] {
         if let Some(value) = std::env::var_os(name) {
             command.env(name, value);

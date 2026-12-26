@@ -205,7 +205,7 @@ fn default_version() -> String {
 }
 
 fn default_game_version() -> String {
-    "1.19.*".into()
+    "1.20.*".into()
 }
 
 #[derive(Debug, Default, Deserialize)]

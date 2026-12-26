@@ -139,7 +139,8 @@ project files for a ChatGPT project.
 
 ![Choose the optional workflows](screenshots/05-integrations.png)
 
-- **3D models workflow** prepares Blender and the HOI4 mesh tools, with the same
+- **3D models workflow** prepares Blender, the HOI4 mesh tools and
+  [HOI4 Blender Tools](https://github.com/hoopsmc/hoi4-blender-tools), with the same
   one-tick install on Windows, Apple silicon Macs and Linux when the selected source version supports
   your system. It needs Python 3.11, 3.12 or 3.13 on every system. Under the switch:
   - **Humanoid motion library** (ticked by default) downloads ready-made
@@ -211,6 +212,15 @@ project files for a ChatGPT project.
 - **ComfyUI portrait production** supports Local ComfyUI or RunPod.
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
+- **HOI4 Script Extender** (experimental, Windows) lets a mod do what the
+  game's own scripting cannot. Setup puts one file, `winmm.dll`, beside
+  `hoi4.exe`. It works only with the game version that Setup names, so the
+  screen says when it stays off in your game. In multiplayer every player needs
+  the same version of the extender and the same mods. This is new and not tested
+  yet, and in 0.1.1 the effects pause in shared games. To remove it, open the
+  mod, then **Update and repair**, **Add or remove parts**.
+  Without a mod in Setup, close the game and delete the extender's `winmm.dll`
+  in the game folder.
 - **Live testing** opens a separate step that offers HOI4 Live Tools. It is
   experimental, slower and not fully tested, and installs on Windows and macOS
   only. None disables live testing.
@@ -309,6 +319,8 @@ folders left empty. Edited setup files are shown for review; your mod content
 stays in place, including `descriptor.mod`, the launcher file, `thumbnail.png`,
 `README.md`, and any documents or images you added through the app, which are
 left as they are and no longer managed. Removal needs no AI assistant.
+Blender and its add-ons stay too, because your other mods use them. You remove an
+add-on in Blender under **Edit**, **Preferences**, **Add-ons**.
 
 The app checks for updates when it opens. When a newer signed version is out,
 the title bar says so with **Update now** and **Later**. Update now installs it

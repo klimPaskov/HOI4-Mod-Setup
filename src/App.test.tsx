@@ -3,10 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USAGE_PARAGRAPH } from "./ui/usage-copy";
-import App, { installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
+import App, { undoneSentence, installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, EXTENDER_COMPONENT, ExtenderEntry, extenderChoice, extenderWanted, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, installMissingTools, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
-import type { AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
+import type { TransactionJournal, AcceleratorStatus, AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
 
@@ -2263,7 +2263,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByRole("checkbox", { name: "Gameplay" })).toBeChecked();
     expect(screen.getByLabelText("Initial folders")).toHaveValue("common, events, localisation/english, gfx, interface, docs, history");
 
-    fireEvent.change(screen.getByLabelText("Script prefix"), { target: { value: "iron" } });
+    // A country tag in capitals, as modders write it. The setup record allows only small letters.
+    fireEvent.change(screen.getByLabelText("Primary namespace"), { target: { value: "1 IRN-Dawn!" } });
+    expect(screen.getByLabelText("Primary namespace")).toHaveValue("_irn_dawn");
+    fireEvent.change(screen.getByLabelText("Script prefix"), { target: { value: "IRON" } });
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "A focused portrait workflow." } });
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -2601,6 +2604,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       launcher_descriptor_path: "C:\\mods\\atlantis_rising.mod",
       project_exists: false,
       launcher_descriptor_exists: false,
+      game_version: "1.21.*",
     });
     vi.mocked(runCodexAnalysisResult).mockResolvedValue({
       value: {
@@ -2640,6 +2644,15 @@ describe("HOI4 Agentic Setup wizard", () => {
     await waitFor(() => expect(screen.getByLabelText("Project folder")).toHaveValue("C:\\mods\\atlantis_rising"));
     fireEvent.click(screen.getByText("Launcher file location"));
     expect(screen.getByLabelText("Launcher descriptor path")).toHaveValue("C:\\mods\\atlantis_rising.mod");
+    // The version of the installed game, until the user types another one.
+    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.21.*");
+    fireEvent.change(screen.getByLabelText("Supported game version"), { target: { value: "1.20.*" } });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Atlantis Two" } });
+    await waitFor(() => expect(suggestProjectPaths).toHaveBeenLastCalledWith("atlantis_two"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(screen.getAllByText(/The project will be created in/)).not.toHaveLength(0));
+    expect(screen.getByLabelText("Supported game version")).toHaveValue("1.20.*");
   });
 
   it("does not open recovery for an automatically suggested new-project destination", async () => {
@@ -3182,6 +3195,19 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByText("The partial setup was undone and your mod is as it was. You can start again.")).toBeInTheDocument();
   });
 
+  it("names the files an undo kept, and claims the old state only when nothing stayed", () => {
+    const journal = (...kept: string[]) => ({ operations: [
+      { id: "1", status: "rolled_back", destination: "README.md" },
+      ...kept.map((destination, index) => ({ id: `kept-${index}`, status: "rolled_back", destination, resolution: "kept_by_undo" })),
+    ] }) as unknown as TransactionJournal;
+    expect(undoneSentence(journal())).toBe("The partial setup was undone and your mod is as it was.");
+    expect(undoneSentence(journal("CLAUDE.md"))).toBe("The partial setup was undone. CLAUDE.md stayed, because your mod already had this file or it changed since.");
+    expect(undoneSentence(journal("a.md", "b.md", "c.md", "d.md"))).toContain("a.md, b.md and 2 more stayed");
+    const replaced = journal("CLAUDE.md");
+    replaced.operations[1].before_sha256 = "a".repeat(64);
+    expect(undoneSentence(replaced)).toContain("Your earlier version of CLAUDE.md is beside it, with the ending .before-setup.");
+  });
+
   it("redacts raw rollback command errors before displaying them", async () => {
     const secretName = ["private", "key"].join("_");
     const secretValue = ["synthetic", "rollback", "credential"].join("-");
@@ -3445,7 +3471,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByText(/high risk|approval required|external tools/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Setup checks", { selector: "summary" }));
     expect(screen.getByText("Check the installed AI tools")).toBeInTheDocument();
-    expect(screen.getByText("Check the 3D workflow")).toBeInTheDocument();
+    expect(screen.getByText("Set up Blender and its HOI4 add-ons")).toBeInTheDocument();
   });
 
   it("lists a setup check one line each, in words", () => {
@@ -4042,7 +4068,7 @@ describe("live testing selection", () => {
     }
   });
   it("lets a pinned accelerator be chosen on Windows only", () => {
-    const pinned = { available: true, reason: "", version: "0.1.0", installed_version: null, in_game: false, needs_repair: false };
+    const pinned = { available: true, reason: "", version: "0.1.0", installed_version: null, in_game: false, needs_repair: false, game: null };
     expect(acceleratorChoice(pinned, "windows").selectable).toBe(true);
     expect(acceleratorChoice(null, "windows")).toEqual({ selectable: false, notice: "Not available yet for Windows" });
     expect(acceleratorChoice({ ...pinned, available: false, reason: "Not available yet for macOS" }, "macos").notice).toBe("Not available yet for macOS");
@@ -4054,9 +4080,15 @@ describe("live testing selection", () => {
     expect(box).toBeEnabled();
     fireEvent.click(box);
     expect(update.mock.calls[0][0].acceleratorSelected).toBe(true);
+    // The same warnings as the extender: other players, saves, the open beta.
+    cleanup();
+    const game = { fit: "older" as const, installed: "1.20.2.1", made_for: "1.20.3", open_beta: true };
+    render(<AcceleratorEntry state={documentationFixture(initialState)!} update={update} statusOverride={{ ...pinned, game }} />);
+    const card = screen.getByRole("region", { name: /Engine Accelerator/ }).textContent;
+    for (const text of ["before you play with others", "back up your saves", "works only with the open beta of 1.20.3 and does nothing in your game"]) expect(card).toContain(text);
   });
   it("installs, updates, repairs, switches and removes the accelerator under Update and repair", () => {
-    const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false };
+    const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false, game: null };
     window.history.replaceState({}, "", "/?screenshot=live-testing");
     const state = documentationFixture(initialState)!;
     const show = (change: Partial<typeof status>) => <AcceleratorEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
@@ -4073,6 +4105,71 @@ describe("live testing selection", () => {
     // An app without a pinned release still lets go of what an earlier one installed.
     rerender(show({ available: false, version: null, installed_version: "0.2.0", in_game: true }));
     expect(buttons()).toEqual(["Switch it off", "Remove the accelerator"]);
+  });
+  it("says that a part is not active when the installed game is not the one it is made for", () => {
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = documentationFixture(initialState)!;
+    const status: AcceleratorStatus = { available: true, reason: "", version: "0.1.0", installed_version: "0.1.0", in_game: true, needs_repair: false, game: { fit: "fits", installed: "1.20.3", made_for: "1.20.3", open_beta: true } };
+    const game = (fit: "newer" | "older" | "other_build", installed: string | null) => ({ fit, installed, made_for: "1.20.3", open_beta: true });
+    const show = (change: Partial<AcceleratorStatus>) => <ExtenderEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
+    const card = () => screen.getByRole("region", { name: /Script Extender/ }).textContent;
+    const { rerender } = render(show({}));
+    expect(card()).toContain("Version 0.1.0 is installed.");
+    rerender(show({ game: game("newer", "1.20.4") }));
+    expect(card()).toContain("Version 0.1.0 is installed, but not active: your game version (1.20.4) is newer than 1.20.3. An update comes with a new version of Setup.");
+    rerender(show({ game: game("newer", "1.20.4"), version: "0.1.1" }));
+    expect(card()).toContain("newer than 1.20.3. Update it here.");
+    expect(screen.getByRole("button", { name: "Update the extender to 0.1.1" })).toBeInTheDocument();
+    rerender(show({ game: game("other_build", "1.20.3") }));
+    expect(card()).toContain("but not active: your game is another build of version 1.20.3.");
+    // Before the installation, for a player who is not in the open beta.
+    rerender(show({ installed_version: null, in_game: false, game: game("older", "1.20.2.1") }));
+    expect(card()).toContain("Does not work with your game now: your game version (1.20.2.1) is older. This part works only with the open beta of 1.20.3 and does nothing in your game.");
+  });
+  it("offers the script extender only with a pinned release, one tick for its file and the kit's part, and never together with the accelerator", () => {
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const state = documentationFixture(initialState)!;
+    const status = { available: false, reason: "", version: null, installed_version: null, in_game: false, needs_repair: false, game: null };
+    const update = vi.fn();
+    const { container, rerender } = render(<ExtenderEntry state={state} update={update} statusOverride={status} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<ExtenderEntry state={state} update={update} statusOverride={{ ...status, available: true, version: "0.1.0" }} />);
+    const box = screen.getByRole("switch", { name: /Script Extender \(experimental\)/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    expect(update.mock.calls[0][0]).toMatchObject({ extenderSelected: true, acceleratorSelected: false });
+    // Without a kit part in the source the tick is the file alone.
+    expect(update.mock.calls[0][0].selectedComponents).not.toContain(EXTENDER_COMPONENT);
+    const part = { ...state.manifestPreview!.components[0], id: EXTENDER_COMPONENT, optional: true, supported_platforms: ["all"] };
+    const offered = { ...state, manifestPreview: { ...state.manifestPreview!, components: [...state.manifestPreview!.components, part] } } as WizardState;
+    const ticked = { ...offered, ...extenderChoice(offered, true) };
+    expect(ticked.selectedComponents).toContain(EXTENDER_COMPONENT);
+    const unticked = { ...ticked, ...extenderChoice(ticked, false) };
+    expect(unticked.selectedComponents).not.toContain(EXTENDER_COMPONENT);
+    expect(extenderWanted(unticked)).toBe(false);
+    // A mod that has the part keeps the tick without a new choice.
+    expect(extenderWanted({ selectedComponents: [EXTENDER_COMPONENT] })).toBe(true);
+    const chosen = vi.fn();
+    cleanup();
+    render(<AcceleratorEntry state={ticked} update={chosen} statusOverride={{ ...status, available: true, version: "0.1.0" }} />);
+    fireEvent.click(screen.getByRole("switch", { name: /Engine Accelerator/ }));
+    expect(chosen.mock.calls[0][0]).toMatchObject({ acceleratorSelected: true, extenderSelected: false });
+  });
+  it("shows a suggested prefix that the user types in capitals in small letters", () => {
+    window.history.replaceState({}, "", "/?screenshot=identity");
+    const pick = vi.fn().mockResolvedValue(null);
+    render(<Identity state={documentationFixture(initialState)!} update={vi.fn()} updateIdentity={vi.fn()} onPickProjectFolder={pick} onPickLauncherFolder={pick} onConfirmAnalysis={vi.fn()} />);
+    const prefix = document.getElementById("proposal-script_prefix") as HTMLInputElement;
+    fireEvent.change(prefix, { target: { value: "BYN" } });
+    expect(prefix).toHaveValue("byn");
+  });
+  it("forgets a tick for the game folder when another mod starts", () => {
+    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    const update = vi.fn();
+    render(<Welcome state={{ ...documentationFixture(initialState)!, extenderSelected: true, extenderMessage: "in your game folder" }} update={update} />);
+    fireEvent.click(screen.getByRole("button", { name: "Manage an existing project" }));
+    expect(update.mock.calls.at(-1)![0]).toMatchObject({ mode: "existing", extenderSelected: undefined, extenderMessage: undefined });
+    expect(update.mock.calls.at(-1)![0]).toHaveProperty("extenderSelected");
   });
   it("starts off and selecting HOI4 Live Tools selects its components", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
@@ -4298,7 +4395,7 @@ describe("optional setup context", () => {
     const state = { ...initialState, mode: "existing", codexAnalysis: semanticAnalysisFixture() as unknown as WizardState["codexAnalysis"], contextAnalysisDocumentIds: [], contextDocuments: [{ ...contextDocument("doc-1", "pitch.md"), includeInAnalysis: true, keepCopy: false }] } as WizardState;
     render(<ContextAttachments state={state} update={update} />);
 
-    expect(screen.getByText("Context changed — run the review again to use it.")).toBeInTheDocument();
+    expect(screen.getByText("The context changed. Run the review again to use it.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Review again" }));
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ codexAnalysis: undefined, codexAnalysisRecord: undefined, plan: undefined }));
   });

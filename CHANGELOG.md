@@ -2,14 +2,33 @@
 
 HOI4 Agentic Setup follows semantic versioning.
 
-## 1.0.4 - 2026-12-25
+## 1.0.4 - 2026-12-26
 
+- New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again.
+- The extender in multiplayer: every player needs the same version of it and the same mods. This is new and not tested yet, and in 0.1.1 the effects pause in shared games.
+- It is off until you choose it. Version 0.1.1 works only with the open beta 1.20.3.0.bb4c (9926). In the normal version 1.20.2.1 it does nothing. After a game update it stays off until a new version is out, and Setup says why.
+- Setup never replaces a file of the game or of another tool, and removing the extender takes its file out again. What a mod changed in a save with it stays in that save, so back up your saves first.
+- New mods get HOI4 Agent Tools 4.25.0, an existing mod with **Update everything**: a new island gets a soft coast, the sea around it stays as it was, and map work needs less memory. The tools now also know the script extender and report lines that the game loads and then reads differently from what you meant.
+- Pictures: hoi4-imagegen 1.0.3 renews a ChatGPT sign-in that runs out while pictures are made. Before, you had to sign in again.
 - Account: when a mod or the setup state cannot be saved to your account, the account area says so and Setup tries again. Before, a failed setup state was dropped without a word.
 - Account: an error before you chose a mod folder now reaches ChaosX Bot too, when you switched sharing on.
+- When GitHub refuses to send the setup source over one route, for example on a shared connection, Setup takes a second one. If both fail, **Copy diagnostics** has the exact cause.
 - Readiness no longer blocks a mod because you or your coding agent edited CLAUDE.md, a skill or a settings file. It names the file and says that this is fine.
+- **Undo changes never deletes a file your mod already had**, also when the stopped update had taken it for new. Before, an undo could remove hundreds of them.
+- Undo changes always finishes. A file that changed since the setup stopped stays as you have it, and Setup names it. Your earlier version of such a file is put beside it with the ending `.before-setup`.
+- A mod that is stuck in 1.0.3 can be undone with this version. Before, one changed file, or a Git repository that Setup had just made, blocked every undo and every new setup. A repository with commits of yours is never removed.
+- Repair and **Update everything** put a missing CLAUDE.md or AGENTS.md back. Before, they left it out and then stopped at the last check.
+- When your own CLAUDE.md or AGENTS.md cannot be used, for example because it is empty, Setup says so before it changes anything.
+- **Copy diagnostics** contains the checks that block Readiness, each with its reason. Before, it was empty.
 - Readiness shows a missing or damaged setup file as one fault with its name and a **Repair** button. Before, one changed file showed as three faults without a name.
-- An update that merged your edit into AGENTS.md no longer leaves a conflict behind that nobody has.
-- 3D models with Meshy: Setup accepts the next set of its packages too, so the kit can move to repaired ones.
+- A script prefix, namespace or project ID typed in capitals, such as a country tag, becomes small letters while you type. The setup record of a mod allows no capitals there.
+- In the desktop app, a new mod is made for the version of your installed game, such as 1.20.*, so the launcher does not show it as outdated. Without an installed game and in the web edition it is 1.20.*. Before, it was always 1.19.*.
+- Web edition: the review of an existing mod says what **Skip** and **Conflicts** mean, each in one line.
+- Web edition: a file that fails to download for a moment is asked for again, up to three times. Before, one lost answer among several hundred files stopped the whole setup.
+- After an update that kept your own changes in AGENTS.md, Setup no longer reports a conflict that does not exist.
+- The 3D models workflow also installs **HOI4 Blender Tools** in your Blender: open a finished unit, see it at map size, change it and export a copy. An existing mod gets it with **Update everything**.
+- When the 3D models workflow could not be set up, for example because no fitting Blender runs on your computer, the last page says why and offers **Try again**. A finished 3D setup is no longer shown as incomplete.
+- 3D models with Meshy: Setup is ready for a newer, repaired version of the Meshy connection. The one you have keeps working.
 
 ## 1.0.3 - 2026-12-23
 

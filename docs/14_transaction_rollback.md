@@ -133,9 +133,9 @@ Recovery handles every crash point:
 | Changed bytes journaled, before the move back | Destination absent, quarantine holds the changed bytes | Rollback moves the changed bytes back and does not restore the backup over them. |
 | After placement, before the result checkpoint | New bytes, verified quarantine | Rollback moves the installed bytes into its own quarantine, moves the original bytes back, and releases its quarantine after both rollback records are synced. |
 | After the result checkpoint, before release | New bytes, verified quarantine | Same as the previous row. |
-| Edited after placement | Local bytes at the destination, verified quarantine, no `after_sha256` | Apply fails as a conflict and rollback refuses with both files kept. |
+| Edited after placement | Local bytes at the destination, verified quarantine, no `after_sha256` | Apply fails as a conflict. Rollback keeps the new local bytes and places the earlier ones beside them with the ending `.before-setup`. |
 | Changed bytes moved back | Local bytes at the destination, quarantine absent, `quarantine_sha256` differs from `backup_sha256` | Rollback treats the local bytes as the restored state and does not replace them. |
-| Changed bytes and a new destination file | Both files present | Rollback refuses and keeps both files. |
+| Changed bytes and a new destination file | Both files present | Rollback keeps the new file and places the earlier bytes beside it with the ending `.before-setup`. |
 
 Once project apply has started, resume remains refused and rollback is the recovery route for file operations.
 Rollback restores the quarantined bytes rather than the backup copy because they are the newest bytes the user saw at that path.
@@ -148,7 +148,19 @@ After the last operation of a forward apply, during finalization resume, and aft
 Each file is matched to its operation by derived name and settled by hash: bytes equal to the destination are released; during rollback, precondition or backup bytes beside an absent destination move back; beside a verified result, precondition bytes are released; planned result bytes are released.
 Bytes that match none of these, and names that match no operation, are kept and the step fails for manual review.
 Lock quarantines are settled separately, and the sweep is bounded to 4,096 directories and 1,000,000 listed entries.
-An unverified forward operation is recognized by its missing result evidence, so rollback refuses a destination whose bytes match neither the predecessor nor the planned result instead of removing or replacing it.
+An unverified forward operation is recognized by its missing result evidence, so the undo of a run keeps a destination whose bytes match neither the predecessor nor the planned result instead of removing or replacing it.
+
+### What the undo of a run keeps
+
+The undo of a setup, update, repair or removal leaves a live file in place, records the operation as `rolled_back` with the resolution `kept_by_undo`, and goes on with the other files, when:
+
+- the run recorded the file as created, but the previous setup record lists it or the Git repository around the mod tracks it. A run can meet such a file as absent, so its journal alone is no proof that the file is new. The index is read directly, without starting Git. When it cannot be read, every created file stays.
+- the live bytes are not the ones the run left there. Someone changed the file since, and those bytes are newer than everything the undo could restore. The original the run replaced is placed beside it with the ending `.before-setup`.
+
+A file that is gone since the run needs no removal, and a replaced one comes back from its verified backup.
+When an earlier attempt of the same undo saved other bytes, that copy is set aside under its own hash and the newest bytes are captured.
+The repository a run created is removed only while it holds no commit, or only the first commit Setup made. Otherwise it stays, and so do the files it tracks.
+The inverse of a rollback keeps the strict rule: it restores exactly the recorded state or stops.
 
 Rollback steps journal their own quarantine on the child rollback operation, named with the child transaction ID.
 A retry first settles that quarantine: a verified quarantine beside the completed destination is released, and a quarantine beside an absent destination moves back so the step starts again.
@@ -302,6 +314,8 @@ it is never silently replayed. Pre-apply resume uses the same production runner.
 ### 11. Readiness report
 
 Generate checks and core gate. A blocking check fails the transaction before stage 12 and before a success lock is written; optional incomplete or unsupported routes remain visible without blocking core setup.
+
+A kept CLAUDE.md or AGENTS.md that cannot pass this stage (empty, not UTF-8 text, or with a template placeholder) is refused before the first change. A missing one is created again by every maintenance run, also where Setup had merged into it.
 
 Blocking errors include the check's diagnostic message. For MCP bootstrap
 failure, that message comes from the already journaled, bounded and redacted

@@ -38,6 +38,7 @@ test("the application environment is allowlisted and profile isolated", () => {
     assert.equal(env.GITHUB_TOKEN, undefined);
     assert.equal(env.APPDATA, join(profile, "config"));
     assert.equal(env.USERPROFILE, join(profile, "home"));
+    assert.equal(env.BLENDER_USER_RESOURCES, join(profile, "blender"));
     assert.equal(env.HOI4_MOD_SETUP_SOURCE_REPOSITORY, undefined);
     assert.equal(env.PYTHONPATH, undefined);
     assert.match(env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, /--remote-debugging-address=127\.0\.0\.1/);

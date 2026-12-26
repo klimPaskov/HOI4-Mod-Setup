@@ -108,7 +108,9 @@ export async function stubNetwork(context: BrowserContext): Promise<Net> {
     const url = route.request().url();
     let entry = rawCache.get(url);
     if (!entry) {
-      const response = await route.fetch();
+      // GitHub does not answer now and then. The page asks again by itself.
+      const response = await route.fetch().catch(() => null);
+      if (!response) return route.abort("failed");
       entry = { status: response.status(), headers: response.headers(), body: await response.body() };
       if (entry.status === 200) rawCache.set(url, entry);
     }
