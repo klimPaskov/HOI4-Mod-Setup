@@ -46,10 +46,27 @@ interface BackendLike {
   settings: Array<{ key: string; kind: string; required: boolean; default?: string | null }>;
 }
 
-/** The first problem in the chosen backend's settings: a refused value, or a required one left empty. */
+/** The services chosen besides the first one, comma-separated in the route settings. Mirrors ALSO_SETTING in image_backends.rs. */
+const ALSO_SETTING = "also";
+
+/** The chosen backends, the first choice first. A project from before several could be chosen has just that one. */
+export function chosenBackends<T extends BackendLike>(backends: T[], values: Record<string, string> | undefined): T[] {
+  const first = backends.find((option) => option.id === values?.backend) ?? backends.find((option) => option.default) ?? backends[0];
+  const also = new Set((values?.[ALSO_SETTING] ?? "").split(","));
+  return first ? [first, ...backends.filter((option) => option !== first && also.has(option.id))] : [];
+}
+
+/** The route settings for these services, the first choice first. A setting of a service no longer chosen goes. */
+export function chooseBackends(backends: BackendLike[], values: Record<string, string> | undefined, ids: string[]): Record<string, string> {
+  const [first, ...also] = ids;
+  const keep = new Set(backends.filter((option) => ids.includes(option.id)).flatMap((option) => option.settings.map((setting) => setting.key)));
+  const settings = Object.fromEntries(Object.entries(values ?? {}).filter(([key]) => keep.has(key)));
+  return { ...settings, backend: first, ...(also.length ? { [ALSO_SETTING]: also.join(",") } : {}) };
+}
+
+/** The first problem in the chosen backends' settings: a refused value, or a required one left empty. */
 export function backendSettingsProblem(backends: BackendLike[], values: Record<string, string> | undefined): string | null {
-  const backend = backends.find((option) => option.id === values?.backend) ?? backends.find((option) => option.default) ?? backends[0];
-  for (const setting of backend?.settings ?? []) {
+  for (const setting of chosenBackends(backends, values).flatMap((backend) => backend.settings)) {
     const value = values?.[setting.key] ?? "";
     if (!value && setting.required && !setting.default) return `${imageSettingLabel(setting.key)} is required.`;
     const problem = imageSettingProblem(setting.kind, value);

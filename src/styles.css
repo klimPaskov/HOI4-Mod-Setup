@@ -726,6 +726,7 @@ input.text-input { line-height: 1.5; }
 .image-backend-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .image-backend-name { color: var(--text); font-size: var(--text-body); font-weight: 700; cursor: pointer; }
 .image-backend-name::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.image-backend-copy .image-backend-first { position: relative; z-index: 1; justify-self: start; padding: 0; font-size: var(--text-caption); }
 .image-backend-copy small { color: var(--muted); font-size: var(--text-caption); line-height: 1.4; }
 .image-backend-pill { padding: 1px 8px; border-radius: 999px; color: var(--on-accent); background: #5865f2; font-size: var(--text-caption); font-weight: 700; }
 .image-capabilities { display: grid; border: 1px solid var(--line); border-radius: 12px; }

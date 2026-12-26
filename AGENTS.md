@@ -396,7 +396,8 @@ installs them side by side under `.tools/image_generation/hoi4-imagegen/<version
 A replaced version is removed only after the new one passes
 `hoi4-imagegen --version` and only while its files match the lock. The image
 step is one checkbox ("Install hoi4-imagegen"; unchecked means none) with the
-other backends behind a disclosure. The ChatGPT sign-in belongs to the binary:
+picture services shown under it: any number, one of them the first choice
+(`backend` in the route settings, the others in `also`). The ChatGPT sign-in belongs to the binary:
 accepted 2026-11-05, after the install the Ready screen opens it by itself once
 per project and session. It shows `hoi4-imagegen login-risk-note` as plain
 information beside the sign-in, treats a completed browser sign-in as the

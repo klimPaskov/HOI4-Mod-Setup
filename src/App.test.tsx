@@ -324,19 +324,30 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByRole("radio", { name: /^None, I make art myself/ })).toBeNull();
     // The step is its own screen, so its one other choice, the picture service, is shown open: nothing is folded away.
     expect(document.querySelector("details")).toBeNull();
-    const services = screen.getByRole("radiogroup", { name: "Picture service" });
+    const services = screen.getByRole("group", { name: "Picture services" });
     expect(services).toBeVisible();
-    const backends = within(services).getAllByRole("radio");
-    expect(backends.map((radio) => radio.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "gemini", "fal", "comfyui"]);
+    const box = (name: RegExp) => within(services).getByRole("checkbox", { name });
+    const backends = within(services).getAllByRole("checkbox");
+    expect(backends.map((input) => input.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "gemini", "fal", "comfyui"]);
     expect(backends[0]).toBeChecked();
+    // The last chosen service cannot be unticked.
+    expect(backends[0]).toBeDisabled();
     expect(screen.queryByRole("radio", { name: /OpenAI Images API/ })).toBeNull();
-    fireEvent.click(within(services).getByRole("radio", { name: /^OpenAI/ }));
-    expect(within(services).getByRole("radio", { name: /^OpenAI/ })).toBeChecked();
+    // Several at once, each with its own key, the first one stays the first choice.
+    fireEvent.click(box(/^OpenAI/));
+    fireEvent.click(box(/^Gemini/));
+    expect(backends[0]).toBeEnabled();
     expect(screen.getByLabelText("OpenAI API key")).toBeInTheDocument();
+    expect(screen.getByLabelText("Gemini API key")).toBeInTheDocument();
+    expect(screen.getByText("First choice").parentElement).toHaveTextContent("ChatGPT");
+    fireEvent.click(screen.getByRole("button", { name: /Make Gemini.* the first choice/ }));
+    expect(screen.getByText("First choice").parentElement).toHaveTextContent("Gemini");
+    fireEvent.click(box(/^Gemini/));
     expect(screen.queryByLabelText("Gemini API key")).toBeNull();
+    expect(screen.getByText("First choice").parentElement).toHaveTextContent("ChatGPT");
     fireEvent.click(install);
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
-    expect(screen.queryByRole("radiogroup", { name: "Picture service" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Picture services" })).toBeNull();
   });
 
   it("selects the hoi4-imagegen component with the checkbox and leaves no image component behind for none", () => {
@@ -352,7 +363,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
     expect(screen.getByLabelText("selected image components")).not.toHaveTextContent("imagegen");
-    expect(screen.queryByRole("radiogroup", { name: "Picture service" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Picture services" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("selected image components")).toHaveTextContent("imagegen.hoi4_imagegen");
   });
@@ -388,14 +399,16 @@ describe("HOI4 Agentic Setup wizard", () => {
     }
     render(<ControlledImageStep />);
     expect(screen.queryByLabelText(/^Endpoint/)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /^ComfyUI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^ComfyUI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^ChatGPT/ }));
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "http://127.0.0.1:9000" } });
     fireEvent.change(screen.getByLabelText("Workflow (optional)"), { target: { value: "workflows/portrait.json" } });
     expect(JSON.parse(screen.getByLabelText("route settings").textContent!)).toEqual({ hoi4_imagegen: { backend: "comfyui", "providers.comfyui.endpoint": "http://127.0.0.1:9000", "providers.comfyui.workflow": "workflows/portrait.json" } });
     // An address outside this computer over plain http is flagged before anything is planned.
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "http://192.168.1.4:8188" } });
     expect(screen.getByRole("alert")).toHaveTextContent(/must use https/);
-    fireEvent.click(screen.getByRole("radio", { name: /^OpenAI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^ComfyUI/ }));
     expect(JSON.parse(screen.getByLabelText("route settings").textContent!)).toEqual({ hoi4_imagegen: { backend: "openai" } });
   });
 
@@ -414,9 +427,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     render(<ControlledImageStep />);
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("none");
     expect(screen.getAllByText("Untested with the real service.")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("radio", { name: /^OpenAI-compatible/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI-compatible/ }));
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("Base url is required.");
-    fireEvent.change(screen.getByLabelText("Base url"), { target: { value: "https://api.example.com/v1" } });
+    fireEvent.change(screen.getByLabelText("OpenAI-compatible: Base url"), { target: { value: "https://api.example.com/v1" } });
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("none");
   });
 
@@ -469,7 +482,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       return <ImageGenerationSetup state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
     }
     render(<ControlledImageStep />);
-    fireEvent.click(screen.getByRole("radio", { name: /^OpenAI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI/ }));
     const input = screen.getByLabelText("OpenAI API key");
     fireEvent.change(input, { target: { value: "sk-test-image-key" } });
     fireEvent.click(screen.getByRole("button", { name: "Store" }));
@@ -2096,7 +2109,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       render(<CodingEnvironments state={fixture} update={vi.fn()} />);
       expect(screen.getByRole("group", { name: "Coding clients" })).toBeInTheDocument();
       expect(screen.queryByRole("checkbox", { name: /Install hoi4-imagegen/ })).toBeNull();
-      expect(screen.queryByText("Picture service")).toBeNull();
+      expect(screen.queryByText("Picture services")).toBeNull();
     });
 
     it("names the picture choice on the review screen", () => {
