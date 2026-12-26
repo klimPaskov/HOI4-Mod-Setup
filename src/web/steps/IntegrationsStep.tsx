@@ -3,6 +3,7 @@
 
 import type { ImageChoice, ImageProvider, LiveTestingProvider, PortraitChoice } from "../protocol";
 import { DesktopAppLink, DesktopOnlyNote } from "../parts/DesktopOnly";
+import { RunPodSignup } from "../../ui/community";
 import { imageSettingLabel, NO_IMAGE_PROVIDER, RETIRED_CLOUD_PORTRAIT_NOTICE } from "../integrations";
 
 interface Props {
@@ -133,6 +134,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
               </label>
             </div>
           )}
+          {portrait.provider === "runpod" && <RunPodSignup />}
           {portrait.provider === "runpod" && (
             <div className="form-grid">
               <label className="field">

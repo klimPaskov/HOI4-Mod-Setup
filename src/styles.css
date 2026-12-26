@@ -455,7 +455,10 @@ input.text-input { line-height: 1.5; }
 .workflow-provider-panel .radio-option small { line-height: 1.45; }
 .workflow-provider-fields, .workflow-provider-summary { min-width: 0; display: grid; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .workflow-provider-summary { line-height: 1.5; }
-.workflow-provider-panel .tripo-route .radio-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+.workflow-provider-panel .tripo-route .radio-row { grid-template-columns: minmax(0, 1fr); padding: 0; }
+.referral-line { margin: 0; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
+.tripo-website-way { display: grid; justify-items: start; gap: 10px; }
+.tripo-route > details > small { display: block; padding-top: 4px; color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
 .tripo-route .workflow-resource-note { padding: 0; }
 .tripo-route > .workflow-provider-summary { padding: 10px 0 0; }
 .tripo-route ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
@@ -1703,7 +1706,6 @@ button.phase-page-link:focus-visible { color: #fff; outline: 2px solid var(--foc
 @media (max-width: 640px) {
   .toggle-row { gap: 14px; padding-inline: 16px; }
   .toggle-row + .workflow-provider-panel { margin-inline: 16px; }
-  .workflow-provider-panel .tripo-route .radio-row { grid-template-columns: 1fr; }
 }
 .consent-row { gap: 20px; padding: 18px 24px; }
 .consent-row > .row-icon { flex: none; align-self: flex-start; color: #fff; }

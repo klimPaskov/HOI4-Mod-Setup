@@ -19,7 +19,7 @@ import { DISCORD, SCREEN_COPY, WELCOME_CHOICES } from "./ui/copy";
 import { ChoiceIcon, Metric } from "./ui/shared";
 import { Banner } from "./ui/Banner";
 import type { BannerAction } from "./ui/Banner";
-import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "./ui/community";
+import { COMMUNITY_LINKS, CommunityIcon, CommunityRow, RunPodSignup, THIRD_PARTY_LICENSES_URL, tutorialVideoUrl } from "./ui/community";
 import { ChaosXChatEmbed } from "./ui/chaosx/ChaosXChatEmbed";
 import { HelpPage } from "./ui/HelpPage";
 import { SettingsButton, SettingsScreen, type SettingsSectionId } from "./ui/settings/SettingsScreen";
@@ -58,9 +58,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import packageInfo from "../package.json";
 import { LINUX_ONLY_DEFAULT_COMPONENT_IDS } from "./web/platform-defaults";
-import tripoSignup from "./tripo-signup.json";
-import { effectiveTripoRoute, installedTripoRoute, kitShipsTripoMcp, TRIPO_COST_NOTE, TRIPO_KIT_LACKS_MCP_NOTE, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_SIGN_IN_WHEN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
-import type { TripoSignInWhen } from "./tripo-route";
+import { effectiveTripoRoute, installedTripoRoute, kitShipsTripoMcp, TRIPO_KIT_LACKS_MCP_NOTE, setTripoSignInConfirmed, TRIPO_ACCOUNT_NOTE, TRIPO_CHECK_NOTE, TRIPO_MCP_NOTE_LATER, TRIPO_MCP_NOTE_NOW, TRIPO_MCP_URL, TRIPO_ROUTE_OPTIONS, TRIPO_SIGN_IN, TRIPO_REACHABLE_NOTE, TRIPO_WEBSITE_NOTE, tripoCheckLabel, tripoClients, tripoCheckTone, tripoSignInConfirmed, tripoSignInLine, tripoUnsupportedDetail, tripoUnsupportedReason, withoutTripoRoute } from "./tripo-route";
 import { Icon, type IconName } from "./ui/Icon";
 
 const PHASES: Array<{ id: PhaseId; label: string }> = [
@@ -5150,11 +5148,6 @@ export function PreviewGalleryAction({ projectRoot }: { projectRoot: string }) {
 function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   return <div className="workflow-provider-panel" role="group" aria-label="3D models workflow steps">
     <ToggleRow icon="motion" label="Humanoid motion library" detail="Ready-made animations for humanoid units, about 6 MB" checked={state.meshMotionLibrary !== false} onChange={(checked) => update({ meshMotionLibrary: checked })} />
-    <div className="workflow-provider-summary">
-      <Status label="Tripo: recommended" tone="info" />
-      <span>Tripo gives better, more reliable results and is tested more. No account yet, or want to subscribe?</span>
-      <ExternalLink href={tripoSignup.url}>Sign up for Tripo (referral link)</ExternalLink>
-    </div>
     <TripoRouteStep state={state} update={update} />
     <div className="workflow-provider-summary">
       <Status label={meshKeyStored(state) ? "Meshy key: stored" : "Meshy key: optional"} tone={meshKeyStored(state) ? "pass" : "info"} />
@@ -5165,7 +5158,20 @@ function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch:
   </div>;
 }
 
-/** The Tripo route sub-step: the MCP route (default) or the website. */
+/** The desktop opens the page in the system browser; a browser follows the link. */
+function RunPodLine() {
+  return <RunPodSignup onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />;
+}
+
+/** The website way: one line and one button. */
+function TripoWebsiteWay({ note }: { note: string }) {
+  return <div className="tripo-website-way">
+    <span className="tripo-sign-in-line">{note}</span>
+    <ExternalLink className="button secondary" href={COMMUNITY_LINKS.tripoReferral}>Open Tripo (referral link)<Icon name="external" /></ExternalLink>
+  </div>;
+}
+
+/** The Tripo route sub-step: the website (default), or the MCP as the other way. */
 export function TripoRouteStep({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
   const { supported, unsupported } = tripoClients(state);
   const route = effectiveTripoRoute(state);
@@ -5184,26 +5190,23 @@ export function TripoRouteStep({ state, update }: { state: WizardState; update: 
         return <label className="radio-option" key={option.id}>
           <input type="radio" name="tripo-route" value={option.id} checked={route === option.id} disabled={disabled} onChange={() => update({ tripoRoute: option.id })} />
           <Icon name={option.id === "mcp" ? "boxes" : "website"} size={32} className="row-icon" />
-          <span><strong>{disabled ? option.label.replace(/\s*\(recommended\)/i, "") : option.label}</strong><small>{option.detail}</small></span>
+          <span><strong>{option.label}</strong><small>{option.detail}</small></span>
         </label>;
       })}
     </div>
-    <p className="workflow-resource-note tripo-cost-note">{TRIPO_COST_NOTE}</p>
     {kitLacksMcp && <p className="workflow-resource-note">{TRIPO_KIT_LACKS_MCP_NOTE}</p>}
-    {unsupported.length > 0 && <ul className="tripo-unsupported" role="list" aria-label="Clients on the website route">
+    {(route === "mcp" || supported.length === 0) && unsupported.length > 0 && <ul className="tripo-unsupported" role="list" aria-label="Clients on the website route">
       {unsupported.map((id) => {
         const detail = tripoUnsupportedDetail(id);
         return <li key={id}><strong>{codingEnvironmentLabel(id as CodingEnvironmentId, state.manifestPreview)}</strong> {tripoUnsupportedReason(id)}{detail && <details><summary>Details</summary><small>{detail}</small></details>}</li>;
       })}
     </ul>}
     {route === "website"
-      ? <div className="workflow-provider-summary"><Status label="Website route" tone="info" /><span>{TRIPO_WEBSITE_NOTE}{state.existingInstallationDetected ? " Update removes the tripo entry Setup added. A file you changed since is listed for review instead." : ""}</span></div>
+      ? <TripoWebsiteWay note={installed ? `${TRIPO_WEBSITE_NOTE} Update removes the tripo entry Setup added. A file you changed since is listed for review instead.` : TRIPO_WEBSITE_NOTE} />
       : <>
-        <div className="workflow-provider-summary">
-          <Status label="MCP route" tone="info" />
-          <span>Setup adds Tripo&apos;s server <code>{TRIPO_MCP_URL}</code> to each client below and stores no key. {TRIPO_SIGN_IN_WHEN[installed ? "now" : "after"]}</span>
-        </div>
-        <TripoSignIn state={state} when={installed ? "now" : "after"} />
+        <p className="workflow-resource-note">{installed ? TRIPO_MCP_NOTE_NOW : TRIPO_MCP_NOTE_LATER} No Tripo account yet? <ExternalLink href={COMMUNITY_LINKS.tripoReferral}>Sign up (referral link)</ExternalLink></p>
+        <details><summary>Details</summary><small>Setup adds Tripo&apos;s server <code>{TRIPO_MCP_URL}</code> to the project settings of each client that supports it.</small></details>
+        {installed && <TripoSignIn state={state} />}
       </>}
   </div>;
 }
@@ -5212,7 +5215,7 @@ export function TripoRouteStep({ state, update }: { state: WizardState; update: 
  * asks the clients again on every press, so signing in and pressing Check
  * shows Connected without restarting Setup. `onSignedIn` hears whether at
  * least one client is connected or confirmed. */
-export function TripoSignIn({ state, when, terminalButton = false, onSignedIn }: { state: WizardState; when: TripoSignInWhen; terminalButton?: boolean; onSignedIn?: (signedIn: boolean) => void }) {
+export function TripoSignIn({ state, terminalButton = false, onSignedIn }: { state: WizardState; terminalButton?: boolean; onSignedIn?: (signedIn: boolean) => void }) {
   const [check, setCheck] = useState<TripoMcpCheck>();
   const [checkError, setCheckError] = useState<string>();
   const [checking, setChecking] = useState(false);
@@ -5232,9 +5235,6 @@ export function TripoSignIn({ state, when, terminalButton = false, onSignedIn }:
     if (result.value) setCheck(result.value);
     else setCheckError(result.error ?? "The check could not run.");
   };
-  // Before a new install there is no entry to sign in to, so the Check
-  // waits for the Ready screen.
-  const canCheck = when === "now";
   const rows = supported.map((id) => {
     const signIn = TRIPO_SIGN_IN[id];
     // Clients Setup cannot ask are confirmed by the user instead.
@@ -5256,22 +5256,25 @@ export function TripoSignIn({ state, when, terminalButton = false, onSignedIn }:
             const note = result && ["pending_approval", "not_found"].includes(result.state) ? result.detail : undefined;
             // Once a client is connected its instruction moves into Details.
             const done = connected || confirmed;
+            const line = <span className="tripo-sign-in-line">{tripoSignInLine(id, terminalButton)}</span>;
+            const copy = signIn.command && <CopyCommandButton command={signIn.command} label="Copy sign-in command" name={`Copy sign-in command for ${label}`} />;
             return <li key={id} data-client={id}>
-              <span className="tripo-client-head"><strong>{label}</strong>{status && canCheck && <Status label={status.label} tone={status.tone} />}</span>
-              {done && canCheck ? <span className="tripo-ready-line">{`Tripo is ready for ${label}.`}</span> : <TripoSignInText clientId={id} when={when} terminalButton={terminalButton} />}
+              <span className="tripo-client-head"><strong>{label}</strong>{status && <Status label={status.label} tone={status.tone} />}</span>
+              {done ? <span className="tripo-ready-line">{`Tripo is ready for ${label}.`}</span> : <>{line}{copy}</>}
               {note && <small className="tripo-client-note">{note}</small>}
-              {!askable && canCheck && <label className="tripo-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(id, event.target.checked)} /> I signed in (Setup cannot ask this client)</label>}
+              {!askable && <label className="tripo-confirm"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(id, event.target.checked)} /> I signed in (Setup cannot ask this client)</label>}
               <details><summary>Details</summary><ul>
-                {done && canCheck && <li><small><TripoSignInText clientId={id} when={when} terminalButton={terminalButton} /></small></li>}
+                {done && <li><small>{line}{copy}</small></li>}
+                {signIn.command && <li><small>Command: <code>{signIn.command}</code></small></li>}
                 {[...signIn.details, TRIPO_ACCOUNT_NOTE].map((detail) => <li key={detail}><small>{detail}</small></li>)}
               </ul></details>
             </li>;
           })}
         </ul>
-        {canCheck && <div className="tripo-check-row">
+        <div className="tripo-check-row">
           <button type="button" className="button secondary" aria-busy={checking || undefined} disabled={checking} onClick={() => void runCheck()}>{checking ? "Checking Tripo…" : "Check"}</button>
           <small>{TRIPO_CHECK_NOTE}</small>
-        </div>}
+        </div>
         {checkError && <small className="tripo-note" role="alert">{checkError}</small>}
         {check && !(check.reachability.reachable && signedIn) && <div className="tripo-reachability" role="status">
           {check.reachability.reachable
@@ -5279,16 +5282,6 @@ export function TripoSignIn({ state, when, terminalButton = false, onSignedIn }:
             : <><Status label="Tripo server not reachable" tone="review" /><small>{check.reachability.detail}</small></>}
         </div>}
   </div>;
-}
-
-/** A client's sign-in line, with its command in mono. */
-function TripoSignInText({ clientId, when, terminalButton = false }: { clientId: string; when: TripoSignInWhen; terminalButton?: boolean }) {
-  const line = tripoSignInLine(clientId, when, terminalButton);
-  const command = TRIPO_SIGN_IN[clientId]?.command;
-  const at = command ? line.indexOf(command) : -1;
-  return <><span className="tripo-sign-in-line">
-    {at < 0 || !command ? line : <>{line.slice(0, at)}<code>{command}</code>{line.slice(at + command.length)}</>}
-  </span>{at >= 0 && command && <CopyCommandButton command={command} />}</>;
 }
 
 function PortraitProviderSetup({
@@ -5376,6 +5369,7 @@ function PortraitProviderSetup({
           </div>}
         </div>}
         {portrait.provider === "runpod" && <div className="workflow-provider-fields">
+          <RunPodLine />
           <Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono />
           <div className="workflow-provider-summary"><Status label="RunPod setup deferred" tone="review" /><span>Open the pod URL after the pinned workflow package is installed and visible.</span><small>Run the pinned install script: <code>{runpodInstall}</code></small></div>
         </div>}
@@ -6019,14 +6013,20 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
       <OnlineGitAction state={state} update={update} />
       {/* One card, inside the same edges as the cards above and the videos below. */}
       {coreReady && <div className="panel ready-follow-ups">
-          {coreReady && (state.meshSelected || state.selectedComponents.includes("workflow.3d")) && effectiveTripoRoute(state) === "mcp" && <div className="tripo-ready-group" role="group" aria-label="Tripo sign-in">
-            <div className="ready-check-list"><CheckRow label="Tripo sign-in" status={tripoSignedIn ? "Connected" : "Sign-in needed"} tone={tripoSignedIn ? "pass" : "review"} /></div>
-            <div className="workflow-provider-fields"><TripoSignIn state={state} when="now" onSignedIn={setTripoSignedIn} /></div>
-          </div>}
+          {coreReady && (state.meshSelected || state.selectedComponents.includes("workflow.3d")) && (effectiveTripoRoute(state) === "mcp"
+            ? <div className="tripo-ready-group" role="group" aria-label="Tripo sign-in">
+              <div className="ready-check-list"><CheckRow label="Tripo sign-in" status={tripoSignedIn ? "Connected" : "Sign-in needed"} tone={tripoSignedIn ? "pass" : "review"} /></div>
+              <div className="workflow-provider-fields"><TripoSignIn state={state} onSignedIn={setTripoSignedIn} /></div>
+            </div>
+            : <div className="tripo-ready-group" role="group" aria-label="Tripo website">
+              <div className="ready-check-list"><CheckRow label="Tripo website" status="For 3D models" tone="muted" /></div>
+              <div className="workflow-provider-fields tripo-route"><TripoWebsiteWay note={TRIPO_WEBSITE_NOTE} /></div>
+            </div>)}
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
           {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance<Icon name="external" /></ExternalLink></div>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
+          {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <div className="portrait-workflow-note"><RunPodLine /></div>}
           {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
           {state.extenderMessage && <p className="ready-panel-note muted">{state.extenderMessage}</p>}
           {coreReady && state.selectedComponents.includes("workflow.live_tools") && !missingParts.some((part) => part.name === "Live testing") && <div className="portrait-workflow-note"><ExternalLink href={LIVE_TOOLS_GUIDE}>HOI4 Live Tools setup guide<Icon name="external" /></ExternalLink><small className="muted">Setup installs the live-game server for your user and registers it for the coding clients it finds (see Readiness details for the result); restart your coding client afterwards. The guide is also installed in .claude/skills/hoi4-live-playtest.</small></div>}
@@ -6229,8 +6229,6 @@ export function ImagegenSignIn({ projectRoot, autoStart = false }: { projectRoot
 
 
 /** RunPod's own pages, from docs.runpod.io (get-started/api-keys, references/billing-information). */
-/** The maintainer's RunPod referral link, for people without an account. */
-export const RUNPOD_SIGNUP_URL = "https://runpod.io/?ref=9t44ghaf";
 export const RUNPOD_KEY_URL = "https://console.runpod.io/user/credentials";
 export const RUNPOD_BILLING_URL = "https://console.runpod.io/user/billing";
 
@@ -6340,7 +6338,7 @@ export function ImagegenComfyPanel({ projectRoot }: { projectRoot: string }) {
         </label>
         {key.trim() && <button type="button" className="button secondary ready-panel-action" disabled={busy !== undefined} onClick={() => void saveKey()}>{busy === "key" ? "Saving…" : "Save key"}</button>}
         {!status.remote.key_present && <div className="ready-panel-note muted">
-          <p>New to RunPod? <ExternalLink href={RUNPOD_SIGNUP_URL}>Create an account</ExternalLink> with this referral link. Sign up with Google, and once you add $10 RunPod gives you at least $5 of credit.</p>
+          <p>New to RunPod? <ExternalLink href={COMMUNITY_LINKS.runpodReferral}>Create an account (referral link)</ExternalLink>. Sign up with Google, and once you add $10 RunPod gives you at least $5 of credit.</p>
           <p><ExternalLink href={RUNPOD_KEY_URL}>Get a RunPod key</ExternalLink>. Choose Create API Key, then Restricted, and set:</p>
           <ul className="runpod-key-scopes">
             <li>Serverless: Read and write</li>
@@ -6481,7 +6479,7 @@ function PortraitMaintenanceSetup({
         <Field label="Local ComfyUI folder" value={portrait.localComfyuiRoot} onChange={(value) => update({ portraitPipeline: { ...portrait, localComfyuiRoot: value } })} placeholder="Optional configured folder" mono />
         <Field label="Local server" value={portrait.localServerUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, localServerUrl: value } })} mono />
       </div>}
-      {portrait.provider === "runpod" && <div className="workflow-provider-fields"><Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono /></div>}
+      {portrait.provider === "runpod" && <div className="workflow-provider-fields"><RunPodLine /><Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono /></div>}
       <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Provider ready" : "Setup deferred"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Changes are persisted by the next reviewed update or repair plan.</span></div>
     </div>}
   </section>;
