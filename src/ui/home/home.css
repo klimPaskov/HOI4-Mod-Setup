@@ -16,7 +16,7 @@
 .mods-text p, .mods-hero p { margin: 0; color: var(--muted-strong); font-size: var(--text-body); }
 .mods-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .mods-actions .button { min-height: 38px; }
-.mods-actions .mods-remove { margin-right: var(--space-2); color: var(--muted); font-size: var(--text-caption); white-space: nowrap; }
+.mods-actions .mods-remove { margin-inline: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--text-caption); white-space: nowrap; }
 .mods-actions .mods-remove:hover { color: var(--link-hover); }
 
 .mods-hero { position: relative; min-height: 228px; display: flex; align-items: center; overflow: hidden; background: linear-gradient(105deg, #161c3a 45%, #1b2247); }
@@ -24,6 +24,8 @@
 .mods-hero-art img { display: block; height: 100%; width: auto; max-width: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent, #000 55%); mask-image: linear-gradient(90deg, transparent, #000 55%); }
 .mods-hero-art img[src^="data:image/svg"], .mods-hero-art img[src$=".svg"] { aspect-ratio: 1; }
 .mods-hero-art img.mods-hero-mark { height: 120px; margin-right: 18%; opacity: .28; -webkit-mask-image: none; mask-image: none; }
+.mods-hero.solo { min-height: 320px; }
+.mods-hero-text p.mods-missing { display: flex; align-items: center; gap: 6px; color: var(--amber); }
 .mods-hero-text { position: relative; min-width: 0; max-width: 60%; display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-6) var(--space-7); }
 .mods-hero-text h2 { font-size: var(--text-page); line-height: 1.12; letter-spacing: -.02em; text-shadow: 0 2px 12px rgba(8, 12, 22, .8); }
 .mods-hero .mods-actions { justify-content: flex-start; margin-top: var(--space-3); }

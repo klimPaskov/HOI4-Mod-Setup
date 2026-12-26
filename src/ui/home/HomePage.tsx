@@ -159,7 +159,9 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
 
   const interrupted = projects.filter((project) => project.state === "interrupted");
   const others = projects.filter((project) => project.state !== "interrupted");
-  const hero = others.find((project) => project.state === "ready");
+  // A mod whose record is gone still leads the page when it is the newest one with a folder.
+  const hero = others.find((project) => project.state === "ready") ?? others.find((project) => project.state === "unrecorded");
+  const solo = hero !== undefined && projects.length === 1;
   const list = others.filter((project) => project !== hero);
   const empty = state.kind === "list" && projects.length === 0;
 
@@ -246,12 +248,15 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
         </article>;
       })}
 
-      {hero && <article className="mods-hero" aria-label={hero.name}>
+      {hero && <article className={`mods-hero${solo ? " solo" : ""}`} aria-label={hero.name}>
         <span className="mods-hero-art" aria-hidden="true">{heroCover ? <img src={heroCover} alt="" /> : <img className="mods-hero-mark" src={placeholder} alt="" />}</span>
         <div className="mods-hero-text">
           <h2 title={hero.shown_path}>{hero.name}</h2>
           {openedLine(hero.last_used) && <p>{openedLine(hero.last_used)}</p>}
-          {actions(hero, true)}
+          {hero.state === "unrecorded" && <p className="mods-missing"><Icon name="warning" />Its setup record is missing</p>}
+          {hero.state === "unrecorded"
+            ? <div className="mods-actions"><button type="button" className="button primary" aria-label={`Set up ${hero.name} again`} onClick={() => onSetUpAgain(hero)}>Set up again</button>{removeButton(hero)}</div>
+            : actions(hero, true)}
           {status(hero)}
         </div>
       </article>}
