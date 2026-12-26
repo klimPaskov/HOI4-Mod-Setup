@@ -1581,8 +1581,9 @@ a.button { line-height: 1.25; }
 .workflow-provider-panel .radio-option:has(input:disabled) small { color: var(--muted); }
 
 /* MCP Integrations: the selected server is a compact one-line row. */
-.mcp-review .server-row { min-height: 0; padding-block: 12px; flex-wrap: nowrap; align-items: center; }
-.mcp-review .server-row > span:nth-child(2) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; flex: 1 1 auto; }
+/* Every integration row alike: icon, name over its description, the state on one line. */
+.server-row { flex-wrap: nowrap; min-height: 72px; }
+.server-row > .status { flex: none; white-space: nowrap; }
 
 /* The way on carries one arrow, in the app and in the web edition. */
 [data-wizard-primary]:not(.danger)::after { content: ""; display: inline-block; width: 20px; height: 20px; margin-left: 10px; vertical-align: -4px; background: currentColor; -webkit-mask: var(--arrow-right) center / 20px no-repeat; mask: var(--arrow-right) center / 20px no-repeat; }
