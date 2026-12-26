@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, typ
 import "./settings.css";
 import { keepFocusInside } from "../focus";
 import { Icon, type IconName } from "../Icon";
+import { PageHead } from "../PageHead";
 
 export const SETTINGS_SECTIONS = [
   { id: "account", label: "Account", line: "Optional. It keeps your defaults and projects the same on every computer." },
@@ -47,6 +48,8 @@ export function SettingsScreen({ section, onSection, onClose, content }: { secti
   const titleId = useId();
   const sectionTitleId = useId();
   const current = SETTINGS_SECTIONS.find((item) => item.id === section) ?? SETTINGS_SECTIONS[0];
+  // Another section starts at its top.
+  useEffect(() => { const page = root.current?.parentElement; if (page) page.scrollTop = 0; }, [section]);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
 
@@ -79,10 +82,7 @@ export function SettingsScreen({ section, onSection, onClose, content }: { secti
   };
   return <div className="settings-backdrop">
     <div ref={root} className="settings-window" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={keepFocusInside}>
-      <header className="settings-head">
-        <button type="button" className="button secondary settings-back" onClick={onClose}><Icon name="back" />Back</button>
-        <h1 id={titleId} className="settings-title">Settings</h1>
-      </header>
+      <PageHead title="Settings" titleId={titleId} onBack={onClose} />
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings sections">
           <ul ref={nav} onKeyDown={moveInList}>
