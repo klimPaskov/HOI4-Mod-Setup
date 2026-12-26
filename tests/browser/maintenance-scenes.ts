@@ -98,7 +98,7 @@ export const scenes: Scene[] = [
   { id: "mesh-key-present", group: "mesh", scenario: "mcp", patch: { screen: "mesh", meshSelected: true, meshKeyStatus: "present" } },
   { id: "mesh-key-verified", group: "mesh", scenario: "mcp", patch: { screen: "mesh", meshSelected: true, meshKeyStatus: "verified" } },
   { id: "mesh-key-error", group: "errors", scenario: "mcp", patch: { screen: "mesh", meshSelected: true, meshKeyStatus: "missing", transactionError: "The Meshy key could not be stored. Nothing in the project was changed." } },
-  // MCP and credentials
+  // Integrations
   { id: "mcp-meshy-stored", group: "mcp", scenario: "mcp" },
   { id: "mcp-nothing", group: "mcp", scenario: "mcp", patch: { meshSelected: false, meshKeyStatus: "missing", selectedComponents: ["core.claude.instructions"], primaryCodingEnvironment: "" as never, additionalCodingEnvironments: [] } },
   // Online Git
