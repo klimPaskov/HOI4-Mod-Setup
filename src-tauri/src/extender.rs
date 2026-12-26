@@ -305,6 +305,48 @@ mod tests {
         assert!(library.exists() && !base.join(USER_FOLDER_NAME).exists());
     }
 
+    /// The real release from GitHub into a copy of the real game, without a window. Run by hand:
+    /// EXTENDER_GAME_COPY (never Steam's own folder), EXTENDER_BASE (empty), and for a trial of an
+    /// unpinned release EXTENDER_VERSION, EXTENDER_ZIP, EXTENDER_BUILD, EXTENDER_GAME.
+    #[test]
+    #[ignore = "needs a copy of the real game"]
+    fn a_real_installation_into_a_copy_of_the_game() {
+        let set = |name: &str| std::env::var(name).ok();
+        let leak = |name: &str| -> &'static str { Box::leak(set(name).unwrap().into_boxed_str()) };
+        let (game, base) = (PathBuf::from(leak("EXTENDER_GAME_COPY")), PathBuf::from(leak("EXTENDER_BASE")));
+        assert!(!game.to_string_lossy().to_lowercase().contains("steamapps"), "a copy, never the game itself");
+        let pin = if set("EXTENDER_VERSION").is_some() {
+            AcceleratorPin {
+                platform: WINDOWS_X64,
+                version: leak("EXTENDER_VERSION"),
+                zip_sha256: leak("EXTENDER_ZIP"),
+                game_builds: Box::leak(Box::new([(leak("EXTENDER_BUILD"), leak("EXTENDER_GAME"))])),
+            }
+        } else {
+            PINS[0]
+        };
+        println!("pin {pin:?}");
+        struct UpTo(crate::release_install::HttpReleaseDownloader);
+        impl ReleaseDownloader for UpTo {
+            fn download(&self, url: &str, limit: u64) -> Result<Vec<u8>, AppError> {
+                self.0.download_up_to(url, limit)
+            }
+        }
+        let http = UpTo(crate::release_install::HttpReleaseDownloader::new().unwrap());
+        for round in 1..=2 {
+            assert_eq!(install(&base, &game, &pin, &http).unwrap(), pin.version);
+            let now = status(Some(&base), &[pin]);
+            println!("round {round}: {} {:?}", sha256_hex(&std::fs::read(game.join(LIBRARY)).unwrap()), now.game);
+            assert!(now.in_game && !now.needs_repair);
+            assert_eq!(now.game.unwrap().fit, crate::game_files::GameFit::Fits);
+            if round == 1 {
+                assert!(remove(&base, Some(&game)).unwrap());
+                assert!(!game.join(LIBRARY).exists() && !base.join(USER_FOLDER_NAME).exists());
+                println!("removed, nothing left");
+            }
+        }
+    }
+
     #[test]
     fn removal_leaves_a_file_that_another_tool_put_in_its_place() {
         let base = tempfile::tempdir().unwrap();

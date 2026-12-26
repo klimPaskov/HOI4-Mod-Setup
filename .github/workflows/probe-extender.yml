@@ -1,0 +1,26 @@
+name: Probe extender install
+on:
+  push:
+    branches: ["probe/extender-install"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the test program
+        shell: bash
+        run: |
+          rustup toolchain install 1.90.0 --profile minimal && rustup default 1.90.0
+          mkdir -p dist out
+          cargo test -p hoi4-mod-setup --all-features --lib --no-run --message-format=json > build.json
+          exe=$(node -e 'for (const l of require("fs").readFileSync("build.json","utf8").split("\n")) { if (!l) continue; const m = JSON.parse(l); if (m.executable && m.profile && m.profile.test) console.log(m.executable) }' | tail -1)
+          cp "$exe" out/extender-install.exe
+          ./out/extender-install.exe extender:: 
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: extender-install
+          path: out/
+          retention-days: 1
