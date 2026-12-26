@@ -14,7 +14,7 @@ function mod(name: string, days: number, patch: Partial<KnownProject> = {}): Kno
   return { project_root: `fixture/${folder}`, shown_path: `Documents/Paradox Interactive/Hearts of Iron IV/mod/${folder}`, name, last_used: ago(days), clients: ["claude_code"], primary_client: "claude_code", state: "ready", interrupted: null, source_commit: CURRENT, ...patch };
 }
 
-const winter = mod("Winter Crown", 0, { state: "interrupted", interrupted: { transaction_id: "fixture-tx", state: "applying", action: "resume" } });
+const winter = mod("Winter Crown", 0, { state: "interrupted", interrupted: { transaction_id: "fixture-tx", state: "staging", action: "resume" } });
 const meridian = mod("Iron Meridian", 0);
 const republic = mod("The Second Republic", 1, { clients: ["codex"], primary_client: "codex" });
 const pacific = mod("Pacific Dawn", 14, { clients: ["cursor", "claude_code"], primary_client: "cursor", source_commit: "a".repeat(40) });
