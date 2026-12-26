@@ -153,7 +153,7 @@ const PORTRAIT_COMMIT = "b47222a77f2f6454704530865aa1441fad48bdd3";
 const PORTRAIT_RESOURCE_REQUIREMENT = "Minimum recommended to run this workflow: 16 GB VRAM and 25 GB storage.";
 
 // The published one-line install for a RunPod ComfyUI server. The GGUF model needs no Hugging Face token.
-const RUNPOD_INSTALL_COMMAND = "mkdir -p /workspace/hoi4-portrait-runpod && curl -fsSL https://github.com/hoopsmc/comfyui-hoi4-portraits/releases/latest/download/HOI4-Portrait-RunPod.tar.gz | tar -xz -C /workspace/hoi4-portrait-runpod && /workspace/hoi4-portrait-runpod/scripts/install_runpod.sh /workspace/runpod-slim/ComfyUI --variant gguf --gguf-quants Q8_0";
+const RUNPOD_INSTALL_COMMAND = `mkdir -p /workspace/hoi4-portrait-runpod && curl -fsSL ${PORTRAIT_REPOSITORY}/releases/latest/download/HOI4-Portrait-RunPod.tar.gz | tar -xz -C /workspace/hoi4-portrait-runpod && /workspace/hoi4-portrait-runpod/scripts/install_runpod.sh /workspace/runpod-slim/ComfyUI --variant gguf --gguf-quants Q8_0`;
 
 const DEFAULT_PORTRAIT_PIPELINE: PortraitPipelineState = {
   enabled: false,
