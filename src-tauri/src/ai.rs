@@ -369,7 +369,7 @@ pub fn validate_endpoint_for_provider(
         .is_some_and(|host| matches!(host, "localhost" | "127.0.0.1" | "::1"));
     if provider == "local" && (!is_loopback || parsed.scheme() != "http") {
         return Err(AppError::InvalidInput(
-            "local model endpoints must use loopback HTTP".into(),
+            "a local model must have an http address on this computer".into(),
         ));
     }
     if provider != "local" && parsed.scheme() != "https" {

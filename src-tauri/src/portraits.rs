@@ -146,19 +146,15 @@ pub fn discover_local(configured_root: Option<&str>, server_url: &str) -> LocalP
     messages.push(server_message);
     messages.push(hardware_message);
     if workflow_status != "ready" {
-        messages.push(
-            "The current pinned portrait workflows are not installed in this ComfyUI root.".into(),
-        );
+        messages.push("The portrait workflows are not installed in this ComfyUI folder.".into());
     }
     if model_status == "needs_huggingface_access" {
-        messages.push("The gated FLUX.2 base model is missing; accept its Hugging Face agreement and authenticate before downloading models.".into());
+        messages.push("The FLUX.2 base model is missing. Accept its terms on Hugging Face and sign in there before you download the models.".into());
     } else if model_status != "ready" {
-        messages.push(
-            "One or more pinned portrait model files are missing or have the wrong size.".into(),
-        );
+        messages.push("Some portrait model files are missing or incomplete.".into());
     }
     if messages.is_empty() {
-        messages.push("Local ComfyUI passed the pinned portrait workflow checks.".into());
+        messages.push("ComfyUI is ready for portraits.".into());
     }
 
     LocalPortraitDiscovery {
@@ -238,7 +234,7 @@ pub fn install_current_workflows(root_value: &str) -> Result<LocalPortraitInstal
             .to_vec();
         if bytes.len() > 8 * 1024 * 1024 || sha256_bytes(&bytes) != expected {
             return Err(AppError::Source(format!(
-                "portrait workflow {filename} failed the pinned checksum"
+                "portrait workflow {filename} did not download correctly"
             )));
         }
         downloaded.push((
@@ -269,7 +265,7 @@ pub fn install_current_workflows(root_value: &str) -> Result<LocalPortraitInstal
             .to_vec();
         if bytes.len() > 8 * 1024 * 1024 || sha256_bytes(&bytes) != expected {
             return Err(AppError::Source(format!(
-                "portrait custom node {filename} failed the pinned checksum"
+                "portrait custom node {filename} did not download correctly"
             )));
         }
         downloaded.push((
@@ -302,7 +298,7 @@ pub fn install_current_workflows(root_value: &str) -> Result<LocalPortraitInstal
             skipped,
             conflicts: conflicts.clone(),
             message: format!(
-                "Existing workflow files differ from the pinned revision; nothing was overwritten: {}.",
+                "Some workflow files in ComfyUI differ from this version, so nothing was overwritten: {}.",
                 conflicts.join(", ")
             ),
             canonical_commit: PORTRAIT_COMMIT.into(),
@@ -370,7 +366,7 @@ pub fn install_current_workflows(root_value: &str) -> Result<LocalPortraitInstal
         installed,
         skipped,
         conflicts: Vec::new(),
-        message: "The pinned portrait UI workflows and adaptive crop node were installed. Model downloads and Python dependencies remain separate Hugging Face-gated setup steps.".into(),
+        message: "The portrait workflows were installed. The models and Python packages are downloaded separately, and some need a Hugging Face account.".into(),
         canonical_commit: PORTRAIT_COMMIT.into(),
     })
 }
@@ -510,7 +506,9 @@ pub(crate) fn validate_loopback_url(raw: &str) -> Result<Url, String> {
         || url.fragment().is_some()
         || !matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "::1"))
     {
-        return Err("Local ComfyUI checks accept only an HTTP loopback URL.".into());
+        return Err(
+            "Enter a ComfyUI address on this computer, such as http://127.0.0.1:8188.".into(),
+        );
     }
     Ok(url)
 }

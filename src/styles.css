@@ -1899,8 +1899,8 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
 .rail-footer .rail-link { gap: 16px; padding-inline: 15px 4px; }
 @media (min-width: 901px) and (max-width: 1100px) { .rail-footer .rail-link { gap: 15px; padding-inline: 14px 0; } }
 .ready-follow-ups .tripo-ready-group ~ .imagegen-sign-in { border-top: 1px solid var(--line); }
-.tripo-sign-in .copy-command { margin-left: 0; }
-.tripo-sign-in .copy-command-button { min-height: 34px; padding: 4px 14px; border: 1px solid #56648f; border-radius: 9px; color: var(--text-strong); font-size: var(--text-body); font-weight: 600; }
+.tripo-sign-in .copy-command, .runpod-install .copy-command { margin-left: 0; }
+.tripo-sign-in .copy-command-button, .runpod-install .copy-command-button { min-height: 34px; padding: 4px 14px; border: 1px solid #56648f; border-radius: 9px; color: var(--text-strong); font-size: var(--text-body); font-weight: 600; }
 .ready-follow-ups .tripo-sign-in .copy-command-button { padding-inline: 14px; }
 /* One column in the smallest window: each version only as tall as its text. */
 @media (max-width: 1000px) { .diff-pane, .diff-code { min-height: 0; } }
@@ -1949,3 +1949,4 @@ summary.button.agent-launch-settings-icon { width: 52px; height: 52px; }
   .install-panel .timeline-copy { gap: 2px; }
   .install-panel .install-note { margin-top: 2px; padding-bottom: 6px; line-height: 1.4; }
 }
+.runpod-install { margin-bottom: 8px; }

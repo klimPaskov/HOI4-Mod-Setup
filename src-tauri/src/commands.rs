@@ -2293,7 +2293,7 @@ impl UpdateSourceSelection {
         match self.mode {
             SourceMode::Latest if !selected.is_empty() => {
                 return Err(AppError::InvalidInput(
-                    "Latest cannot include a pinned reference".into(),
+                    "the latest version takes no commit or release".into(),
                 ));
             }
             SourceMode::PinnedCommit => crate::source::validate_commit(selected)?,
@@ -2344,8 +2344,7 @@ fn validate_update_release_identity(
                 .or(lock.source.requested_ref.as_ref());
     if same_release && resolved.resolved_revision != lock.source.revision {
         return Err(AppError::InvalidInput(
-            "the pinned release resolved to a different commit; choose a new release explicitly"
-                .into(),
+            "this release now has different files; choose the release again".into(),
         ));
     }
     Ok(())

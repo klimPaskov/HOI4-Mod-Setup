@@ -1017,7 +1017,7 @@ pub fn validate_image_generation_selection(
             if let Some(server_url) = settings.get("server_url") {
                 if !is_loopback_http_url(server_url) {
                     return Err(AppError::InvalidInput(
-                        "local image servers must use a loopback address on this computer".into(),
+                        "a local image server must have an address on this computer".into(),
                     ));
                 }
             }

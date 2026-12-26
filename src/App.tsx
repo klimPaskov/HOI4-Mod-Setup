@@ -152,6 +152,9 @@ const PORTRAIT_BRANCH = "codex/portrait-pipeline";
 const PORTRAIT_COMMIT = "b47222a77f2f6454704530865aa1441fad48bdd3";
 const PORTRAIT_RESOURCE_REQUIREMENT = "Minimum recommended to run this workflow: 16 GB VRAM and 25 GB storage.";
 
+// The published one-line install for a RunPod ComfyUI server. The GGUF model needs no Hugging Face token.
+const RUNPOD_INSTALL_COMMAND = "mkdir -p /workspace/hoi4-portrait-runpod && curl -fsSL https://github.com/hoopsmc/comfyui-hoi4-portraits/releases/latest/download/HOI4-Portrait-RunPod.tar.gz | tar -xz -C /workspace/hoi4-portrait-runpod && /workspace/hoi4-portrait-runpod/scripts/install_runpod.sh /workspace/runpod-slim/ComfyUI --variant gguf --gguf-quants Q8_0";
+
 const DEFAULT_PORTRAIT_PIPELINE: PortraitPipelineState = {
   enabled: false,
   provider: "disabled",
@@ -2965,7 +2968,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
     const backends = state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [];
     const problem = backendSettingsProblem(backends, state.imageGeneration.route_settings[IMAGEGEN_PROVIDER_ID]);
     // An empty server address is the common case, so it is said in plain words.
-    if (problem) return /url is required/i.test(problem) ? "Enter the server address to continue." : problem;
+    if (problem) return /address is required/i.test(problem) ? "Enter the server address to continue." : problem;
   }
   if (screen === "scan") return "Reading project setup files.";
   if (screen === "workflows") return "Optional workflows can be changed from Update and repair.";
@@ -3623,7 +3626,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
 
 
 function SemanticInputManifest({ state, analysis }: { state: WizardState; analysis?: WizardState["codexAnalysis"] }) {
-  const source = state.sourceMode === "latest" ? "Latest resolved source" : `${state.sourceMode === "pinned_commit" ? "Pinned commit" : "Pinned release"}: ${state.pinnedRef || "Not selected"}`;
+  const source = state.sourceMode === "latest" ? "Latest version" : `${state.sourceMode === "pinned_commit" ? "Commit" : "Release"}: ${state.pinnedRef || "Not selected"}`;
   return <details className="analysis-input-manifest">
     <summary>{analysis ? "Approved semantic input" : "Analysis input preview"}</summary>
     <div className="manifest-details">
@@ -4283,8 +4286,8 @@ function manifestRow(component: ManifestComponentPreview, selected: boolean, pro
     id: component.id,
     title: component.id === "core.claude.instructions" && component.display_name === "Project instructions" ? "Project instructions (CLAUDE.md)" : component.display_name,
     detail: platformBlocked
-      ? `${manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`} ${unavailableHereSentence(component.id)}`
-      : manifestComponentDescription(component) ?? `${component.category} component from the resolved manifest`,
+      ? `${manifestComponentDescription(component) ?? `${component.category} part of this setup`} ${unavailableHereSentence(component.id)}`
+      : manifestComponentDescription(component) ?? `${component.category} part of this setup`,
     coding_environment: component.coding_environment,
     size: formatManifestSize(component),
     selected,
@@ -4873,7 +4876,7 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
             const saved = Boolean(key && selection.credential_references[key]);
             return <Fragment key={option.id}>
               {field && <div className="image-provider-secret"><label className="field-label" htmlFor={`image-secret-${key}`}>{field.display_name}</label><div className="input-with-action"><SecretInput id={`image-secret-${key}`} value={drafts[key] ?? ""} onChange={(next) => update({ imageGenerationCredentialDrafts: { ...drafts, [key]: next } })} placeholder="Paste your key here" /><button type="button" className="input-action" disabled={!drafts[key]?.trim() || savingKey === key} onClick={() => void saveCredential(imagegen, field.id)}>{savingKey === key ? "Saving…" : "Store"}</button>{saved && <button type="button" className="text-button" onClick={() => void deleteCredential(imagegen, field.id)}>Delete</button>}</div><small className="muted">{saved ? "Stored in the operating-system credential vault." : "The key is not added to project files."}</small></div>}
-              {option.settings.map((setting) => { const value = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.[setting.key] ?? ""; const problem = imageSettingProblem(setting.kind, value); return <div className="image-provider-secret" key={setting.key}><Field label={`${chosen.length > 1 ? `${option.display_name}: ` : ""}${imageSettingLabel(setting.key)}${setting.required ? "" : " (optional)"}`} value={value} onChange={(next) => setRouteSetting(IMAGEGEN_PROVIDER_ID, setting.key, next.trim())} placeholder={setting.default ?? undefined} />{problem && <small className="status-review" role="alert">{problem}</small>}</div>; })}
+              {option.settings.map((setting) => { const value = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.[setting.key] ?? ""; const problem = imageSettingProblem(setting.kind, value); return <div className="image-provider-secret" key={setting.key}><Field label={`${imageSettingLabel(setting.key, option.display_name)}${setting.required ? "" : " (optional)"}`} value={value} onChange={(next) => setRouteSetting(IMAGEGEN_PROVIDER_ID, setting.key, next.trim())} placeholder={setting.default ?? undefined} />{problem && <small className="status-review" role="alert">{problem}</small>}</div>; })}
             </Fragment>;
           })}
           {capabilities}
@@ -5150,7 +5153,7 @@ export function Workflows({ state, update }: { state: WizardState; update: (patc
     const result = await installLocalPortraitWorkflows(root);
     setLocalInstallPending(false);
     if (result.error || !result.value) {
-      setLocalInstallMessage(result.error ?? "The pinned portrait workflows could not be installed.");
+      setLocalInstallMessage(result.error ?? "The portrait workflows could not be installed.");
       return;
     }
     setLocalInstallMessage(result.value.message);
@@ -5209,7 +5212,11 @@ function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch:
 
 /** The desktop opens the page in the system browser; a browser follows the link. */
 function RunPodLine() {
-  return <RunPodSignup onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />;
+  return <div className="runpod-install">
+    <RunPodSignup onOpen={isTauriRuntime() ? (url) => void openExternalUrlResult(url) : undefined} />
+    <p className="muted">To add the portrait workflows, paste the install command into a terminal on your RunPod server.</p>
+    <CopyCommandButton command={RUNPOD_INSTALL_COMMAND} label="Copy install command" name="Copy install command" />
+  </div>;
 }
 
 /** The website way: one line and one button. */
@@ -5373,9 +5380,8 @@ function PortraitProviderSetup({
 }) {
   const manifestParts = state.manifestPreview?.components ?? [];
   const workflowsOffered = workflowUniverse(manifestParts).filter((id) => manifestParts.some((component) => component.id === id && manifestComponentSupportsPlatform(component)));
-  const localStatus = localDiscovery?.status === "ready" ? "Local provider ready" : "Local setup needs review";
+  const localStatus = localDiscovery?.status === "ready" ? "ComfyUI ready" : "ComfyUI needs attention";
   const localTone: StatusTone = localDiscovery?.status === "ready" ? "pass" : "review";
-  const runpodInstall = "scripts/install_runpod.sh /workspace/runpod-slim/ComfyUI";
   const meshComponent = state.manifestPreview?.components.find((component) => component.id === "workflow.3d");
   const meshPlatformUnavailable = Boolean(meshComponent && !manifestComponentSupportsPlatform(meshComponent));
   const meshProviderUnavailable = Boolean(meshComponent && !providerSupportsComponent(meshComponent, state.manifestPreview?.components ?? [], state.aiProvider));
@@ -5390,7 +5396,7 @@ function PortraitProviderSetup({
       <ToggleRow icon="box" label="3D models workflow" detail={meshUnavailable ? meshUnavailableReason : "Prepares Blender with the HOI4 mesh tools and HOI4 Blender Tools, for Tripo or Meshy models"} checked={state.meshSelected && !meshUnavailable} disabled={Boolean(meshUnavailable)} onChange={(checked) => setWorkflow("workflow.3d", checked, { meshSelected: checked })} />
       {state.meshSelected && !meshUnavailable && <ThreeDSubSteps state={state} update={update} />}
       <ToggleRow icon="star" label="Super Events workflow" detail={superEventsUnavailable ? (superEventsComponentUnavailableOnComputer(state) ? "Not available on this computer" : "Unavailable in the selected source version") : "Adds a ready-to-use popup, templates, example, and reusable registration workflow"} checked={state.superEventsSelected && !superEventsUnavailable} disabled={superEventsUnavailable} onChange={(checked) => setWorkflow("workflow.super_events", checked, { superEventsSelected: checked })} />
-      <ToggleRow icon="portrait" label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional provider-backed portraits with a source-based fallback"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
+      <ToggleRow icon="portrait" label="ComfyUI portrait production" detail={!portraitAvailable ? (portraitPlatformUnavailable ? "Not available on this computer" : "Unavailable in the selected source version") : "Optional portraits drawn with your own ComfyUI or a RunPod server"} checked={portrait.enabled && portraitAvailable} disabled={!portraitAvailable} onChange={(checked) => choosePortraitProvider(checked ? "local" : "disabled")} />
       <RetiredCloudPortraitNotice portrait={portrait} choose={choosePortraitProvider} />
       {portraitAvailable && portrait.enabled && <div className="workflow-provider-panel">
         <p className="workflow-resource-note">{PORTRAIT_RESOURCE_REQUIREMENT}</p>
@@ -5403,26 +5409,23 @@ function PortraitProviderSetup({
           </label>)}
         </div>
         {portrait.provider === "local" && <div className="workflow-provider-fields">
-          <Field label="Local ComfyUI folder" value={portrait.localComfyuiRoot} onChange={(value) => update({ portraitPipeline: { ...portrait, localComfyuiRoot: value } })} placeholder="Optional configured folder" mono />
+          <Field label="Local ComfyUI folder" value={portrait.localComfyuiRoot} onChange={(value) => update({ portraitPipeline: { ...portrait, localComfyuiRoot: value } })} placeholder="Optional" mono />
           <Field label="Local server" value={portrait.localServerUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, localServerUrl: value } })} mono />
           <button type="button" className="button secondary" disabled={localDiscoveryPending} onClick={() => void inspectLocal()}>{localDiscoveryPending ? "Checking local setup…" : "Check local setup"}</button>
-          <button type="button" className="button secondary" disabled={localInstallPending || !(localDiscovery?.detectedRoot || portrait.localComfyuiRoot)} onClick={() => void installLocal()}>{localInstallPending ? "Installing pinned workflows…" : "Install pinned workflows"}</button>
+          <button type="button" className="button secondary" disabled={localInstallPending || !(localDiscovery?.detectedRoot || portrait.localComfyuiRoot)} onClick={() => void installLocal()}>{localInstallPending ? "Installing portrait workflows…" : "Install portrait workflows"}</button>
           {localInstallMessage && <small className="muted" role="status">{localInstallMessage}</small>}
           {localDiscovery && <div className="workflow-provider-summary">
             <Status label={localStatus} tone={localTone} />
-            <span>{localDiscovery.detectedRoot ? `Detected root: ${localDiscovery.detectedRoot}` : "No ComfyUI root detected"}</span>
+            <span>{localDiscovery.detectedRoot ? `ComfyUI folder: ${localDiscovery.detectedRoot}` : "No ComfyUI folder found"}</span>
             <span>GPU: {localDiscovery.gpuName ? `${localDiscovery.gpuName}${localDiscovery.vramGb ? ` (${localDiscovery.vramGb.toFixed(1)} GiB)` : ""}` : "Not detected"}</span>
-            <span>Workflows: {localDiscovery.workflowStatus}; models: {localDiscovery.modelStatus}; server: {localDiscovery.serverStatus}</span>
             <small>{localDiscovery.message}</small>
-            <small>Workflow install: <code>{localDiscovery.installCommand}</code></small>
           </div>}
         </div>}
         {portrait.provider === "runpod" && <div className="workflow-provider-fields">
           <RunPodLine />
           <Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono />
-          <div className="workflow-provider-summary"><Status label="RunPod setup deferred" tone="review" /><span>Open the pod URL after the pinned workflow package is installed and visible.</span><small>Run the pinned install script: <code>{runpodInstall}</code></small></div>
         </div>}
-        {portrait.provider !== "runpod" && <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Provider ready" : "Setup deferred"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Current portrait workflow commit: <code>{portrait.workflowCommit.slice(0, 12)}</code></span></div>}
+        {portrait.provider === "local" && <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "ComfyUI ready" : "ComfyUI not set up yet"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /></div>}
       </div>}
       {genericWorkflowComponents.map((component) => {
         const platformUnavailable = !manifestComponentSupportsPlatform(component);
@@ -6019,11 +6022,11 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
   const runMcpCheck = async () => {
     const result = await runMcpHealthCheck(state.identity.projectRoot);
     if (!result) {
-      update({ transactionError: "The source-declared MCP health check could not be started." });
+      update({ transactionError: "The check of the HOI4 tools could not be started." });
       return;
     }
     setMcpCheck(result);
-    update({ readiness: null, transactionError: result.status === "ready" ? undefined : "The source-declared MCP initialize check did not pass." });
+    update({ readiness: null, transactionError: result.status === "ready" ? undefined : "The HOI4 tools did not start correctly." });
   };
   // A repair or update ends here too, as a Manage result: what changed and Open in the client, without the first-run extras.
   const manageFinish = Boolean(state.maintenanceResult);
@@ -6065,7 +6068,6 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
           {coreReady && comfySelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance<Icon name="external" /></ExternalLink></div>}
-          {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <div className="portrait-workflow-note"><RunPodLine /></div>}
           {state.acceleratorMessage && <p className="ready-panel-note muted">{state.acceleratorMessage}</p>}
           {state.extenderMessage && <p className="ready-panel-note muted">{state.extenderMessage}</p>}
@@ -6512,15 +6514,15 @@ function PortraitMaintenanceSetup({
       <div className="radio-row" role="radiogroup" aria-labelledby="maintenance-portrait-provider-label">
         {(["local", "runpod"] as PortraitProviderId[]).map((provider) => <label className="radio-option" key={provider}>
           <input type="radio" name="maintenance-portrait-provider" checked={portrait.provider === provider} onChange={() => choosePortraitProvider(provider)} />
-          <span><strong>{provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "local" ? "Loopback ComfyUI route" : "Existing pod and browser route"}</small></span>
+          <span><strong>{provider === "local" ? "Local ComfyUI" : "RunPod"}</strong><small>{provider === "local" ? "Runs on this computer" : "Runs on a server you rent"}</small></span>
         </label>)}
       </div>
       {portrait.provider === "local" && <div className="workflow-provider-fields">
-        <Field label="Local ComfyUI folder" value={portrait.localComfyuiRoot} onChange={(value) => update({ portraitPipeline: { ...portrait, localComfyuiRoot: value } })} placeholder="Optional configured folder" mono />
+        <Field label="Local ComfyUI folder" value={portrait.localComfyuiRoot} onChange={(value) => update({ portraitPipeline: { ...portrait, localComfyuiRoot: value } })} placeholder="Optional" mono />
         <Field label="Local server" value={portrait.localServerUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, localServerUrl: value } })} mono />
       </div>}
       {portrait.provider === "runpod" && <div className="workflow-provider-fields"><RunPodLine /><Field label="RunPod URL" value={portrait.runpodUrl} onChange={(value) => update({ portraitPipeline: { ...portrait, runpodUrl: value } })} placeholder="Optional HTTPS URL" mono /></div>}
-      <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Provider ready" : "Setup deferred"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Changes are persisted by the next reviewed update or repair plan.</span></div>
+      <div className="workflow-provider-summary"><Status label={portrait.providerStatus === "ready" ? "Ready" : "Not set up yet"} tone={portrait.providerStatus === "ready" ? "pass" : "review"} /><span>Changes are saved when you confirm the update or repair.</span></div>
     </div>}
   </section>;
 }
@@ -6547,7 +6549,7 @@ export function UpdateSourceOptions({ state, update, disabled = false }: { state
   return <fieldset className="stack update-source-options" disabled={disabled} aria-labelledby="update-source-title">
     <h2 className="update-source-title" id="update-source-title">Update source</h2>
     <label className="field"><span className="field-label">Target version</span><select className="text-input" value={state.sourceMode ?? "latest"} onChange={(event) => choose(event.target.value as WizardState["sourceMode"], "")}>
-      <option value="latest">Latest verified source</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option>
+      <option value="latest">Latest version</option><option value="pinned_commit">Specific commit</option><option value="pinned_release">Release</option>
     </select></label>
     {state.sourceMode !== "latest" && state.sourceMode && <Field label={state.sourceMode === "pinned_commit" ? "Commit" : "Release"} value={state.pinnedRef} onChange={(value) => choose(state.sourceMode, value)} mono {...(state.pinnedRef?.trim() ? { error: pinnedRefProblem(state) } : { hint: pinnedRefProblem(state) })} />}
   </fieldset>;

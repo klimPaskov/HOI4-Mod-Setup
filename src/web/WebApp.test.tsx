@@ -682,7 +682,7 @@ describe("web edition", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Choose integrations" });
     fireEvent.click(screen.getByRole("checkbox", { name: "ComfyUI" }));
-    fireEvent.change(screen.getByLabelText("ComfyUI: Endpoint"), { target: { value: "http://192.168.1.4:8188" } });
+    fireEvent.change(screen.getByLabelText("ComfyUI address"), { target: { value: "http://192.168.1.4:8188" } });
     expect(screen.getByRole("button", { name: "Download and review" })).toBeDisabled();
     expect(calls.some((call) => call.op === "select")).toBe(false);
   });
