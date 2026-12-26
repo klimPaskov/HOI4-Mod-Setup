@@ -2126,7 +2126,6 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://www.together.ai/models/flux-2-pro",
         "https://openrouter.ai/docs/guides/features/images",
         "https://docs.comfy.org/",
-        "https://runpod.io/?ref=9t44ghaf",
         "https://console.runpod.io/user/credentials",
         "https://console.runpod.io/user/billing",
         "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/API",
@@ -2142,7 +2141,6 @@ fn is_allowed_external_url(url: &str) -> bool {
         "https://hoopsmc.github.io/Agentic-HOI4-Modding/",
     ];
     ALLOWED_URLS.contains(&url)
-        || url == tripo_signup_url()
         || community_link_urls().iter().any(|link| link == url)
         || coding_environment::NATIVE_CLIENTS
             .iter()
@@ -2178,17 +2176,6 @@ fn community_link_urls() -> &'static [String] {
                     .map(str::to_owned)
                     .collect()
             })
-            .unwrap_or_default()
-    })
-}
-
-/// The one copy of the Tripo invite link, shared with the renderer.
-fn tripo_signup_url() -> &'static str {
-    static URL: OnceLock<String> = OnceLock::new();
-    URL.get_or_init(|| {
-        serde_json::from_str::<Value>(include_str!("../../src/tripo-signup.json"))
-            .ok()
-            .and_then(|value| value["url"].as_str().map(str::to_owned))
             .unwrap_or_default()
     })
 }
@@ -12716,8 +12703,7 @@ config_file = "agents/hoi4_super_event_art_researcher.toml"
 
     #[test]
     fn the_tripo_invite_link_is_an_allowed_external_link() {
-        assert!(tripo_signup_url().contains("invite_code=WZ7AIS"));
-        assert!(is_allowed_external_url(tripo_signup_url()));
+        assert!(is_allowed_external_url("https://studio.tripo3d.ai/?utm_source=creator_invite&utm_medium=linkcopy&utm_campaign=referral_landing_page&invite_code=WZ7AIS&uid=2251799817726814"));
         assert!(!is_allowed_external_url("https://studio.tripo3d.ai/"));
         for url in [
             "https://discord.gg/rAXesGcT2t",

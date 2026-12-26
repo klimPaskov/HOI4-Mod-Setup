@@ -456,6 +456,7 @@ input.text-input { line-height: 1.5; }
 .workflow-provider-fields, .workflow-provider-summary { min-width: 0; display: grid; gap: 10px; padding: 14px 16px; border-top: 1px solid var(--line); }
 .workflow-provider-summary { line-height: 1.5; }
 .workflow-provider-panel .tripo-route .radio-row { grid-template-columns: minmax(0, 1fr); padding: 0; }
+.referral-line { margin: 0; color: var(--muted-strong); font-size: var(--text-body); line-height: 1.5; }
 .tripo-website-way { display: grid; justify-items: start; gap: 10px; }
 .tripo-route > details > small { display: block; padding-top: 4px; color: var(--muted-strong); font-size: var(--text-body); overflow-wrap: anywhere; }
 .tripo-route .workflow-resource-note { padding: 0; }

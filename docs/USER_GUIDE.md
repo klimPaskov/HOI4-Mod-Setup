@@ -147,8 +147,9 @@ project files for a ChatGPT project.
     humanoid animations, about 6 MB. Source versions without this feature skip
     it. Update and Repair keep your choice.
   - **Tripo** is recommended because it gives better, more reliable results and
-    is tested more. The sign-up link in the app is the maintainer's invite
-    link. Choose how the agent reaches Tripo:
+    is tested more. Sign up with the
+    [Tripo referral link](https://studio.tripo3d.ai/?utm_source=creator_invite&utm_medium=linkcopy&utm_campaign=referral_landing_page&invite_code=WZ7AIS&uid=2251799817726814),
+    the one the app uses. Choose how the agent reaches Tripo:
     - **Tripo website** (the default): the agent works on the Tripo website in
       your browser through Claude in Chrome, the Chrome extension that lets the
       agent use your browser, or guides you. Preset animations, free trials and
@@ -207,6 +208,7 @@ project files for a ChatGPT project.
 - **Super Events workflow** adds the popup, templates, example, assets, and
   guidance for building Super Events with your mod's script prefix.
 - **ComfyUI portrait production** supports Local ComfyUI or RunPod.
+  No RunPod account yet? Use the maintainer's [RunPod referral link](https://runpod.io/?ref=9t44ghaf).
   Its expanded panel shows the 16 GB VRAM and 25 GB storage recommendation.
   See the [portrait workflow guide](32_comfyui_portrait_pipeline.md).
 - **HOI4 Script Extender** (experimental, Windows) lets a mod do what the

@@ -32,7 +32,7 @@ python scripts/download_models.py --comfyui-root "<COMFYUI_ROOT>"
 
 The current model manifest includes the FLUX.2 base, Qwen encoder, VAE, LoRA, RealESRGAN, BiRefNet, MediaPipe, and YuNet detector files. The app reports the root, server health, NVIDIA hardware/VRAM result, pinned workflow hashes, model presence, and Hugging Face access state. It does not log or persist `HF_TOKEN`; model downloads remain a separate Hugging Face-gated action. A local route is not ready until the server, hardware, workflows, custom node, and model requirements are honestly satisfied.
 
-RunPod stores only the non-secret workspace and URL. The current setup command is:
+No RunPod account yet? Use the maintainer's [RunPod referral link](https://runpod.io/?ref=9t44ghaf). RunPod stores only the non-secret workspace and URL. The current setup command is:
 
 ```bash
 export HF_TOKEN="hf_..."
