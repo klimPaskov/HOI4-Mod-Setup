@@ -1,12 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../App";
-import { findInterruptedTransaction, forgetProject, knownProjectCover, knownProjects, openInCodingEnvironment, rememberProjectUse, type KnownProject } from "../../lib/tauri";
+import { findInterruptedTransaction, forgetProject, knownProjectCover, knownProjects, openInCodingEnvironment, rememberProjectUse, scanProject, type KnownProject } from "../../lib/tauri";
 import { resetHomeCache } from "./HomePage";
 
 vi.mock("../../lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("../../lib/tauri")>("../../lib/tauri");
-  return { ...actual, checkForAppUpdate: vi.fn(async () => ({ value: null })), findInterruptedTransaction: vi.fn(), forgetProject: vi.fn(), knownProjectCover: vi.fn(), knownProjects: vi.fn(), openInCodingEnvironment: vi.fn(), rememberProjectUse: vi.fn(), readAiAccount: vi.fn(async (provider: string, model: string) => ({ available: true, authenticated: true, provider, model, auth_mode: "claude_account", usage_limited: false })), readCodexAccount: vi.fn(async () => null), homeToolVersions: vi.fn(async () => []), previewSourceManifestResult: vi.fn(async () => ({ value: null })) };
+  return { ...actual, checkForAppUpdate: vi.fn(async () => ({ value: null })), findInterruptedTransaction: vi.fn(), forgetProject: vi.fn(), knownProjectCover: vi.fn(), knownProjects: vi.fn(), openInCodingEnvironment: vi.fn(), rememberProjectUse: vi.fn(), scanProject: vi.fn(), readAiAccount: vi.fn(async (provider: string, model: string) => ({ available: true, authenticated: true, provider, model, auth_mode: "claude_account", usage_limited: false })), readCodexAccount: vi.fn(async () => null), homeToolVersions: vi.fn(async () => []), previewSourceManifestResult: vi.fn(async () => ({ value: null })) };
 });
 
 function mod(name: string, patch: Partial<KnownProject> = {}): KnownProject {
@@ -46,6 +46,23 @@ describe("desktop Home", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Two from the list" }));
     await vi.waitFor(() => expect(screen.queryByRole("article", { name: "Two" })).not.toBeInTheDocument());
     expect(forgetProject).toHaveBeenCalledWith("C:/mods/Two");
+  });
+
+  it("lets only the last click count when two mods are scanned at once", async () => {
+    vi.mocked(knownProjects).mockResolvedValue({ value: [mod("First"), mod("Second")] });
+    const done: Record<string, (value: never) => void> = {};
+    vi.mocked(scanProject).mockImplementation((root) => new Promise((resolve) => { done[root] = resolve; }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Manage First" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage Second" }));
+    const scan = { findings: [], partial: false, cancelled: false } as never;
+    await act(async () => { done["C:/mods/First"](scan); });
+    expect(screen.getByRole("heading", { level: 1, name: "Your mods" })).toBeInTheDocument();
+    await act(async () => { done["C:/mods/Second"](scan); });
+    expect(await screen.findAllByText(/Second/)).not.toHaveLength(0);
+    expect(screen.queryByRole("heading", { level: 1, name: "Your mods" })).not.toBeInTheDocument();
+    expect(rememberProjectUse).toHaveBeenCalledTimes(1);
+    expect(rememberProjectUse).toHaveBeenCalledWith("C:/mods/Second");
   });
 
   it("opens the recovery of the stopped mod", async () => {

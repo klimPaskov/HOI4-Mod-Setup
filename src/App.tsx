@@ -2520,7 +2520,16 @@ export default function App() {
   };
 
   // Home. A new mod or an import keeps a half filled start of the same kind; anything else starts clean.
+  // Only the last click counts: a slow scan of one mod writes nothing once another action started or Home was left.
+  const homeAction = useRef(0);
+  const screenNow = useRef(state.screen);
+  screenNow.current = state.screen;
+  const startHomeAction = () => {
+    const mine = ++homeAction.current;
+    return () => mine !== homeAction.current || screenNow.current !== "home";
+  };
   const startFromHome = (mode: "new" | "existing", folder?: string) => {
+    startHomeAction();
     const unused = !state.recoveryEntry && !state.maintenanceMode && !state.maintenanceResult && !state.removalSummary && !state.existingInstallationDetected && !state.transaction && state.installProgress === 0;
     if (unused && state.mode === mode && !folder) { update({ screen: "welcome", transactionError: undefined }); return; }
     setFindings([]);
@@ -2530,7 +2539,9 @@ export default function App() {
   const knownModState = (project: KnownProject): WizardState => ({ ...initialState, ...keptAcrossMods(state), mode: "existing", projectPathsOverridden: true, projectPathStatus: "manual", identity: { ...DEFAULT_IDENTITY, displayName: project.name, projectRoot: project.project_root } });
   const continueKnownMod = async (project: KnownProject) => {
     const next = knownModState(project);
+    const left = startHomeAction();
     const transaction = await findInterruptedTransaction(project.project_root);
+    if (left()) return undefined;
     if (!transaction) return "The unfinished setup was not found. Manage the mod to check it.";
     setFindings([]);
     completedScan.current = null;
@@ -2541,7 +2552,8 @@ export default function App() {
     const next = { ...knownModState(project), screen: "home" as const, maintenanceTask: task };
     completedScan.current = null;
     setState(next);
-    if (!await prepareMaintenanceReanalysis(() => false, next)) return "The mod folder could not be read. Nothing was changed.";
+    const left = startHomeAction();
+    if (!await prepareMaintenanceReanalysis(left, next)) return left() ? undefined : "The mod folder could not be read. Nothing was changed.";
     void rememberProjectUse(project.project_root);
     return undefined;
   };
