@@ -341,16 +341,12 @@ jobs:
         env:
           KIT_REF: ${{ inputs.kit_ref }}
         run: node scripts/kit_pin.mjs clone "$RUNNER_TEMP/kit" "$KIT_REF"
-      # Setup takes the newest python.org Python. This runner has 3.15, which Live Tools up to 1.5.2 cannot install
-      # with (no PyObjC wheels below 12), so the test runs as for a user with 3.14 and 3.15 is reported below.
-      - name: Use python.org 3.14, keeping 3.15 aside
+      # Setup takes the newest python.org Python, so the test needs the newest one too: a Mac user who installs
+      # today's Python gets this case.
+      - name: The newest python.org Python is 3.15 or later
         run: |
-          frameworks=/Library/Frameworks/Python.framework/Versions
-          if [ -d "$frameworks/3.15" ]; then
-            sudo mv "$frameworks/3.15" "$RUNNER_TEMP/python-3.15-framework"
-            sudo ln -sfn 3.14 "$frameworks/Current"
-          fi
-          ls "$frameworks"
+          ls /Library/Frameworks/Python.framework/Versions
+          ls /Library/Frameworks/Python.framework/Versions | grep -qE '^3\.(1[5-9]|[2-9][0-9])$'
       - name: A new mod and Update everything
         run: |
           KIT_PIN_REDIRECT="$RUNNER_TEMP/kit" KIT_PIN_OUT="$RUNNER_TEMP/kit-pin" \
@@ -363,19 +359,5 @@ jobs:
         run: |
           requirements=$(find "$RUNNER_TEMP/kit-pin" -name requirements.txt -path '*hoi4-live-tools/app/*' | head -1)
           [ -n "$requirements" ] || exit 0
-          /Library/Frameworks/Python.framework/Versions/3.14/bin/python3 -m venv "$RUNNER_TEMP/why"
+          "$(ls -d /Library/Frameworks/Python.framework/Versions/3.* | sort -V | tail -1)/bin/python3" -m venv "$RUNNER_TEMP/why"
           "$RUNNER_TEMP/why/bin/pip" install --only-binary=:all: -r "$requirements" 2>&1 | grep -v '^ *Downloading' | tail -40 || true
-      # Reported, not judged: whether the same packages have wheels for the newest Python.
-      - name: Python 3.15
-        if: ${{ !cancelled() }}
-        run: |
-          requirements=$(find "$RUNNER_TEMP/kit-pin" -name requirements.txt -path '*hoi4-live-tools/app/*' | head -1)
-          [ -n "$requirements" ] || exit 0
-          aside=$RUNNER_TEMP/python-3.15-framework
-          [ -d "$aside" ] || exit 0
-          sudo mv "$aside" /Library/Frameworks/Python.framework/Versions/3.15
-          /Library/Frameworks/Python.framework/Versions/3.15/bin/python3 -m venv "$RUNNER_TEMP/py315"
-          python=$RUNNER_TEMP/py315/bin/python3
-          if ! "$python" -m pip install --dry-run --only-binary=:all: -r "$requirements" > "$RUNNER_TEMP/py315.log" 2>&1; then
-            echo "::warning title=Python 3.15::HOI4 Live Tools does not install on macOS with Python 3.15: $(grep -m1 '^ERROR' "$RUNNER_TEMP/py315.log")"
-          fi
