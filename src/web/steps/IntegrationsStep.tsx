@@ -68,7 +68,7 @@ export default function IntegrationsStep({ providers, image, onImage, portraitsA
                 {chosen.some((option) => option.credential_field) && <DesktopOnlyNote className="web-needs">Keys are kept in the computer's credential store, which a browser cannot reach. Add them later with the desktop app.</DesktopOnlyNote>}
                 {chosen.flatMap((option) => option.settings.map((setting) => (
                   <label className="field" key={setting.key}>
-                    <span className="field-label">{chosen.length > 1 ? `${option.display_name}: ` : ""}{imageSettingLabel(setting.key)}{setting.required ? "" : " (optional)"}</span>
+                    <span className="field-label">{imageSettingLabel(setting.key, option.display_name)}{setting.required ? "" : " (optional)"}</span>
                     <input className="text-input mono" value={image.route_settings[imagegen.id]?.[setting.key] ?? ""} placeholder={setting.default ?? undefined} onChange={(event) => setSetting(imagegen.id, setting.key, event.target.value.trim())} />
                   </label>
                 )))}

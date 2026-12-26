@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { AccountProviderAccess } from "../AccountProviderAccess";
 import { RevealToggle } from "./RevealToggle";
 import { Banner } from "./Banner";
+import { CopyCommandButton } from "./layout";
 import { PendingSignInLink, SignInLink } from "./SignInLink";
 import { OFFICIAL_INSTALL_PAGES } from "./clients";
 import { BEST_FREE_MODEL, OPENROUTER_ANY_FREE, BEST_FREE_LABEL, freeModelHint, freeModelLabel, freeModelsFromOptions } from "../freeModels";
@@ -217,7 +218,7 @@ export function AssistantCard(props: AssistantCardProps) {
       {desktopRuntime && !claudeSignedIn && claudeAccount?.available && <>
         <p className="muted setup-account-note">Claude Code opens your browser to sign in. This app never sees your Claude credentials.</p>
         {claudeErrorNote && <p className="callout review" role="status">{claudeAccount?.error}</p>}
-        {claudeLoginPending && <p className="muted" role="status">Finish signing in in your browser. If it did not open, run <code>claude auth login</code> in a terminal, then choose Check again.</p>}
+        {claudeLoginPending && <p className="muted" role="status">Finish signing in in your browser. If it did not open, paste the sign-in command into a terminal, then choose Check again.<CopyCommandButton command="claude auth login" label="Copy sign-in command" name="Copy sign-in command" /></p>}
       </>}
       {desktopRuntime && !claudeSignedIn && claudeAccount && !claudeAccount.available && claudeNotInstalled && <p className="muted setup-account-note">Install Claude Code, then choose Check again.</p>}
       {desktopRuntime && !claudeAccount && <p className="muted setup-account-note">Claude Code is checked on this computer.</p>}

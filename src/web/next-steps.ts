@@ -34,7 +34,7 @@ const AGENT_TOOLS: Record<Platform, string[]> = {
     "Put the tools on your PATH: run `echo 'export PATH=\"$HOME/Library/Application Support/hoi4-mod-setup/npm/bin:$HOME/Library/Application Support/hoi4-mod-setup/npm/node/bin:$PATH\"' >> ~/.zprofile`, then open a new Terminal window.",
   ],
   linux: [
-    "Install Git, Python 3.10 or newer, and Node.js 22 (22.19 or later) or 24 with npm. Check with `node --version`, because some distributions ship an older one.",
+    "Install Git, Python 3.10 or newer, and Node.js 22 (22.19 or later) or 24 with npm. Some distributions ship an older Node.js, so check the version with `node --version`.",
     `In a terminal, in the mod folder, run \`python3 -I ${BOOTSTRAP}\`.`,
     "Put the tools on your PATH: run `echo 'export PATH=\"$HOME/.local/share/hoi4-mod-setup/npm/bin:$PATH\"' >> ~/.profile`, then log out and back in. With zsh, use `~/.zprofile`; if you set `XDG_DATA_HOME`, use that folder instead of `~/.local/share`.",
   ],

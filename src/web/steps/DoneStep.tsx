@@ -80,9 +80,9 @@ const STATUS: Record<ReadinessCheck["state"], string> = { pass: "status-pass", a
 const WORD: Record<ReadinessCheck["state"], string> = { pass: "Ready", action: "To do", info: "Note" };
 const SYSTEM: Record<Platform, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
-/** A command longer than this is shown in a block of its own that scrolls
- * sideways and has a Copy button, never broken into pills. */
-const LONG_COMMAND = 36;
+/** A command is shown in a block of its own that scrolls sideways and has a
+ * Copy button, never in the running text. A name without spaces stays inline. */
+const isCommand = (part: string) => part.includes(" ");
 
 /** True while the box is narrower than its text, so it scrolls sideways. Checked again when the box resizes. */
 function useScrollsSideways(box: RefObject<HTMLElement | null>, text: string): boolean {
@@ -134,9 +134,9 @@ function StepText({ text }: { text: string }) {
   return (
     <>
       {parts.map((part, index) => {
-        if (index % 2 === 1) return part.length > LONG_COMMAND ? <CommandBlock key={index} text={part} /> : <code key={index} className="mono web-command">{part}</code>;
+        if (index % 2 === 1) return isCommand(part) ? <CommandBlock key={index} text={part} /> : <code key={index} className="mono web-command">{part}</code>;
         // A block ends its sentence, so the full stop that followed the command has no line to sit on.
-        const afterBlock = index > 0 && parts[index - 1].length > LONG_COMMAND;
+        const afterBlock = index > 0 && isCommand(parts[index - 1]);
         return (afterBlock ? part.replace(/^[.,]\s*/, "") : part).split(/(https:\/\/[^\s]+)/).map((piece, position) => piece.startsWith("https://")
           ? <a key={`${index}-${position}`} className="external-link" href={piece} target="_blank" rel="noreferrer noopener">{piece}</a>
           : piece);
@@ -302,7 +302,7 @@ export default function DoneStep({ kind, removal, layout, projectId, folderName,
       firstMessage={<FirstMessage />}
       followUps={<section className="panel form-panel web-done">
         {laterGroups.map((group) => groupSection(group, false))}
-        <p className="muted">The installation lock in <span className="mono">.hoi4-mod-setup/</span> records the exact source commit and every file hash, so the web edition or the desktop app can update or repair this setup later.</p>
+        <p className="muted">Setup keeps a record in <span className="mono">.hoi4-mod-setup/</span>, so the web edition or the desktop app can update or repair this setup later.</p>
         {downloads}
       </section>}
       tutorial={<TutorialCard url={tutorialVideoUrl()} posterSrc={`${import.meta.env.BASE_URL}icon.png`} />}

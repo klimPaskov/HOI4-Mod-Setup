@@ -2,10 +2,12 @@
 // .hoi4-imagegen/config.toml, matching the core's check so a page never offers
 // a value the core will refuse.
 
-/** A short label for a backend setting, from the last part of its TOML key. */
-export function imageSettingLabel(key: string): string {
+const SETTING_WORDS: Record<string, string> = { endpoint: "address", base_url: "address", workflow: "workflow file" };
+
+/** A field's label: the service and what to enter, from the last part of its TOML key. */
+export function imageSettingLabel(key: string, service: string): string {
   const name = key.split(".").pop() ?? key;
-  return name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");
+  return `${service} ${SETTING_WORDS[name] ?? name.replace(/_/g, " ")}`;
 }
 
 /** An address on this computer, without credentials. */
@@ -42,6 +44,7 @@ export function imageSettingProblem(kind: string, value: string): string | null 
 
 interface BackendLike {
   id: string;
+  display_name: string;
   default?: boolean;
   settings: Array<{ key: string; kind: string; required: boolean; default?: string | null }>;
 }
@@ -66,11 +69,11 @@ export function chooseBackends(backends: BackendLike[], values: Record<string, s
 
 /** The first problem in the chosen backends' settings: a refused value, or a required one left empty. */
 export function backendSettingsProblem(backends: BackendLike[], values: Record<string, string> | undefined): string | null {
-  for (const setting of chosenBackends(backends, values).flatMap((backend) => backend.settings)) {
+  for (const [backend, setting] of chosenBackends(backends, values).flatMap((backend) => backend.settings.map((setting) => [backend, setting] as const))) {
     const value = values?.[setting.key] ?? "";
-    if (!value && setting.required && !setting.default) return `${imageSettingLabel(setting.key)} is required.`;
+    if (!value && setting.required && !setting.default) return `${imageSettingLabel(setting.key, backend.display_name)} is required.`;
     const problem = imageSettingProblem(setting.kind, value);
-    if (problem) return `${imageSettingLabel(setting.key)}: ${problem}`;
+    if (problem) return `${imageSettingLabel(setting.key, backend.display_name)}: ${problem}`;
   }
   return null;
 }

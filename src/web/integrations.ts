@@ -55,7 +55,7 @@ export const NO_PORTRAITS: PortraitChoice = { provider: "disabled" };
 export const RETIRED_CLOUD_PORTRAIT_NOTICE = "Comfy Cloud is no longer supported. Your portrait files are kept. Choose Local ComfyUI or RunPod to make portraits, or Off to remove them.";
 
 export function portraitProblem(choice: PortraitChoice): string | null {
-  if (choice.provider === "local" && choice.localServerUrl && !isLoopbackUrl(choice.localServerUrl)) return "A local ComfyUI server must use a loopback address such as http://127.0.0.1:8188.";
+  if (choice.provider === "local" && choice.localServerUrl && !isLoopbackUrl(choice.localServerUrl)) return "Enter a ComfyUI address on this computer, such as http://127.0.0.1:8188.";
   if (choice.provider === "runpod" && choice.runpodUrl) {
     try {
       const url = new URL(choice.runpodUrl);

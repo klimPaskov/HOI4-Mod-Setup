@@ -400,14 +400,14 @@ describe("HOI4 Agentic Setup wizard", () => {
       return <><ImageGenerationSetup state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} /><output aria-label="route settings">{JSON.stringify(state.imageGeneration.route_settings)}</output></>;
     }
     render(<ControlledImageStep />);
-    expect(screen.queryByLabelText(/^Endpoint/)).toBeNull();
+    expect(screen.queryByLabelText(/^ComfyUI address/)).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: /^ComfyUI/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /^ChatGPT/ }));
-    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "http://127.0.0.1:9000" } });
-    fireEvent.change(screen.getByLabelText("Workflow (optional)"), { target: { value: "workflows/portrait.json" } });
+    fireEvent.change(screen.getByLabelText("ComfyUI address"), { target: { value: "http://127.0.0.1:9000" } });
+    fireEvent.change(screen.getByLabelText("ComfyUI workflow file (optional)"), { target: { value: "workflows/portrait.json" } });
     expect(JSON.parse(screen.getByLabelText("route settings").textContent!)).toEqual({ hoi4_imagegen: { backend: "comfyui", "providers.comfyui.endpoint": "http://127.0.0.1:9000", "providers.comfyui.workflow": "workflows/portrait.json" } });
     // An address outside this computer over plain http is flagged before anything is planned.
-    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "http://192.168.1.4:8188" } });
+    fireEvent.change(screen.getByLabelText("ComfyUI address"), { target: { value: "http://192.168.1.4:8188" } });
     expect(screen.getByRole("alert")).toHaveTextContent(/must use https/);
     fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /^ComfyUI/ }));
@@ -430,8 +430,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("none");
     expect(screen.getAllByText("Untested with the real service.")).toHaveLength(1);
     fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI-compatible/ }));
-    expect(screen.getByLabelText("settings problem")).toHaveTextContent("Base url is required.");
-    fireEvent.change(screen.getByLabelText("OpenAI-compatible: Base url"), { target: { value: "https://api.example.com/v1" } });
+    expect(screen.getByLabelText("settings problem")).toHaveTextContent("OpenAI-compatible address is required.");
+    fireEvent.change(screen.getByLabelText("OpenAI-compatible address"), { target: { value: "https://api.example.com/v1" } });
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("none");
   });
 
@@ -1060,7 +1060,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       const pending = await screen.findByRole("button", { name: "Waiting for browser sign-in…" });
       expect(pending).toBeDisabled();
       expect(pending).toHaveAttribute("aria-busy", "true");
-      expect(screen.getByText(/claude auth login/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy sign-in command" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Cancel sign-in" }));
 
       await waitFor(() => expect(cancelClaudeLogin).toHaveBeenCalledWith("claude-login"));
