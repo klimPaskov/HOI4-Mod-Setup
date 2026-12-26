@@ -677,6 +677,10 @@ function meshScreenShown(state: WizardState): boolean {
   return state.meshSelected && meshWorkflowAvailable(state) && !meshKeyStored(state);
 }
 
+/** The key belongs to the computer. A mod whose record names none does not take the stored one away. */
+export function meshKeyAfterScan(recordNamesKey: boolean, stored: WizardState["meshCredentialReference"]): "present" | "missing" {
+  return recordNamesKey || stored ? "present" : "missing";
+}
 function meshKeyStored(state: Pick<WizardState, "meshKeyStatus">): boolean {
   return state.meshKeyStatus === "present" || state.meshKeyStatus === "verified";
 }
@@ -1379,7 +1383,7 @@ export default function App() {
           portraitPipeline: managed.portraitPipeline
             ? { ...current.portraitPipeline, ...managed.portraitPipeline, workflowRepository: current.portraitPipeline.workflowRepository, workflowBranch: current.portraitPipeline.workflowBranch }
             : current.portraitPipeline,
-          meshKeyStatus: managed.meshKeyConfigured ? "present" : "missing",
+          meshKeyStatus: meshKeyAfterScan(managed.meshKeyConfigured, current.meshCredentialReference),
           scanContext: {
             scanId: result.scanId,
             projectRoot: result.projectRoot,
@@ -1809,7 +1813,7 @@ export default function App() {
       portraitPipeline: managed.portraitPipeline
         ? { ...from.portraitPipeline, ...managed.portraitPipeline, workflowRepository: state.portraitPipeline.workflowRepository, workflowBranch: state.portraitPipeline.workflowBranch }
         : from.portraitPipeline,
-      meshKeyStatus: managed.meshKeyConfigured ? "present" : "missing",
+      meshKeyStatus: meshKeyAfterScan(managed.meshKeyConfigured, from.meshCredentialReference ?? state.meshCredentialReference),
       scanContext: {
         scanId: scanned.scanId,
         projectRoot: scanned.projectRoot,
@@ -2966,7 +2970,7 @@ function footerNote(screen: ScreenId, state: WizardState): string {
   if (screen === "scan") return "Reading project setup files.";
   if (screen === "workflows") return "Optional workflows can be changed from Update and repair.";
   if (screen === "mesh") return "The key is never written into the project or lock file.";
-  if (screen === "mcp") return "Only variable names appear in configuration.";
+  if (screen === "mcp") return "You can change these later under Change parts.";
   if (screen === "git") {
     if (state.gitMode !== "skip" && !state.gitBranch.trim()) return "Enter a branch name to continue.";
     if (state.gitMode !== "skip" && state.gitOnlineAction === "push_remote" && !(state.gitRemoteName.trim() && state.gitRemoteUrl.trim())) return "Enter the remote name and URL to continue, or keep the project local.";
@@ -5477,7 +5481,7 @@ function IntegrationsPanel({ state, titled }: { state: WizardState; titled?: boo
     ["Health checks", tools?.required_tools?.flatMap((tool) => tool.health_checks).join(", ")],
     ["Setup checks", tools?.validation?.map((rule) => `${rule.id} · ${rule.severity}`).join(", ")],
   ] as Array<[string, string | undefined]>).filter(([, value]) => value);
-  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="server-row" key={row.id}><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{row.name}</strong><small>{row.detail}</small></span><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
+  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="server-row" key={row.id}><span className="server-icon"><Icon name={row.icon} size={24} /></span><span><strong>{row.name}</strong><small>{row.detail}</small></span><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
 }
 
 export function Mcp({ state }: { state: WizardState }) {

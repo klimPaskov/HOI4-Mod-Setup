@@ -32,7 +32,7 @@ export function fixtureProjects(state: FixtureState): KnownProject[] {
 
 export const FIXTURE_PACKAGE: PackageInfo = {
   commit: CURRENT,
-  tools: [{ name: "HOI4 Script Extender", version: "0.1.1" }, { name: "HOI4 Blender Tools", version: "0.1.0" }, { name: "HOI4 Live Tools", version: "1.5.2" }, { name: "HOI4 Agent Tools", version: "4.25.0" }, { name: "HOI4 Imagegen", version: "1.0.3" }],
+  tools: [{ name: "HOI4 Script Extender", version: "0.1.1", line: "Works on the open beta 1.20.3" }, { name: "HOI4 Blender Tools", version: "0.1.0" }, { name: "HOI4 Live Tools", version: "1.5.2" }, { name: "HOI4 Agent Tools", version: "4.25.0" }, { name: "HOI4 Imagegen", version: "1.0.3" }],
 };
 
 function art(sky: string, land: string, accent: string): string {

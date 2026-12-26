@@ -37,9 +37,8 @@
 .mods-list > [hidden] { display: none; }
 .mods-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: 0 var(--space-3) 0 0; overflow: hidden; }
 .mods-row .mods-text { flex-basis: 9rem; padding: var(--space-2) 0; }
-.mods-row .mods-actions { margin-left: auto; }
 /* Buttons that do not fit beside the name go below it, inside the card's edges. */
-@media (max-width: 1000px) { .mods-row .mods-actions { padding: var(--space-2) 0 var(--space-2) var(--space-3); } }
+.mods-row .mods-actions { margin-left: auto; padding: var(--space-2) 0 var(--space-2) var(--space-3); }
 .mods-thumb { align-self: stretch; width: 106px; min-height: 66px; flex: 0 0 auto; position: relative; display: grid; place-items: center; background: linear-gradient(135deg, #1d2750, #241d49); }
 .mods-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mods-thumb img.mods-thumb-mark { position: static; width: 30px; height: 30px; opacity: .4; }
@@ -67,7 +66,7 @@
 .mods-more h2 { margin: 0 0 var(--space-2); font-size: var(--text-title); }
 .mods-more ul { list-style: none; margin: 0; padding: 0; }
 .mods-learn { flex: 1 1 450px; min-width: 0; }
-.mods-learn ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-3); }
+.mods-learn ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); }
 .content-scroll .mods-video, .content-scroll .mods-video:hover { display: grid; gap: var(--space-2); color: var(--text-strong); text-decoration: none; background: transparent; border: 0; padding: 0; }
 .mods-video-thumb { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: #141a35; }
 .mods-video:hover .mods-video-thumb { border-color: #7f93dc; }

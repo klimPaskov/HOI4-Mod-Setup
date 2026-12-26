@@ -50,11 +50,25 @@ pub struct KnownProject {
 pub struct ToolVersion {
     pub name: &'static str,
     pub version: &'static str,
+    /// What a person must know before using it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
 }
 
 /// The HOI4 Blender Tools release the setup package pins in its 3D workflow's
 /// dependency lock, which the app reads only while it installs that workflow.
 const BLENDER_TOOLS_VERSION: &str = "0.1.0";
+
+/// "Works on the open beta 1.20.3" from a pin's "1.20.3.0.bb4c (9926), Steam open beta, Windows".
+fn works_on(build: &str) -> String {
+    let version = build.splitn(4, '.').take(3).collect::<Vec<_>>().join(".");
+    let beta = if build.contains("open beta") {
+        "the open beta "
+    } else {
+        ""
+    };
+    format!("Works on {beta}{version}")
+}
 
 pub fn tool_versions() -> Vec<ToolVersion> {
     crate::extender::PINS
@@ -63,10 +77,12 @@ pub fn tool_versions() -> Vec<ToolVersion> {
         .map(|pin| ToolVersion {
             name: "HOI4 Script Extender",
             version: pin.version,
+            line: pin.game_builds.first().map(|(build, _)| works_on(build)),
         })
         .chain([ToolVersion {
             name: "HOI4 Blender Tools",
             version: BLENDER_TOOLS_VERSION,
+            line: None,
         }])
         .collect()
 }
@@ -492,6 +508,15 @@ mod tests {
 
         std::fs::write(app.join(STORE_FILE), "damaged").unwrap();
         assert_eq!(list(&app, Some(&mods)).len(), 1);
+    }
+
+    #[test]
+    fn the_extender_says_which_game_it_works_on() {
+        assert_eq!(
+            works_on("1.20.3.0.bb4c (9926), Steam open beta, Windows"),
+            "Works on the open beta 1.20.3"
+        );
+        assert_eq!(works_on("1.21.0.0.aaaa (1), Windows"), "Works on 1.21.0");
     }
 
     #[test]
