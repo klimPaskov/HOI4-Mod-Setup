@@ -609,9 +609,16 @@ async function scenarioHomeKeep() {
   assert.equal(await waitForReview(true), undefined);
   await applyAndReady(true);
   await kept("after a repair from Home");
-  await fromHome();
+  // The app starts with the free assistant again, so the local stand-in is chosen before Home opens the mod.
+  await stopApp(); await launch();
+  await session.click("button", /^New mod/);
+  await connectLocal();
+  await session.click("button", "Home"); await at("Your mods");
+  await session.click("button", `Manage ${name}`); await at("Update and repair");
   await maintenanceTask("Update everything");
-  await reanalyse();
+  // Home has scanned the mod already, so the review can run at once.
+  await session.click("button", "Run Local model reanalysis", { timeout: 180_000 });
+  await approveSuggestions();
   await session.click("button", /^Review changes/);
   assert.equal(await waitForReview(true), undefined);
   await applyAndReady(true);
