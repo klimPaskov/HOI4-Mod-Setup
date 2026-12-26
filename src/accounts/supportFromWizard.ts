@@ -7,7 +7,7 @@ import { buildSupportState } from "./supportState";
 import type { SupportError, SupportInput } from "./supportState";
 
 /** The screens in the order a setup walks them. A step before the current one counts as done. */
-const FLOW: ScreenId[] = ["welcome", "description", "identity", "scan", "findings", "environments", "components", "workflows", "live-testing", "mesh", "mcp", "git", "dry-run", "install", "ready"];
+const FLOW: ScreenId[] = ["welcome", "description", "identity", "scan", "findings", "environments", "components", "workflows", "mesh", "mcp", "git", "dry-run", "install", "ready"];
 
 export function osFamily(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): "windows" | "macos" | "linux" {
   if (/Mac/i.test(userAgent)) return "macos";

@@ -110,7 +110,7 @@ async function reachGit() {
   await heading("Choose what to install");
   next();
   await heading("Optional workflows");
-  // Live testing, when ticked, and the integration check have screens of their own before Git.
+  // The integration check has a screen of its own before Git.
   for (let step = 0; step < 4 && !screen.queryByRole("heading", { level: 1, name: "Choose Git setup" }); step += 1) {
     const before = screen.getByRole("heading", { level: 1 }).textContent;
     next();

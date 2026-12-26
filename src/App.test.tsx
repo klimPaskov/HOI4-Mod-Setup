@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USAGE_PARAGRAPH } from "./ui/usage-copy";
-import App, { undoneSentence, installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, LiveTestingSetup, AcceleratorEntry, EXTENDER_COMPONENT, ExtenderEntry, extenderChoice, extenderWanted, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
+import App, { undoneSentence, installedAssistantPatch, unavailableHereSentence, recoveryNextStep, recoveryFailureHeadline, maintenanceResultHeading, navigationSteps, CopyDiagnosticsButton, analysisBrief, CodingEnvironments, Components, ContextAttachments, contextEvidence, Conflict, DryRun, Findings, Git, Identity, ImageGenerationSetup, AcceleratorEntry, EXTENDER_COMPONENT, ExtenderEntry, extenderChoice, extenderWanted, acceleratorChoice, offeredLiveTesting, Mcp, Mesh, Ready, Scan, Update, UpdateSourceOptions, Welcome, Workflows, buildAnalysisConfirmationValues, dynamicMaintenanceOptionalComponentIds, estimatePlanPreparationProgress, estimateRemainingTime, estimateSemanticPlanningProgress, keptOnRemoval, imageGenerationComponentIds, imageGenerationSummary, initialState, integrationReviewNeeded, maintenanceReviewScreen, maintenanceTaskStart, nextScreen, previousScreen, manifestComponentSupportsPlatform, normalizeCodingEnvironmentSelection, codingEnvironmentOptions, recoveryProgress, RetiredCloudPortraitNotice, RETIRED_CLOUD_PORTRAIT_NOTICE, displayPath } from "./App";
 import { RETIRED_LIVE_KEYS, RETIRED_LIVE_PROVIDER } from "./retired-live-testing";
 import { applyInstallationResult, approveInstallation, runAgentSetupResult, approveScanEvidence, buildInstallationPlanResult, buildMaintenancePlanResult, cancelClaudeLogin, cancelCodexLogin, checkForAppUpdate, checkInstallationRequirements, installMissingTools, confirmCodexAnalysis, draftModDescription, findInterruptedTransaction, forgetContextAttachment, installAppUpdate, moveImageGenerationCredential, logoutClaudeResult, logoutCodexResult, openCodexLoginUrlResult, openExternalUrlResult, openInCodingEnvironment, pickContextDocuments, pickContextImages, pickProjectFolder, previewDescriptorsResult, previewInstallationConflict, previewSourceManifestResult, readAiAccount, readAiModels, readCodexAccount, readTransactionJournal, removeImageGenerationCredential, rollbackInstallationResult, runCodexAnalysisResult, scanProject, startClaudeLogin, startCodexLogin, storeImageGenerationCredential, suggestProjectPaths, waitForClaudeLoginResult, waitForCodexLoginResult, readDiagnostics, checkProjectLocation, openThirdPartyLicensesResult, detectCodingEnvironments, commandPermissionsStatus, setCommandPermissions, agentFeatures } from "./lib/tauri";
 import type { TransactionJournal, AcceleratorStatus, AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
@@ -2122,13 +2122,16 @@ describe("HOI4 Agentic Setup wizard", () => {
       expect(previousScreen({ ...state, screen: "git" })).toBe("workflows");
     });
 
-    it("keeps Live testing on both sides of the skipped review", () => {
-      const state = wizard({ screen: "live-testing", selectedComponents: ["core.agents", "workflow.live_testing"] });
+    it("never asks Live testing again after Workflows", () => {
+      const state = wizard({ screen: "workflows", selectedComponents: ["core.agents", "workflow.live_testing"] });
       expect(nextScreen(state)).toBe("git");
-      expect(previousScreen({ ...state, screen: "git" })).toBe("live-testing");
-      // Choosing no live-testing provider deselects the workflow; Back still
-      // returns to the screen the user visited.
-      expect(previousScreen({ ...state, screen: "git", selectedComponents: ["core.agents"], liveTestingVisited: true })).toBe("live-testing");
+      expect(previousScreen({ ...state, screen: "git" })).toBe("workflows");
+    });
+
+    it("skips the Meshy page once a key is stored", () => {
+      const state = wizard({ screen: "workflows", meshSelected: true, meshKeyStatus: "present", selectedComponents: ["core.agents", "workflow.3d"], manifestPreview: meshManifest });
+      expect(nextScreen(state)).toBe("git");
+      expect(previousScreen({ ...state, screen: "git" })).toBe("workflows");
     });
 
     it("shows the review for a Meshy credential and returns through it", () => {
@@ -2148,10 +2151,10 @@ describe("HOI4 Agentic Setup wizard", () => {
     });
 
     it("shows the review when Live Tools needs a per-user registration", () => {
-      const state = wizard({ screen: "live-testing", selectedComponents: ["core.agents", "workflow.live_tools"] });
+      const state = wizard({ screen: "workflows", selectedComponents: ["core.agents", "workflow.live_tools"] });
       expect(nextScreen(state)).toBe("mcp");
       expect(previousScreen({ ...state, screen: "git" })).toBe("mcp");
-      expect(previousScreen({ ...state, screen: "mcp" })).toBe("live-testing");
+      expect(previousScreen({ ...state, screen: "mcp" })).toBe("workflows");
     });
   });
 
@@ -4044,24 +4047,12 @@ describe("HOI4 Agentic Setup wizard", () => {
 
 
 describe("live testing selection", () => {
-  it("offers Off and HOI4 Live Tools only, and blocks Live Tools on Linux", () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
-    const state = documentationFixture(initialState)!;
-    render(<LiveTestingSetup state={state} update={vi.fn()} />);
-    expect(screen.getAllByRole("radio")).toHaveLength(2);
-    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeDisabled();
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    // The accelerator stays hidden until a verified release is pinned.
-    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
-  });
   it("hides the engine accelerator and every experimental label while no release is pinned", () => {
     for (const agent of ["Windows NT 10.0", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "Mozilla/5.0 (X11; Linux x86_64)"]) {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
-      window.history.replaceState({}, "", "/?screenshot=live-testing");
+      window.history.replaceState({}, "", "/?screenshot=workflows");
       const state = documentationFixture(initialState)!;
-      const { unmount } = render(<LiveTestingSetup state={state} update={vi.fn()} />);
+      const { unmount } = render(<Workflows state={state} update={vi.fn()} />);
       expect(screen.queryByText(/Engine Accelerator/)).not.toBeInTheDocument();
       expect(screen.queryByText(/experimental|not (?:fully|thoroughly) tested/i)).not.toBeInTheDocument();
       unmount();
@@ -4073,7 +4064,7 @@ describe("live testing selection", () => {
     expect(acceleratorChoice(null, "windows")).toEqual({ selectable: false, notice: "Not available yet for Windows" });
     expect(acceleratorChoice({ ...pinned, available: false, reason: "Not available yet for macOS" }, "macos").notice).toBe("Not available yet for macOS");
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    window.history.replaceState({}, "", "/?screenshot=workflows");
     const update = vi.fn();
     render(<AcceleratorEntry state={documentationFixture(initialState)!} update={update} statusOverride={pinned} />);
     const box = screen.getByRole("switch", { name: /Engine Accelerator/ });
@@ -4089,7 +4080,7 @@ describe("live testing selection", () => {
   });
   it("installs, updates, repairs, switches and removes the accelerator under Update and repair", () => {
     const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false, game: null };
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    window.history.replaceState({}, "", "/?screenshot=workflows");
     const state = documentationFixture(initialState)!;
     const show = (change: Partial<typeof status>) => <AcceleratorEntry state={state} update={vi.fn()} direct statusOverride={{ ...status, ...change }} />;
     const buttons = () => within(screen.getByRole("region", { name: /Engine Accelerator/ })).getAllByRole("button").map((button) => button.textContent);
@@ -4107,7 +4098,7 @@ describe("live testing selection", () => {
     expect(buttons()).toEqual(["Switch it off", "Remove the accelerator"]);
   });
   it("says that a part is not active when the installed game is not the one it is made for", () => {
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    window.history.replaceState({}, "", "/?screenshot=workflows");
     const state = documentationFixture(initialState)!;
     const status: AcceleratorStatus = { available: true, reason: "", version: "0.1.0", installed_version: "0.1.0", in_game: true, needs_repair: false, game: { fit: "fits", installed: "1.20.3", made_for: "1.20.3", open_beta: true } };
     const game = (fit: "newer" | "older" | "other_build", installed: string | null) => ({ fit, installed, made_for: "1.20.3", open_beta: true });
@@ -4127,7 +4118,7 @@ describe("live testing selection", () => {
     expect(card()).toContain("Does not work with your game now: your game version (1.20.2.1) is older. This part works only with the open beta of 1.20.3 and does nothing in your game.");
   });
   it("offers the script extender only with a pinned release, one tick for its file and the kit's part, and never together with the accelerator", () => {
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    window.history.replaceState({}, "", "/?screenshot=workflows");
     const state = documentationFixture(initialState)!;
     const status = { available: false, reason: "", version: null, installed_version: null, in_game: false, needs_repair: false, game: null };
     const update = vi.fn();
@@ -4164,44 +4155,16 @@ describe("live testing selection", () => {
     expect(prefix).toHaveValue("byn");
   });
   it("forgets a tick for the game folder when another mod starts", () => {
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
+    window.history.replaceState({}, "", "/?screenshot=workflows");
     const update = vi.fn();
     render(<Welcome state={{ ...documentationFixture(initialState)!, extenderSelected: true, extenderMessage: "in your game folder" }} update={update} />);
     fireEvent.click(screen.getByRole("button", { name: "Manage an existing project" }));
     expect(update.mock.calls.at(-1)![0]).toMatchObject({ mode: "existing", extenderSelected: undefined, extenderMessage: undefined });
     expect(update.mock.calls.at(-1)![0]).toHaveProperty("extenderSelected");
   });
-  it("starts off and selecting HOI4 Live Tools selects its components", () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
-    const state = documentationFixture(initialState)!;
-    const update = vi.fn();
-    render(<LiveTestingSetup state={state} update={update} />);
-    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /^HOI4 Live/ }));
-    expect(update.mock.calls[0][0].liveTesting).toEqual({ provider: "hoi4_live_tools" });
-    expect(update.mock.calls[0][0].selectedComponents).toEqual(expect.arrayContaining(["workflow.live_testing", "workflow.live_tools"]));
-  });
-  it("clears the workflow when switched off", () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
-    const state = { ...documentationFixture(initialState)!, liveTesting: { provider: "hoi4_live_tools" }, selectedComponents: ["core.agents", "workflow.live_testing", "workflow.live_tools"] };
-    const update = vi.fn();
-    render(<LiveTestingSetup state={state} update={update} />);
-    expect(screen.getByRole("radio", { name: /^HOI4 Live/ })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: /^None|^Off/ }));
-    expect(update.mock.calls[0][0].liveTesting.provider).toBe("none");
-    expect(update.mock.calls[0][0].selectedComponents).toEqual(["core.agents"]);
-  });
   it("reads a project that recorded the retired option as off", () => {
     expect(offeredLiveTesting({ provider: RETIRED_LIVE_PROVIDER, ...RETIRED_LIVE_KEYS } as never)).toEqual({ provider: "none" });
     expect(offeredLiveTesting({ provider: "hoi4_live_tools" })).toEqual({ provider: "hoi4_live_tools" });
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
-    const state = { ...documentationFixture(initialState)!, liveTesting: { provider: RETIRED_LIVE_PROVIDER } };
-    render(<LiveTestingSetup state={state} update={vi.fn()} />);
-    expect(screen.getByRole("radio", { name: /^None|^Off/ })).toBeChecked();
-    expect(screen.getAllByRole("radio")).toHaveLength(2);
   });
   it("keeps a failed live runtime installation as a to-do", () => {
     const state: WizardState = {
@@ -4762,12 +4725,7 @@ describe("candidate copy polish", () => {
     expect(navigationSteps(picked).items.map((item) => item.label)).toEqual(["Overview", "Change parts", "Review", "Apply", "Result"]);
   });
 
-  it("keeps one Live testing heading and one Coding clients heading on their steps", () => {
-    window.history.replaceState({}, "", "/?screenshot=live-testing");
-    const liveState = documentationFixture(initialState)!;
-    const { unmount } = render(<LiveTestingSetup state={liveState} update={vi.fn()} />);
-    expect(screen.queryByRole("heading", { name: "Live testing" })).not.toBeInTheDocument();
-    unmount();
+  it("keeps one Coding clients heading on its step", () => {
     render(<CodingEnvironments state={initialState} update={vi.fn()} />);
     expect(screen.queryByRole("heading", { name: "Coding clients" })).not.toBeInTheDocument();
   });
