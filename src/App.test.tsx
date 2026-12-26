@@ -9,6 +9,7 @@ import { applyInstallationResult, approveInstallation, runAgentSetupResult, appr
 import type { TransactionJournal, AcceleratorStatus, AiAccountStatus, AiProviderId, CodexAnalysisResult, ContextDocument, ContextImage, FolderSelection, InstallationPlan, ScanFinding, ScanProgress, SourceManifestPreview, WizardState } from "./types";
 import { renderCoverPng, renderReferenceJpeg } from "./lib/images";
 import { documentationFixture, isDocumentationScreenshot } from "./documentation-fixtures";
+import { chooseOnHome, openProjectStep } from "./test-home";
 
 // These tests describe the app before the free relay is set; the free default has its own file.
 vi.mock("./free-assistant.json", () => ({ default: { endpoint: null, model: "nvidia/nemotron-3-super-120b-a12b:free" } }));
@@ -109,6 +110,7 @@ async function renderAuthenticatedApp() {
     usage_limited: false,
   });
   render(<App />);
+  openProjectStep();
   selectCodexProvider();
   await waitFor(() => expect(screen.getByRole("button", { name: /continue/i })).toBeEnabled());
 }
@@ -845,10 +847,11 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(checkForAppUpdate).mockResolvedValue({ value: null, error: "offline" });
 
     render(<App />);
+    openProjectStep();
 
     await waitFor(() => expect(checkForAppUpdate).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("button", { name: "Update now" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
   });
 
   it("does not queue duplicate Codex account checks during a pending startup", async () => {
@@ -857,6 +860,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(readCodexAccount).mockReturnValue(new Promise((resolve) => { resolveAccount = resolve; }));
 
     render(<StrictMode><App /></StrictMode>);
+    openProjectStep();
     selectCodexProvider();
 
     await waitFor(() => expect(readCodexAccount).toHaveBeenCalledTimes(1));
@@ -875,6 +879,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     });
 
     render(<App />);
+    openProjectStep();
     selectCodexProvider();
 
     expect(await screen.findByText("Codex usage could not be checked. Choose Check again to retry.")).toBeInTheDocument();
@@ -890,39 +895,48 @@ describe("HOI4 Agentic Setup wizard", () => {
     vi.mocked(installAppUpdate).mockResolvedValue({ value: null, error: "signature rejected" });
 
     render(<App />);
+    openProjectStep();
     fireEvent.click(await screen.findByRole("button", { name: "Update now" }));
     expect(await screen.findByText("Update failed. Try again.")).toBeInTheDocument();
     expect(installAppUpdate).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Retry update" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Retry update" }));
     await waitFor(() => expect(installAppUpdate).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
   });
 
   it("lists only the steps a new mod will see, named like their pages", () => {
     render(<App />);
+    openProjectStep();
     const rail = () => within(screen.getByRole("navigation", { name: "Setup phases" }));
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     expect(rail().queryByText("Scan")).not.toBeInTheDocument();
     for (const label of ["Project", "Components", "Workflows", "Git", "Install", "Ready"]) expect(rail().getByText(label)).toBeInTheDocument();
     expect(rail().getAllByRole("listitem")).toHaveLength(6);
-    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    chooseOnHome("existing");
     expect(rail().getByText("Scan")).toBeInTheDocument();
     expect(rail().getAllByRole("listitem")).toHaveLength(7);
   });
 
-  it("starts in the Project phase and exposes the two supported entry routes", () => {
+  it("starts on Home and leads from both entry routes into the Project phase", () => {
     render(<App />);
     expect(screen.getAllByText("HOI4 Agentic Setup").length).toBeGreaterThan(0);
-    expect(screen.getByText("Project")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /create new mod/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /import existing mod/i })).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Setup phases" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /create new mod/i })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("heading", { level: 1, name: "Your mods" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "New mod" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import a mod" })).toBeInTheDocument();
+    const rail = () => within(screen.getByRole("navigation", { name: "Setup phases" }));
+    expect(rail().getByText("Project")).toBeInTheDocument();
+    chooseOnHome("new");
+    expect(screen.getByRole("heading", { level: 1, name: "Start a mod project" })).toBeInTheDocument();
+    expect(rail().queryByText("Scan")).not.toBeInTheDocument();
+    chooseOnHome("existing");
+    expect(rail().getByText("Scan")).toBeInTheDocument();
   });
 
   it("keeps Continue disabled until the selected provider is ready", () => {
     render(<App />);
+    openProjectStep();
 
     const continueButton = screen.getByRole("button", { name: "Continue" });
     expect(continueButton).toBeDisabled();
@@ -936,6 +950,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     it("defaults to Claude with Haiku 5.5 and asks the user to sign in through Claude Code", async () => {
       enableTauriRuntime();
       render(<App />);
+      openProjectStep();
 
       expect(screen.getByLabelText("AI provider")).toHaveValue("claude_account");
       expect(screen.getByLabelText("Model")).toHaveValue("claude-haiku-5-5");
@@ -975,6 +990,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       enableTauriRuntime();
       vi.mocked(readAiAccount).mockResolvedValue({ available: false, authenticated: false, provider: "claude_account", model: "claude-haiku-5-5", auth_mode: "claude_account", usage_limited: false, error: "Claude Code is not installed. Install it, then choose Check again." });
       render(<App />);
+      openProjectStep();
 
       expect(await screen.findByText("Claude Code is not installed. Install it, then choose Check again.")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: /Install Claude Code/ }));
@@ -998,6 +1014,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       enableTauriRuntime();
       vi.mocked(readCodexAccount).mockResolvedValue({ available: false, authenticated: false, auth_mode: "none", usage_limited: false, error: "Codex is not installed or could not be found. Install or update Codex, then choose Check again." });
       render(<App />);
+      openProjectStep();
       selectCodexProvider();
       expect(await screen.findByText(/Codex is not installed or could not be found/)).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Get Codex/ })).toHaveAttribute("href", "https://developers.openai.com/codex/cli");
@@ -1010,6 +1027,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       enableTauriRuntime();
       vi.mocked(waitForClaudeLoginResult).mockResolvedValue({ value: signedInClaude });
       render(<App />);
+      openProjectStep();
 
       fireEvent.click(await screen.findByRole("button", { name: "Sign in to Claude" }));
 
@@ -1023,6 +1041,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       enableTauriRuntime();
       vi.mocked(waitForClaudeLoginResult).mockReturnValue(new Promise(() => undefined));
       render(<App />);
+      openProjectStep();
 
       fireEvent.click(await screen.findByRole("button", { name: "Sign in to Claude" }));
       const pending = await screen.findByRole("button", { name: "Waiting for browser sign-in…" });
@@ -1041,6 +1060,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       let finishLogin: ((result: { value: AiAccountStatus }) => void) | undefined;
       vi.mocked(waitForClaudeLoginResult).mockReturnValue(new Promise((resolve) => { finishLogin = resolve; }));
       render(<App />);
+      openProjectStep();
 
       fireEvent.click(await screen.findByRole("button", { name: "Sign in to Claude" }));
       await screen.findByRole("button", { name: "Waiting for browser sign-in…" });
@@ -1056,6 +1076,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     it("keeps the draft usable when Claude sign-in does not finish", async () => {
       enableTauriRuntime();
       render(<App />);
+      openProjectStep();
 
       fireEvent.click(await screen.findByRole("button", { name: "Sign in to Claude" }));
 
@@ -1303,7 +1324,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     } as unknown as SourceManifestPreview });
 
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -1983,7 +2004,7 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   it("uses declarative workflow titles and places Super Events immediately after 3D", async () => {
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
     // Description, identity, coding environments, image generation, components.
@@ -2234,13 +2255,13 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   it("moves focus to the new screen heading and names scan progress", async () => {
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     expect(screen.getByRole("heading", { name: "Describe the mod" })).toHaveFocus();
 
     cleanup();
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    chooseOnHome("existing");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     expect(screen.getByRole("heading", { name: "Choose the mod folder" })).toHaveFocus();
     expect(screen.queryByText("Descriptors valid")).not.toBeInTheDocument();
@@ -2251,7 +2272,7 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   it("fills generated identity fields from the mod name and description", async () => {
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
     fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An alternate-history event and decisions mod with new countries." } });
@@ -2280,7 +2301,7 @@ describe("HOI4 Agentic Setup wizard", () => {
   it("expands the description with the selected assistant and can undo it", async () => {
     vi.mocked(draftModDescription).mockResolvedValue({ value: "A thorough alternate-history mod about the Balkans in 1936." });
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     const description = screen.getByLabelText("Mod description");
     fireEvent.change(description, { target: { value: "balkans 1936" } });
@@ -2305,7 +2326,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     }));
 
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
     fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An alternate-history event mod." } });
@@ -2340,7 +2361,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     }));
 
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    chooseOnHome("existing");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\existing" } });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -2554,7 +2575,7 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   it("exposes the native project-folder picker with an accessible name", async () => {
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
     fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An alternate-history mod." } });
@@ -2639,7 +2660,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     await renderAuthenticatedApp();
     // Without a name there is no folder to look for.
     expect(suggestProjectPaths).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     nameTheMod();
     await waitFor(() => expect(suggestProjectPaths).toHaveBeenCalledWith("atlantis_rising"));
@@ -2707,7 +2728,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     });
 
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -2762,7 +2783,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     });
 
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.change(screen.getByLabelText("Mod name"), { target: { value: "Iron Dawn" } });
     fireEvent.change(screen.getByLabelText("Mod description"), { target: { value: "An alternate-history event mod." } });
@@ -3025,7 +3046,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       cancelled: false,
     } as FolderSelection);
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    chooseOnHome("existing");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Browse project folder" }));
     await waitFor(() => expect(screen.getByText("C:\\mods\\existing.mod")).toBeInTheDocument());
@@ -3046,7 +3067,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       cancelled: false,
     });
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /import existing mod/i }));
+    chooseOnHome("existing");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Browse project folder" }));
 
@@ -3100,6 +3121,8 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   it("keeps signed-out project management reachable from the welcome screen", () => {
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     expect(screen.getByRole("heading", { name: "Choose the mod folder" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\installed" } });
@@ -3114,6 +3137,8 @@ describe("HOI4 Agentic Setup wizard", () => {
       cancelled: false,
     } as FolderSelection);
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.click(screen.getByRole("button", { name: "Browse project folder" }));
 
@@ -3138,6 +3163,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     } as never);
 
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\partial" } });
 
@@ -3182,6 +3209,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     } as never) : ({ rollback_transaction_id: "rollback-child" } as never));
 
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\partial" } });
     const primary = (await screen.findAllByRole("button", { name: "Undo changes" })).find((button) => button.classList.contains("primary"));
@@ -3232,6 +3261,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     });
 
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\partial" } });
     const primary = (await screen.findAllByRole("button", { name: "Undo changes" })).find((button) => button.classList.contains("primary"));
@@ -3262,6 +3293,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     } as never);
 
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\mods\no-python" } });
 
@@ -3291,6 +3324,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     } as never);
 
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\mods\removal" } });
 
@@ -3314,6 +3349,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     } as never);
 
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\prepared-only" } });
 
@@ -3357,6 +3394,8 @@ describe("HOI4 Agentic Setup wizard", () => {
     } as never);
 
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\atlantis_rising" } });
 
@@ -3444,7 +3483,7 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   it("keeps an unprepared dry run from starting installation", async () => {
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
     for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3559,7 +3598,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     let finishPlan: ((result: { value: unknown }) => void) | undefined;
     vi.mocked(buildInstallationPlanResult).mockImplementation(() => new Promise((resolve) => { finishPlan = resolve as (result: { value: unknown }) => void; }));
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
     for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3744,7 +3783,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       value: { plan_id: "new-plan", operations: [], conflicts: [], generated_artifacts: [], external_actions: [] } as never,
     });
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3806,7 +3845,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       recovery: { resume_allowed: true, rollback_allowed: false, discard_staging_allowed: true, project_apply_started: false, recommended_action: "resume" },
     } as never);
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3868,7 +3907,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       vi.mocked(applyInstallationResult).mockResolvedValue({ value: completed as never });
       vi.mocked(runAgentSetupResult).mockResolvedValue({ value: { state: "ready", detail: "" } });
       await renderAuthenticatedApp();
-      fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+      chooseOnHome("new");
       fireEvent.click(screen.getByRole("button", { name: /continue/i }));
       nameTheMod();
       fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -3896,7 +3935,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       error: `provider failed; {"${secretName}":"${secretValue}"}`,
     });
     await renderAuthenticatedApp();
-    fireEvent.click(screen.getByRole("button", { name: /create new mod/i }));
+    chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
@@ -4158,6 +4197,7 @@ describe("live testing selection", () => {
     window.history.replaceState({}, "", "/?screenshot=workflows");
     const update = vi.fn();
     render(<Welcome state={{ ...documentationFixture(initialState)!, extenderSelected: true, extenderMessage: "in your game folder" }} update={update} />);
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: "Manage an existing project" }));
     expect(update.mock.calls.at(-1)![0]).toMatchObject({ mode: "existing", extenderSelected: undefined, extenderMessage: undefined });
     expect(update.mock.calls.at(-1)![0]).toHaveProperty("extenderSelected");
@@ -4761,6 +4801,8 @@ describe("candidate copy polish", () => {
       error: { code: "transaction_error", message: raw, stage: "post-install checks" },
     } as never);
     render(<App />);
+    openProjectStep();
+    openProjectStep();
     fireEvent.click(screen.getByRole("button", { name: /manage an existing project/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\loa" } });
     expect(await screen.findByText("A step after the install could not finish: HOI4 Agent Tools could not use a file (Access is denied).")).toBeInTheDocument();
