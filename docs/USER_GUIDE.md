@@ -108,10 +108,12 @@ screen links their setup guide; Aider has no MCP support.
 Image generation is its own step after the coding clients. One checkbox,
 **Install hoi4-imagegen**, sets it up. It is ticked by default and uses your
 ChatGPT sign-in: after setup, the Ready screen opens the sign-in in your
-browser by itself. Untick it to make the art yourself. To use something else,
-pick another **Picture service** in the list under it, for example an OpenAI,
-Gemini or fal key or a local ComfyUI server; the list comes from the setup
-package. The app stores API keys in the operating-system credential
+browser by itself. Untick it to make the art yourself. Under **Picture
+services** you can tick several, for example your ChatGPT sign-in, an OpenAI,
+Gemini or fal key and a local ComfyUI server; the list comes from the setup
+package. Each ticked service shows its own key or address field. One is the
+**first choice**, which hoi4-imagegen uses unless the agent names another of
+them for a picture. The app stores API keys in the operating-system credential
 store. A project that already uses an older image provider keeps it, and
 **Update and repair** offers to move it to hoi4-imagegen.
 

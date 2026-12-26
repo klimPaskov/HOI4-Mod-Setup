@@ -32,15 +32,15 @@ describe("web image step", () => {
 
   it("lists every backend the package publishes, with the ChatGPT sign-in first and selected", () => {
     renderStep({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: {} });
-    const backends = screen.getAllByRole("radio", { name: /ChatGPT sign-in|OpenAI|Stability/ });
+    const backends = screen.getAllByRole("checkbox", { name: /ChatGPT sign-in|OpenAI|Stability/ });
     expect(backends.map((radio) => radio.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "stability"]);
     expect(backends[0]).toBeChecked();
   });
 
-  it("records the chosen backend and clears nothing else", () => {
+  it("adds a second backend and keeps the first choice", () => {
     const onImage = renderStep({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: {} });
-    fireEvent.click(screen.getByRole("radio", { name: "Stability" }));
-    expect(onImage).toHaveBeenCalledWith({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "stability" } } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Stability" }));
+    expect(onImage).toHaveBeenCalledWith({ primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "chatgpt_login", also: "stability" } } });
   });
 
   it("keeps an older provider the project records and offers to move it only when a backend covers it", () => {

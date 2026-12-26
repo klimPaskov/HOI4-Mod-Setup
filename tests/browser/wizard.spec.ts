@@ -117,17 +117,17 @@ test("image-generation is its own step: one checkbox, with every picture service
   await expect(page.getByRole("heading", { name: "Image generation" })).toBeVisible();
   const install = page.getByRole("checkbox", { name: /Install hoi4-imagegen/ });
   await expect(install).toBeChecked();
-  const backends = page.getByRole("radio", { name: /ChatGPT sign-in|^OpenAI|^Gemini|^fal\.ai|^ComfyUI/ });
+  const backends = page.getByRole("checkbox", { name: /ChatGPT sign-in|^OpenAI|^Gemini|^fal\.ai|^ComfyUI/ });
   // The picture service is this step's own choice: shown, with nothing to open first.
   await expect(page.locator("main details")).toHaveCount(0);
-  await expect(page.getByRole("radiogroup", { name: "Picture service" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Picture services" })).toBeVisible();
   await expect(backends).toHaveCount(5);
   for (const backend of await backends.all()) await expect(backend).toBeVisible();
   await expect(backends.first()).toBeChecked();
   await expect(page.getByText("Transparent images")).toBeVisible();
-  await page.getByRole("radio", { name: /^OpenAI/ }).check();
+  await page.getByRole("checkbox", { name: /^OpenAI/ }).check();
   await expect(page.getByLabel("OpenAI API key")).toBeVisible();
-  await expect(backends.first()).not.toBeChecked();
+  await expect(backends.first()).toBeChecked();
   await install.uncheck();
   await expect(backends).toHaveCount(0);
 });
@@ -147,7 +147,7 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
   });
   await page.goto("/?screenshot=maintenance");
   await page.getByRole("button", { name: /Add or remove parts/ }).click();
-  const openAi = page.getByRole("radio", { name: /^OpenAI/ });
+  const openAi = page.getByRole("checkbox", { name: /^OpenAI/ });
   await openAi.check();
   await expect(openAi).toBeChecked();
 
@@ -165,7 +165,7 @@ test("maintenance repair sends the changed image backend in its reviewed plan re
   expect(call?.args.imageGeneration).toMatchObject({
     primary_provider: "hoi4_imagegen",
     additional_providers: [],
-    route_settings: { hoi4_imagegen: { backend: "openai" } },
+    route_settings: { hoi4_imagegen: { backend: "chatgpt_login", also: "openai" } },
   });
 });
 

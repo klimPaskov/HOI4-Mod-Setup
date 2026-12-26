@@ -4,7 +4,8 @@ import { saveAccountExport, acceleratorInstall, acceleratorRemove, acceleratorSt
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
-import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
+import { backendSettingsProblem, chosenBackends, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
+import { ImageBackendPicker } from "./ui/ImageBackendPicker";
 import type { AcceleratorStatus, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, MaintenanceResult, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState, AgentStartResult } from "./types";
 import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
@@ -4469,9 +4470,8 @@ export function imageGenerationSummary(state: Pick<WizardState, "imageGeneration
   const providers = state.manifestPreview?.image_generation?.providers ?? [];
   if (selection.primary_provider === IMAGEGEN_PROVIDER_ID) {
     const backends = providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [];
-    const recorded = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.backend;
-    const backend = backends.find((candidate) => candidate.id === recorded) ?? backends.find((candidate) => candidate.default);
-    return backend ? `hoi4-imagegen with ${backend.display_name}` : "hoi4-imagegen";
+    const [first, ...also] = chosenBackends(backends, selection.route_settings[IMAGEGEN_PROVIDER_ID]).map((backend) => backend.display_name);
+    return first ? `hoi4-imagegen with ${also.length ? `${first} first, also ${also.join(", ")}` : first}` : "hoi4-imagegen";
   }
   return providers.find((provider) => provider.id === selection.primary_provider)?.display_name ?? selection.primary_provider;
 }
@@ -4766,8 +4766,9 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   const primary = providers.find((provider) => provider.id === selection.primary_provider);
   const imagegen = providers.find((provider) => provider.route.kind === "release_binary");
   const backends = imagegen?.route.backends ?? [];
-  const recorded = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.backend;
-  const backend = backends.find((candidate) => candidate.id === recorded) ?? backends.find((candidate) => candidate.default) ?? backends[0];
+  const chosen = chosenBackends(backends, selection.route_settings[IMAGEGEN_PROVIDER_ID]);
+  const backend = chosen[0];
+  const signsIn = chosen.some((candidate) => candidate.default);
   // A new mod starts on the account's picture service, once, when the setup source lists it.
   const account = useAccountDefaults();
   useEffect(() => {
@@ -4783,13 +4784,6 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   const legacyIds = selectedIds.filter((id) => id !== IMAGEGEN_PROVIDER_ID && id !== "none");
   const usingImagegen = selection.primary_provider === IMAGEGEN_PROVIDER_ID;
   const chooseImagegen = (use: boolean) => saveSelection({ ...selection, primary_provider: use ? IMAGEGEN_PROVIDER_ID : "none", additional_providers: [] });
-  const chooseBackend = (id: string) => {
-    // A setting belongs to the backend that declared it.
-    const settings: Record<string, string> = { ...selection.route_settings[IMAGEGEN_PROVIDER_ID], backend: id };
-    const keep = new Set(backends.find((candidate) => candidate.id === id)?.settings.map((setting) => setting.key));
-    for (const key of Object.keys(settings)) if (key !== "backend" && !keep.has(key)) delete settings[key];
-    saveSelection({ ...selection, route_settings: { ...selection.route_settings, [IMAGEGEN_PROVIDER_ID]: settings } });
-  };
   const moveToImagegen = async (legacy: ImageGenerationProviderDefinition) => {
     const replacement = legacy.replaced_by;
     if (!imagegen || !replacement) return;
@@ -4821,9 +4815,6 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
     });
     setMessage(`${legacy.display_name} moved to hoi4-imagegen. Its key stayed in this computer's credential store.`);
   };
-  const backendField = imagegen?.route.credential_fields?.find((field) => field.id === backend?.credential_field);
-  const backendKey = backendField ? `${IMAGEGEN_PROVIDER_ID}.${backendField.id}` : "";
-  const backendKeySaved = Boolean(backendKey && selection.credential_references[backendKey]);
   const backendHint = (option: ImageBackend) => {
     if (option.default) return "No key needed. Sign in after setup.";
     const field = imagegen?.route.credential_fields?.find((candidate) => candidate.id === option.credential_field);
@@ -4851,22 +4842,27 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
         ? <ul className="image-facts" aria-label="How hoi4-imagegen runs">
           <li>Runs on this computer</li>
           <li>Keys stay in the OS credential store</li>
-          {backend?.default ? <li>Sign in with ChatGPT after setup</li> : <li>The download is verified before install</li>}
+          {signsIn ? <li>Sign in with ChatGPT after setup</li> : <li>The download is verified before install</li>}
         </ul>
         : <p className="muted image-off">No image tool is installed. You add artwork yourself.</p>)}
       {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <FromAccount settingKey="imagegen_route" value={backend?.id} />}
       {/* The picture service is this step's own choice, so it is shown, not folded away. */}
       {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <div className="image-backend-choice">
         <div className="image-backend-panel">
-          <span className="image-backend-heading" id="image-backend-label">Picture service</span>
-          <div className="image-backend-grid" role="radiogroup" aria-labelledby="image-backend-label">{backends.map((option) => <div className="image-backend-option" key={option.id}>
-            <input id={`image-backend-${option.id}`} type="radio" name="image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} aria-describedby={`image-backend-hint-${option.id}`} />
-            
-            {/* Only the name labels the radio; the whole tile is clickable through the label's overlay. */}
-            <span className="image-backend-copy"><span className="image-backend-title"><label className="image-backend-name" htmlFor={`image-backend-${option.id}`}>{option.display_name}</label>{option.default && <span className="image-backend-pill">Default</span>}</span><small id={`image-backend-hint-${option.id}`}>{backendHint(option)}</small>{option.live_verified === false && <small className="image-backend-untested"><Icon name="info" />Untested with the real service.</small>}</span>
-          </div>)}</div>
-          {backendField && <div className="image-provider-secret" key={backendField.id}><label className="field-label" htmlFor={`image-secret-${backendKey}`}>{backendField.display_name}</label><div className="input-with-action"><SecretInput id={`image-secret-${backendKey}`} value={drafts[backendKey] ?? ""} onChange={(next) => update({ imageGenerationCredentialDrafts: { ...drafts, [backendKey]: next } })} placeholder="Paste your key here" /><button type="button" className="input-action" disabled={!drafts[backendKey]?.trim() || savingKey === backendKey} onClick={() => imagegen && void saveCredential(imagegen, backendField.id)}>{savingKey === backendKey ? "Saving…" : "Store"}</button>{backendKeySaved && <button type="button" className="text-button" onClick={() => imagegen && void deleteCredential(imagegen, backendField.id)}>Delete</button>}</div><small className="muted">{backendKeySaved ? "Stored in the operating-system credential vault." : "Needed only for this backend. The key is not added to project files."}</small></div>}
-          {backend?.settings.map((setting) => { const value = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.[setting.key] ?? ""; const problem = imageSettingProblem(setting.kind, value); return <div className="image-provider-secret" key={setting.key}><Field label={`${imageSettingLabel(setting.key)}${setting.required ? "" : " (optional)"}`} value={value} onChange={(next) => setRouteSetting(IMAGEGEN_PROVIDER_ID, setting.key, next.trim())} placeholder={setting.default ?? undefined} />{problem && <small className="status-review" role="alert">{problem}</small>}</div>; })}
+          <span className="image-backend-heading" id="image-backend-label">Picture services</span>
+          <ImageBackendPicker idPrefix="image-backend" labelledBy="image-backend-label" backends={backends} settings={selection.route_settings[IMAGEGEN_PROVIDER_ID]}
+            onChange={(settings) => saveSelection({ ...selection, route_settings: { ...selection.route_settings, [IMAGEGEN_PROVIDER_ID]: settings } })}
+            hint={(option) => <>{backendHint(option)}{option.live_verified === false && <span className="image-backend-untested"><Icon name="info" />Untested with the real service.</span>}</>} />
+          {/* Each chosen service shows its own key or address, the first choice first. */}
+          {chosen.map((option) => {
+            const field = imagegen.route.credential_fields?.find((candidate) => candidate.id === option.credential_field);
+            const key = field ? `${IMAGEGEN_PROVIDER_ID}.${field.id}` : "";
+            const saved = Boolean(key && selection.credential_references[key]);
+            return <Fragment key={option.id}>
+              {field && <div className="image-provider-secret"><label className="field-label" htmlFor={`image-secret-${key}`}>{field.display_name}</label><div className="input-with-action"><SecretInput id={`image-secret-${key}`} value={drafts[key] ?? ""} onChange={(next) => update({ imageGenerationCredentialDrafts: { ...drafts, [key]: next } })} placeholder="Paste your key here" /><button type="button" className="input-action" disabled={!drafts[key]?.trim() || savingKey === key} onClick={() => void saveCredential(imagegen, field.id)}>{savingKey === key ? "Saving…" : "Store"}</button>{saved && <button type="button" className="text-button" onClick={() => void deleteCredential(imagegen, field.id)}>Delete</button>}</div><small className="muted">{saved ? "Stored in the operating-system credential vault." : "The key is not added to project files."}</small></div>}
+              {option.settings.map((setting) => { const value = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.[setting.key] ?? ""; const problem = imageSettingProblem(setting.kind, value); return <div className="image-provider-secret" key={setting.key}><Field label={`${chosen.length > 1 ? `${option.display_name}: ` : ""}${imageSettingLabel(setting.key)}${setting.required ? "" : " (optional)"}`} value={value} onChange={(next) => setRouteSetting(IMAGEGEN_PROVIDER_ID, setting.key, next.trim())} placeholder={setting.default ?? undefined} />{problem && <small className="status-review" role="alert">{problem}</small>}</div>; })}
+            </Fragment>;
+          })}
           {capabilities}
         </div>
       </div>}
@@ -5996,11 +5992,11 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
   const mesh = readinessRow(report, ["workflow.3d"]);
   const superEvents = readinessRow(report, ["workflow.super_events"]);
   const imagegenRow = state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary");
-  const recordedBackend = state.imageGeneration?.route_settings?.[IMAGEGEN_PROVIDER_ID]?.backend;
-  const defaultBackend = imagegenRow?.route.backends?.find((backend) => backend.default)?.id;
+  const imagegenBackends = chosenBackends(imagegenRow?.route.backends ?? [], state.imageGeneration?.route_settings?.[IMAGEGEN_PROVIDER_ID]);
+  const imagegenInstalled = [state.imageGeneration?.primary_provider, ...(state.imageGeneration?.additional_providers ?? [])].includes(IMAGEGEN_PROVIDER_ID);
   // The ChatGPT sign-in belongs to the default backend; another backend uses its own key.
-  const imagegenSelected = [state.imageGeneration?.primary_provider, ...(state.imageGeneration?.additional_providers ?? [])].includes(IMAGEGEN_PROVIDER_ID)
-    && (!recordedBackend || !defaultBackend || recordedBackend === defaultBackend);
+  const imagegenSelected = imagegenInstalled && (imagegenBackends.length === 0 || imagegenBackends.some((backend) => backend.default));
+  const comfySelected = imagegenSelected || (imagegenInstalled && imagegenBackends.some((backend) => backend.id === "comfyui"));
   const liveSelected = state.liveTesting?.provider !== "none" && state.selectedComponents.some((id) => id === "workflow.live_testing" || id === "workflow.live_tools");
   const liveCheck = report?.checks.find((check) => check.id === "workflow.live_testing");
   const liveStatus = !liveSelected ? "Not selected" : !report ? "Checking" : liveCheck?.status === "pass" ? "Configured" : "To-do";
@@ -6054,7 +6050,7 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
               <div className="workflow-provider-fields tripo-route"><TripoWebsiteWay note={TRIPO_WEBSITE_NOTE} /></div>
             </div>)}
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
-          {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
+          {coreReady && comfySelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance<Icon name="external" /></ExternalLink></div>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <div className="portrait-workflow-note"><RunPodLine /></div>}

@@ -131,13 +131,13 @@ test("Image generation: its own step, the picture services shown open with no me
   await expect(page.locator("#screen-title")).toHaveText("Image generation");
   await expect(page.locator("main details")).toHaveCount(0);
   await expect(page.locator(".image-backend-mark")).toHaveCount(0);
-  const services = page.getByRole("radiogroup", { name: "Picture service" }).getByRole("radio");
+  const services = page.getByRole("group", { name: "Picture services" }).getByRole("checkbox");
   await expect(services).toHaveCount(5);
   for (const service of await services.all()) await expect(service).toBeVisible();
   // The coding clients page no longer carries the picture choice.
   await openScene(page, "environments");
   await expect(page.getByRole("checkbox", { name: /Install hoi4-imagegen/ })).toHaveCount(0);
-  await expect(page.getByRole("radiogroup", { name: "Picture service" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Picture services" })).toHaveCount(0);
 });
 
 test("Shared disclosure arrow: one chevron on every fold-out that turns when open", async ({ page }) => {
