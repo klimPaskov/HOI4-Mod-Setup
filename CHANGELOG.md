@@ -5,8 +5,8 @@ HOI4 Agentic Setup follows semantic versioning.
 ## 1.0.4 - 2026-12-26
 
 - New optional part: **HOI4 Script Extender** (experimental, Windows). It lets a mod do what the game's own scripting cannot, such as changing the terrain or a border while you play. Setup puts one file into your game folder and takes it out again.
-- The extender in multiplayer: every player needs the same version of it and the same mods. This is new and not tested yet, and in 0.1.0 the effects pause in shared games.
-- It is off until you choose it. Version 0.1.0 works only with one build of the game, 1.20.3.0.ffbb (02c5) of the open beta. In the newer open beta 1.20.3.0.bb4c (9926) and in the normal version 1.20.2.1 it does nothing. After a game update it stays off until a new version is out, and Setup says why.
+- The extender in multiplayer: every player needs the same version of it and the same mods. This is new and not tested yet, and in 0.1.1 the effects pause in shared games.
+- It is off until you choose it. Version 0.1.1 works only with the open beta 1.20.3.0.bb4c (9926). In the normal version 1.20.2.1 it does nothing. After a game update it stays off until a new version is out, and Setup says why.
 - Setup never replaces a file of the game or of another tool, and removing the extender takes its file out again. What a mod changed in a save with it stays in that save, so back up your saves first.
 - New mods get HOI4 Agent Tools 4.25.0, an existing mod with **Update everything**: a new island gets a soft coast, the sea around it stays as it was, and map work needs less memory. The tools now also know the script extender and report lines that the game loads and then reads differently from what you meant.
 - Pictures: hoi4-imagegen 1.0.3 renews a ChatGPT sign-in that runs out while pictures are made. Before, you had to sign in again.

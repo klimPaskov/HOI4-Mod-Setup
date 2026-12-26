@@ -37,11 +37,11 @@ const SHAPE: ReleaseShape = ReleaseShape {
 /// The verified releases. Empty until a release was proven in the game.
 pub const PINS: &[AcceleratorPin] = &[AcceleratorPin {
     platform: crate::accelerator::WINDOWS_X64,
-    version: "0.1.0",
-    zip_sha256: "663bf3d82deea557963774f9f2ef1d37e35956c52451e4a9a770609e0047748f",
+    version: "0.1.1",
+    zip_sha256: "7a60a7896702cb520409f3cb810954560f3113d7160cb47b02d3b68a558335d3",
     game_builds: &[(
-        "1.20.3.0.ffbb (02c5), Steam open beta, Windows",
-        "63fe9050f21c9a7f2f1c32a75aa456fbe191899883e8d98e2e13180740417c29",
+        "1.20.3.0.bb4c (9926), Steam open beta, Windows",
+        "9b242be14c99d92ab30b23ecea3e0bc0eb6d60f1bf7ae8514dc1d7482215f1b1",
     )],
 }];
 
