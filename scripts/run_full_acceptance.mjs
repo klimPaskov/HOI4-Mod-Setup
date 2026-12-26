@@ -1596,6 +1596,8 @@ async function scenarioWorkflows() {
       websiteChecked: await session.isChecked("radio", /^Tripo website/),
       kitLacksNote: /only the website route/.test(await session.text()),
     };
+    // Since 1.0.5 the website is the default. The run takes the MCP route where the kit has it, so its entry is checked.
+    if (tripoChoice.mcpEnabled) await session.check("radio", /^Tripo MCP/);
   }
   await chooseWorkflows(switches, live);
   await chooseGit("skip");
@@ -1623,7 +1625,8 @@ async function scenarioWorkflows() {
     const tripoEntry = Boolean((await readJson(join(project, ".mcp.json"))).mcpServers?.tripo);
     step("the 3D workflow installed without a Meshy key, and the Tripo route matches what the installed kit can run", { ...tripoChoice, kitShipsMcp, tripoEntry });
     assert.equal(tripoEntry, kitShipsMcp, kitShipsMcp ? "the kit ships the Tripo MCP route, so .mcp.json has the tripo entry" : "the kit has only the website route, so .mcp.json has no tripo entry");
-    assert.equal(tripoChoice.mcpChecked, kitShipsMcp, "the default Tripo route matches the kit");
+    assert.equal(tripoChoice.websiteChecked, true, "the website is the default Tripo route");
+    assert.equal(tripoChoice.mcpEnabled, kitShipsMcp, "the MCP route can be chosen only when the kit ships it");
     assert.equal(tripoChoice.kitLacksNote, !kitShipsMcp, "the screen says when the kit has only the website route");
   }
   await assertMcpWorks(project);

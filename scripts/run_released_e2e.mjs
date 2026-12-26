@@ -210,7 +210,11 @@ async function commonSetup() {
     // older builds fold them under "Use another backend" or "Use another picture service".
     const backendDisclosure = page.locator("summary").filter({ hasText: /^Use another (backend|picture service)/ });
     if (await backendDisclosure.count()) await backendDisclosure.first().click();
-    await page.getByRole("radio", { name: /^fal(\.ai)?(\s|$)/ }).check();
+    // Since 1.0.5 several services can be ticked and one is the first choice. Before, one radio was chosen.
+    const fal = /^fal(\.ai)?(\s|$)/;
+    await page.getByRole("radio", { name: fal }).or(page.getByRole("checkbox", { name: fal })).check();
+    const falFirst = page.getByRole("button", { name: /^Make fal(\.ai)? the first choice$/ });
+    if (await falFirst.count()) await falFirst.click();
   }
   await record("image-provider"); await next();
   await at("Choose what to install");
