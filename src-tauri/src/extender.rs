@@ -38,7 +38,7 @@ const SHAPE: ReleaseShape = ReleaseShape {
 pub const PINS: &[AcceleratorPin] = &[AcceleratorPin {
     platform: crate::accelerator::WINDOWS_X64,
     version: "0.1.1",
-    zip_sha256: "a0a35df4cbb80a3f2997fc1c918005dac92fb53ad7881cd2f8a43cca552ac689",
+    zip_sha256: "e71009b2229a6a5020a08b2ad1a3a0ef172e8d983cb682bfa751223e3c21294e",
     game_builds: &[(
         "1.20.3.0.bb4c (9926), Steam open beta, Windows",
         "9b242be14c99d92ab30b23ecea3e0bc0eb6d60f1bf7ae8514dc1d7482215f1b1",
