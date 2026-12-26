@@ -4100,6 +4100,15 @@ describe("live testing selection", () => {
     const card = screen.getByRole("region", { name: /Engine Accelerator/ }).textContent;
     for (const text of ["before you play with others", "back up your saves", "works only with the open beta of 1.20.3 and does nothing in your game"]) expect(card).toContain(text);
   });
+  it("shows the accelerator without a switch while its Windows release is still in tests", () => {
+    window.history.replaceState({}, "", "/?screenshot=workflows");
+    const waiting = { available: false, reason: "Not available yet for Windows", version: null, installed_version: null, in_game: false, needs_repair: false, game: null };
+    const { rerender } = render(<AcceleratorEntry state={documentationFixture(initialState)!} update={vi.fn()} statusOverride={waiting} />);
+    expect(screen.getByRole("region", { name: /Engine Accelerator/ })).toHaveTextContent("It cannot be installed yet");
+    expect(screen.queryByRole("switch")).toBeNull();
+    rerender(<AcceleratorEntry state={documentationFixture(initialState)!} update={vi.fn()} statusOverride={{ ...waiting, reason: "Not available yet for macOS" }} />);
+    expect(screen.queryByRole("region")).toBeNull();
+  });
   it("installs, updates, repairs, switches and removes the accelerator under Update and repair", () => {
     const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false, game: null };
     window.history.replaceState({}, "", "/?screenshot=workflows");

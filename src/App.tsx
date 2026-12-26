@@ -4528,6 +4528,8 @@ interface GamePart {
   status: () => Promise<{ value: AcceleratorStatus | null; error?: string }>;
   install: () => GamePartResult;
   remove: () => GamePartResult;
+  /** What the row says while no release exists for this system. Without it the part stays hidden. */
+  waiting?: string;
   /** Off without removing it. */
   switchTo?: (on: boolean) => GamePartResult;
 }
@@ -4536,6 +4538,7 @@ const ACCELERATOR: GamePart = {
   name: "accelerator",
   icon: "zap",
   title: "HOI4 Engine Accelerator (experimental)",
+  waiting: "Meant to make the game run faster in single player. It cannot be installed yet: its last tests in the game are still open. A later version of Setup offers it here.",
   detail: "Meant to make the game run faster in single player. How much it helps on your computer is not measured yet. Off by default.",
   note: <>An early version for single player. Switch it off before you play with others or in Ironman mode, and back up your saves first. Setup puts its files into the game folder and changes no file of the game. After a game update it stays off until a new version is out. It is not tested together with the script extender, so only one of the two can be in the game. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
@@ -4576,7 +4579,13 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
   const status = statusOverride ?? loaded;
   const available = status?.available === true;
   const installed = status?.installed_version ?? null;
-  if (!available && !installed) return null;
+  if (!available && !installed) {
+    // Only Windows is in its last tests. On another system there is nothing to wait for.
+    if (!part.waiting || !status?.reason.endsWith("Windows")) return null;
+    return <section className="panel game-part" aria-label={part.title}>
+      <div className="toggle-row"><Icon name={part.icon} size={32} className="row-icon" /><span className="toggle-copy"><strong>{part.title}</strong><small>{part.waiting}</small></span></div>
+    </section>;
+  }
   const run = async (action: () => GamePartResult, done: string) => {
     setBusy(true);
     const result = await action();
