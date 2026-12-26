@@ -1208,10 +1208,11 @@ pub fn run() {
             rollback_installation,
             read_transaction_journal,
             find_interrupted_transaction,
-            crate::known_projects::known_projects,
-            crate::known_projects::known_project_cover,
-            crate::known_projects::remember_project_use,
-            crate::known_projects::forget_project,
+            known_projects,
+            known_project_cover,
+            remember_project_use,
+            forget_project,
+            home_tool_versions,
             resume_installation,
             discard_installation_staging,
             open_in_codex,
@@ -8985,6 +8986,38 @@ fn find_interrupted_transaction(
         .map_err(command_error)?;
     let app_root = application_data_root().map_err(command_error)?;
     crate::transaction::find_incomplete_transaction(&app_root, &root).map_err(command_error)
+}
+
+/// The mods this computer's app set up, for Home. Without the game there is no
+/// mod folder, and the install journals still answer.
+#[tauri::command(async)]
+fn known_projects() -> Result<Vec<crate::known_projects::KnownProject>, String> {
+    let app_root = application_data_root().map_err(command_error)?;
+    let mods = hoi4_user_mod_directory().ok();
+    Ok(crate::known_projects::list(&app_root, mods.as_deref()))
+}
+
+#[tauri::command(async)]
+fn known_project_cover(project_root: String) -> Option<String> {
+    crate::known_projects::cover(Path::new(&project_root))
+}
+
+#[tauri::command(async)]
+fn remember_project_use(project_root: String) -> Result<(), String> {
+    let app_root = application_data_root().map_err(command_error)?;
+    crate::known_projects::remember(&app_root, Path::new(&project_root)).map_err(command_error)
+}
+
+#[tauri::command(async)]
+fn forget_project(project_root: String) -> Result<(), String> {
+    let app_root = application_data_root().map_err(command_error)?;
+    crate::known_projects::forget(&app_root, Path::new(&project_root)).map_err(command_error)
+}
+
+/// The tools Home names whose version the setup package does not state.
+#[tauri::command]
+fn home_tool_versions() -> Vec<crate::known_projects::ToolVersion> {
+    crate::known_projects::tool_versions()
 }
 
 #[tauri::command(async)]

@@ -7,9 +7,7 @@
 //! the person took off the list. Nothing here writes into a mod.
 
 use crate::models::TransactionJournal;
-use crate::paths::{
-    application_data_root, hoi4_user_mod_directory, user_facing_path, validate_project_root,
-};
+use crate::paths::{user_facing_path, validate_project_root};
 use crate::security::path_has_link_component;
 use crate::AppError;
 use base64::Engine as _;
@@ -20,6 +18,8 @@ use std::sync::Mutex;
 
 const STORE_FILE: &str = "known-projects.json";
 const LOCK_FILE: &str = ".hoi4-mod-setup/install.lock.json";
+/// How long a stopped first setup waits on Home when its folder was never made.
+const STOPPED_SETUP_DAYS: i64 = 30;
 const MAX_COVER_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_TEXT_BYTES: u64 = 16 * 1024 * 1024;
 static STORE_WRITES: Mutex<()> = Mutex::new(());
@@ -28,6 +28,8 @@ static STORE_WRITES: Mutex<()> = Mutex::new(());
 pub struct InterruptedSetup {
     pub transaction_id: String,
     pub state: String,
+    /// What the journal still allows: `resume`, `rollback` or `discard_staging`.
+    pub action: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -38,10 +40,35 @@ pub struct KnownProject {
     pub last_used: Option<String>,
     pub clients: Vec<String>,
     pub primary_client: Option<String>,
-    /// `ready`, `interrupted` or `missing`.
+    /// `ready`, `interrupted`, `missing`, or `unrecorded` when the folder is there and its setup record is not.
     pub state: String,
     pub interrupted: Option<InterruptedSetup>,
     pub source_commit: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ToolVersion {
+    pub name: &'static str,
+    pub version: &'static str,
+}
+
+/// The HOI4 Blender Tools release the setup package pins in its 3D workflow's
+/// dependency lock, which the app reads only while it installs that workflow.
+const BLENDER_TOOLS_VERSION: &str = "0.1.0";
+
+pub fn tool_versions() -> Vec<ToolVersion> {
+    crate::extender::PINS
+        .iter()
+        .take(1)
+        .map(|pin| ToolVersion {
+            name: "HOI4 Script Extender",
+            version: pin.version,
+        })
+        .chain([ToolVersion {
+            name: "HOI4 Blender Tools",
+            version: BLENDER_TOOLS_VERSION,
+        }])
+        .collect()
 }
 
 /// What the app itself remembers. A damaged file costs the dates, never the list.
@@ -64,6 +91,7 @@ struct Found {
     root: PathBuf,
     journal: Option<TransactionJournal>,
     interrupted: Option<TransactionJournal>,
+    finished_before: bool,
 }
 
 /// One key per folder: Windows paths differ in case and in their `\\?\` prefix.
@@ -104,9 +132,11 @@ fn read_bounded(path: &Path, limit: u64) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
-fn descriptor(root: &Path) -> Option<crate::models::Descriptor> {
-    let bytes = read_bounded(&root.join("descriptor.mod"), MAX_TEXT_BYTES)?;
-    crate::descriptors::parse_descriptor(&bytes).ok()
+fn descriptor(root: &Path) -> BTreeMap<String, String> {
+    read_bounded(&root.join("descriptor.mod"), MAX_TEXT_BYTES)
+        .and_then(|bytes| crate::descriptors::parse_descriptor(&bytes).ok())
+        .map(|descriptor| descriptor.fields)
+        .unwrap_or_default()
 }
 
 fn folder_name(root: &Path) -> String {
@@ -136,6 +166,7 @@ pub fn list(app_root: &Path, mod_directory: Option<&Path>) -> Vec<KnownProject> 
         }
         let entry = found.entry(key(&root)).or_default();
         entry.root = root;
+        entry.finished_before |= journal.state == "completed";
         if !crate::transaction::transaction_state_is_terminal(&journal.state)
             && newer(&journal, entry.interrupted.as_ref())
         {
@@ -153,7 +184,8 @@ pub fn list(app_root: &Path, mod_directory: Option<&Path>) -> Vec<KnownProject> 
         .map(|entry| entry.path())
         .filter(|path| path.join(LOCK_FILE).is_file())
     {
-        found.entry(key(&root)).or_default().root = root;
+        let project = key(&root);
+        found.entry(project).or_default().root = root;
     }
     for (project, used) in &store.used {
         found.entry(project.clone()).or_insert_with(|| Found {
@@ -176,6 +208,21 @@ pub fn list(app_root: &Path, mod_directory: Option<&Path>) -> Vec<KnownProject> 
     projects
 }
 
+/// Whether a stopped setup of a folder that is not there can still go on. A first
+/// install stops before it makes the folder. When it had already written files, or
+/// the setup before it finished, the person deleted the mod.
+fn still_wanted(found: &Found) -> bool {
+    let Some(stopped) = &found.interrupted else {
+        return false;
+    };
+    let recent = time(&stopped.updated_at)
+        .is_some_and(|at| chrono::Utc::now() - at < chrono::Duration::days(STOPPED_SETUP_DAYS));
+    recent
+        && !stopped.recovery.project_apply_started
+        && stopped.recovery.recommended_action != "rollback"
+        && !found.finished_before
+}
+
 /// `None` for a folder without a finished or stoppable setup, such as one that was
 /// rolled back, and for a deleted folder this list never showed as opened.
 fn describe(found: Found, used: Option<&UsedProject>) -> Option<KnownProject> {
@@ -187,10 +234,17 @@ fn describe(found: Found, used: Option<&UsedProject>) -> Option<KnownProject> {
     let lock = read_bounded(&root.join(LOCK_FILE), MAX_TEXT_BYTES)
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .and_then(|value| crate::migrations::migrate_lock(value).ok());
-    let state = if found.interrupted.is_some() {
+    let state = if found.interrupted.is_some() && (root.is_dir() || still_wanted(&found)) {
         "interrupted"
     } else if root.join(LOCK_FILE).is_file() {
         "ready"
+    } else if root.is_dir()
+        && found
+            .journal
+            .as_ref()
+            .is_some_and(|journal| journal.state == "completed")
+    {
+        "unrecorded"
     } else if used.is_some() && !root.is_dir() {
         "missing"
     } else {
@@ -229,7 +283,7 @@ fn describe(found: Found, used: Option<&UsedProject>) -> Option<KnownProject> {
     let shown_path = user_facing_path(root);
     Some(KnownProject {
         name: descriptor(root)
-            .and_then(|descriptor| descriptor.fields.get("name").cloned())
+            .remove("name")
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| folder_name(root)),
         project_root: shown_path.clone(),
@@ -240,6 +294,7 @@ fn describe(found: Found, used: Option<&UsedProject>) -> Option<KnownProject> {
         state: state.into(),
         interrupted: found.interrupted.map(|journal| InterruptedSetup {
             transaction_id: journal.transaction_id.to_string(),
+            action: journal.recovery.recommended_action,
             state: journal.state,
         }),
         source_commit: lock
@@ -250,12 +305,11 @@ fn describe(found: Found, used: Option<&UsedProject>) -> Option<KnownProject> {
 
 /// The mod's own picture as a data address, or `None`. Only a mod Setup set up is read.
 pub fn cover(root: &Path) -> Option<String> {
-    let (root, _) = validate_project_root(root).ok()?;
+    let root = validate_project_root(root).ok()?;
     if !root.join(LOCK_FILE).is_file() {
         return None;
     }
-    let named = descriptor(&root)
-        .and_then(|descriptor| descriptor.fields.get("picture").cloned())
+    let named = descriptor(&root).remove("picture")
         .filter(|name| {
             Path::new(name).file_name().and_then(|name| name.to_str()) == Some(name.as_str())
         });
@@ -277,7 +331,7 @@ pub fn cover(root: &Path) -> Option<String> {
 }
 
 pub fn remember(app_root: &Path, root: &Path) -> Result<(), AppError> {
-    let (root, _) = validate_project_root(root)?;
+    let root = validate_project_root(root)?;
     let project = key(&root);
     change_store(app_root, |store| {
         store.forgotten.remove(&project);
@@ -297,31 +351,6 @@ pub fn forget(app_root: &Path, root: &Path) -> Result<(), AppError> {
         store.used.remove(&project);
         store.forgotten.insert(project);
     })
-}
-
-#[tauri::command(async)]
-pub fn known_projects() -> Result<Vec<KnownProject>, String> {
-    let app_root = application_data_root().map_err(|error| error.to_string())?;
-    // Without the game there is no mod folder, and the journals still answer.
-    let mods = hoi4_user_mod_directory().ok();
-    Ok(list(&app_root, mods.as_deref()))
-}
-
-#[tauri::command(async)]
-pub fn known_project_cover(project_root: String) -> Option<String> {
-    cover(Path::new(&project_root))
-}
-
-#[tauri::command(async)]
-pub fn remember_project_use(project_root: String) -> Result<(), String> {
-    let app_root = application_data_root().map_err(|error| error.to_string())?;
-    remember(&app_root, Path::new(&project_root)).map_err(|error| error.to_string())
-}
-
-#[tauri::command(async)]
-pub fn forget_project(project_root: String) -> Result<(), String> {
-    let app_root = application_data_root().map_err(|error| error.to_string())?;
-    forget(&app_root, Path::new(&project_root)).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -352,6 +381,7 @@ mod tests {
     }
 
     fn write_journal(app: &Path, root: &Path, state: &str, updated_at: &str) -> String {
+        let started = state == "applying";
         let id = uuid::Uuid::new_v4().to_string();
         let directory = app.join("transactions").join(&id);
         std::fs::create_dir_all(&directory).unwrap();
@@ -360,8 +390,8 @@ mod tests {
             "project_root": root, "primary_coding_environment": "codex", "state": state,
             "created_at": updated_at, "updated_at": updated_at, "last_checkpoint": "staging",
             "stages": [], "operations": [],
-            "recovery": {"resume_allowed": true, "rollback_allowed": false, "discard_staging_allowed": true,
-                         "project_apply_started": false, "recommended_action": "resume"}
+            "recovery": {"resume_allowed": !started, "rollback_allowed": started, "discard_staging_allowed": !started,
+                         "project_apply_started": started, "recommended_action": if started { "rollback" } else { "resume" }}
         });
         std::fs::write(directory.join("journal.json"), journal.to_string()).unwrap();
         id
@@ -392,32 +422,40 @@ mod tests {
     fn a_stopped_setup_is_offered_and_an_undone_one_is_not() {
         let (_keep, base) = folder();
         let app = base.join("app");
-        let id = write_journal(
-            &app,
-            &base.join("stopped"),
-            "staging",
-            "2026-12-20T10:00:00Z",
-        );
-        write_journal(
-            &app,
-            &base.join("undone"),
-            "rolled_back",
-            "2026-12-21T10:00:00Z",
-        );
-        write_journal(
-            &app,
-            &base.join("deleted"),
-            "completed",
-            "2026-12-22T10:00:00Z",
-        );
+        let day = |days: i64| (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339();
+        let id = write_journal(&app, &base.join("stopped"), "staging", &day(3));
+        write_journal(&app, &base.join("undone"), "rolled_back", &day(2));
+        write_journal(&app, &base.join("deleted"), "completed", &day(1));
+        // Mods deleted by hand after a stopped setup, and one stopped long ago.
+        write_journal(&app, &base.join("deleted_half_done"), "applying", &day(1));
+        write_journal(&app, &base.join("deleted_later"), "completed", &day(9));
+        write_journal(&app, &base.join("deleted_later"), "staging", &day(8));
+        write_journal(&app, &base.join("long_ago"), "staging", &day(140));
+        let half_done = base.join("half_done");
+        std::fs::create_dir_all(&half_done).unwrap();
+        write_journal(&app, &half_done, "applying", &day(200));
+        let unrecorded = base.join("unrecorded");
+        std::fs::create_dir_all(&unrecorded).unwrap();
+        write_journal(&app, &unrecorded, "completed", &day(100));
         std::fs::create_dir_all(app.join("transactions/broken")).unwrap();
         std::fs::write(app.join("transactions/broken/journal.json"), "not json").unwrap();
 
         let projects = list(&app, None);
-        assert_eq!(projects.len(), 1);
-        assert_eq!(projects[0].name, "stopped");
-        assert_eq!(projects[0].state, "interrupted");
-        assert_eq!(projects[0].interrupted.as_ref().unwrap().transaction_id, id);
+        let shown: Vec<_> = projects
+            .iter()
+            .map(|project| (project.name.as_str(), project.state.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("stopped", "interrupted"),
+                ("unrecorded", "unrecorded"),
+                ("half_done", "interrupted")
+            ]
+        );
+        let stopped = projects[0].interrupted.as_ref().unwrap();
+        assert_eq!((&stopped.transaction_id, stopped.action.as_str()), (&id, "resume"));
+        assert_eq!(projects[2].interrupted.as_ref().unwrap().action, "rollback");
     }
 
     #[test]
