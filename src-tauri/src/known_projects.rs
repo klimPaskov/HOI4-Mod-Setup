@@ -303,10 +303,14 @@ fn describe(found: Found, used: Option<&UsedProject>) -> Option<KnownProject> {
     })
 }
 
-/// The mod's own picture as a data address, or `None`. Only a mod Setup set up is read.
+/// The mod's own picture as a data address, or `None`. Only a mod's folder is read, also
+/// one whose setup record is gone.
 pub fn cover(root: &Path) -> Option<String> {
     let root = validate_project_root(root).ok()?;
-    if !root.join(LOCK_FILE).is_file() {
+    if ![LOCK_FILE, "descriptor.mod"]
+        .iter()
+        .any(|name| root.join(name).is_file())
+    {
         return None;
     }
     let named = descriptor(&root).remove("picture").filter(|name| {
@@ -501,6 +505,8 @@ mod tests {
         std::fs::write(root.join("thumbnail.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
         assert!(cover(&root).unwrap().starts_with("data:image/png;base64,"));
         std::fs::remove_file(root.join(LOCK_FILE)).unwrap();
+        assert!(cover(&root).is_some());
+        std::fs::remove_file(root.join("descriptor.mod")).unwrap();
         assert_eq!(cover(&root), None);
     }
 }
