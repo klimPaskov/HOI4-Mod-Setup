@@ -1699,7 +1699,7 @@ dependencies = [
 
 [[package]]
 name = "hoi4-mod-setup"
-version = "1.0.5"
+version = "1.0.5-rc.1"
 dependencies = [
  "base64 0.23.1",
  "brotli",
