@@ -677,6 +677,10 @@ function meshScreenShown(state: WizardState): boolean {
   return state.meshSelected && meshWorkflowAvailable(state) && !meshKeyStored(state);
 }
 
+/** The key belongs to the computer. A mod whose record names none does not take the stored one away. */
+export function meshKeyAfterScan(recordNamesKey: boolean, stored: WizardState["meshCredentialReference"]): "present" | "missing" {
+  return recordNamesKey || stored ? "present" : "missing";
+}
 function meshKeyStored(state: Pick<WizardState, "meshKeyStatus">): boolean {
   return state.meshKeyStatus === "present" || state.meshKeyStatus === "verified";
 }
@@ -1379,7 +1383,7 @@ export default function App() {
           portraitPipeline: managed.portraitPipeline
             ? { ...current.portraitPipeline, ...managed.portraitPipeline, workflowRepository: current.portraitPipeline.workflowRepository, workflowBranch: current.portraitPipeline.workflowBranch }
             : current.portraitPipeline,
-          meshKeyStatus: managed.meshKeyConfigured ? "present" : "missing",
+          meshKeyStatus: meshKeyAfterScan(managed.meshKeyConfigured, current.meshCredentialReference),
           scanContext: {
             scanId: result.scanId,
             projectRoot: result.projectRoot,
@@ -1809,7 +1813,7 @@ export default function App() {
       portraitPipeline: managed.portraitPipeline
         ? { ...from.portraitPipeline, ...managed.portraitPipeline, workflowRepository: state.portraitPipeline.workflowRepository, workflowBranch: state.portraitPipeline.workflowBranch }
         : from.portraitPipeline,
-      meshKeyStatus: managed.meshKeyConfigured ? "present" : "missing",
+      meshKeyStatus: meshKeyAfterScan(managed.meshKeyConfigured, from.meshCredentialReference ?? state.meshCredentialReference),
       scanContext: {
         scanId: scanned.scanId,
         projectRoot: scanned.projectRoot,
