@@ -26,15 +26,20 @@
 .mods-hero-art img.mods-hero-mark { height: 120px; margin-right: 18%; opacity: .28; -webkit-mask-image: none; mask-image: none; }
 .mods-hero.solo { min-height: 320px; }
 .mods-hero-text p.mods-missing { display: flex; align-items: center; gap: 6px; color: var(--amber); }
-.mods-hero-text { position: relative; min-width: 0; max-width: 60%; display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-6) var(--space-7); }
+.mods-hero-text { position: relative; min-width: 0; max-width: 66%; display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-6) var(--space-7); }
 .mods-hero-text h2 { font-size: var(--text-page); line-height: 1.12; letter-spacing: -.02em; text-shadow: 0 2px 12px rgba(8, 12, 22, .8); }
+.mods-hero-text h2.long { font-size: var(--text-display); }
+@media (max-width: 1100px) { .mods-hero-text { max-width: 80%; } }
 .mods-hero .mods-actions { justify-content: flex-start; margin-top: var(--space-3); }
 .mods-hero .button.primary { min-height: 42px; padding-inline: 26px; }
 
 .mods-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .mods-list > [hidden] { display: none; }
 .mods-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: 0 var(--space-3) 0 0; overflow: hidden; }
-.mods-row .mods-text { padding: var(--space-2) 0; }
+.mods-row .mods-text { flex-basis: 9rem; padding: var(--space-2) 0; }
+.mods-row .mods-actions { margin-left: auto; }
+/* Buttons that do not fit beside the name go below it, inside the card's edges. */
+@media (max-width: 1000px) { .mods-row .mods-actions { padding: var(--space-2) 0 var(--space-2) var(--space-3); } }
 .mods-thumb { align-self: stretch; width: 106px; min-height: 66px; flex: 0 0 auto; position: relative; display: grid; place-items: center; background: linear-gradient(135deg, #1d2750, #241d49); }
 .mods-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mods-thumb img.mods-thumb-mark { position: static; width: 30px; height: 30px; opacity: .4; }
@@ -47,6 +52,7 @@
 .mods-empty > p { margin: 0; color: var(--muted-strong); }
 .mods-empty .choice-grid { max-width: none; }
 .mods-empty .choice-card { min-height: 190px; padding: var(--space-6); }
+.mods-empty .choice-radio { display: none; }
 .mods-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-color: #8a3b3b; }
 .mods-error > .icon { color: var(--red); }
 .mods-error > div { flex: 1 1 14rem; min-width: 0; }

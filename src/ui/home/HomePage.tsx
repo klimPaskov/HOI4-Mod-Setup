@@ -251,7 +251,7 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
       {hero && <article className={`mods-hero${solo ? " solo" : ""}`} aria-label={hero.name}>
         <span className="mods-hero-art" aria-hidden="true">{heroCover ? <img src={heroCover} alt="" /> : <img className="mods-hero-mark" src={placeholder} alt="" />}</span>
         <div className="mods-hero-text">
-          <h2 title={hero.shown_path}>{hero.name}</h2>
+          <h2 className={hero.name.length > 32 ? "long" : undefined} title={hero.shown_path}>{hero.name}</h2>
           {openedLine(hero.last_used) && <p>{openedLine(hero.last_used)}</p>}
           {hero.state === "unrecorded" && <p className="mods-missing"><Icon name="warning" />Its setup record is missing</p>}
           {hero.state === "unrecorded"
@@ -261,7 +261,7 @@ export function HomePage({ headingRef, manifest, choices, placeholder, onStart, 
         </div>
       </article>}
 
-      {list.length > 0 && <ExpandableList className="mods-list" label="Other mods" noun="mods" initial={4} items={list.map((project) => ({ key: project.project_root, node: row(project) }))} />}
+      {list.length > 0 && <ExpandableList className="mods-list" label="Other mods" noun="other mods" initial={4} items={list.map((project) => ({ key: project.project_root, node: row(project) }))} />}
 
       <Learn info={info} />
     </div>
