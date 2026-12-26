@@ -44,7 +44,9 @@ import type { ProjectDraft } from "./accounts/client";
 import { AgentLaunch, COMMAND_PERMISSIONS_SENTENCE, PermissionNote } from "./ui/agent-launch";
 import { ClientCheckboxCard, CompletionLayout, CopyCommandButton, CopyableCommand, CopyablePath, ExpandableList, FirstMessage, PathText, StepRail, displayPath, railPages, type RailItem, type RailPage } from "./ui/layout";
 import { Confetti } from "./ui/Confetti";
-import { HomeCard, StartCards as HomeStartCards, TutorialCard } from "./ui/home";
+import { HomeCard, TutorialCard } from "./ui/home";
+import { HomePage } from "./ui/home/HomePage";
+import { rememberProjectUse, type KnownProject } from "./lib/tauri";
 import { UsageConsentBox, UsageDataSettings, confirmUsageConsent, recordSetupRun } from "./ui/usage-data";
 import { showStepStart, useWizardKeys } from "./ui/wizard-keys";
 import { useCloseGuard } from "./close-guard";
@@ -379,7 +381,7 @@ export function buildAnalysisConfirmationValues(state: WizardState): CodexAnalys
 }
 
 export const initialState: WizardState = {
-  screen: "welcome",
+  screen: "home",
   mode: "new",
   recoveryEntry: false,
   identity: DEFAULT_IDENTITY,
@@ -446,6 +448,7 @@ export const initialState: WizardState = {
 };
 
 const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
+  home: "project",
   welcome: "project",
   description: "project",
   identity: "project",
@@ -468,6 +471,7 @@ const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
 };
 
 export const screenCopy: Record<ScreenId, { title: string; supporting?: string; status?: { label: string; tone: StatusTone } }> = {
+  home: { title: "Your mods" },
   welcome: SCREEN_COPY.welcome,
   description: SCREEN_COPY.description,
   identity: SCREEN_COPY.identity,
@@ -856,6 +860,8 @@ export function railStepStates(state: WizardState, reach: ScreenId[], lock?: str
   if (state.screen === "install" || state.screen === "ready") {
     return items.map((_, index) => ({ target: null, reason: index < active ? "Setup is installed. Use Manage installation to change it." : "Continue to reach this step." }));
   }
+  // Home starts the Project step; New mod and Import a mod choose the way first.
+  if (state.screen === "home") return items.map((_, index) => index === 0 ? { target: "welcome" as const } : { target: null, reason: "Not reached yet. Use Next to get here." });
   const targets = railTargets(state, reach);
   if (setupPath(state).indexOf(state.screen) < 0) return items.map(() => ({ target: null, reason: "Finish this screen first: its own buttons lead on." }));
   const recorded = new Set(Object.keys(state.visitedScreens ?? {}).map((screen) => SCREEN_PHASE[screen as ScreenId]));
@@ -878,7 +884,7 @@ const PAGE_LABEL: Partial<Record<ScreenId, string>> = {
 /** The pages of the step on screen, for the choices made so far. locked is set while something runs. */
 export function railPagesOf(state: WizardState, reach: ScreenId[], locked = false): RailPage<ScreenId>[] {
   const { screen } = state;
-  if (inManageFlow(state) || screen === "welcome" || screen === "ready") return [];
+  if (inManageFlow(state) || screen === "home" || screen === "welcome" || screen === "ready") return [];
   const path = setupPath(state);
   const pages = (path.includes("dry-run") ? [...path, "install" as const] : path)
     .filter((page) => page !== "welcome" && SCREEN_PHASE[page] === SCREEN_PHASE[screen])
@@ -951,13 +957,19 @@ export function installedAssistantPatch(findings: ScanFinding[], state: Pick<Wiz
 /** A key typed on Home that is not saved yet. The synced assistant never replaces the provider it was typed for. */
 export const welcomeKeyDraft = { current: "" };
 
+/** What belongs to the person and the computer, not to the mod, when Home opens another mod. */
+function keptAcrossMods(state: WizardState): Partial<WizardState> {
+  const { aiProvider, aiModel, aiModelChoiceExplicit, aiModelCatalogStatus, aiReasoningEffort, aiEndpoint, aiAccount, aiProfiles, codexAccount, clientsOnComputer, meshKeyStatus, meshCredentialReference, shareUsageData } = state;
+  return { aiProvider, aiModel, aiModelChoiceExplicit, aiModelCatalogStatus, aiReasoningEffort, aiEndpoint, aiAccount, aiProfiles, codexAccount, clientsOnComputer, meshKeyStatus, meshCredentialReference, shareUsageData };
+}
+
 /**
  * Whether the account's assistant may replace this device's choice now: on
  * Home, with no key typed, no sign-in running, no model picked by hand and no
  * analysis that the switch would throw away.
  */
 export function syncedAssistantSafe(state: WizardState): boolean {
-  return state.screen === "welcome"
+  return (state.screen === "welcome" || state.screen === "home")
     && !welcomeKeyDraft.current.trim()
     && !state.codexLoginPending
     && !state.aiModelChoiceExplicit
@@ -1393,7 +1405,7 @@ export default function App() {
     // has chosen to create anything. Do not treat that suggested path as an
     // existing-project recovery target; the apply boundary still performs the
     // exact transaction check when the user starts installation.
-    if (state.mode !== "existing" || !state.identity.projectRoot || installationPending || state.screen === "install" || state.screen === "recovery") return;
+    if (state.mode !== "existing" || !state.identity.projectRoot || installationPending || state.screen === "home" || state.screen === "install" || state.screen === "recovery") return;
     let active = true;
     void findInterruptedTransaction(state.identity.projectRoot).then((journal) => {
       if (!active || !journal) return;
@@ -1750,20 +1762,20 @@ export default function App() {
     }));
     return true;
   };
-  const prepareMaintenanceReanalysis = async (left: () => boolean = () => false): Promise<boolean> => {
+  const prepareMaintenanceReanalysis = async (left: () => boolean = () => false, from: WizardState = state): Promise<boolean> => {
     if (!isTauriRuntime()) {
       update({ transactionError: `${assistantLabel(state.aiProvider, state.aiProfiles)} reanalysis is available in the packaged desktop app.` });
       return false;
     }
-    if (!state.identity.projectRoot.trim()) {
+    if (!from.identity.projectRoot.trim()) {
       update({ transactionError: "Choose the installed project folder before reanalysis." });
       return false;
     }
     const scanned = await scanProject(
-      state.identity.projectRoot,
+      from.identity.projectRoot,
       undefined,
       undefined,
-      state.identity.launcherDescriptorPath,
+      from.identity.launcherDescriptorPath,
     );
     if (left()) return false;
     if (!scanned) {
@@ -1773,7 +1785,7 @@ export default function App() {
     setFindings(scanned.findings);
     const managed = managedInstallationDetails(scanned.findings);
     const scanWasPartial = scanned.partial || scanned.cancelled;
-    const assistant = installedAssistantPatch(scanned.findings, state);
+    const assistant = installedAssistantPatch(scanned.findings, from);
     update({
       ...assistant,
       existingInstallationDetected: managed.present && managed.valid,
@@ -1789,8 +1801,8 @@ export default function App() {
       installedPortraitProvider: managed.portraitPipeline?.provider,
       meshSelected: managed.workflow3d !== "not_selected" && managed.workflow3d !== "unsupported_platform",
       portraitPipeline: managed.portraitPipeline
-        ? { ...state.portraitPipeline, ...managed.portraitPipeline, workflowRepository: state.portraitPipeline.workflowRepository, workflowBranch: state.portraitPipeline.workflowBranch }
-        : state.portraitPipeline,
+        ? { ...from.portraitPipeline, ...managed.portraitPipeline, workflowRepository: state.portraitPipeline.workflowRepository, workflowBranch: state.portraitPipeline.workflowBranch }
+        : from.portraitPipeline,
       meshKeyStatus: managed.meshKeyConfigured ? "present" : "missing",
       scanContext: {
         scanId: scanned.scanId,
@@ -2494,6 +2506,37 @@ export default function App() {
     });
   };
 
+  // Home. A new mod or an import keeps a half filled start of the same kind; anything else starts clean.
+  const startFromHome = (mode: "new" | "existing") => {
+    const unused = !state.recoveryEntry && !state.maintenanceMode && !state.maintenanceResult && !state.removalSummary && !state.existingInstallationDetected && !state.transaction && state.installProgress === 0;
+    if (unused && state.mode === mode) { update({ screen: "welcome", transactionError: undefined }); return; }
+    setFindings([]);
+    completedScan.current = null;
+    update({ ...(unused ? clearedContext(state) : { ...initialState, ...keptAcrossMods(state) }), screen: "welcome", mode, recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined, projectPathsOverridden: false, projectPathStatus: mode === "new" ? "resolving" : "manual" });
+  };
+  const knownModState = (project: KnownProject): WizardState => ({ ...initialState, ...keptAcrossMods(state), mode: "existing", projectPathsOverridden: true, projectPathStatus: "manual", identity: { ...DEFAULT_IDENTITY, displayName: project.name, projectRoot: project.project_root } });
+  const continueKnownMod = async (project: KnownProject) => {
+    const next = knownModState(project);
+    const transaction = await findInterruptedTransaction(project.project_root);
+    if (!transaction) return "The unfinished setup was not found. Manage the mod to check it.";
+    setFindings([]);
+    completedScan.current = null;
+    setState({ ...next, screen: "recovery", transaction, recoveryChoice: preferredRecoveryChoice(transaction) });
+    return undefined;
+  };
+  const manageKnownMod = async (project: KnownProject, task: "pick" | "update") => {
+    const next = { ...knownModState(project), screen: "home" as const, maintenanceTask: task };
+    completedScan.current = null;
+    setState(next);
+    if (!await prepareMaintenanceReanalysis(() => false, next)) return "The mod folder could not be read. Nothing was changed.";
+    void rememberProjectUse(project.project_root);
+    return undefined;
+  };
+  // A finished install counts as the mod's latest use.
+  useEffect(() => {
+    if (state.screen === "ready" && !state.removalSummary && state.identity.projectRoot && isTauriRuntime()) void rememberProjectUse(state.identity.projectRoot);
+  }, [state.screen]);
+
   const recoveryStage = state.screen === "recovery" && state.transaction
     ? recoveryStagePosition(state.transaction)
     : undefined;
@@ -2563,6 +2606,8 @@ export default function App() {
       : appWorkRunning
         ? `Version ${appUpdate?.availableVersion} is available. Update after the current step finishes.`
         : `Version ${appUpdate?.availableVersion} is available.`;
+  // Leaving a running step would let it move the screen again later, so Home waits for it.
+  const homeLock = installationPending || maintenancePending || recoveryPending || planPreparationPending || semanticAnalysisPending ? "Available when the current step finishes." : undefined;
   return (
     <div className="app-shell">
       <header className="titlebar">
@@ -2618,21 +2663,21 @@ export default function App() {
       </AccountDefaultsProvider>}
       <ChaosXChatEmbed onSignIn={() => setAccountOpenRequest((n) => n + 1)} getContext={() => ({ page: `step:${state.screen}`, project_id: state.identity.projectId?.trim() || undefined, app_version: appVersion, os: osFamily(), last_error: supportErrors.current[supportErrors.current.length - 1]?.signature })} />
       <div className="workspace">
-        <PhaseRail state={state} steps={railSteps} pages={railPageList} onSelect={(screen) => void jumpTo(screen)} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onServerSettings={() => setSettingsSection("account")} onContinueProject={(project) => void continueOnThisComputer(project)}
+        <PhaseRail home={{ active: state.screen === "home", reason: homeLock, onOpen: () => update({ screen: "home", transactionError: undefined }) }} state={state} steps={railSteps} pages={railPageList} onSelect={(screen) => void jumpTo(screen)} accountPreferences={accountSync.localPreferences} openRequest={accountOpenRequest} onServerSettings={() => setSettingsSection("account")} onContinueProject={(project) => void continueOnThisComputer(project)}
           // The open mod's fault-report switch, the same one as on the Manage overview: the change is written with the next change Manage applies.
           thisMod={inManageFlow(state) && state.identity.projectRoot ? <FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} /> : undefined}
           onOpenManage={() => {
           // Usage sharing lives on the Manage overview, reached from Home. Already in Manage, or while a change runs, the page stays.
-          if (inManageFlow(state) || state.screen === "welcome" || installationPending || maintenancePending || recoveryPending) return;
-          update({ screen: "welcome", transactionError: undefined });
+          if (inManageFlow(state) || state.screen === "home" || installationPending || maintenancePending || recoveryPending) return;
+          update({ screen: "home", transactionError: undefined });
         }} />
         <main className="main-viewport" aria-labelledby="screen-title" aria-describedby="screen-supporting" onKeyDown={closeDisclosureOnEscape}>
           <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{copy.title}</div>
           {closeWarning && <div className="close-warning" role="alert">{closeWarning}</div>}
           <AccountDefaultsProvider value={{ preferences: accountPrefs, keys: state.accountDefaultKeys, open: () => setAccountOpenRequest((value) => value + 1) }}>
-          <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} scanStopped={Boolean(scanError)} scanDone={scanComplete && !scanError} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} forward={returnTarget && returnLabel ? { label: `Return to ${returnLabel}`, onClick: () => void jumpTo(returnTarget) } : undefined} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
+          {state.screen === "home" ? <HomePage headingRef={headingRef} manifest={state.manifestPreview} choices={WELCOME_CHOICES} placeholder={appIcon} onStart={startFromHome} onContinue={continueKnownMod} onManage={manageKnownMod} /> : <ScreenFrame screen={state.screen} copy={copy} state={state} canAdvance={!semanticAnalysisPending && !planPreparationPending && !installationPending && !recoveryPending && canAdvanceFromScreen(state, { scanComplete, scanError, scanPartial, findings })} scanStopped={Boolean(scanError)} scanDone={scanComplete && !scanError} pending={semanticAnalysisPending || recoveryPending} semanticProgressStage={semanticProgressStage} semanticProgressStartedAt={semanticProgressStartedAt} semanticProgressNow={semanticProgressNow} preparingPlan={planPreparationPending} planPreparationStartedAt={planPreparationStartedAt} planPreparationNow={planPreparationNow} headingRef={headingRef} onBack={goBack} onNext={goNext} forward={returnTarget && returnLabel ? { label: `Return to ${returnLabel}`, onClick: () => void jumpTo(returnTarget) } : undefined} onMaintenance={openMaintenance} onPrepareConflicts={prepareSetupPlan} onGoTo={(screen) => update({ screen, transactionError: undefined })}>
             {renderScreen(state, update, updateIdentity, updateDescription, findings, selectedFinding, setSelectedFinding, setFindings, scanComplete, scanError, scanProgress, scanPartial, scanLimitsHit, scanRequestId, scanCancellationRequested, cancelActiveScan, openMaintenance, startMaintenance, runMaintenanceReanalysis, chooseConflict, chooseProjectFolder, chooseLauncherFolder, async () => { await confirmAnalysis(); }, recoveryPending, maintenancePending)}
-          </ScreenFrame>
+          </ScreenFrame>}
           </AccountDefaultsProvider>
         </main>
       </div>
@@ -2681,7 +2726,7 @@ export function navigationSteps(state: WizardState): { manage: boolean; items: R
   // One fixed list per task: only an import has the Scan step. Home is the start, not a step.
   const items: RailItem[] = (state.mode === "existing" ? PHASES : PHASES.filter((phase) => phase.id !== "review"))
     .map((phase) => ({ id: phase.id, label: phase.label }));
-  if (screen === "welcome") return { manage: false, items, active: -1 };
+  if (screen === "home" || screen === "welcome") return { manage: false, items, active: -1 };
   return { manage: false, items, active: Math.max(0, items.findIndex((item) => item.id === SCREEN_PHASE[screen])) };
 }
 
@@ -2691,10 +2736,10 @@ export function stepLabel(state: WizardState): string {
   return items[active]?.label ?? "";
 }
 
-function PhaseRail({ state, steps = [], pages, onSelect, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod, onServerSettings }: { onContinueProject?: (project: ProjectDraft) => void; state: WizardState; steps?: Array<{ target: ScreenId | null; reason?: string }>; pages?: RailPage<ScreenId>[]; onSelect?: (screen: ScreenId) => void; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode; onServerSettings?: () => void }) {
+function PhaseRail({ home, state, steps = [], pages, onSelect, accountPreferences, onOpenManage, onContinueProject, openRequest, thisMod, onServerSettings }: { home?: { active: boolean; reason?: string; onOpen: () => void }; onContinueProject?: (project: ProjectDraft) => void; state: WizardState; steps?: Array<{ target: ScreenId | null; reason?: string }>; pages?: RailPage<ScreenId>[]; onSelect?: (screen: ScreenId) => void; accountPreferences?: () => Record<string, unknown> | undefined; onOpenManage?: () => void; openRequest?: number; thisMod?: ReactNode; onServerSettings?: () => void }) {
   const profiles = state.aiProfiles?.length ? state.aiProfiles : FALLBACK_AI_PROFILES;
   const { manage, items, active } = navigationSteps(state);
-  return <StepRail heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} pages={pages} onPage={(target) => onSelect?.(target as ScreenId)}
+  return <StepRail home={home} heading={manage ? "MANAGE" : "SETUP"} label={manage ? "Maintenance phases" : "Setup phases"} items={items} active={active} pages={pages} onPage={(target) => onSelect?.(target as ScreenId)}
     reachable={(index) => Boolean(steps[index]?.target)} reason={(index) => steps[index]?.reason} onSelect={onSelect && !manage ? (index) => { const target = steps[index]?.target; if (target) onSelect(target); } : undefined} footer={<>
     {/* The same footer on every screen, so the links and the divider never move. */}
     <ExternalLink className="rail-link rail-discord" href={DISCORD.url}><CommunityIcon id="discord" />{DISCORD.label}<span className="visually-hidden"> (opens in your browser)</span></ExternalLink>
@@ -3515,24 +3560,9 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     const result = await openExternalUrlResult(profile.account_url);
     update({ transactionError: result.error });
   };
-  const chooseMode = (mode: "new" | "existing") => {
-    if (state.mode === mode) return;
-    update({
-      ...clearedContext(state),
-      mode,
-      recoveryEntry: false,
-      identity: { ...DEFAULT_IDENTITY },
-      transaction: undefined,
-      transactionError: undefined,
-      projectPathsOverridden: false,
-      projectPathStatus: mode === "new" ? "resolving" : "manual",
-    });
-  };
   // With a key or a local model the card shows the service's own words once, beside Connect.
   const assistantProblem = assistantMode(selectedProvider) === "apikey" && !state.aiAccount?.usage_limited ? undefined : assistantProblemMessage(state);
-  // Settings shows only the assistant card: Home's start cards stay out.
-  const StartCards = variant === "settings" ? () => null : HomeStartCards;
-  return <div className="home-grid welcome-screen"><StartCards mode={state.mode} choices={WELCOME_CHOICES} onChoose={chooseMode} />
+  return <div className="home-grid welcome-screen">
   <AssistantCard
     state={state}
     update={update}
@@ -3579,7 +3609,7 @@ export function Welcome({ state, update, variant }: { state: WizardState; update
     onOpenExternal={(url) => { void openExternalUrlResult(url).then((result) => update({ transactionError: result.error })); }}
   />
   {variant !== "settings" && <><HomeCard icon="folder" className="home-manage" labelId="home-manage-label" label="Already set up" title="Manage a mod" line="Update, repair or recover a mod this app set up before. No AI needed." action={<button type="button" className="button secondary" onClick={() => update({ ...clearedContext(state), screen: "identity", mode: "existing", recoveryEntry: false, identity: { ...DEFAULT_IDENTITY }, transaction: undefined, transactionError: undefined })}>Manage an existing project</button>} />
-  <TutorialCard url={tutorialVideoUrl()} posterSrc={appIcon} onOpen={desktopRuntime ? (url) => void openExternalUrlResult(url) : undefined} /></>}
+  </>}
   </div>;
 }
 

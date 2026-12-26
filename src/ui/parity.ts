@@ -10,6 +10,7 @@ export type WebStep = "start" | "describe" | "details" | "components" | "integra
 type ScreenParity = { title: string } & ({ web: WebStep } | { desktopOnly: string });
 
 export const SCREEN_PARITY: Record<ScreenId, ScreenParity> = {
+  home: { title: "Your mods", desktopOnly: "A browser cannot list the mods on the computer." },
   welcome: { title: "Start a mod project", web: "start" },
   description: { title: "Describe the mod", web: "describe" },
   identity: { title: "Project identity", web: "details" },
@@ -61,6 +62,7 @@ export const WEB_COMMANDS: Record<string, string[]> = {
 
 /** Desktop commands a browser cannot do, by the reason. */
 export const DESKTOP_ONLY_COMMANDS: Record<string, string[]> = {
+  "Lists the mods on the computer for Home.": ["known_projects", "known_project_cover", "remember_project_use", "forget_project"],
   "Runs a vendor's program on the computer to sign in or analyze.": ["claude_login_start", "claude_login_wait", "claude_login_cancel", "claude_logout", "provider_account_login", "provider_account_cancel", "provider_account_login_wait", "provider_account_pending", "provider_account_progress", "provider_account_open_link", "codex_account_read", "codex_login_start", "codex_login_wait", "codex_login_cancel", "open_codex_login_url", "codex_logout", "codex_analyze"],
   "Keeps keys in the system's credential vault.": ["account_secret_store", "account_secret_read", "account_secret_clear", "store_image_generation_credential", "image_generation_credential_status", "move_image_generation_credential", "remove_image_generation_credential", "store_meshy_credential", "meshy_credential_status", "remove_meshy_credential"],
   "Installs or starts programs and servers on the computer.": ["install_missing_tools", "accelerator_status", "accelerator_install", "accelerator_switch", "accelerator_remove", "extender_status", "extender_install", "extender_remove", "imagegen_sign_in_status", "imagegen_status", "imagegen_end_fallback", "imagegen_comfy_status", "imagegen_comfy_use", "imagegen_comfy_setup", "imagegen_comfy_test", "imagegen_comfy_stop", "imagegen_allow_setup_keychain", "imagegen_sign_in", "imagegen_login_risk_note", "imagegen_doctor", "run_3d_health_check", "inspect_local_portrait_provider", "install_local_portrait_workflows", "run_mcp_health_check", "check_installation_requirements", "check_tools_before_start", "run_agent_setup", "open_in_codex", "open_in_coding_environment", "detect_coding_environments", "command_permissions_status", "set_command_permissions", "agent_features"],
