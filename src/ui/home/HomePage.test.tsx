@@ -1,12 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../App";
-import { findInterruptedTransaction, forgetProject, knownProjectCover, knownProjects, openInCodingEnvironment, rememberProjectUse, type KnownProject } from "../../lib/tauri";
+import { buildMaintenancePlanResult, findInterruptedTransaction, forgetProject, knownProjectCover, knownProjects, openInCodingEnvironment, rememberProjectUse, scanProject, type KnownProject } from "../../lib/tauri";
 import { resetHomeCache } from "./HomePage";
 
 vi.mock("../../lib/tauri", async () => {
   const actual = await vi.importActual<typeof import("../../lib/tauri")>("../../lib/tauri");
-  return { ...actual, checkForAppUpdate: vi.fn(async () => ({ value: null })), findInterruptedTransaction: vi.fn(), forgetProject: vi.fn(), knownProjectCover: vi.fn(), knownProjects: vi.fn(), openInCodingEnvironment: vi.fn(), rememberProjectUse: vi.fn(), readAiAccount: vi.fn(async (provider: string, model: string) => ({ available: true, authenticated: true, provider, model, auth_mode: "claude_account", usage_limited: false })), readCodexAccount: vi.fn(async () => null), homeToolVersions: vi.fn(async () => []), previewSourceManifestResult: vi.fn(async () => ({ value: null })) };
+  return { ...actual, buildMaintenancePlanResult: vi.fn(), checkForAppUpdate: vi.fn(async () => ({ value: null })), findInterruptedTransaction: vi.fn(), forgetProject: vi.fn(), knownProjectCover: vi.fn(), knownProjects: vi.fn(), openInCodingEnvironment: vi.fn(), rememberProjectUse: vi.fn(), scanProject: vi.fn(), readAiAccount: vi.fn(async (provider: string, model: string) => ({ available: true, authenticated: true, provider, model, auth_mode: "claude_account", usage_limited: false })), readCodexAccount: vi.fn(async () => null), homeToolVersions: vi.fn(async () => []), previewSourceManifestResult: vi.fn(async () => ({ value: null })) };
 });
 
 function mod(name: string, patch: Partial<KnownProject> = {}): KnownProject {
@@ -46,6 +46,42 @@ describe("desktop Home", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Two from the list" }));
     await vi.waitFor(() => expect(screen.queryByRole("article", { name: "Two" })).not.toBeInTheDocument());
     expect(forgetProject).toHaveBeenCalledWith("C:/mods/Two");
+  });
+
+  it("lets only the last click count when two mods are scanned at once", async () => {
+    vi.mocked(knownProjects).mockResolvedValue({ value: [mod("First"), mod("Second")] });
+    const done: Record<string, (value: never) => void> = {};
+    vi.mocked(scanProject).mockImplementation((root) => new Promise((resolve) => { done[root] = resolve; }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Manage First" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage Second" }));
+    const scan = { findings: [], partial: false, cancelled: false } as never;
+    await act(async () => { done["C:/mods/First"](scan); });
+    expect(screen.getByRole("heading", { level: 1, name: "Your mods" })).toBeInTheDocument();
+    await act(async () => { done["C:/mods/Second"](scan); });
+    expect(await screen.findAllByText(/Second/)).not.toHaveLength(0);
+    expect(screen.queryByRole("heading", { level: 1, name: "Your mods" })).not.toBeInTheDocument();
+    expect(rememberProjectUse).toHaveBeenCalledTimes(1);
+    expect(rememberProjectUse).toHaveBeenCalledWith("C:/mods/Second");
+  });
+
+  it("keeps the mod's own live testing, picture service and Super Events when it is managed from Home", async () => {
+    vi.mocked(knownProjects).mockResolvedValue({ value: [mod("Kept")] });
+    const pictures = { primary_provider: "hoi4_imagegen", additional_providers: [], route_settings: { hoi4_imagegen: { backend: "comfyui", comfyui_url: "http://127.0.0.1:8188" } }, credential_references: {} };
+    const record = { present: true, valid: true, component_ids: ["core.agents", "workflow.super_events"], workflow_super_events_state: "ready", image_generation: pictures };
+    const scan = (extra: object) => ({ scanId: "s", projectRoot: "C:/mods/Kept", completedAt: "2026-12-26T00:00:00Z", limitsHit: [], partial: false, cancelled: false, findings: [{ id: "installation.managed", value: JSON.stringify({ ...record, ...extra }) }] }) as never;
+    // The repair scans once more. Its record leaves live testing out, so the plan shows what Manage had read.
+    vi.mocked(scanProject).mockResolvedValueOnce(scan({ live_testing: { provider: "hoi4_live_tools" } })).mockResolvedValue(scan({}));
+    vi.mocked(buildMaintenancePlanResult).mockResolvedValue({ value: null, error: "Plan fixture stopped." });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Kept" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Repair installation/ }));
+    await vi.waitFor(() => expect(buildMaintenancePlanResult).toHaveBeenCalled());
+    const sent = vi.mocked(buildMaintenancePlanResult).mock.calls[0];
+    expect(sent[0]).toBe("repair");
+    expect(sent[3]).toEqual([]);
+    expect(sent[8]).toEqual(pictures);
+    expect(sent[9]).toEqual({ provider: "hoi4_live_tools" });
   });
 
   it("opens the recovery of the stopped mod", async () => {

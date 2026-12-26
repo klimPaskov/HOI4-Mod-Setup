@@ -9014,7 +9014,7 @@ fn forget_project(project_root: String) -> Result<(), String> {
 }
 
 /// The tools Home names whose version the setup package does not state.
-#[tauri::command]
+#[tauri::command(async)]
 fn home_tool_versions() -> Vec<crate::known_projects::ToolVersion> {
     crate::known_projects::tool_versions()
 }
@@ -11950,7 +11950,7 @@ mod tests {
             }
         }))
         .unwrap_err();
-        assert!(error.to_string().contains("loopback"));
+        assert!(error.to_string().contains("on this computer"));
 
         let error = portrait_pipeline_from_state(&serde_json::json!({
             "portraitPipeline": {
