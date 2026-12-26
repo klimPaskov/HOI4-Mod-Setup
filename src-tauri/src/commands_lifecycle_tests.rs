@@ -1357,7 +1357,7 @@ mod offline_lifecycle {
         let _guard = test_state_guard();
         std::env::set_var(crate::local_source::SOURCE_REPOSITORY_ENV, kit_pin_redirect());
         let (case, _profile) = kit_pin_case("new-mod");
-        let root = case.join("kit_pin_mod");
+        let root = case.join("atlantis_rising");
         let lock = kit_pin_create(&root);
         kit_pin_report(&case, &root, &lock, None);
     }
@@ -1370,7 +1370,7 @@ mod offline_lifecycle {
         let (case, _profile) = kit_pin_case("update");
         // The mod is made from the kit's real main.
         std::env::remove_var(crate::local_source::SOURCE_REPOSITORY_ENV);
-        let root = case.join("kit_pin_mod");
+        let root = case.join("atlantis_rising");
         let first = kit_pin_create(&root);
         let before = kit_pin_installed();
         std::env::set_var(crate::local_source::SOURCE_REPOSITORY_ENV, kit_pin_redirect());
