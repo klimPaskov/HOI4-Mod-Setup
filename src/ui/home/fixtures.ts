@@ -4,7 +4,7 @@
 import type { KnownProject } from "../../lib/tauri";
 import type { PackageInfo } from "./toolVersions";
 
-export type FixtureState = "mods" | "empty" | "one" | "many" | "long" | "missing" | "loading" | "error";
+export type FixtureState = "mods" | "empty" | "one" | "many" | "long" | "missing" | "loading" | "error" | "unrecorded";
 
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 const CURRENT = "c".repeat(40);
@@ -22,6 +22,8 @@ const pacific = mod("Pacific Dawn", 14, { clients: ["cursor", "claude_code"], pr
 export function fixtureProjects(state: FixtureState): KnownProject[] {
   if (state === "empty") return [];
   if (state === "one") return [meridian];
+  // One mod that lost its setup record: the folder and its picture are there.
+  if (state === "unrecorded") return [mod("Iron Meridian", 0, { state: "unrecorded", last_used: "2026-08-12T18:00:00Z", clients: ["codex"], primary_client: "codex", source_commit: null })];
   if (state === "many") return [winter, meridian, republic, pacific, ...Array.from({ length: 17 }, (_, index) => mod(`Northern Front ${index + 1}`, 20 + index * 3))];
   if (state === "long") return [mod("The Long Winter of the Northern Coalition: A Total Conversion", 0, { clients: ["antigravity"], primary_client: "antigravity", source_commit: "a".repeat(40) }), mod("Second Extremely Long Mod Name That Has Sixty Characters Here", 2, { source_commit: "a".repeat(40) })];
   if (state === "missing") return [meridian, mod("Amber Coast", 40, { state: "missing" }), republic];

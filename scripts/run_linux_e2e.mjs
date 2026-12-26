@@ -181,7 +181,7 @@ try {
     result.executableSha256 = await fileHash(executable);
     session = await clock.measure("launch to first screen", async () => {
       const started = await WebDriverSession.start({ binary: executable, env: appEnvironment(), cwd: workRoot });
-      await started.waitUntil(async () => (await started.heading()) === "Start a mod project", 90_000, "first screen");
+      await started.waitUntil(async () => (await started.heading()) === "Start your first mod", 90_000, "first screen");
       return started;
     });
     await record("welcome");
