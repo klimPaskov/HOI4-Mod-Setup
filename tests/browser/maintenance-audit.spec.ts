@@ -344,13 +344,6 @@ test.describe("audit fixes", () => {
     await expect(page.locator(".eyebrow")).toHaveText("Change parts");
   });
 
-  test("Live testing shows one heading for the step", async ({ page }) => {
-    await openScene(page, scene("live-default"));
-    await expect(page.locator("#screen-title")).toHaveText("Live testing");
-    await expect(page.locator(".live-testing-panel .panel-title")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Live testing" })).toHaveCount(1);
-  });
-
   test("a Manage result states its counts once, hides an empty follow-up panel, and does not repeat the removal title", async ({ page }) => {
     await openScene(page, scene("ready-after-update"));
     await expect(page.getByText("Setup added 3 files and updated 12 files. 1 file stayed as it was.")).toHaveCount(1);

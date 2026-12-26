@@ -1,0 +1,13 @@
+/* One grid for every page over the app: the head and the content below it
+   start and end at --page-side. */
+:root {
+  --page-max: 1060px;
+  --page-head-height: 72px;
+}
+.page-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: var(--space-3, 12px); height: var(--page-head-height); flex: 0 0 auto; padding: 0 max(clamp(16px, 4vw, 44px), calc((100% - var(--page-max)) / 2)); border-bottom: 1px solid var(--line, #27314e); background: var(--canvas, #080c16); }
+.page-back { display: inline-grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 1px solid transparent; border-radius: 10px; color: var(--muted-strong, #c3cbe4); background: rgba(97, 132, 226, .1); cursor: pointer; }
+.page-back .icon { margin: 0; }
+.page-back:hover { border-color: #7f93dc; color: #fff; background: #1a2342; }
+.page-back:focus-visible { outline: 2px solid var(--focus, #9bb4ff); outline-offset: 2px; }
+.page-title { min-width: 0; margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-heading, 20px); font-weight: 700; }
+@media (max-width: 560px) { .page-head { --page-head-height: 62px; } }

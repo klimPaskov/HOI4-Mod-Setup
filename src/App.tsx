@@ -453,7 +453,6 @@ const SCREEN_PHASE: Record<ScreenId, PhaseId> = {
   findings: "review",
   environments: "components",
   "image-generation": "components",
-  "live-testing": "integrations",
   components: "components",
   workflows: "integrations",
   mesh: "integrations",
@@ -474,7 +473,6 @@ export const screenCopy: Record<ScreenId, { title: string; supporting?: string; 
   scan: { title: "Scanning project", supporting: "Checking the mod's setup files.", status: { label: "Scanning", tone: "info" } },
   findings: { title: "Confirm scan findings", supporting: "Edit only the values that are wrong." },
   environments: { title: "Coding clients", supporting: "Tick the coding clients you use for this mod." },
-  "live-testing": { title: "Live testing", supporting: "Choose how your coding clients can test the running game." },
   "image-generation": { title: "Image generation", supporting: "Let your coding client draw portraits, flags and other mod art." },
   components: { ...SCREEN_COPY.components },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
@@ -670,12 +668,13 @@ async function sha256Text(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function liveTestingSelected(state: WizardState): boolean {
-  return state.selectedComponents.some((id) => id === "workflow.live_testing" || id === "workflow.live_tools");
+/** The 3D key page asks only while no key is stored; a stored one is shown, and changed, on Workflows. */
+function meshScreenShown(state: WizardState): boolean {
+  return state.meshSelected && meshWorkflowAvailable(state) && !meshKeyStored(state);
 }
 
-function meshScreenShown(state: WizardState): boolean {
-  return state.meshSelected && meshWorkflowAvailable(state);
+function meshKeyStored(state: Pick<WizardState, "meshKeyStatus">): boolean {
+  return state.meshKeyStatus === "present" || state.meshKeyStatus === "verified";
 }
 
 /** The integrations review holds something to check only when a selected
@@ -690,7 +689,7 @@ function afterOptionalWorkflows(state: WizardState): ScreenId {
 }
 
 function beforeIntegrationReview(state: WizardState): ScreenId {
-  return meshScreenShown(state) ? "mesh" : liveTestingSelected(state) || state.liveTestingVisited ? "live-testing" : "workflows";
+  return meshScreenShown(state) ? "mesh" : "workflows";
 }
 
 /** The image-generation choice is complete and usable on this computer. */
@@ -712,8 +711,7 @@ export function nextScreen(state: WizardState): ScreenId {
     case "environments": return "image-generation";
     case "image-generation": return "components";
     case "components": return "workflows";
-    case "workflows": return liveTestingSelected(state) ? "live-testing" : meshScreenShown(state) ? "mesh" : afterOptionalWorkflows(state);
-    case "live-testing": return meshScreenShown(state) ? "mesh" : afterOptionalWorkflows(state);
+    case "workflows": return meshScreenShown(state) ? "mesh" : afterOptionalWorkflows(state);
     case "mesh": return afterOptionalWorkflows(state);
     case "mcp": return "git";
     case "git": return "dry-run";
@@ -736,8 +734,7 @@ export function previousScreen(state: WizardState): ScreenId {
     case "image-generation": return "environments";
     case "environments": return state.mode === "existing" ? "findings" : "identity";
     case "workflows": return "components";
-    case "live-testing": return "workflows";
-    case "mesh": return liveTestingSelected(state) || state.liveTestingVisited ? "live-testing" : "workflows";
+    case "mesh": return "workflows";
     case "mcp": return beforeIntegrationReview(state);
     case "git": return integrationReviewNeeded(state) ? "mcp" : beforeIntegrationReview(state);
     // A Manage review came from Update and repair, not from the first setup's Git step.
@@ -751,7 +748,7 @@ export function previousScreen(state: WizardState): ScreenId {
 }
 
 /** The screens a setup moves through in order, from Home to the change review; later screens are reached only by running them. */
-const FORWARD_SCREENS = new Set<ScreenId>(["welcome", "description", "identity", "scan", "findings", "environments", "image-generation", "components", "workflows", "live-testing", "mesh", "mcp", "git", "dry-run"]);
+const FORWARD_SCREENS = new Set<ScreenId>(["welcome", "description", "identity", "scan", "findings", "environments", "image-generation", "components", "workflows", "mesh", "mcp", "git", "dry-run"]);
 
 /** The setup's screens for the current choices, Home first and the change review last; empty outside a setup. */
 export function setupPath(state: WizardState): ScreenId[] {
@@ -871,7 +868,7 @@ export function railStepStates(state: WizardState, reach: ScreenId[], lock?: str
 const PAGE_LABEL: Partial<Record<ScreenId, string>> = {
   description: "Description", identity: "Mod details", scan: "Folder check", findings: "Findings",
   environments: "Coding clients", "image-generation": "Image generation", components: "Parts",
-  workflows: "Choose workflows", "live-testing": "Live testing", mesh: "3D models", mcp: "Connections",
+  workflows: "Choose workflows", mesh: "3D models", mcp: "Connections",
   "dry-run": "Review", install: "Installing",
 };
 
@@ -3156,7 +3153,6 @@ function canAdvanceFromScreen(
         && selection.additional.length === (state.additionalCodingEnvironments ?? []).length
         && !selection.additional.includes(selection.primary);
     }
-    case "live-testing": return true;
     case "image-generation":
       return imageGenerationReady(state);
     case "components":
@@ -3194,7 +3190,6 @@ function renderScreen(state: WizardState, update: (patch: Partial<WizardState>) 
     case "scan": return <Scan onChooseFolder={() => update({ screen: "identity", transactionError: undefined })} state={state} findings={findings} complete={scanComplete} error={scanError} progress={scanProgress} partial={scanPartial} limitsHit={scanLimitsHit} canCancel={Boolean(scanRequestId)} cancellationRequested={scanCancellationRequested} onCancel={onCancelScan} />;
     case "findings": return <Findings state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} findings={findings} selected={selectedFinding} setSelected={setSelectedFinding} setFindings={setFindings} onConfirmAnalysis={onConfirmAnalysis} onManageExisting={() => onMaintenance("update")} />;
     case "environments": return <CodingEnvironments state={state} update={update} />;
-    case "live-testing": return <LiveTestingSetup state={state} update={update} />;
     case "image-generation": return <ImageGenerationSetup state={state} update={update} />;
     case "components": return <Components state={state} update={update} />;
     case "workflows": return <Workflows state={state} update={update} />;
@@ -4460,34 +4455,10 @@ export function offeredLiveTesting(selection: LiveTestingSelection): LiveTesting
   return { provider: OFFERED_LIVE_TESTING.includes(selection.provider) ? selection.provider : "none" };
 }
 
-export function LiveTestingSetup({ state, update }: { state: WizardState; update: (patch: Partial<WizardState>) => void }) {
-  const catalog = state.manifestPreview?.live_testing;
-  const selection = offeredLiveTesting(state.liveTesting);
+/** The source says where HOI4 Live Tools runs. Without a catalog, Setup's own list applies. */
+function liveToolsSupported(state: Pick<WizardState, "manifestPreview">): boolean {
   const platform = currentUiPlatform();
-  const row = (id: string) => catalog?.providers.find((item) => item.id === id);
-  // The source says where HOI4 Live Tools runs. Without a catalog, Setup's own list applies.
-  const liveToolsSupported = row("hoi4_live_tools")?.supported_platforms.some((name) => name === "all" || name === platform) ?? (platform === "windows" || platform === "macos");
-  const choices = [
-    { id: "none", title: row("none")?.display_name ?? "Off", description: row("none")?.description ?? "Test the game by hand. Setup registers no live testing server." },
-    { id: "hoi4_live_tools", title: withoutExperimentalLabel(row("hoi4_live_tools")?.display_name ?? "HOI4 Live Tools"), description: withoutExperimentalLabel(row("hoi4_live_tools")?.description ?? "") || "Game interface, console, log and save tools for your coding clients." },
-  ];
-  const provider = row(selection.provider);
-  const save = (next: LiveTestingSelection) => {
-    const withoutLive = state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools");
-    const selectedComponents = next.provider === "none" ? withoutLive : Array.from(new Set([...withoutLive, "workflow.live_testing", "workflow.live_tools"]));
-    const maintenanceOptionalSelections = next.provider === "hoi4_live_tools"
-      ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_tools"]))
-      : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools");
-    update({ liveTesting: next, liveTestingVisited: state.liveTestingVisited || state.screen === "live-testing", plan: undefined, transactionError: undefined,
-      selectedComponents,
-      maintenanceOptionalSelections,
-    });
-  };
-  return <div className="stack narrow"><section className="panel form-panel workflow-provider-panel live-testing-panel" aria-label="Live testing"><div className="radio-row" role="radiogroup" aria-label="Live testing provider">{choices.map((item) => <label className="radio-option" key={item.id}><input type="radio" name="live-testing-provider" disabled={item.id === "hoi4_live_tools" && !liveToolsSupported} checked={selection.provider === item.id} onChange={() => save({ provider: item.id })} /><span><strong>{item.title}</strong><small>{item.description}</small></span></label>)}</div>
-    {!liveToolsSupported && <p className="muted">HOI4 Live Tools is not available on this system.</p>}
-    {selection.provider === "hoi4_live_tools" && <p className="muted">Setup installs it for the current user and registers it for the selected clients.</p>}
-    {provider && provider.id === "hoi4_live_tools" && <details><summary>Requirements and guidance</summary><div className="manifest-details">{[...provider.requirements, ...provider.guidance].map((text, index) => <span key={index}>{text}</span>)}</div></details>}
-  </section></div>;
+  return state.manifestPreview?.live_testing?.providers.find((item) => item.id === "hoi4_live_tools")?.supported_platforms.some((name) => name === "all" || name === platform) ?? (platform === "windows" || platform === "macos");
 }
 
 /** 1.0.0 shows no experimental or internal labels: the kit's own wording is shown neutrally. */
@@ -5186,8 +5157,9 @@ function ThreeDSubSteps({ state, update }: { state: WizardState; update: (patch:
     </div>
     <TripoRouteStep state={state} update={update} />
     <div className="workflow-provider-summary">
-      <Status label="Meshy key: optional" tone="info" />
-      <span>Meshy is fully supported for every kind of model. Store its key here or later; Setup keeps it in your computer's credential vault.</span>
+      <Status label={meshKeyStored(state) ? "Meshy key: stored" : "Meshy key: optional"} tone={meshKeyStored(state) ? "pass" : "info"} />
+      <span>Meshy is fully supported for every kind of model. {meshKeyStored(state) ? "Setup uses the key in your computer's credential vault." : "Store its key here or later; Setup keeps it in your computer's credential vault."}</span>
+      {meshKeyStored(state) && state.screen === "workflows" && <button type="button" className="text-button" onClick={() => update({ screen: "mesh" })}>Change key</button>}
       <ExternalLink href={COMMUNITY_LINKS.meshyReferral}>Sign up for Meshy (referral link)</ExternalLink>
     </div>
   </div>;
@@ -6609,7 +6581,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail="HOI4 Live Tools, for testing the running game" checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}{[...state.selectedComponents, ...(state.installedComponentIds ?? []), ...(state.maintenanceOptionalSelections ?? [])].some((id) => id === "workflow.live_testing" || id === "workflow.live_tools") && <LiveTestingSetup state={state} update={update} />}</fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail={liveToolsSupported(state) ? "HOI4 Live Tools, for testing the running game" : "HOI4 Live Tools is not available on this system"} disabled={!liveToolsSupported(state)} checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}</fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => prepare("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail={preparing === "repair" ? "Preparing…" : "Restore missing or damaged setup files."} onClick={() => prepare("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => prepare("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">{preparing === "remove" ? "Preparing…" : "Remove components"}</button></div></fieldset>;
 }

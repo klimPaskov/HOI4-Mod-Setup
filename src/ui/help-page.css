@@ -1,17 +1,3 @@
-.help-page-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; background: var(--canvas, #080c16); }
-.help-page { display: grid; align-content: start; gap: var(--space-4, 16px); width: min(640px, 100%); padding: var(--space-6, 24px) var(--space-4, 16px); box-sizing: border-box; }
-.help-page:focus { outline: none; }
-.help-page-head { display: flex; align-items: center; gap: var(--space-4, 16px); }
-.help-page-title { margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-heading, 20px); font-weight: 700; }
-.help-item { display: grid; gap: var(--space-2, 8px); min-width: 0; padding: var(--space-4, 16px) var(--space-5, 20px); border: 1px solid var(--line, #27314e); border-radius: 13px; background: linear-gradient(135deg, rgba(19, 29, 45, .92), rgba(14, 22, 35, .92)); }
-.help-item h2 { margin: 0; color: var(--text-strong, #f0f4fc); font-size: var(--text-title, 16px); font-weight: 700; }
-.help-item p { margin: 0; color: var(--text-soft, #cfd8e6); font-size: var(--text-body, 14px); overflow-wrap: anywhere; }
-.help-item a:not(.button) { color: var(--link, #a9bdff); }
-.help-item .discord-help { display: grid; gap: var(--space-2, 8px); }
-
 /* The title bar's and rail's Help are buttons that open the page. */
 button.titlebar-help { background: transparent; font-family: inherit; cursor: pointer; }
 button.rail-link { background: transparent; border: 0; font-family: inherit; cursor: pointer; text-align: left; }
-.help-item .button-row { justify-content: flex-start; }
-
-.help-item .button-row { gap: var(--space-2, 8px) var(--space-3, 12px); }

@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); opened.calls.length = 0; });
 describe("Help page", () => {
   it("lists Discord, tutorials, docs, diagnostics and problem reports in that order", () => {
     render(<HelpPage onBack={vi.fn()} diagnostics={<button type="button">Copy diagnostics</button>} />);
-    expect(screen.getByRole("heading", { level: 1, name: "HOI4 Agentic Setup Help" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Help" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Get help fast" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Chat with ChaosX Bot" })).toHaveClass("button", "primary");
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);

@@ -17,7 +17,6 @@ export const SCREEN_PARITY: Record<ScreenId, ScreenParity> = {
   findings: { title: "Confirm scan findings", web: "start" },
   environments: { title: "Coding clients", web: "components" },
   "image-generation": { title: "Image generation", web: "integrations" },
-  "live-testing": { title: "Live testing", web: "integrations" },
   components: { title: "Choose what to install", web: "components" },
   workflows: { title: "Optional workflows", web: "components" },
   mesh: { title: "3D models workflow", desktopOnly: "It installs and checks programs on the computer." },

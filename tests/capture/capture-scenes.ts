@@ -129,7 +129,6 @@ export const captureScenes: CaptureScene[] = [
   // Image generation is its own step again, between the coding clients and the parts.
   { id: "step-image-generation", scenario: "image-generation" },
   { id: "step-image-generation-off", scenario: "image-generation", steps: [{ click: "Let the AI make mod pictures" }] },
-  { id: "step-live-testing", scenario: "live-testing" },
   { id: "step-workflows", scenario: "workflows" },
   { id: "step-mcp", scenario: "mcp" },
   { id: "step-git", scenario: "git" },

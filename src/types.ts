@@ -6,7 +6,6 @@ export type ScreenId =
   | "findings"
   | "environments"
   | "image-generation"
-  | "live-testing"
   | "components"
   | "workflows"
   | "mesh"
@@ -896,7 +895,6 @@ export interface WizardState {
   additionalCodingEnvironments: CodingEnvironmentId[];
   imageGeneration: ImageGenerationSelection;
   liveTesting: LiveTestingSelection;
-  liveTestingVisited?: boolean;
   /** The experimental HOI4 Engine Accelerator is chosen. Off by default. */
   acceleratorSelected?: boolean;
   /** What happened when the accelerator was installed or removed. */
