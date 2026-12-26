@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
 import "./home.css";
-import { forgetProject, isTauriRuntime, knownProjectCover, knownProjects, openExternalUrlResult, openInCodingEnvironment, previewSourceManifestResult, rememberProjectUse, type KnownProject } from "../../lib/tauri";
+import { forgetProject, homeToolVersions, isTauriRuntime, knownProjectCover, knownProjects, openExternalUrlResult, openInCodingEnvironment, previewSourceManifestResult, rememberProjectUse, type KnownProject } from "../../lib/tauri";
 import type { AgentStartResult, SourceManifestPreview } from "../../types";
 import { homeVideos, tutorialVideoUrl, CommunityIcon, type HomeVideo } from "../community";
 import { StartCards, type StartChoice, type StartMode } from "../home";
@@ -103,10 +103,11 @@ function usePackage(manifest?: SourceManifestPreview): PackageInfo | undefined {
   useEffect(() => {
     if (fixture || !isTauriRuntime()) return;
     const keep = (value: PackageInfo) => { loadedPackage = value; storePackage(value); setInfo(value); };
-    if (manifest && manifest.source.mode === "latest") { keep(packageInfoOf(manifest)); return; }
-    if (loadedPackage) return;
+    const wizard = manifest?.source.mode === "latest" ? manifest : undefined;
+    if (!wizard && loadedPackage) return;
     let active = true;
-    void previewSourceManifestResult("latest", "").then((result) => { if (active && result.value) keep(packageInfoOf(result.value)); });
+    void Promise.all([wizard ?? previewSourceManifestResult("latest", "").then((result) => result.value), homeToolVersions()])
+      .then(([value, built]) => { if (active && value) keep(packageInfoOf(value, built)); });
     return () => { active = false; };
   }, [manifest, fixture]);
   return info;

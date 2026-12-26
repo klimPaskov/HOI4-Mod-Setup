@@ -1,0 +1,8 @@
+{
+  "hoi4_agent_tools": { "name": "HOI4 Agent Tools", "detail": "MCP server that searches, checks and renders your mod" },
+  "hoi4-live": { "name": "HOI4 Live Tools", "detail": "MCP server for testing the running game" },
+  "tripo": { "name": "Tripo", "detail": "Tripo's MCP server for 3D models" },
+  "meshy": { "name": "Meshy", "detail": "MCP server for 3D models" },
+  "blender_hoi4": { "name": "Blender for HOI4", "detail": "MCP server that turns models into game meshes" },
+  "blender_lab": { "name": "Blender development server", "detail": "MCP server for experiments in Blender" }
+}

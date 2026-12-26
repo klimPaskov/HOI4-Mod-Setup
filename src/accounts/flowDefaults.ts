@@ -124,7 +124,7 @@ export function flowDefaultsPatch(preferences: Record<string, unknown>, state: F
   else if (had("git_mode") && state.gitMode !== "initialize") patch.gitMode = "initialize";
 
   const route = single("models_3d_route") as FlowDefaultsState["tripoRoute"] | null;
-  if (route) { applied.push("models_3d_route"); if (route !== (state.tripoRoute ?? "mcp")) patch.tripoRoute = route; }
+  if (route) { applied.push("models_3d_route"); if (route !== (state.tripoRoute ?? "website")) patch.tripoRoute = route; }
   else if (had("models_3d_route") && state.tripoRoute !== undefined) patch.tripoRoute = undefined;
 
   // The coding clients: the main one and the others. Choosing them marks the choice as made, so detection leaves it.

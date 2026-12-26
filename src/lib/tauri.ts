@@ -80,8 +80,10 @@ export type KnownProject = {
   /** Coding client ids, for example claude_code, codex, antigravity. */
   clients: string[];
   primary_client: string | null;
-  state: "ready" | "interrupted" | "missing";
-  interrupted: { transaction_id: string; state: string } | null;
+  /** `unrecorded`: the folder is there and its setup record is not. */
+  state: "ready" | "interrupted" | "missing" | "unrecorded";
+  /** `action` is what the journal still allows: resume, rollback or discard_staging. */
+  interrupted: { transaction_id: string; state: string; action?: string } | null;
   /** The commit of the setup package it was installed with. */
   source_commit: string | null;
 };
@@ -91,6 +93,7 @@ interface TauriCommandMap {
   known_project_cover: { args: { projectRoot: string }; result: string | null };
   remember_project_use: { args: { projectRoot: string }; result: void };
   forget_project: { args: { projectRoot: string }; result: void };
+  home_tool_versions: { args: Record<string, never>; result: { name: string; version: string }[] };
   app_update_check: { args: Record<string, never>; result: AppUpdateStatus };
   app_update_install: { args: Record<string, never>; result: void };
   ai_provider_profiles: { args: Record<string, never>; result: AiProviderProfile[] };
@@ -978,6 +981,11 @@ export async function rememberProjectUse(projectRoot: string): Promise<void> {
 /** Removes the mod from Home's list only, never a file. */
 export async function forgetProject(projectRoot: string): Promise<CommandResult<void>> {
   return invokeCommandResult("forget_project", { projectRoot });
+}
+
+/** The tools Home names whose version the setup package does not state. */
+export async function homeToolVersions(): Promise<{ name: string; version: string }[]> {
+  return (await invokeCommand("home_tool_versions", {})) ?? [];
 }
 
 export async function findInterruptedTransaction(projectRoot: string): Promise<TransactionJournal | null> {

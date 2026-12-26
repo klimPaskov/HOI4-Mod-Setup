@@ -150,7 +150,7 @@ Do not display permanent keyboard shortcut hints in the footer. Keyboard support
    component and switching routes removes stale image route rows; the final
    plan remains the Rust dependency authority.
 9. **3D and Meshy key**: credential field, secure-storage choice, test action, compact status, requirements open by default. Keep credential actions visibly separated from the field; Configure later advances without deleting an existing stored key.
-10. **MCP and credentials**: compact server rows and credential names. Expand capabilities and environment details on demand.
+10. **Integrations**: one row per server and tool with its state, and credential names. Expand capabilities and environment details on demand.
 11. **Git setup**: three choices, branch and commit fields for the selected choice, remote and advanced options collapsed.
 12. **Install review**: change counts, a read-only summary of selected ChatGPT project files, short plan summary, preflight state, and a lazily rendered full file-and-folder plan on demand. Show starter directories as **Create folder** entries and never as `.gitkeep` files. Keep the preparation panel aligned to the same maximum width as the review below it.
 13. **Installation progress**: one progress bar with the current `x of y files` count, percentage, and time estimate; six grouped stages; transaction log collapsed.

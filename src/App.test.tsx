@@ -326,19 +326,30 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(screen.queryByRole("radio", { name: /^None, I make art myself/ })).toBeNull();
     // The step is its own screen, so its one other choice, the picture service, is shown open: nothing is folded away.
     expect(document.querySelector("details")).toBeNull();
-    const services = screen.getByRole("radiogroup", { name: "Picture service" });
+    const services = screen.getByRole("group", { name: "Picture services" });
     expect(services).toBeVisible();
-    const backends = within(services).getAllByRole("radio");
-    expect(backends.map((radio) => radio.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "gemini", "fal", "comfyui"]);
+    const box = (name: RegExp) => within(services).getByRole("checkbox", { name });
+    const backends = within(services).getAllByRole("checkbox");
+    expect(backends.map((input) => input.getAttribute("value"))).toEqual(["chatgpt_login", "openai", "gemini", "fal", "comfyui"]);
     expect(backends[0]).toBeChecked();
+    // The last chosen service cannot be unticked.
+    expect(backends[0]).toBeDisabled();
     expect(screen.queryByRole("radio", { name: /OpenAI Images API/ })).toBeNull();
-    fireEvent.click(within(services).getByRole("radio", { name: /^OpenAI/ }));
-    expect(within(services).getByRole("radio", { name: /^OpenAI/ })).toBeChecked();
+    // Several at once, each with its own key, the first one stays the first choice.
+    fireEvent.click(box(/^OpenAI/));
+    fireEvent.click(box(/^Gemini/));
+    expect(backends[0]).toBeEnabled();
     expect(screen.getByLabelText("OpenAI API key")).toBeInTheDocument();
+    expect(screen.getByLabelText("Gemini API key")).toBeInTheDocument();
+    expect(screen.getByText("First choice").parentElement).toHaveTextContent("ChatGPT");
+    fireEvent.click(screen.getByRole("button", { name: /Make Gemini.* the first choice/ }));
+    expect(screen.getByText("First choice").parentElement).toHaveTextContent("Gemini");
+    fireEvent.click(box(/^Gemini/));
     expect(screen.queryByLabelText("Gemini API key")).toBeNull();
+    expect(screen.getByText("First choice").parentElement).toHaveTextContent("ChatGPT");
     fireEvent.click(install);
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
-    expect(screen.queryByRole("radiogroup", { name: "Picture service" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Picture services" })).toBeNull();
   });
 
   it("selects the hoi4-imagegen component with the checkbox and leaves no image component behind for none", () => {
@@ -354,7 +365,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("image choice")).toHaveTextContent("none");
     expect(screen.getByLabelText("selected image components")).not.toHaveTextContent("imagegen");
-    expect(screen.queryByRole("radiogroup", { name: "Picture service" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Picture services" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: /Install hoi4-imagegen/ }));
     expect(screen.getByLabelText("selected image components")).toHaveTextContent("imagegen.hoi4_imagegen");
   });
@@ -390,14 +401,16 @@ describe("HOI4 Agentic Setup wizard", () => {
     }
     render(<ControlledImageStep />);
     expect(screen.queryByLabelText(/^Endpoint/)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /^ComfyUI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^ComfyUI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^ChatGPT/ }));
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "http://127.0.0.1:9000" } });
     fireEvent.change(screen.getByLabelText("Workflow (optional)"), { target: { value: "workflows/portrait.json" } });
     expect(JSON.parse(screen.getByLabelText("route settings").textContent!)).toEqual({ hoi4_imagegen: { backend: "comfyui", "providers.comfyui.endpoint": "http://127.0.0.1:9000", "providers.comfyui.workflow": "workflows/portrait.json" } });
     // An address outside this computer over plain http is flagged before anything is planned.
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "http://192.168.1.4:8188" } });
     expect(screen.getByRole("alert")).toHaveTextContent(/must use https/);
-    fireEvent.click(screen.getByRole("radio", { name: /^OpenAI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^ComfyUI/ }));
     expect(JSON.parse(screen.getByLabelText("route settings").textContent!)).toEqual({ hoi4_imagegen: { backend: "openai" } });
   });
 
@@ -416,9 +429,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     render(<ControlledImageStep />);
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("none");
     expect(screen.getAllByText("Untested with the real service.")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("radio", { name: /^OpenAI-compatible/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI-compatible/ }));
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("Base url is required.");
-    fireEvent.change(screen.getByLabelText("Base url"), { target: { value: "https://api.example.com/v1" } });
+    fireEvent.change(screen.getByLabelText("OpenAI-compatible: Base url"), { target: { value: "https://api.example.com/v1" } });
     expect(screen.getByLabelText("settings problem")).toHaveTextContent("none");
   });
 
@@ -471,7 +484,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       return <ImageGenerationSetup state={state} update={(patch) => setState((current) => ({ ...current, ...patch }))} />;
     }
     render(<ControlledImageStep />);
-    fireEvent.click(screen.getByRole("radio", { name: /^OpenAI/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^OpenAI/ }));
     const input = screen.getByLabelText("OpenAI API key");
     fireEvent.change(input, { target: { value: "sk-test-image-key" } });
     fireEvent.click(screen.getByRole("button", { name: "Store" }));
@@ -2016,7 +2029,9 @@ describe("HOI4 Agentic Setup wizard", () => {
     expect(superEventsWorkflow).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByText(/LoRA/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
-    // Nothing here needs an integration review, so Git follows directly.
+    // The integrations page lists what gets installed, then Git follows.
+    expect(screen.getByRole("heading", { name: "Integrations", level: 1 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /next/i }));
     expect(screen.getByRole("heading", { name: "Choose Git setup" })).toBeInTheDocument();
   });
 
@@ -2117,7 +2132,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       render(<CodingEnvironments state={fixture} update={vi.fn()} />);
       expect(screen.getByRole("group", { name: "Coding clients" })).toBeInTheDocument();
       expect(screen.queryByRole("checkbox", { name: /Install hoi4-imagegen/ })).toBeNull();
-      expect(screen.queryByText("Picture service")).toBeNull();
+      expect(screen.queryByText("Picture services")).toBeNull();
     });
 
     it("names the picture choice on the review screen", () => {
@@ -2134,9 +2149,10 @@ describe("HOI4 Agentic Setup wizard", () => {
 
   describe("screens that hold no decision", () => {
     const meshManifest = { components: [{ id: "workflow.3d", platforms: ["all"], dependencies: [], optional: true }] } as unknown as SourceManifestPreview;
-    const wizard = (patch: Partial<WizardState>): WizardState => ({ ...initialState, selectedComponents: ["core.agents", "mcp.hoi4_agent_tools"], meshSelected: false, ...patch });
+    // Nothing to install: no picture service, no server.
+    const wizard = (patch: Partial<WizardState>): WizardState => ({ ...initialState, selectedComponents: ["core.agents"], meshSelected: false, imageGeneration: { primary_provider: "none", additional_providers: [], route_settings: {}, credential_references: {} }, ...patch });
 
-    it("goes from Workflows straight to Git, and back, when no integration needs review", () => {
+    it("goes from Workflows straight to Git, and back, when nothing is installed as a server or tool", () => {
       const state = wizard({ screen: "workflows" });
       expect(integrationReviewNeeded(state)).toBe(false);
       expect(nextScreen(state)).toBe("git");
@@ -2151,8 +2167,14 @@ describe("HOI4 Agentic Setup wizard", () => {
 
     it("skips the Meshy page once a key is stored", () => {
       const state = wizard({ screen: "workflows", meshSelected: true, meshKeyStatus: "present", selectedComponents: ["core.agents", "workflow.3d"], manifestPreview: meshManifest });
-      expect(nextScreen(state)).toBe("git");
-      expect(previousScreen({ ...state, screen: "git" })).toBe("workflows");
+      expect(nextScreen(state)).toBe("mcp");
+      expect(previousScreen({ ...state, screen: "mcp" })).toBe("workflows");
+    });
+
+    it("shows the integrations page for a single server", () => {
+      const state = wizard({ screen: "workflows", selectedComponents: ["core.agents", "mcp.hoi4_agent_tools"] });
+      expect(nextScreen(state)).toBe("mcp");
+      expect(previousScreen({ ...state, screen: "git" })).toBe("mcp");
     });
 
     it("shows the review for a Meshy credential and returns through it", () => {
@@ -2171,8 +2193,8 @@ describe("HOI4 Agentic Setup wizard", () => {
       expect(previousScreen(state)).toBe("workflows");
     });
 
-    it("shows the review when Live Tools needs a per-user registration", () => {
-      const state = wizard({ screen: "workflows", selectedComponents: ["core.agents", "workflow.live_tools"] });
+    it("shows the review for Live Tools", () => {
+      const state = wizard({ screen: "workflows", selectedComponents: ["core.agents", "workflow.live_tools"], liveTesting: { provider: "hoi4_live_tools" } });
       expect(nextScreen(state)).toBe("mcp");
       expect(previousScreen({ ...state, screen: "git" })).toBe("mcp");
       expect(previousScreen({ ...state, screen: "mcp" })).toBe("workflows");
@@ -3486,7 +3508,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
-    for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 8; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     expect(screen.getByText("Unresolved conflicts")).toBeInTheDocument();
     expect(screen.getByText("Plan unavailable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /start installation/i })).toBeDisabled();
@@ -3601,7 +3623,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     chooseOnHome("new");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));
     nameTheMod();
-    for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 8; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
 
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     expect(screen.getByRole("button", { name: "Preparing changes…" })).toBeDisabled();
@@ -3788,7 +3810,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\cold_war_curtain" } });
-    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
 
@@ -3850,7 +3872,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\active" } });
-    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
 
@@ -3912,7 +3934,7 @@ describe("HOI4 Agentic Setup wizard", () => {
       nameTheMod();
       fireEvent.click(screen.getByRole("button", { name: /next/i }));
       fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\mods\tools" } });
-      for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+      for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
       fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
       await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
       fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
@@ -3940,7 +3962,7 @@ describe("HOI4 Agentic Setup wizard", () => {
     nameTheMod();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "C:\\mods\\failing" } });
-    for (let index = 0; index < 6; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    for (let index = 0; index < 7; index += 1) fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: "Prepare changes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: /start installation/i })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /start installation/i }));
@@ -4116,6 +4138,15 @@ describe("live testing selection", () => {
     render(<AcceleratorEntry state={documentationFixture(initialState)!} update={update} statusOverride={{ ...pinned, game }} />);
     const card = screen.getByRole("region", { name: /Engine Accelerator/ }).textContent;
     for (const text of ["before you play with others", "back up your saves", "works only with the open beta of 1.20.3 and does nothing in your game"]) expect(card).toContain(text);
+  });
+  it("shows the accelerator without a switch while its Windows release is still in tests", () => {
+    window.history.replaceState({}, "", "/?screenshot=workflows");
+    const waiting = { available: false, reason: "Not available yet for Windows", version: null, installed_version: null, in_game: false, needs_repair: false, game: null };
+    const { rerender } = render(<AcceleratorEntry state={documentationFixture(initialState)!} update={vi.fn()} statusOverride={waiting} />);
+    expect(screen.getByRole("region", { name: /Engine Accelerator/ })).toHaveTextContent("It cannot be installed yet");
+    expect(screen.queryByRole("switch")).toBeNull();
+    rerender(<AcceleratorEntry state={documentationFixture(initialState)!} update={vi.fn()} statusOverride={{ ...waiting, reason: "Not available yet for macOS" }} />);
+    expect(screen.queryByRole("region")).toBeNull();
   });
   it("installs, updates, repairs, switches and removes the accelerator under Update and repair", () => {
     const status = { available: true, reason: "", version: "0.2.0" as string | null, installed_version: null as string | null, in_game: false, needs_repair: false, game: null };

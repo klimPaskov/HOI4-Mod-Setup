@@ -14,6 +14,7 @@ HOI4 Agentic Setup follows semantic versioning.
 - The links to sign up for Tripo and RunPod are referral links and say so.
 - Setup no longer asks for something you already chose or installed, such as Live testing.
 - **Integrations** lists every server and tool that Setup installs, with its state.
+- The **Engine Accelerator** is shown again. It cannot be installed yet, because its last tests in the game are still open.
 
 ## 1.0.4 - 2026-12-26
 

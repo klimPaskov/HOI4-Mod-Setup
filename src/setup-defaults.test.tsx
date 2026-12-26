@@ -17,7 +17,7 @@ const home = { ...initialState, screen: "welcome", mode: "new" } as WizardState;
 describe("Setup defaults across devices", () => {
   it.each([
     ["git_mode", "skip", { gitMode: "skip" }],
-    ["models_3d_route", "website", { tripoRoute: "website" }],
+    ["models_3d_route", "mcp", { tripoRoute: "mcp" }],
     ["coding_client", "cursor", { primaryCodingEnvironment: "cursor", codingEnvironmentsChosen: true }],
     ["extra_clients", ["codex", "cursor"], { additionalCodingEnvironments: ["codex", "cursor"], codingEnvironmentsChosen: true }],
     ["portraits_route", "runpod", { portraitPipeline: expect.objectContaining({ enabled: true, provider: "runpod" }), selectedComponents: expect.arrayContaining(["workflow.portraits.core", "workflow.portraits.runpod"]) }],

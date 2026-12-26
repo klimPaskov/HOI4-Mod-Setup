@@ -13,8 +13,9 @@ function plain(value: string | null | undefined): string | undefined {
   return value ? PLAIN.exec(value.trim())?.[1] : undefined;
 }
 
-export function packageInfoOf(manifest: SourceManifestPreview): PackageInfo {
-  const tools: ToolVersion[] = [];
+/** The package's own versions, and `built` for the tools the package names without one. */
+export function packageInfoOf(manifest: SourceManifestPreview, built: readonly ToolVersion[] = []): PackageInfo {
+  const tools: ToolVersion[] = [...built];
   const add = (name: string, version: string | undefined) => {
     if (version && !tools.some((tool) => tool.name === name)) tools.push({ name, version });
   };
@@ -24,7 +25,7 @@ export function packageInfoOf(manifest: SourceManifestPreview): PackageInfo {
   }
   for (const provider of manifest.image_generation?.providers ?? []) {
     const route = provider.route as typeof provider.route & { package_version?: string | null };
-    if (route.kind === "release_binary") add(provider.display_name, plain(route.package_version));
+    if (route.kind === "release_binary") add(provider.id === "hoi4_imagegen" ? "HOI4 Imagegen" : provider.display_name, plain(route.package_version));
   }
   return { commit: manifest.source.resolved_revision, tools };
 }

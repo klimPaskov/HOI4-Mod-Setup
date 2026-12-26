@@ -337,19 +337,16 @@ async function chooseImage(install = true) {
   await at("Choose what to install");
   await record("components"); await next();
 }
-async function chooseWorkflows(switches = [], live) {
+async function chooseWorkflows(switches = []) {
   await at("Optional workflows");
   for (const name of switches) await session.check("switch", new RegExp(`^${name}`));
   await record("workflows"); await next();
   for (let guard = 0; guard < 6; guard += 1) {
-    await session.waitUntil(async () => /^(Live testing|3D models? workflow|MCP and credentials|Choose Git setup)$/.test(await heading()), 60_000, "screen after workflows");
+    await session.waitUntil(async () => /^(3D models? workflow|Integrations|Choose Git setup)$/.test(await heading()), 60_000, "screen after workflows");
     const title = await heading();
     if (title === "Choose Git setup") return;
-    if (title === "Live testing") {
-      await session.check("radio", live ?? /^None /);
-      if (live && /Clausewitz/.test(String(live))) await session.check("checkbox", /^I confirm a compatible Linux game/);
-      await record("live-testing"); await next();
-    } else if (/^3D models? workflow$/.test(title)) { await record("mesh"); await session.click("button", "Configure later"); }
+    if (title === "Integrations") { await record("integrations"); await next(); }
+    else if (/^3D models? workflow$/.test(title)) { await record("mesh"); await session.click("button", "Configure later"); }
     else { await record("integrations"); await next(); }
   }
 }
@@ -1461,7 +1458,7 @@ async function scenarioCleanPc() {
     await next();
     await chooseEnvironments("Claude Code");
     await chooseImage(false);
-    await chooseWorkflows(platform === "windows" ? ["HOI4 Live"] : [], platform === "windows" ? /^HOI4 Live Tools/ : undefined);
+    await chooseWorkflows(platform === "windows" ? ["HOI4 Live"] : []);
     await chooseGit("initialize");
     assert.equal(await waitForReview(false), undefined);
     await session.waitUntil(async () => (await footerText()).includes(expected), 60_000, "the review says what Setup installs");

@@ -4,7 +4,8 @@ import { saveAccountExport, acceleratorInstall, acceleratorRemove, acceleratorSt
 import type { ComfyStatus, ComfyStop, ComfyTest, ImagegenStatus } from "./lib/tauri";
 import { deriveGeneratedIdentity, HOI4_DESCRIPTOR_TAGS, launcherRuleProblem } from "./identity";
 import { base64ByteLength, base64DataUrl, renderCoverPng, renderReferenceJpeg } from "./lib/images";
-import { backendSettingsProblem, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
+import { backendSettingsProblem, chosenBackends, imageSettingLabel, imageSettingProblem } from "./lib/imageSettings";
+import { ImageBackendPicker } from "./ui/ImageBackendPicker";
 import type { AcceleratorStatus, AiModelCatalogStatus, AiModelOption, AiProviderId, AiProviderProfile, AppUpdateStatus, CodingEnvironmentId, CodingEnvironmentSelection, CodexAnalysisConfirmationValues, CodexAnalysisRequest, ComponentRecommendation, ComponentRow, ConflictChoice, ConflictPreview, ContextDocumentState, ContextImageState, FolderSelection, GeneratedArtifactPreview, GitOnlineAction, GitOnlinePlan, GitOnlineResult, ImageBackend, ImageGenerationProviderDefinition, ImageGenerationSelection, LiveTestingSelection, InstallationPlan, LocalPortraitDiscovery, ManifestComponentPreview, McpSupport, PhaseId, PortraitPipelineState, PortraitProviderId, PortraitProviderStatus, ProjectIdentity, MaintenanceResult, ReadinessReport, RecoveryChoice, ScanFinding, ScanProgress, ScreenId, SemanticConventions, SetupRequirement, SemanticProposalKey, SourceManifestPreview, StatusTone, TransactionJournal, TripoMcpCheck, WizardState, WorkflowHealthResult, WorkflowState, AgentStartResult } from "./types";
 import appIcon from "../src-tauri/icons/icon.png";
 import claudeModels from "./claude-models.json";
@@ -36,6 +37,7 @@ import { osFamily, stepFailed, supportStateFromWizard } from "./accounts/support
 import { assistantPreferences, assistantToApply } from "./accounts/preferences";
 import { COMPONENT_CHOICES, CODING_CLIENT_CHOICES, IMAGEGEN_BACKEND_CHOICES, PERMISSION_CHOICES, PORTRAIT_CHOICES, WORKFLOW_CHOICES, accountListFor, completeChoices, type Choice, flowDefaultsPatch, optionalComponentUniverse, portraitComponentIdsFor, tickedWithAccountList, workflowUniverse } from "./accounts/flowDefaults";
 import { readChoice, type SetupDefaultKey } from "./accounts/setupDefaults";
+import { integrationRows, type IntegrationRow } from "./integrations-list";
 import { componentName } from "./accounts/componentNames";
 import { sameContent } from "./accounts/sync";
 import { AccountDefaultsProvider, FromAccount, useAccountDefaults } from "./ui/accounts/FromAccount";
@@ -479,7 +481,7 @@ export const screenCopy: Record<ScreenId, { title: string; supporting?: string; 
   components: { ...SCREEN_COPY.components },
   workflows: { title: "Optional workflows", supporting: "These choices never block the core setup." },
   mesh: { title: "3D models workflow", supporting: "A Meshy key is optional. Tripo models need none.", status: { label: "Key optional", tone: "info" } },
-  mcp: { title: "MCP and credentials", supporting: "MCP servers are tools your coding client can call, such as HOI4 Agent Tools. Check the ones Setup registers." },
+  mcp: { title: "Integrations", supporting: "The tools and MCP servers this setup gives your coding clients." },
   git: { title: "Choose Git setup", supporting: "Keep your project local or connect it online." },
   "dry-run": { ...SCREEN_COPY.dryRun, supporting: "Review the files and folders to install." },
   install: { title: "Installing components", supporting: "Installing the reviewed changes." },
@@ -679,11 +681,20 @@ function meshKeyStored(state: Pick<WizardState, "meshKeyStatus">): boolean {
   return state.meshKeyStatus === "present" || state.meshKeyStatus === "verified";
 }
 
-/** The integrations review holds something to check only when a selected
- * workflow needs a credential (Meshy) or a per-user registration (Live Tools);
- * otherwise the wizard goes straight to Git. */
+/** Every MCP server and tool this setup installs or has installed. */
+function integrationsOf(state: WizardState): IntegrationRow[] {
+  const installed3d = (state.installedComponentIds ?? []).includes("workflow.3d");
+  return integrationRows(state, {
+    supports: manifestComponentSupportsPlatform,
+    mesh: installed3d || (state.meshSelected && meshWorkflowAvailable(state)),
+    extender: extenderWanted(state) && currentUiPlatform() === "windows",
+    windows: currentUiPlatform() === "windows",
+  });
+}
+
+/** The integrations page is part of the setup as soon as it has a row to show. */
 export function integrationReviewNeeded(state: WizardState): boolean {
-  return meshScreenShown(state) || state.selectedComponents.includes("workflow.live_tools");
+  return integrationsOf(state).length > 0;
 }
 
 function afterOptionalWorkflows(state: WizardState): ScreenId {
@@ -872,7 +883,7 @@ export function railStepStates(state: WizardState, reach: ScreenId[], lock?: str
 const PAGE_LABEL: Partial<Record<ScreenId, string>> = {
   description: "Description", identity: "Mod details", scan: "Folder check", findings: "Findings",
   environments: "Coding clients", "image-generation": "Image generation", components: "Parts",
-  workflows: "Choose workflows", mesh: "3D models", mcp: "Connections",
+  workflows: "Choose workflows", mesh: "3D models", mcp: "Integrations",
   "dry-run": "Review", install: "Installing",
 };
 
@@ -4459,9 +4470,8 @@ export function imageGenerationSummary(state: Pick<WizardState, "imageGeneration
   const providers = state.manifestPreview?.image_generation?.providers ?? [];
   if (selection.primary_provider === IMAGEGEN_PROVIDER_ID) {
     const backends = providers.find((provider) => provider.route.kind === "release_binary")?.route.backends ?? [];
-    const recorded = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.backend;
-    const backend = backends.find((candidate) => candidate.id === recorded) ?? backends.find((candidate) => candidate.default);
-    return backend ? `hoi4-imagegen with ${backend.display_name}` : "hoi4-imagegen";
+    const [first, ...also] = chosenBackends(backends, selection.route_settings[IMAGEGEN_PROVIDER_ID]).map((backend) => backend.display_name);
+    return first ? `hoi4-imagegen with ${also.length ? `${first} first, also ${also.join(", ")}` : first}` : "hoi4-imagegen";
   }
   return providers.find((provider) => provider.id === selection.primary_provider)?.display_name ?? selection.primary_provider;
 }
@@ -4518,6 +4528,8 @@ interface GamePart {
   status: () => Promise<{ value: AcceleratorStatus | null; error?: string }>;
   install: () => GamePartResult;
   remove: () => GamePartResult;
+  /** What the row says while no release exists for this system. Without it the part stays hidden. */
+  waiting?: string;
   /** Off without removing it. */
   switchTo?: (on: boolean) => GamePartResult;
 }
@@ -4526,6 +4538,7 @@ const ACCELERATOR: GamePart = {
   name: "accelerator",
   icon: "zap",
   title: "HOI4 Engine Accelerator (experimental)",
+  waiting: "Meant to make the game run faster in single player. It cannot be installed yet: its last tests in the game are still open. A later version of Setup offers it here.",
   detail: "Meant to make the game run faster in single player. How much it helps on your computer is not measured yet. Off by default.",
   note: <>An early version for single player. Switch it off before you play with others or in Ironman mode, and back up your saves first. Setup puts its files into the game folder and changes no file of the game. After a game update it stays off until a new version is out. It is not tested together with the script extender, so only one of the two can be in the game. <ExternalLink href={ACCELERATOR_SOURCE}>Source</ExternalLink>, <ExternalLink href={`${ACCELERATOR_SOURCE}/blob/main/LICENSE`}>MIT licence</ExternalLink></>,
   status: acceleratorStatus, install: acceleratorInstall, remove: acceleratorRemove, switchTo: acceleratorSwitch,
@@ -4566,7 +4579,13 @@ function GamePartEntry({ part, checked, onCheck, direct = false, message, onMess
   const status = statusOverride ?? loaded;
   const available = status?.available === true;
   const installed = status?.installed_version ?? null;
-  if (!available && !installed) return null;
+  if (!available && !installed) {
+    // Only Windows is in its last tests. On another system there is nothing to wait for.
+    if (!part.waiting || !status?.reason.endsWith("Windows")) return null;
+    return <section className="panel game-part" aria-label={part.title}>
+      <div className="toggle-row"><Icon name={part.icon} size={32} className="row-icon" /><span className="toggle-copy"><strong>{part.title}</strong><small>{part.waiting}</small></span></div>
+    </section>;
+  }
   const run = async (action: () => GamePartResult, done: string) => {
     setBusy(true);
     const result = await action();
@@ -4756,8 +4775,9 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   const primary = providers.find((provider) => provider.id === selection.primary_provider);
   const imagegen = providers.find((provider) => provider.route.kind === "release_binary");
   const backends = imagegen?.route.backends ?? [];
-  const recorded = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.backend;
-  const backend = backends.find((candidate) => candidate.id === recorded) ?? backends.find((candidate) => candidate.default) ?? backends[0];
+  const chosen = chosenBackends(backends, selection.route_settings[IMAGEGEN_PROVIDER_ID]);
+  const backend = chosen[0];
+  const signsIn = chosen.some((candidate) => candidate.default);
   // A new mod starts on the account's picture service, once, when the setup source lists it.
   const account = useAccountDefaults();
   useEffect(() => {
@@ -4773,13 +4793,6 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
   const legacyIds = selectedIds.filter((id) => id !== IMAGEGEN_PROVIDER_ID && id !== "none");
   const usingImagegen = selection.primary_provider === IMAGEGEN_PROVIDER_ID;
   const chooseImagegen = (use: boolean) => saveSelection({ ...selection, primary_provider: use ? IMAGEGEN_PROVIDER_ID : "none", additional_providers: [] });
-  const chooseBackend = (id: string) => {
-    // A setting belongs to the backend that declared it.
-    const settings: Record<string, string> = { ...selection.route_settings[IMAGEGEN_PROVIDER_ID], backend: id };
-    const keep = new Set(backends.find((candidate) => candidate.id === id)?.settings.map((setting) => setting.key));
-    for (const key of Object.keys(settings)) if (key !== "backend" && !keep.has(key)) delete settings[key];
-    saveSelection({ ...selection, route_settings: { ...selection.route_settings, [IMAGEGEN_PROVIDER_ID]: settings } });
-  };
   const moveToImagegen = async (legacy: ImageGenerationProviderDefinition) => {
     const replacement = legacy.replaced_by;
     if (!imagegen || !replacement) return;
@@ -4811,9 +4824,6 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
     });
     setMessage(`${legacy.display_name} moved to hoi4-imagegen. Its key stayed in this computer's credential store.`);
   };
-  const backendField = imagegen?.route.credential_fields?.find((field) => field.id === backend?.credential_field);
-  const backendKey = backendField ? `${IMAGEGEN_PROVIDER_ID}.${backendField.id}` : "";
-  const backendKeySaved = Boolean(backendKey && selection.credential_references[backendKey]);
   const backendHint = (option: ImageBackend) => {
     if (option.default) return "No key needed. Sign in after setup.";
     const field = imagegen?.route.credential_fields?.find((candidate) => candidate.id === option.credential_field);
@@ -4841,22 +4851,27 @@ export function ImageGenerationSetup({ state, update }: { state: WizardState; up
         ? <ul className="image-facts" aria-label="How hoi4-imagegen runs">
           <li>Runs on this computer</li>
           <li>Keys stay in the OS credential store</li>
-          {backend?.default ? <li>Sign in with ChatGPT after setup</li> : <li>The download is verified before install</li>}
+          {signsIn ? <li>Sign in with ChatGPT after setup</li> : <li>The download is verified before install</li>}
         </ul>
         : <p className="muted image-off">No image tool is installed. You add artwork yourself.</p>)}
       {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <FromAccount settingKey="imagegen_route" value={backend?.id} />}
       {/* The picture service is this step's own choice, so it is shown, not folded away. */}
       {catalog && imagegen && usingImagegen && legacyIds.length === 0 && backends.length > 0 && <div className="image-backend-choice">
         <div className="image-backend-panel">
-          <span className="image-backend-heading" id="image-backend-label">Picture service</span>
-          <div className="image-backend-grid" role="radiogroup" aria-labelledby="image-backend-label">{backends.map((option) => <div className="image-backend-option" key={option.id}>
-            <input id={`image-backend-${option.id}`} type="radio" name="image-backend" value={option.id} checked={backend?.id === option.id} onChange={() => chooseBackend(option.id)} aria-describedby={`image-backend-hint-${option.id}`} />
-            
-            {/* Only the name labels the radio; the whole tile is clickable through the label's overlay. */}
-            <span className="image-backend-copy"><span className="image-backend-title"><label className="image-backend-name" htmlFor={`image-backend-${option.id}`}>{option.display_name}</label>{option.default && <span className="image-backend-pill">Default</span>}</span><small id={`image-backend-hint-${option.id}`}>{backendHint(option)}</small>{option.live_verified === false && <small className="image-backend-untested"><Icon name="info" />Untested with the real service.</small>}</span>
-          </div>)}</div>
-          {backendField && <div className="image-provider-secret" key={backendField.id}><label className="field-label" htmlFor={`image-secret-${backendKey}`}>{backendField.display_name}</label><div className="input-with-action"><SecretInput id={`image-secret-${backendKey}`} value={drafts[backendKey] ?? ""} onChange={(next) => update({ imageGenerationCredentialDrafts: { ...drafts, [backendKey]: next } })} placeholder="Paste your key here" /><button type="button" className="input-action" disabled={!drafts[backendKey]?.trim() || savingKey === backendKey} onClick={() => imagegen && void saveCredential(imagegen, backendField.id)}>{savingKey === backendKey ? "Saving…" : "Store"}</button>{backendKeySaved && <button type="button" className="text-button" onClick={() => imagegen && void deleteCredential(imagegen, backendField.id)}>Delete</button>}</div><small className="muted">{backendKeySaved ? "Stored in the operating-system credential vault." : "Needed only for this backend. The key is not added to project files."}</small></div>}
-          {backend?.settings.map((setting) => { const value = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.[setting.key] ?? ""; const problem = imageSettingProblem(setting.kind, value); return <div className="image-provider-secret" key={setting.key}><Field label={`${imageSettingLabel(setting.key)}${setting.required ? "" : " (optional)"}`} value={value} onChange={(next) => setRouteSetting(IMAGEGEN_PROVIDER_ID, setting.key, next.trim())} placeholder={setting.default ?? undefined} />{problem && <small className="status-review" role="alert">{problem}</small>}</div>; })}
+          <span className="image-backend-heading" id="image-backend-label">Picture services</span>
+          <ImageBackendPicker idPrefix="image-backend" labelledBy="image-backend-label" backends={backends} settings={selection.route_settings[IMAGEGEN_PROVIDER_ID]}
+            onChange={(settings) => saveSelection({ ...selection, route_settings: { ...selection.route_settings, [IMAGEGEN_PROVIDER_ID]: settings } })}
+            hint={(option) => <>{backendHint(option)}{option.live_verified === false && <span className="image-backend-untested"><Icon name="info" />Untested with the real service.</span>}</>} />
+          {/* Each chosen service shows its own key or address, the first choice first. */}
+          {chosen.map((option) => {
+            const field = imagegen.route.credential_fields?.find((candidate) => candidate.id === option.credential_field);
+            const key = field ? `${IMAGEGEN_PROVIDER_ID}.${field.id}` : "";
+            const saved = Boolean(key && selection.credential_references[key]);
+            return <Fragment key={option.id}>
+              {field && <div className="image-provider-secret"><label className="field-label" htmlFor={`image-secret-${key}`}>{field.display_name}</label><div className="input-with-action"><SecretInput id={`image-secret-${key}`} value={drafts[key] ?? ""} onChange={(next) => update({ imageGenerationCredentialDrafts: { ...drafts, [key]: next } })} placeholder="Paste your key here" /><button type="button" className="input-action" disabled={!drafts[key]?.trim() || savingKey === key} onClick={() => void saveCredential(imagegen, field.id)}>{savingKey === key ? "Saving…" : "Store"}</button>{saved && <button type="button" className="text-button" onClick={() => void deleteCredential(imagegen, field.id)}>Delete</button>}</div><small className="muted">{saved ? "Stored in the operating-system credential vault." : "The key is not added to project files."}</small></div>}
+              {option.settings.map((setting) => { const value = selection.route_settings[IMAGEGEN_PROVIDER_ID]?.[setting.key] ?? ""; const problem = imageSettingProblem(setting.kind, value); return <div className="image-provider-secret" key={setting.key}><Field label={`${chosen.length > 1 ? `${option.display_name}: ` : ""}${imageSettingLabel(setting.key)}${setting.required ? "" : " (optional)"}`} value={value} onChange={(next) => setRouteSetting(IMAGEGEN_PROVIDER_ID, setting.key, next.trim())} placeholder={setting.default ?? undefined} />{problem && <small className="status-review" role="alert">{problem}</small>}</div>; })}
+            </Fragment>;
+          })}
           {capabilities}
         </div>
       </div>}
@@ -5451,31 +5466,22 @@ export function Mesh({ state, update }: { state: WizardState; update: (patch: Pa
   return <div className="stack narrow"><section className="panel form-panel"><label className="field-label" htmlFor="meshy-key">Meshy API key</label><p className="muted">A Meshy key is optional. Meshy is fully supported for every kind of model. Tripo is recommended because it gives better, more reliable results and is tested more, and it needs no key here. Meshy.ai may charge for provider usage: review its current pricing and account limits before using a key.</p><input id="meshy-key" className="text-input focused" type="password" value={state.meshKeyDraft} onChange={(event) => update({ meshKeyDraft: event.target.value })} autoComplete="off" /><div className="button-row mesh-actions"><button type="button" className="button primary" onClick={save} disabled={!state.meshKeyDraft.trim()}>Store</button><button type="button" className="button secondary" onClick={() => update({ meshKeyDraft: "", meshKeyStatus: state.meshCredentialReference ? "present" : "missing", screen: "mcp" })}>Configure later</button>{state.meshCredentialReference && <button type="button" className="text-button" onClick={() => void remove()}>Delete stored key</button>}</div></section><section className="panel"><div className="list-row"><div><strong>Key storage</strong><span>Kept in your computer's credential vault and passed to the 3D tools only while they run</span></div><Status label={credentialLabel} tone={state.meshKeyStatus === "verified" ? "pass" : state.meshKeyStatus === "present" ? "info" : "muted"} /></div><WorkflowDeclaration state={state} /></section></div>;
 }
 
-export function Mcp({ state }: { state: WizardState }) {
-  const selectedEnvironmentIds = new Set([state.primaryCodingEnvironment, ...(state.additionalCodingEnvironments ?? [])]);
-  const component = state.manifestPreview?.components.find((candidate) => {
-    const selected = state.selectedComponents.includes(candidate.id)
-      || (candidate.id === "mcp.hoi4_agent_tools" && selectedEnvironmentIds.size > 0);
-    return selected
-      && (candidate.category === "mcp" || candidate.id === "mcp.hoi4_agent_tools")
-      && manifestComponentSupportsPlatform(candidate);
-  });
-  const toolText = component?.required_tools.map((tool) => `${tool.id}${tool.version ? ` ${tool.version}` : ""}`).join(", ") || "None declared";
-  const environmentText = component?.environment.map((environment) => `${environment.name}${environment.secret ? " · secret" : ""}`).join(", ") || "None declared";
-  const capabilityText = component?.capabilities.join(", ") || "None declared";
-  const healthText = component?.required_tools.flatMap((tool) => tool.health_checks).join(", ") || "No health checks declared";
-  // Technical details list only what the component declares: a list of "None declared" rows tells the user nothing.
+function IntegrationsPanel({ state, titled }: { state: WizardState; titled?: boolean }) {
+  const rows = integrationsOf(state);
+  // Technical details list only what the Agent Tools component declares.
+  const tools = rows.some((row) => row.id === "hoi4_agent_tools") ? state.manifestPreview?.components.find((item) => item.id === "mcp.hoi4_agent_tools") : undefined;
   const technicalFacts = ([
-    ["Tools", component?.required_tools.length ? toolText : ""],
-    ["Environment names", component?.environment.length ? environmentText : ""],
-    ["Capabilities", component?.capabilities.length ? capabilityText : ""],
-    ["Health checks", component?.required_tools.some((tool) => tool.health_checks.length) ? healthText : ""],
-    ["Setup checks", component?.validation.map((rule) => `${rule.id} · ${rule.severity}`).join(", ") ?? ""],
-  ] as Array<[string, string]>).filter(([, value]) => value);
-  const liveTools = state.selectedComponents.includes("workflow.live_tools")
-    ? state.manifestPreview?.components.find((candidate) => candidate.id === "workflow.live_tools" && manifestComponentSupportsPlatform(candidate))
-    : undefined;
-  return <div className="stack narrow mcp-review"><section className="panel"><PanelTitle title="Integrations" />{liveTools && <div className="server-row"><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{liveTools.display_name}</strong><small>Optional live-game MCP server. Register it once for your user with the command in the installed setup guide.</small></span><Status label="Per-user setup" tone="info" /></div>}{component ? <div className="server-row"><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{component.display_name}</strong><small>{manifestComponentDescription(component) ?? "Selected integration"}</small></span></div> : <p className="muted">No integration is selected.</p>}{component && technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section><section className="panel"><PanelTitle title="Credentials" />{state.meshSelected && <div className="list-row"><div><strong>Meshy API key</strong><span>Stored securely by this computer</span></div><Status label={state.meshKeyStatus === "present" || state.meshKeyStatus === "verified" ? "Stored" : "Not stored yet"} tone={state.meshKeyStatus === "present" || state.meshKeyStatus === "verified" ? "pass" : "muted"} /></div>}<div className="list-row"><div><strong>Project secrets</strong><span>Secret values are never added to the project.</span></div><Status label="Protected" tone="info" /></div></section></div>;
+    ["Tools", tools?.required_tools?.map((tool) => `${tool.id}${tool.version ? ` ${tool.version}` : ""}`).join(", ")],
+    ["Environment names", tools?.environment?.map((item) => `${item.name}${item.secret ? " · secret" : ""}`).join(", ")],
+    ["Capabilities", tools?.capabilities?.join(", ")],
+    ["Health checks", tools?.required_tools?.flatMap((tool) => tool.health_checks).join(", ")],
+    ["Setup checks", tools?.validation?.map((rule) => `${rule.id} · ${rule.severity}`).join(", ")],
+  ] as Array<[string, string | undefined]>).filter(([, value]) => value);
+  return <section className="panel" aria-label="Integrations">{titled && <PanelTitle title="Integrations" />}{rows.map((row) => <div className="server-row" key={row.id}><img className="server-icon server-icon-image" src={appIcon} alt="" aria-hidden="true" /><span><strong>{row.name}</strong><small>{row.detail}</small></span><Status label={row.status} tone={row.tone} /></div>)}{rows.length === 0 && <p className="muted">No integration is selected.</p>}{technicalFacts.length > 0 && <details><summary>Technical details</summary><div className="manifest-details">{technicalFacts.map(([label, value]) => <div key={label}><strong>{label}</strong><span>{value}</span></div>)}</div></details>}</section>;
+}
+
+export function Mcp({ state }: { state: WizardState }) {
+  return <div className="stack narrow mcp-review"><IntegrationsPanel state={state} /><section className="panel"><PanelTitle title="Credentials" />{state.meshSelected && <div className="list-row"><div><strong>Meshy API key</strong><span>Stored securely by this computer</span></div><Status label={meshKeyStored(state) ? "Stored" : "Not stored yet"} tone={meshKeyStored(state) ? "pass" : "muted"} /></div>}<div className="list-row"><div><strong>Project secrets</strong><span>Secret values are never added to the project.</span></div><Status label="Protected" tone="info" /></div></section></div>;
 }
 
 /** The Setup defaults the desktop flow reads (src/accounts/flowDefaults.ts), with the names its screens use. */
@@ -5995,11 +6001,11 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
   const mesh = readinessRow(report, ["workflow.3d"]);
   const superEvents = readinessRow(report, ["workflow.super_events"]);
   const imagegenRow = state.manifestPreview?.image_generation?.providers.find((provider) => provider.route.kind === "release_binary");
-  const recordedBackend = state.imageGeneration?.route_settings?.[IMAGEGEN_PROVIDER_ID]?.backend;
-  const defaultBackend = imagegenRow?.route.backends?.find((backend) => backend.default)?.id;
+  const imagegenBackends = chosenBackends(imagegenRow?.route.backends ?? [], state.imageGeneration?.route_settings?.[IMAGEGEN_PROVIDER_ID]);
+  const imagegenInstalled = [state.imageGeneration?.primary_provider, ...(state.imageGeneration?.additional_providers ?? [])].includes(IMAGEGEN_PROVIDER_ID);
   // The ChatGPT sign-in belongs to the default backend; another backend uses its own key.
-  const imagegenSelected = [state.imageGeneration?.primary_provider, ...(state.imageGeneration?.additional_providers ?? [])].includes(IMAGEGEN_PROVIDER_ID)
-    && (!recordedBackend || !defaultBackend || recordedBackend === defaultBackend);
+  const imagegenSelected = imagegenInstalled && (imagegenBackends.length === 0 || imagegenBackends.some((backend) => backend.default));
+  const comfySelected = imagegenSelected || (imagegenInstalled && imagegenBackends.some((backend) => backend.id === "comfyui"));
   const liveSelected = state.liveTesting?.provider !== "none" && state.selectedComponents.some((id) => id === "workflow.live_testing" || id === "workflow.live_tools");
   const liveCheck = report?.checks.find((check) => check.id === "workflow.live_testing");
   const liveStatus = !liveSelected ? "Not selected" : !report ? "Checking" : liveCheck?.status === "pass" ? "Configured" : "To-do";
@@ -6053,7 +6059,7 @@ export function Ready({ state, update, onMaintenance, onRetryInstall }: { state:
               <div className="workflow-provider-fields tripo-route"><TripoWebsiteWay note={TRIPO_WEBSITE_NOTE} /></div>
             </div>)}
           {coreReady && imagegenSelected && <ImagegenSignIn projectRoot={state.identity.projectRoot} autoStart />}
-          {coreReady && imagegenSelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
+          {coreReady && comfySelected && <ImagegenComfyPanel projectRoot={state.identity.projectRoot} />}
           {coreReady && portraitPipeline.enabled && <div className="portrait-workflow-note"><ExternalLink href={PORTRAIT_REPOSITORY}>Portrait production source and setup guidance<Icon name="external" /></ExternalLink></div>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <p className="ready-panel-note muted">Portraits on RunPod are set up later: start your pod when you need pictures, then open its URL once the workflow package shows there.</p>}
           {coreReady && portraitPipeline.enabled && portraitPipeline.provider === "runpod" && portraits.status === "Review" && <div className="portrait-workflow-note"><RunPodLine /></div>}
@@ -6609,7 +6615,7 @@ export function Update({ state, update, updateIdentity, updateDescription, findi
     return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<UpdateSourceOptions state={state} update={update} disabled={pending} /><section className="panel"><PanelTitle title="Project review" /><p className="muted">{providerLabel} reviews the project before its setup is updated, so your own changes are kept.</p><button type="button" className="button secondary" onClick={() => void onReanalyze()}>{reanalysisLabel}</button>{state.maintenanceEvidenceReady && <details open><summary>{modelVisibleFindings(findings).length} approved findings</summary><div className="manifest-details">{modelVisibleFindings(findings).map((finding) => <div key={finding.id}><strong>{finding.label}</strong><span>{finding.evidencePath ?? "approved finding reference"}</span><small>{finding.evidenceExcerpt ?? finding.value}</small><button type="button" className="text-button" aria-pressed="true" onClick={() => setFindings((current) => current.map((candidate) => candidate.id === finding.id ? { ...candidate, status: "rejected" } : candidate))}>Exclude</button></div>)}</div></details>}{state.maintenanceCodexAnalysisRecord && <p className="muted" role="status">Review returned. Confirm the {providerLabel} suggestions before checking for updates.</p>}{state.maintenanceCodexAnalysisRecord && state.codexAnalysis && onConfirmAnalysis && <CodexReview state={state} update={update} updateIdentity={updateIdentity} updateDescription={updateDescription} onConfirmAnalysis={onConfirmAnalysis} />}</section></fieldset>;
   }
   if (task === "parts") {
-    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail={liveToolsSupported(state) ? "HOI4 Live Tools, for testing the running game" : "HOI4 Live Tools is not available on this system"} disabled={!liveToolsSupported(state)} checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}</fieldset>;
+    return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}><MaintenanceCodingEnvironmentOptions state={state} update={update} /><ImageGenerationSetup state={state} update={update} /><MaintenanceWorkflowOptions state={state} update={update} /><IntegrationsPanel state={state} titled /><ExtenderEntry state={state} update={update} direct /><AcceleratorEntry state={state} update={update} direct /><FaultReportsSetting projectRoot={state.identity.projectRoot} value={state.reportToolFaults} onChange={(checked) => update({ reportToolFaults: checked })} />{state.manifestPreview?.components.some((item) => item.id === "workflow.live_testing") && <section className="panel"><ToggleRow icon="play" label="Live testing" detail={liveToolsSupported(state) ? "HOI4 Live Tools, for testing the running game" : "HOI4 Live Tools is not available on this system"} disabled={!liveToolsSupported(state)} checked={state.liveTesting?.provider !== "none" && [...state.selectedComponents, ...(state.maintenanceOptionalSelections ?? []), ...(state.installedComponentIds ?? [])].includes("workflow.live_testing")} onChange={(checked) => update({ selectedComponents: checked ? Array.from(new Set([...state.selectedComponents, "workflow.live_testing", "workflow.live_tools"])) : state.selectedComponents.filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), maintenanceOptionalSelections: checked ? Array.from(new Set([...(state.maintenanceOptionalSelections ?? []), "workflow.live_testing", "workflow.live_tools"])) : (state.maintenanceOptionalSelections ?? []).filter((id) => id !== "workflow.live_testing" && id !== "workflow.live_tools"), liveTesting: { provider: checked ? "hoi4_live_tools" : "none" }, plan: undefined })} /></section>}</fieldset>;
   }
   return <fieldset className="stack maintenance-content" disabled={pending} aria-busy={pending}>{installedState}<AgentStartPanel state={state} update={update} onRepair={() => prepare("repair")} /><div className="action-grid maintenance-tasks"><ActionTile icon="refresh" title="Update everything" detail="Get the newest workflow files. Your own changes are reviewed first." onClick={() => setTask("update")} /><ActionTile icon="wrench" title="Repair installation" detail={preparing === "repair" ? "Preparing…" : "Restore missing or damaged setup files."} onClick={() => prepare("repair")} /><ActionTile icon="parts" title="Add or remove parts" detail="Coding clients, image generation, workflows and live testing." onClick={() => setTask("parts")} /></div><UsageDataSettings /><div className="maintenance-more button-row"><button type="button" className="button secondary" onClick={() => onMaintenance("recovery")}>Recover interrupted setup</button><button type="button" className="button secondary danger" onClick={() => prepare("remove")} title="Shows what would be removed first. Nothing is removed until you confirm.">{preparing === "remove" ? "Preparing…" : "Remove components"}</button></div></fieldset>;
 }
